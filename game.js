@@ -9920,7 +9920,7 @@ function jetHudState() {
 // #2399: the tour jet's own values while its cockpit shot runs: tourFlightValues on the shot's own track (the shot's
 // local time, set per frame by drawAttractScene), altitude as the player's HUD reads it. THR is a fixed 100 -- the
 // afterburner is lit in the tour jet (buildTourVenom). The pose fields ride along for the dials and the camera.
-function tourHudState(local = ATTRACT.shots ? shotAt(ATTRACT.shots, ATTRACT.t).local : ATTRACT.t) {
+function tourHudState(local = ATTRACT.drawnT) {
   const f = tourFlightValues((tt) => poseAlong(ATTRACT.track, tt), local);
   const agl = heliAltitude(f.y, planeGround(f.x, f.z)).agl;
   return { on: true, ...f, alt: altitudeAsl(f.y, REAL?.hdr.base) ?? agl, agl, thr: 100, lang: window.GG_LANG, navLang: navigator.language };
@@ -11639,6 +11639,7 @@ function drawAttractScene(t, dt = 0) {
     if (cockpit !== ATTRACT.cockpit) { ATTRACT.cockpit = cockpit; setTourCockpit(cockpit); }
     t = shot.local;
   }
+  ATTRACT.drawnT = t;   // #2399: the shot-local time the picture was drawn at -- the HUD reads this, not the live clock, so a stepped attractDraw(t) and a real frame agree
   const lead = ATTRACT.cabin ? cabinPose() : ATTRACT.track ? attractPose(ATTRACT.track, t) : null;
   const slipAt = ATTRACT.slip ? rollAt(ATTRACT.slip, t) : 0;   // #2393: the slip turns the body past its direction of travel -- the handbrake turn
   ATTRACT.slipAt = slipAt;
