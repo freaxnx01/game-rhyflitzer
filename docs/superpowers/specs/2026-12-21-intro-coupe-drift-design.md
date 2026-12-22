@@ -41,14 +41,14 @@ A new first scene `coupe-drift` in the attract tour: the Rhy Coupé in orange, d
 - **A7** [high] Drift is authored as `slip` keyframes on top of the travel yaw. Rejected: authoring the body yaw directly in
   the campath: `unwrapYaws` turns by the shortest way (`campath.js:124-128`), so a 180 deg spin cannot be keyed, and the
   ground snap would sample the slope across the road (`attract.js:36-41`).
-- **A8** [med] `ATTRACT_TIMING.sceneMax` is raised to 15 for all scenes (`attract.js:28`). Rejected: a per-scene exemption in
+- **A8** [confirmed] `ATTRACT_TIMING.sceneMax` is raised to 15 for all scenes (`attract.js:28`). Rejected: a per-scene exemption in
   the three tests that use it (`tests/attract.test.mjs:25,299,415`); one bound is simpler and the other scenes stay at 7-8 s by their own entries.
-- **A9** [med] The 15 s split is 3.5 / 3.5 / 5 / 3. The maintainer gave "about 15 s, 4 shots" and no per-shot times; the handbrake turn gets the most time.
-- **A10** [med] Tyre smoke gets its own white-grey pool. Rejected: reusing `emitPuffAt` (dark wreck smoke, 24 sprites, `game.js:5304`), which reads as a fire, not tyre smoke.
-- **A11** [med] The lane test (`tests/attract-lane.test.mjs:14`) is not extended to the coupé: its 25 deg heading rule fails in the spin. Shots 1, 2 and 4 are authored in the right lane by hand; the plan's node test checks shot 1 and 2 against the road with the same helpers.
-- **A12** [med] Camera positions and the car's scale against the 5.5 m Lampet lane (the scout did not place the car) are authored from the road geometry and judged on the PR's GPU Tests run and by the maintainer's look. The car overhanging the road in the spin is accepted.
-- **A13** [med] With reduced motion the scene holds the first frame of shot 1, as every other scene holds its first pose (`aimAttractCamera`, `game.js:11186`).
-- **A14** [med] The new scene goes through the existing skip rule: until the coupé model is loaded it is skipped for that loop (`attractRunnable`, `game.js:11007`); `wantTourModels` asks for it with the other cars.
+- **A9** [confirmed] The 15 s split is 3.5 / 3.5 / 5 / 3. The maintainer gave "about 15 s, 4 shots" and no per-shot times; the handbrake turn gets the most time.
+- **A10** [confirmed] Tyre smoke gets its own white-grey pool. Rejected: reusing `emitPuffAt` (dark wreck smoke, 24 sprites, `game.js:5304`), which reads as a fire, not tyre smoke.
+- **A11** [confirmed] The lane test (`tests/attract-lane.test.mjs:14`) is not extended to the coupé: its 25 deg heading rule fails in the spin. Shots 1, 2 and 4 are authored in the right lane by hand; the plan's node test checks shot 1 and 2 against the road with the same helpers.
+- **A12** [confirmed, changed 2026-12-21] Camera positions and the car's scale against the 5.5 m Lampet lane are **scouted before dispatch**: GPU-browser screenshots of all four shots with the orange coupé placed, approved by the maintainer. The approved camera and car points go into the plan; the implementer takes them as given. The car overhanging the road in the spin is accepted.
+- **A13** [confirmed] With reduced motion the scene holds the first frame of shot 1, as every other scene holds its first pose (`aimAttractCamera`, `game.js:11186`).
+- **A14** [confirmed] The new scene goes through the existing skip rule: until the coupé model is loaded it is skipped for that loop (`attractRunnable`, `game.js:11007`); `wantTourModels` asks for it with the other cars.
 
 ## Consequences
 

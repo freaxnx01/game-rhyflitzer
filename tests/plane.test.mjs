@@ -292,6 +292,42 @@ test('stepPlane: releasing the key resets the hold, so a second press starts a f
   assert.equal(s.hold, 0);
 });
 
+// a pull or a push ends a roll, the way a bank key ends a loop -- the wings level, the nose follows the key at once
+test('stepPlane: a push mid-roll ends the roll, the nose goes down while the wings level, the bank key still held', () => {
+  const s0 = run(air({ v: 40, throttle: 0.7 }), ROLL_R, ROLL_THROUGH_S + 0.4);
+  assert.ok(rolling(s0), `rolling: ${s0.roll}`);
+  const s1 = run(s0, { ...ROLL_R, pitch: -1 }, 0.3);
+  assert.ok(s1.pitch < s0.pitch - 0.1, `nose down at once: ${s0.pitch} -> ${s1.pitch}`);
+  assert.equal(s1.hold, 0);
+  const s2 = run(s1, { ...ROLL_R, pitch: -1 }, 4);
+  assert.ok(!rolling(s2) && !s2.rollOut, `upright: ${s2.roll}`);
+});
+
+test('stepPlane: a pull mid-roll raises the nose while the wings level, and is no loop', () => {
+  const s0 = run(air({ v: 45, throttle: 0.7 }), ROLL_L, ROLL_THROUGH_S + 0.4);
+  const s1 = run(s0, { ...ROLL_L, ...PULL }, 0.3);
+  assert.ok(s1.pitch > s0.pitch + 0.1 && !looping(s1), `nose up, no loop: ${s0.pitch} -> ${s1.pitch}`);
+  const s2 = run(s1, IDLE, 4);
+  assert.ok(Math.abs(s2.roll) < 0.05, `level: ${s2.roll}`);
+});
+
+test('stepPlane: after a broken roll the held bank key only turns; let go and held again, it rolls again', () => {
+  const broken = run(run(air({ v: 40, throttle: 0.7 }), ROLL_R, ROLL_THROUGH_S + 0.4), { ...ROLL_R, pitch: -1 }, 0.2);
+  const held = run(broken, ROLL_R, 5);
+  assert.ok(!rolling(held), `the same press only banks: ${held.roll}`);
+  const again = run(run(held, IDLE, 0.1), ROLL_R, ROLL_THROUGH_S + 0.4);
+  assert.ok(rolling(again), `a fresh press rolls: ${again.roll}`);
+});
+
+test('stepPlane: the JET breaks its roll on a pitch key too', () => {
+  const air = { x: 0, z: 0, y: 400, th: 0, v: 100, vy: 0, pitch: JET.trim, roll: 0, throttle: 0.6, ground: false, stalled: false };
+  let s = air; for (let i = 0; i < 2.2 * 60; i++) s = stepPlane(s, ROLL_R, DT, 0, JET);
+  assert.ok(rolling(s, JET), `rolling: ${s.roll}`);
+  let late = false;
+  for (let i = 0; i < 6 * 60; i++) { s = stepPlane(s, { ...ROLL_R, pitch: -1 }, DT, 0, JET); if (i >= 4 * 60 && rolling(s, JET)) late = true; }
+  assert.ok(!late, `upright and staying so with the bank key still held: ${s.roll}`);
+});
+
 test('stepPlane: a pull while rolling is ignored (no loop out of a roll)', () => {
   const s = run(air({ v: 45, roll: 2, hold: 2 }), { ...PULL, bank: 1 }, 0.2);
   assert.ok(!looping(s), `pitch ${s.pitch}`);
@@ -585,11 +621,19 @@ test('CUB: the model rests on both wheels at groundPitch', () => {
   assert.equal(CUB.span, 10.7);
 });
 
-test('index.html: a hidden #planeplate after #speedplate, red while stalled (#1430)', async () => {
+test('index.html: a hidden #planeplate after #speedplate, its flight cells, red while stalled (#1430, #2133)', async () => {
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /id="speedplate"[^\n]*\n\s*<div id="planeplate" class="plate"[^>]*\bhidden\b/);
-  assert.match(html, /#planeplate\.stall\{[^}]*color:/);
+  assert.match(html, /id="speedplate"[^\n]*\n\s*<div id="planeplate"[^>]*\bhidden\b/);
+  for (const id of ['fl-nav', 'fl-hdg', 'fl-wind', 'fl-alt', 'fl-agl', 'fl-vs', 'fl-eng', 'fl-g', 'fl-thr']) {
+    assert.ok(html.includes(`id="${id}"`), `the flight cell #${id} exists`);
+  }
+  assert.match(html, /#planeplate\.stall[^{]*\{[^}]*color:/, 'a stall turns the cells red');
+  assert.doesNotMatch(html, /#planeplate\.cockpit/, '#2133: the glareshield plate positions are gone');
+  // the green cockpit HUD's own rules, so a lost edit fails here and not only in a browser
+  assert.match(html, /#jethud\{position:fixed;inset:0;width:100%;height:100%;pointer-events:none\}/, 'the HUD canvas covers the screen, sized in CSS (a scaled screen would stretch it past the edge otherwise), click-through');
+  assert.match(html, /body\.jethud :is\(#speedo,#speedplate,#altplate,#fl-alt,#fl-eng,#fl-hdg\)\{display:none\}/, 'the cockpit view hides the doubled readouts');
+  assert.match(html, /#planeplate #fl-alt,#planeplate #fl-eng\{position:absolute/, 'the side cells are absolutely placed (two ids, past the .plate rule)');
 });
 
 test('stepPlane: a throttle-0 glide 2 m over the ground sinks onto it (partial lift below vFull) and lands softly', () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fnv1a, bakeKey, BAKE_VERSION, encodeTerrainBake, decodeTerrainBake, fineBakeKey, FINE_BAKE_VERSION, encodeFineBake, decodeFineBake } from '../terrainbake.js';
+import { fnv1a, bakeKey, BAKE_VERSION, COARSE_FIT_VERSION, encodeTerrainBake, decodeTerrainBake, fineBakeKey, FINE_BAKE_VERSION, encodeFineBake, decodeFineBake } from '../terrainbake.js';
 
 test('fnv1a: the known 32-bit FNV-1a hash of "a"', () => {
   assert.equal(fnv1a(new TextEncoder().encode('a')), 'e40c292c');
@@ -8,6 +8,10 @@ test('fnv1a: the known 32-bit FNV-1a hash of "a"', () => {
 
 test('bakeKey: joins the two hashes, fitN and BAKE_VERSION', () => {
   assert.equal(bakeKey({ worldHash: 'aaaa', terrainHash: 'bbbb', fitN: 4 }), `aaaa-bbbb-n4-v${BAKE_VERSION}`);
+});
+
+test('bakeKey_coarseLattice_carriesTheCoarseFitVersion', () => {
+  assert.equal(bakeKey({ worldHash: 'aaaa', terrainHash: 'bbbb', fitN: 2 }), `aaaa-bbbb-n2c${COARSE_FIT_VERSION}-v${BAKE_VERSION}`);
 });
 
 const GRID = { x0: 0, z0: 0, dx: 16, dz: 16 };

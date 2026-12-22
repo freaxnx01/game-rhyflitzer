@@ -1,37 +1,38 @@
 # Venom flight HUD Implementation Plan (#2133)
 
-Spec: `docs/superpowers/specs/2026-12-19-venom-flight-hud-design.md`. Lands after #2278. TDD for the pure parts (`node --test`), one Playwright file on the GPU browser (`PW_CDP_ENDPOINT`), run in the foreground. No new dependency. Venom only; the Cub's plate stays as it is. Do not touch the plate's cockpit position rule (#2132, PR#2271) or the wind line (#2183, PR#2266); if either has merged, rebase onto it.
+Spec: `docs/superpowers/specs/2026-12-19-venom-flight-hud-design.md`. TDD for pure parts (`node --test`), one Playwright file on the GPU browser (`PW_CDP_ENDPOINT`), foreground only, targeted runs (no full suite). No new dependency. Rebase onto main first; #2278 and #2132 are merged.
 
 ### Task 1: Pure flight values
 **Files:** `flighthud.js`, `tests/flighthud.test.mjs`
-- New `flighthud.js` (pure, imports only `numberLocale` from `./loading.js`):
-  - `headingDeg(th)`: same math as `bearing()` (`game.js:9872`): `((atan2(cos th, -sin th) * 180 / PI) + 360) % 360`, rounded, 360 folds to 0.
-  - `loadFactor(prev, cur, dt, G = 9.81)`: if `cur.ground` return 1. Velocity of a state is `(h cos th, vy, h sin th)` with `h = looping ? v * cos(pitch) : v` (import `looping` from `./plane.js`, default cfg). `a = (velCur - velPrev) / dt`; return `clamp(hypot(a.x, a.y + G, a.z) / G, -5, 12)`.
-  - `smoothG(g, target, dt, rate = 6)`: `g + (target - g) * min(1, rate * dt)`.
-  - `verticalSpeed(vy)`: `Math.round(vy) || 0`.
-  - `formatG(g, lang, navLang)`: `Intl.NumberFormat(numberLocale(lang, navLang), { minimumFractionDigits: 1, maximumFractionDigits: 1 })`; `formatSigned(n)`: `+4`, `-3`, `0`.
-- Tests first (`MethodName_State_Expected` naming): `headingDeg` for th giving north/east/south/west and 360 wrap; `loadFactor` steady level flight is 1 within 0.01; a steady 45 deg bank turn (build prev/cur with `stepPlane` from `plane.js` at v 60, roll 0.785, 1/60 s) is 1.41 within 0.1; a pull-up (pitch rising) is above 1; a push-over below 1; on the ground exactly 1; clamp holds on a huge spike; `smoothG` never overshoots; `verticalSpeed(-0.4)` is 0 not -0; `formatG(1, 'de', 'de-CH')` and `formatG(1, 'en', 'en-US')` both read `1.0`, and a `de-DE` navLang gives `1,0`.
+- `flighthud.js` (imports `numberLocale` from `./loading.js`, `looping` from `./plane.js`): `headingDeg(th)` = `bearing()` math (`game.js:10506`), rounded, 360 folds to 0. `loadFactor(prev, cur, dt, G = 9.81)`: 1 if `cur.ground`; velocity `(h cos th, vy, h sin th)`, `h = looping ? v * cos(pitch) : v`; `a = (velCur - velPrev) / dt`; `clamp(hypot(a.x, a.y + G, a.z) / G, -5, 12)`. `smoothG(g, target, dt, rate = 6)`. `verticalSpeed(vy)` = `Math.round(vy) || 0`. `formatG(g, lang, navLang)` one decimal via `numberLocale`; `formatSigned(n)`.
+- Tests first: heading N/E/S/W and wrap; steady level flight 1 (+-0.01); 45 deg bank via `stepPlane` 1.41 (+-0.1); pull-up above 1; push-over below; ground exactly 1; clamp; `smoothG` no overshoot; `verticalSpeed(-0.4)` is 0; `formatG(1,'de','de-CH')` `1.0`, `de-DE` `1,0`.
 
-### Task 2: Strings, en and de
+### Task 2: Tape math and HUD layout
+**Files:** `hudtape.js`, `tests/hudtape.test.mjs`
+- Pure: `tapeTicks(value, { span, step, major })` returns `[{ value, pos, major }]` for every multiple of `step` inside `value +- span / 2`, `pos` -1 .. 1; `headingTicks(deg, opts)` same with wrap (ticks near 0/360 labelled 0..359); `hudLayout(w, h)` returns rects `{ speed, alt, heading, symbol, g, vs, thr }`.
+- Tests: ticks for value 1234 span 100 step 10 (count, `pos` 0 at 1234 interpolated, majors every 50); heading 355 shows 0 and 5 right of centre; `hudLayout` at 1280x720, 390x844, 844x390: all rects inside y 27 %..64 % of h, none overlap, tapes left and right of the symbol.
+
+### Task 3: Strings, en and de
 **Files:** `strings.js`, `tests/strings.test.mjs`
-- Add `jetPlate: (hdg, agl, vs, g, pct) =>` to both language tables, next to `planeAlt` (`strings.js:370`, `:1526`). en: `` `HDG ${hdg}° · ↑ ${agl} m · VS ${vs} m/s\n${g} g · throttle ${pct} %` ``; de: `` `Kurs ${hdg}° · ↑ ${agl} m · Steigen ${vs} m/s\n${g} g · Gas ${pct} %` ``. `hdg` arrives zero-padded to three digits, `vs` signed, `g` already formatted.
-- `tests/strings.test.mjs`: add `'jetPlate'` to the plane key list (line 429) and one assertion per language with sample numbers (`073`, `120`, `+4`, `1.0`, `60`), including the line break.
+- Replace `planeAlt` (`strings.js:372`, `:1533`) by `planeLblHdg` HDG / Kurs, `planeLblAgl` AGL / ü. Grund, `planeLblVs` VS / Steigen, `planeLblG` G / G, `planeLblThr` throttle / Gas. Update the key list and the two `planeAlt` assertions (`tests/strings.test.mjs:430-435`); real umlauts.
 
-### Task 3: Wire the plate
-**Files:** `game.js`, `index.html`
-- `game.js`: import `flighthud.js`. Add `PLANE.g = 1`. In `stepPlaneMode` (`game.js:9036`), after `PLANE.st = s` is final (after the obstacle nudge, next to `syncPlaneP()`), set `PLANE.g = smoothG(PLANE.g, loadFactor(prev, PLANE.st, dt), dt)`; reset to 1 in `planeToStand` (`game.js:8999`).
-- `stepPlanePlate` (`game.js:9071`): keep the Cub branch exactly (`planeAlt`). For `PLANE.kind === 'venom'` set `el.textContent = tr('jetPlate', String(headingDeg(s.th)).padStart(3, '0'), agl, formatSigned(verticalSpeed(s.vy)), formatG(PLANE.g, window.GG_LANG, navigator.language), Math.round(s.throttle * 100))` with `agl` from `heliAltitude(...)` as today; `el.classList.toggle('jet', PLANE.kind === 'venom')`.
-- `index.html` (`#planeplate`, line 446): add `#planeplate.jet{white-space:pre-line;text-align:center}` and `@media (max-width:600px){#planeplate.jet{font-size:14px}}`. Do not edit the `.cockpit` rules.
-- Debug read-back: add `g: PLANE.g` to `window.__mm.plane()` (`game.js:9092`) for the test.
+### Task 4: Distributed cells
+**Files:** `index.html`, `game.js`
+- `index.html`: `#planeplate` becomes the click-through layer (drop class `plate`; keep `hidden`, `.stall`, `body.hud-off`); children `#fl-nav` (`#fl-hdg`, `#fl-wind`), `#fl-alt` (`#fl-agl`, `#fl-vs`), `#fl-eng` (`#fl-g`, `#fl-thr`) as `.plate` cells per spec table: top centre `top:16px` (`@media (max-width:600px)`: `top:118px`), left and right edge `top:42%`; label small (Barlow Condensed), number Bungee. Delete the `#planeplate.cockpit` and `.cockpit.jet` rules (`:451-452`).
+- `game.js`: `PLANE.g = 1` (reset in `planeToStand`, `:8999`); in `stepPlaneMode` (`:9036`) set `PLANE.g = smoothG(...)` after the obstacle nudge; rewrite `stepPlanePlate` (`:9690`): fill the cells from `PLANE.st` (`heliAltitude(...).agl`, throttle %, wind via `windText`); show `#fl-hdg`, `#fl-vs`, `#fl-g` only for the Venom; `.stall`. Remove the two class toggles at `:7128-7129`. Add `g` to `window.__mm.plane()`.
 
-### Task 4: Browser test
-**Files:** `tests/test_venom_hud.py`
-- GPU browser via `PW_CDP_ENDPOINT`, foreground only, no SwiftShader. Board the Venom (as `tests/test_venom_flight.py` does), take off with `planeSim`, then assert: the plate text matches `HDG \d{3}°` and `VS [+-]?\d+ m/s` and ` g · throttle`; level flight gives `plane().g` within 0.9 .. 1.2; a banked turn (hold `KeyD`) raises it above 1.2; heading in the text equals `heading()` within 1 degree; with `GG_LANG = 'de'` the plate reads `Kurs` and `Gas`; the `#altplate` / `#altline` still show m ü. M.
-- Cub check: board the Cub, plate text has no `HDG` and no `VS`.
-- Cockpit check: press C to the cockpit view; the plate rectangle does not overlap `cockpitNdc()` panel top or sight (skip this assertion with a clear message if #2132's `cockpitNdc` is not on the branch yet).
-- No console errors.
+### Task 5: Green HUD canvas and de-duplication
+**Files:** `jethud.js`, `index.html`, `game.js`
+- `jethud.js`: `drawJetHud(ctx, w, h, data)` draws per spec section 2 from `tapeTicks` / `headingTicks` / `hudLayout`: green `#46ff8c`, `shadowBlur`, tapes with boxed exact numbers, centre caret, flight-path symbol, `G 1.0`, `VS +4`, `R 120`, `THR 60`. No pitch ladder, no horizon line. Canvas sized to window x min(dpr, 2), resized on `resize`; cleared and not drawn when not in HUD mode.
+- `index.html`: `<canvas id="jethud">` in `#hud`, click-through, `body.hud-off` hides it; `body.jethud :is(#speedo,#speedplate,#altplate,#fl-alt,#fl-eng,#fl-hdg){display:none}`.
+- `game.js`: next to `:7128` toggle `body.jethud` for `PLANE.on && PLANE.kind === 'venom' && v.eye`; call `drawJetHud` from `hud()` (after `stepPlanePlate`) with `st.v * 3.6`, `altitudeAsl(...) ?? agl`, `agl`, heading, `verticalSpeed`, `PLANE.g`, throttle.
 
-### Task 5: CHANGELOG and run
+### Task 6: Browser test
+**Files:** `tests/test_venom_hud.py`, `tests/test_plane.py`, `tests/test_venom_cockpit.py`
+- New `tests/test_venom_hud.py` (GPU browser, foreground): Venom chase view: cells `#fl-hdg` (`\d{3}°`), `#fl-vs`, `#fl-g`, `#fl-thr`, `#fl-agl` visible in three different regions (rects pairwise apart); level `plane().g` 0.9..1.2, banked above 1.2; `GG_LANG='de'` labels `Kurs`, `Gas`; Cub: no `#fl-hdg`/`#fl-vs`/`#fl-g` visible, `#fl-agl`, `#fl-thr` apart. Cockpit view (C): `body.jethud`, `#jethud` has green pixels, `#speedo`, `#speedplate`, `#altplate`, `#fl-alt`, `#fl-eng`, `#fl-hdg` not displayed, `#fl-wind` allowed; HUD tapes clear of `cockpitNdc()` bow and glareshield. Rect checks at 1280x720, 390x844 and 844x390 against `#tl`, `#tr`, `#br`, `#pausebtn`, `#speedplate`, touch buttons. No console errors.
+- Rewrite the plate rectangle assertions in `tests/test_plane.py` (`:109-131`) and `tests/test_venom_cockpit.py` (`:14-17`, `:114`, `:128`) for the cells.
+
+### Task 7: CHANGELOG and run
 **Files:** `CHANGELOG.md`
-- `CHANGELOG.md` `[Unreleased]`, newest first, one German entry with an indented `- en:` line, timestamp from `TZ=Europe/Zurich date '+%F %H:%M'`, 1-3 bold keywords, German with real umlauts and capitalised Du: the **Venom** shows **Kurs**, **Höhe über Grund**, g-Kraft, Steigrate and Gas, also in the Cockpit view.
-- Run in the foreground: `node --test tests/flighthud.test.mjs tests/strings.test.mjs tests/plane.test.mjs tests/jet.test.mjs`, then `pytest tests/test_venom_hud.py tests/test_plane.py -k "plate or hud"`, targeted only (the full suite takes about 2 h).
+- `[Unreleased]`, newest first, German entry with indented `- en:` line, `TZ=Europe/Zurich date '+%F %H:%M'`, 1-3 bold keywords: im **Venom-Cockpit** zeigt ein grünes **HUD** Geschwindigkeit, Höhe, Kurs und g-Kraft; ausserhalb stehen die **Flugwerte** verteilt am Bildrand.
+- Run foreground: `node --test tests/flighthud.test.mjs tests/hudtape.test.mjs tests/strings.test.mjs tests/plane.test.mjs tests/jet.test.mjs`, then `pytest tests/test_venom_hud.py tests/test_plane.py tests/test_venom_cockpit.py -k "plate or hud or cell"`.

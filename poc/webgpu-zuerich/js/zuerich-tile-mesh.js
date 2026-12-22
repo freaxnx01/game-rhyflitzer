@@ -15,6 +15,7 @@ import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
 import { cuttingTileSteps } from './zuerich-cutting-mesh.js';
 import { crossingTileSteps } from './zuerich-crossing-mesh.js';
+import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -77,15 +78,24 @@ export const STAGES = {
     yield;
     // #1989: in a street cutting the ribbon and its lamps lie level on the cutting floor, so its edges no longer climb the bank;
     // a portal's own cutting still wins over it (roadFloorAt gives the ground it is handed back where no portal governs)
-    const { surface, lamps, spots } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib);
+    const { surface, lamps, spots, ribbon } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
+    context.ribbon = ribbon;
   },
-  // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon, on the same ground
+  // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon the roads stage drew (on a deck
+  // where it runs over the bank), on the same ground where no ribbon lies. #2378: the Velostreifen lines of the tile's
+  // cycle-marked roads, laid the same way, after the crossings -- their dash filter asks only the crossings near the
+  // tile (inBox, as the crossings stage), the box grown by the clear distance a zebra replaces dashes from, so one just
+  // past the edge still does
   *markings(context) {
     const { tile, view, materials, lib, group } = context;
-    const crossings = yield* crossingTileSteps(view.crossings, tile.box, roadGroundOf(context), materials, tile.cell, lib);
+    const crossings = yield* crossingTileSteps(view.crossings, tile.box, roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
     if (crossings) group.add(crossings);
+    const box = tile.box;
+    const nearBox = { x0: box.x0 - CROSSING_CLEAR, x1: box.x1 + CROSSING_CLEAR, z0: box.z0 - CROSSING_CLEAR, z1: box.z1 + CROSSING_CLEAR };
+    const bikeLane = yield* bikeLaneTileSteps(tile.data.roads, view.crossings.inBox(nearBox), roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
+    if (bikeLane) group.add(bikeLane);
   },
   *rail(context) {
     const { tile, view, materials, lib, group } = context;
@@ -136,7 +146,7 @@ function tileStats(group, railGroup, rail) {
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = `tile ${tile.id}`;
-  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], rail: null };
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], rail: null, ribbon: null };
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);

@@ -38,10 +38,15 @@
 - [ ] Add the `coupe-drift` entry, `shots: [{ seconds, vehicle, camera, roll?, slip? }]`, no entry-level vehicle/camera. Take the
   points from `pts` of road 374737894 (shots 1-2, around apex (1174, 3382), downhill) and 30804169 (shots 3-4, apex (-927, 5157),
   approach heading about 49 deg, exit about 135 deg) in `data/world_hochrhein.json`, in the right lane (width / 4), `y` as the ground hint.
-  Shot 1 (3.5 s): camera path, low (about 1 m) beside the road ahead of the car, `aim: "vehicle"`. Shot 2 (3.5 s): `follow`
-  `{ back: 8, up: 2.2, side: 0, look: 1 }` through the bend. Shot 3 (5 s): car brakes into the hairpin, `slip` `[[0,0],[1.2,0],[2.4,70],[3.6,180],[5,180]]`
-  (tune), drone camera path about 18 m up, `aim: "vehicle"`. Shot 4 (3 s): car accelerates (speed rises along the exit), `follow`
-  `{ back: 0, up: 1.4, side: 6, look: 0.6 }`. Add a one-line mention of `shots` and `slip` to the file's `note`.
+  **Framing is scouted and approved (A12, GPU browser, 2026-12-21) -- use these points, don't re-tune them.** Game coords, yaw deg.
+  Shot 1 (3.5 s): static camera path at (1157.5, y 151.05, 3413.1), 1.5 m up on the right verge 3.5 m off the centreline (5 m
+  shows a road-mesh corner), `aim: "vehicle"`. Car right lane, passes (1141.7, 3426.0) -> (1150.9, 3418.2) -> (1158.4, 3409.9),
+  yaw about -40 to -48. Shot 2 (3.5 s): `follow` `{ back: 7, up: 2.2, side: 0, look: 1 }`, car (1141.7, 3426.0) -> (1176.1, 3382.8)
+  -> (1196.4, 3326.1). Shot 3 (5 s): car brakes into the hairpin, `slip` `[[0,0],[1.2,0],[2.4,70],[3.6,180],[5,180]]`; static
+  drone camera at (-920.6, y 254.16, 5165.4), 11 m up (not 18: the car was too small), `aim: "vehicle"`; car (-930.6, 5154.5) travel
+  yaw 56 -> (-926.5, 5157.8) -> (-924.3, 5163.3) travel yaw about 78. Shot 4 (3 s): car accelerates (speed rises along the exit),
+  car (-945.4, 5180.3) -> (-959.7, 5180.3) -> (-974.8, 5187.7), `follow` `{ back: 3, up: 1.8, side: 8, look: 0.9 }` on the valley
+  side (the car's left). Reference frames: `docs/ai-notes/2026-12-21-coupe-drift-scout.webp`. Add a one-line mention of `shots` and `slip` to the file's `note`.
 - [ ] Run `node --test tests/attract*.test.mjs` until green.
 
 ### Task 3: Shot playback, slip and the coupé in game.js

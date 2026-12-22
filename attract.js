@@ -7,6 +7,7 @@
 import { BODY_PITCH, bodySlope } from './bodypitch.js';
 
 export const ATTRACT_SCENES = [
+  { id: 'coupe-drift', vehicle: 'coupe', layer: 'modern', seconds: 15 },   // #2393: the tour opens on driving, not flying -- the orange Rhy Coupé, four hard-cut shots around a handbrake turn
   { id: 'sisseln-car', vehicle: 'car', layer: 'modern', seconds: 7 },
   { id: 'postauto-thanks', vehicle: 'postauto', layer: 'modern', seconds: 8, hook: 'thanks' },
   { id: 'planes-rhine', vehicle: 'planes', layer: 'modern', seconds: 8 },
@@ -19,17 +20,20 @@ export const ATTRACT_SCENES = [
   { id: 'plattform-orbit', vehicle: 'none', layer: 'modern', seconds: 8 },
   { id: 'boxer-nitro', vehicle: 'boxer', layer: 'modern', seconds: 7 },
   { id: 'tanker-suedspange', vehicle: 'tanker', layer: 'modern', seconds: 7 },
+  { id: 'harvester-field', vehicle: 'harvester', layer: 'modern', seconds: 7 },
 ];
 
 // minDip: the shortest dip to black between two scenes -- the real one lasts until the next scene is placed (ready-gated).
 // fadeOut: the last stretch of a scene's own seconds spent fading to black, before the dip (#2249); the dip CSS fades
 // both ways over the same duration.
 // thanksSeconds: how long the Postauto's rear display has to stay readable (#800 shows it for 4 s).
-export const ATTRACT_TIMING = { minDip: 0.5, sceneMin: 6, sceneMax: 8, thanksSeconds: 4, fadeOut: 0.6 };
+// sceneMax: the bound of every scene's seconds -- the 15 s coupé drift (#2393) sets it; the other scenes stay at 7-8 s.
+export const ATTRACT_TIMING = { minDip: 0.5, sceneMin: 6, sceneMax: 15, thanksSeconds: 4, fadeOut: 0.6 };
 
-// #2251: the vehicle kinds that drive on the road. Their pose is snapped to the ground, so the authored y of such a
-// track is only the hint that picks a bridge deck over the river bed -- everything else keeps its authored pose.
-export const ATTRACT_ON_ROAD = new Set(['car', 'sportscar', 'duck', 'postauto', 'boxer', 'tanker']);
+// #2251: the vehicle kinds whose pose is snapped to the ground -- the ones that drive on the road, and the harvester on
+// its field (#2317). The authored y of such a track is only the hint that picks a bridge deck over the river bed --
+// everything else keeps its authored pose.
+export const ATTRACT_ON_ROAD = new Set(['car', 'sportscar', 'duck', 'postauto', 'boxer', 'tanker', 'harvester', 'coupe']);
 
 // pose = { x, y, z, yaw, pitch } (radians) -> the same pose standing on groundAt, nose along the slope like the player
 // car (game.js stepCar: 0.8 * atan(slope), with bodySlope dropping a kerb or deck-edge sample). The authored y goes in
@@ -61,6 +65,25 @@ export function rollAt(keys, t) {
     return rad(a0 + (a1 - a0) * s);
   }
   return rad(keys[keys.length - 1][1]);
+}
+
+// #2393: which of a scene's hard-cut shots the scene clock t is in, and how far into that shot -- the shots play one
+// after another, their `seconds` cumulative; past the last one it holds (the track's own samples clamp at their end,
+// so the pose freezes instead of running off). shots is never empty -- attractEntryOk asks for at least one shot.
+export function shotAt(shots, t) {
+  let start = 0;
+  for (let i = 0; i < shots.length; i++) {
+    if (i === shots.length - 1 || t < start + shots[i].seconds) return { index: i, local: t - start };
+    start += shots[i].seconds;
+  }
+}
+
+// #2393: how fast the rear tyres smoke at a slip angle (radians): nothing up to 10 degrees, the most from 40 degrees
+// on -- 24 puffs/s fill the 40-sprite pool while a puff lives 1.6 s -- rising in between. The sign does not matter,
+// the tail can come out either way.
+export function slipSmokeRate(slipRad) {
+  const deg = Math.abs(slipRad) * 180 / Math.PI;
+  return deg <= 10 ? 0 : Math.min(24, (deg - 10) * 24 / 30);
 }
 
 export function attractInit(scenes) {
