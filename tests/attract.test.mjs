@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround, shotAt, slipSmokeRate } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field'];
+const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field', 'venom-valley'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -46,6 +46,19 @@ test('ATTRACT_SCENES_HarvesterField_ModernSevenSeconds', () => {
   const scene = ATTRACT_SCENES.find((s) => s.id === 'harvester-field');
   assert.ok(scene, 'no harvester-field scene');
   assert.deepEqual([scene.vehicle, scene.layer, scene.seconds], ['harvester', 'modern', 7]);
+});
+
+// #2399: the Venom's second scene -- the low pass down the Eikerstrasse valley, with the cockpit cut
+test('ATTRACT_SCENES_VenomValley_ModernTenSecondsAfterHarvester', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'venom-valley');
+  assert.ok(scene, 'no venom-valley scene');
+  assert.deepEqual([scene.vehicle, scene.layer, scene.seconds], ['venom', 'modern', 10]);
+  assert.equal(scene.hook, undefined);
+  assert.equal(ATTRACT_SCENES.indexOf(scene), ATTRACT_SCENES.length - 1, 'appended at the end of the list');   // A4: after harvester-field, not next to venom-action
+  assert.equal(ATTRACT_SCENES[ATTRACT_SCENES.length - 2].id, 'harvester-field');
+  assert.ok(ATTRACT_SCENES.findIndex((s) => s.id === 'venom-action') < ATTRACT_SCENES.indexOf(scene), 'after venom-action');
+  assert.equal(attractOrder(ATTRACT_SCENES).filter((s) => s.layer === 'modern').at(-1).id, 'venom-valley', 'it plays last in the modern group, before the loop changes layers');
+  assert.ok(!ATTRACT_ON_ROAD.has('venom'), 'the jet keeps its authored pose, it is not snapped to the road');
 });
 
 test('attractOrder_ModernFutureThen1952_ThreeLayerChangesPerLoop', () => {
@@ -495,7 +508,7 @@ test('attractTracks_EveryScene_ShowsOneAircraftAtMost', () => {
   for (const scene of ATTRACT_SCENES) assert.equal(TRACKS.scenes[scene.id].vehicle2, undefined, `${scene.id} has a second vehicle`);
   assert.equal(ATTRACT_SCENES.find((s) => s.id === 'planes-rhine').vehicle, 'planes');
   assert.equal(TRACKS.scenes['planes-rhine'].roll, undefined, 'the Cub does not rock');
-  assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 3);
+  assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 4);   // #2399: the second Venom scene makes four aircraft scenes
 });
 
 // ---------- the Plattform Sisslerfeld orbit (#2316) ----------
