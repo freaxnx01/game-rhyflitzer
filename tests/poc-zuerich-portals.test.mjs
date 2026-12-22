@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CEILING, KEEP } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { PORTAL, buildPortals, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
+import { BATTER, batterOf } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 
 // The hill: flat at 10 m west of x = 0, rising 1:1 east of it. A tube's floor is 10 m, so its crown is 15.5 m and the ground
 // reaches crown + faceCover (17 m) at x = 7.
@@ -174,6 +175,36 @@ test('buildPortals_mouthsFacingAwayFromEachOther_areTwoPortals', () => {
 
 test('buildPortals_endsThatAreNotPortals_getNoPortal', () => {
   assert.deepEqual(buildPortals([tube(1, 0, { portals: [false, 'edge'] })], SLOPE), []);
+});
+
+// #2123: an open portal bakes a batter around its mouth too -- the ground beside its closing wall, into the hill and in front,
+// is graded like a hill portal's wings, so the hill beside a mouth that stands in the open does not break into steps and
+// shards. On level ground there is nothing to grade.
+test('buildPortals_openPortal_bakesABatterAroundItsMouth', () => {
+  const lattice = { x0: 0, z0: 0, step: 4 };
+  const [level] = buildPortals([tube(1, 0)], FLAT, lattice);
+  assert.equal(level.cls, 'open');
+  assert.deepEqual(level.batter, []);
+  const rise = (x, z) => 10 + Math.max(0, (z - 6) * 1.5);   // a steep rise beside the mouth line (z = 6)
+  const [beside] = buildPortals([tube(1, 0)], rise, lattice);
+  assert.equal(beside.cls, 'open');
+  assert.ok(beside.batter.length > 0, 'the batter around the open mouth is empty');
+});
+
+// #2123: the batter holds in front of a hill portal's front edge too (BATTER.apron), over the wings' width, so the crest a
+// cutting leaves where the ground falls towards the street grades to a slope instead of a cliff of shards.
+test('batterOf_frontApron_gradesTheFallInFrontOfTheFrontEdge', () => {
+  const [portal] = buildPortals([tube(1, 0)], SLOPE);
+  const frontX = portal.ring[2][0];   // the front edge line (frontRight to frontLeft) runs at world x = -1 here
+  // a 5 m fall past the front edge, its crest BATTER.apron - 2 m out: the point BATTER.apron - 1 m in front of the edge sits
+  // below it, and the one BATTER.apron + BATTER.fade + 1 m in front is still within BATTER.reach of the higher ground
+  const heightAt = (x, z) => (x >= frontX - (BATTER.apron - 2) ? 10 : 5);
+  const lattice = { x0: 0, z0: 0, step: 1 };
+  const batter = new Map(batterOf(portal.ring, heightAt, lattice).map(([x, z, y]) => [`${x} ${z}`, y]));
+  const graded = batter.get(`${frontX - (BATTER.apron - 1)} 0`);
+  assert.ok(graded !== undefined && graded > 5, `the point ${BATTER.apron - 1} m in front of the edge is not graded (got ${graded})`);
+  assert.equal(batter.get(`${frontX - (BATTER.apron + BATTER.fade + 1)} 0`), undefined,
+    `the point ${BATTER.apron + BATTER.fade + 1} m in front of the edge is graded`);
 });
 
 function round2(value) {

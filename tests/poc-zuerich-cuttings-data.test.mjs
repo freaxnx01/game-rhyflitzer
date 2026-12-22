@@ -151,3 +151,11 @@ test('cuttings_atTheDeepestTunnelstrasseCutting_giveTheCarTheFloorAndTheBench', 
   assert.ok(Math.abs(ground(...at(wall - 1)) - floor) <= 0.15, `a metre inside the wall the ground is ${ground(...at(wall - 1))}, the floor ${floor}`);
   assert.ok(ground(...at(wall + 3)) >= floor + 4, `3 m behind the wall the ground is ${ground(...at(wall + 3))}, the floor ${floor}`);
 });
+
+// #2123: the run-in applies to the Wasserwerkstrasse cutting only; the end of 4687956:1:0 near (123, -605) bakes as before (the top
+// stands at the full 28.7-30.4 m from the second sample on, not faded in from the 20.15 m ground).
+test('cuttingsData_runIn_onlyTheWasserwerkstrasseCuttingFadesIn', () => {
+  assert.deepEqual([...CUTTING.runInCuttings], ['25956729:-1:0']);
+  const cutting = committed.cuttings.find((c) => c.id === '4687956:1:0');
+  assert.deepEqual(cutting.pts.map((p) => p[3]), [20.15, 28.74, 29.22, 29.7, 30.13, 30.41, 21.11]);
+});

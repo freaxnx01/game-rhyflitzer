@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { bakePortals, FORMAT } from '../poc/webgpu-zuerich/tools/portals.mjs';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
-import { PORTAL, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
+import { PORTAL, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { terrainSurface } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
@@ -195,4 +195,30 @@ test('terrain_behindTheMilchbuckPortalsFace_staysClosed', () => {
     const [x, z] = toWorld(portal, portal.face + 10, end.lat);
     assert.ok(drawnGroundOver(x, z), `portal ${portal.id}, end ${end.tunnel}/${end.end}: the hill is open 10 m behind the face`);
   }
+});
+
+// #2123 review: the batter around an open portal's mouth grades INTO the hill and beside the mouth. It must never raise the
+// ground inside the road/rail corridor in front of the opening -- first cut raised it 2-5.8 m at most open portals (rail portal
+// 4 vanished under an earth bank).
+test('portalsJson_openPortalMouthBatter_neverRaisesTheCorridorInFrontOfTheOpening', () => {
+  const dataDir = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+  const index = JSON.parse(readFileSync(new URL('index.json', dataDir), 'utf8'));
+  const rawAt = tileHeightAt(index, (id) => {
+    const file = new URL(`tiles/${id}.zth`, dataDir);
+    return existsSync(file) ? readFileSync(file) : null;
+  });
+  const raised = [];
+  for (const portal of committed.portals.filter((p) => p.cls === 'open')) {
+    const lo = portal.openings[0][0] - PORTAL.close;
+    const hi = portal.openings[portal.openings.length - 1][1] + PORTAL.close;
+    let worst = 0;
+    for (const [x, z, y] of portal.batter ?? []) {
+      const { d, lat } = toLocal(portal, x, z);
+      if (d >= 0 || lat < lo || lat > hi) continue;
+      const ground = rawAt(x, z);
+      if (Number.isFinite(ground)) worst = Math.max(worst, y - ground);
+    }
+    if (worst > 0.5) raised.push(`portal ${portal.id} +${worst.toFixed(2)} m`);
+  }
+  assert.deepEqual(raised, [], `the mouth batter raises the corridor in front of the opening: ${raised.join(', ')}`);
 });
