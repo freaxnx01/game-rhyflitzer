@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""#2439 part 3: the ground core of the Zürich aerial bake, one tile window at a time.
+
+The window is the tile's 500 m box grown by 8 m, at 0.4 m (`aerial.read_years` at 0.2 m, reduced 2x by the driver).
+`composite` folds every survey year into one ground colour with shadow and vegetation masked out, `drop_outliers`
+takes the cars and the paint off it, and `colour_map` resamples what is left to the 512 x 512 texels the page will
+read. No HTTP, no files, no CLI: `pipeline/aerial.py` reads the photo, `pipeline/aerial_bake.py` drives the run.
+
+Licences (attribution required in the game credits):
+    SWISSIMAGE: (c) swisstopo
+"""
+from __future__ import annotations
+
+import numpy as np
+from scipy import ndimage
+
+import aerial
+
+OUTLIER_LUMA = 22                                # luma off the local median that makes a pixel an outlier
+OUTLIER_WINDOW = 9                               # px = 3.6 m: the window that local median is taken over
+YELLOW_HUE = (40, 65)                            # degrees: road paint
+YELLOW_SAT = 0.35
+WEAK_WEIGHT = 0.25                               # the weight of a pixel no year shows in the light
+BOX = 5                                          # px = 2 m: the colour map's box filter
+MAP_PX = 512                                     # texels per tile edge
+
+
+def composite(years: dict, ground) -> tuple[np.ndarray, np.ndarray]:
+    """One ground colour per pixel out of every survey year, with its weight: (rgb float32 (3, H, W), (H, W)).
+
+    Per pixel the median of the years that are there neither shadow nor vegetation (`aerial.masks`), at weight 1.
+    A pixel no year shows in the light takes its brightest year times the window's lit/shadow gain at weight
+    WEAK_WEIGHT -- never NaN, so a lane in the shade of every flight reads as a dark road, not as a hole.
+    `ground` picks the pixels the shadow threshold is fitted to (everything outside a building footprint).
+    """
+    if not years:
+        raise ValueError("composite needs at least one survey year")
+    ground = np.asarray(ground, bool)
+    keys = sorted(years)
+    rgbs = np.stack([np.asarray(years[key], np.float32) for key in keys])          # (Y, 3, H, W)
+    lumas = np.stack([aerial.luma(years[key]) for key in keys])                    # (Y, H, W)
+    shadows = np.empty(lumas.shape, bool)
+    usable = np.empty(lumas.shape, bool)
+    for i, key in enumerate(keys):
+        shadow, vegetation = aerial.masks(years[key], ground)
+        shadows[i], usable[i] = shadow, ~shadow & ~vegetation
+
+    dark = ~usable.any(axis=0)
+    masked = np.where(usable[:, None], rgbs, np.nan)
+    masked[0][:, dark] = 0.0                     # keeps nanmedian off an all-NaN pixel; overwritten right below
+    rgb = np.nanmedian(masked, axis=0).astype(np.float32)
+    brightest = np.take_along_axis(rgbs, np.argmax(lumas, axis=0)[None, None], axis=0)[0]
+    rgb[:, dark] = np.clip(brightest[:, dark] * _shadow_gain(lumas, shadows, ground), 0.0, 255.0)
+    return rgb, np.where(dark, WEAK_WEIGHT, 1.0).astype(np.float32)
+
+
+def drop_outliers(rgb: np.ndarray, weight: np.ndarray) -> np.ndarray:
+    """The weights again, 0 where the composite shows a car, a person or road paint instead of the ground.
+
+    A pixel more than OUTLIER_LUMA off the median of its 3.6 m window goes, and so does yellow paint. The middle of
+    a car fills more than half of that window, so the median there is the car and only its rim comes out as an
+    outlier: closing the mask over the same window drops the whole object, not a ring around it.
+    """
+    light = aerial.luma(rgb)
+    off = np.abs(light - ndimage.median_filter(light, size=OUTLIER_WINDOW, mode="nearest")) > OUTLIER_LUMA
+    off = ndimage.binary_closing(off, np.ones((OUTLIER_WINDOW, OUTLIER_WINDOW), bool))
+    return np.where(off | _yellow(rgb), 0.0, np.asarray(weight, np.float32)).astype(np.float32)
+
+
+def colour_map(rgb: np.ndarray, weight: np.ndarray, ground, margin_px: int) -> np.ndarray:
+    """The window's ground colour as the page reads it: uint8 (3, MAP_PX, MAP_PX) over the tile box.
+
+    A 2 m box filter over the kept ground pixels, building footprints filled from the nearest ground so a wall edge
+    does not bleed black, then sampled at the texel centres -- which sit on the box edges, so two neighbouring tiles
+    carry the same colour on their shared edge.
+    """
+    kept = np.where(np.asarray(ground, bool), np.asarray(weight, np.float32), 0.0)
+    total = ndimage.uniform_filter(kept, BOX, mode="nearest")
+    mean = np.stack([ndimage.uniform_filter(rgb[band] * kept, BOX, mode="nearest") for band in range(3)])
+    holes = total <= 0
+    mean = np.divide(mean, total, out=np.zeros_like(mean), where=~holes)
+    rows, cols = ndimage.distance_transform_edt(holes, return_distances=False, return_indices=True)
+    return np.clip(np.rint(sample_texels(mean[:, rows, cols], margin_px)), 0, 255).astype(np.uint8)
+
+
+def sample_texels(field: np.ndarray, margin_px: int) -> np.ndarray:
+    """`field` (2-D, or 3-D over bands) read at the MAP_PX x MAP_PX texel centres of the box inside the window.
+
+    The first and the last texel centre of either axis sit on the box edges (pitch 500 / 511 m over a 500 m box),
+    which is what makes the maps of two neighbouring tiles agree on their shared edge.
+    """
+    plane = field if field.ndim == 3 else field[None]
+    rows, cols = np.meshgrid(_centres(plane.shape[1], margin_px), _centres(plane.shape[2], margin_px), indexing="ij")
+    out = np.stack([ndimage.map_coordinates(band, (rows, cols), order=1, mode="nearest") for band in plane])
+    return out if field.ndim == 3 else out[0]
+
+
+def _centres(size: int, margin_px: int) -> np.ndarray:
+    """The MAP_PX texel-centre coordinates along one axis, in pixel-centre index space of a `size` px window."""
+    return np.linspace(margin_px - 0.5, size - margin_px - 0.5, MAP_PX)
+
+
+def _shadow_gain(lumas: np.ndarray, shadows: np.ndarray, ground: np.ndarray) -> float:
+    """How much brighter lit ground is than shaded ground in this window, over every year; 1 without shadow."""
+    lit = lumas[~shadows & ground]
+    shaded = lumas[shadows & ground]
+    if lit.size == 0 or shaded.size == 0:
+        return 1.0
+    median = float(np.median(shaded))
+    return float(np.median(lit)) / median if median > 0 else 1.0
+
+
+def _yellow(rgb: np.ndarray) -> np.ndarray:
+    """The pixels of road paint: hue in YELLOW_HUE with a saturation over YELLOW_SAT."""
+    high, low = rgb.max(axis=0), rgb.min(axis=0)
+    span = high - low
+    saturation = np.divide(span, high, out=np.zeros_like(span), where=high > 0)
+    hue = np.divide(60.0 * (rgb[1] - rgb[2]), span, out=np.full_like(span, -1.0), where=span > 0)
+    return (rgb[0] >= high) & (saturation > YELLOW_SAT) & (hue >= YELLOW_HUE[0]) & (hue <= YELLOW_HUE[1])
