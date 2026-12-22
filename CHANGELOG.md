@@ -14,6 +14,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-22 20:19` Das **Hauptmenü** besteht nur noch aus vier Kacheln, so bleibt die **Intro** dahinter sichtbar; Auto, Stil und Musik findest Du in der Pause und in den Einstellungen.
   - en: The **main menu** is now four tiles so the **Intro** behind it stays visible; car, style and music live in the pause menu and Settings.
+- `2026-12-22 18:08` Das **Debug-Panel** teilt in der Zeile **Bild** die Bildzeit auf (z. B. 31+18+17 ms): in die Schritte des Spiels, den Zeichenaufruf und den Rest. Ist das Panel höher als der Bildschirm, lässt es sich jetzt **scrollen**, so bleiben die Knöpfe unten erreichbar.
+  - en: The **debug panel**'s **frame** line now splits the frame time (e.g. 31+18+17 ms): the game's own steps, the render call and the rest. When the panel is taller than the screen it now **scrolls**, so the buttons at its bottom stay reachable.
 - `2026-12-22 19:01` Das **Intro** hat drei neue **Landmark**-Szenen: Die Kamera gleitet ohne Auto um die **Fridolinskapelle** und das Holzhaus **Winkelacker 10**, um den **LANDI-Turm**, den **DSM-Kamin** und den **Wasserturm**, um die **Reformierte Kirche** und die **Holzbrücke** — und **fliegt durch die gedeckte Holzbrücke**.
   - en: The **Intro** has three new **landmark** scenes: the camera glides around the **Fridolinskapelle** and the wood house **Winkelacker 10**, around the **LANDI tower**, the **DSM chimney** and the **water tower**, around the **Reformed church** and the **Holzbrücke** — and **flies through the covered wooden bridge**.
 - `2026-12-22 18:04` Das **Intro** zeigt neu auch die **Landschaft** selbst: Drei harte Schnitte zu ruhigen Drohnenblicken — vom Jurakamm mit weiter Sicht übers Fricktal, vom Hügel südlich des Sisslerfelds und aus dem **Wiesental** bei Sisseln — zusammen 15 Sekunden.
@@ -129,6 +131,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-22 20:49` An der **Fridolinsbrücke** zwischen Stein und Bad Säckingen liegen keine **grauen Scheiben** mehr auf dem Rhein, und der Strassenname **Fridolinsbrücke** steht auf der **Fahrbahn** statt gespiegelt im Wasser neben dem Pfeiler.
+  - en: At the **Fridolinsbrücke** between Stein and Bad Säckingen there are no more **grey discs** on the Rhine, and the street name **Fridolinsbrücke** now lies on the **deck** instead of mirrored on the water beside the pier.
 - `2026-12-22 17:07` Im **Intro** steht die **Ente** am Ende ihrer Fahrt beim **Smiley-Kreisel** wieder **auf der Strasse** und nicht mehr ein halber Meter darin.
   - en: In the **Intro** the **Duck** at the end of its drive by the **Smile roundabout** stands **on the road** again instead of half a metre sunk into it.
 - `2026-12-22 16:20` Das **Bodengitter** zeigt am **Brückenanfang** keine falschen roten Pfosten mehr: Wo die Fahrbahn auf eine Brücke übergeht, misst es gegen die Brücke statt gegen den Boden darunter.

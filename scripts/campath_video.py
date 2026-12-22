@@ -39,10 +39,10 @@ def frame_count(duration: float, fps: int) -> int:
     return math.ceil(duration * fps) + 1
 
 
-def ffmpeg_cmd(out: str, fps: int, crf: int) -> list[str]:
+def ffmpeg_cmd(out: str, fps: int, crf: int, preset: str = "slow") -> list[str]:
     """PNG frames on stdin -> H.264 yuv420p at exactly fps frames per second."""
     return ["ffmpeg", "-y", "-f", "image2pipe", "-framerate", str(fps), "-c:v", "png", "-i", "-",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", "slow",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", preset,
             "-movflags", "+faststart", out]
 
 

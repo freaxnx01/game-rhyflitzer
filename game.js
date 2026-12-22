@@ -4,7 +4,7 @@ import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, tree
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, gridItems, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
-import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from './debug.js';
+import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, frameSplitLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from './debug.js';
 import { edgeGaps, gapStats, gridSegments, stiltSegments, gapLine } from './groundgap.js';
 import { splitTiles } from './tiles.js';
 import { fogReach, sphereBeyond } from './fogcull.js';
@@ -132,7 +132,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractOrder, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
 import { ATTRACT_STILLS, stillsShown, stillAdvance, stillsHandover } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -2613,7 +2613,7 @@ function drawPage(g, page, date) {
 const decals = new THREE.Group(), signs = new THREE.Group(), marks = new THREE.Group();
 const STATION_SIGNS = [], STATION_NAMES = { stationStein: 'Bahnhof Stein-Säckingen', stationSisseln: 'Bahnhof Sisseln' };
 const nameTex = {};
-function streetNames() { for (const r of ROADS) { if (L && !/^(motorway|trunk|primary|secondary|tertiary)/.test(r.cls)) continue; if (!nameTex[r.n]) nameTex[r.n] = textTex(r.n, 1024, 128, null, 'rgba(245,239,224,.92)', '700 84px "Barlow Condensed", sans-serif'); const mat = new THREE.MeshBasicMaterial({ map: nameTex[r.n], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET }); for (let i = 0; i < r.pts.length - 1; i++) { const [x0, z0] = r.pts[i], [x1, z1] = r.pts[i + 1]; const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); if (L < 70) continue; const n = Math.max(1, Math.floor(L / 220)); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; const len = Math.min(r.w * 5, L * 0.6), wid = len / 8; const g = new THREE.PlaneGeometry(len, wid); g.rotateX(-Math.PI / 2); let ang = Math.atan2(dz, dx); if (Math.cos(ang) < 0) ang += Math.PI; g.rotateY(-ang); const m = new THREE.Mesh(g, mat); const mx = x0 + dx * t, mz = z0 + dz * t; m.position.set(mx, terrainH(mx, mz) + 0.09, mz); decals.add(m); } } } }
+function streetNames() { for (const r of ROADS) { if (L && !/^(motorway|trunk|primary|secondary|tertiary)/.test(r.cls)) continue; if (!nameTex[r.n]) nameTex[r.n] = textTex(r.n, 1024, 128, null, 'rgba(245,239,224,.92)', '700 84px "Barlow Condensed", sans-serif'); const mat = new THREE.MeshBasicMaterial({ map: nameTex[r.n], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: DECAL_DEPTH_OFFSET, polygonOffsetUnits: DECAL_DEPTH_OFFSET }); for (let i = 0; i < r.pts.length - 1; i++) { const [x0, z0] = r.pts[i], [x1, z1] = r.pts[i + 1]; const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); if (L < 70) continue; const n = Math.max(1, Math.floor(L / 220)); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; const len = Math.min(r.w * 5, L * 0.6), wid = len / 8; const g = new THREE.PlaneGeometry(len, wid); g.rotateX(-Math.PI / 2); let ang = Math.atan2(dz, dx); if (Math.cos(ang) < 0) ang += Math.PI; g.rotateY(-ang); const m = new THREE.Mesh(g, mat); const mx = x0 + dx * t, mz = z0 + dz * t; m.position.set(mx, RB.nameDecalY(r, mx, mz), mz); decals.add(m); } } } }
 function sign(txt, kind, px, py, faceDeg) { signW(txt, kind, ...W(px, py), faceDeg); }
 function signW(txt, kind, x, z, faceDeg) { const tex = kind === 'ch' ? textTex(txt, 512, 256, '#1c5fb0', '#ffffff', '700 120px "Barlow Condensed", sans-serif', '#ffffff') : textTex(txt, 512, 256, '#ffcc00', '#111111', '700 120px "Barlow Condensed", sans-serif', '#111111'); const g = new THREE.Group(); const board = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 0.08), [new THREE.MeshLambertMaterial({ color: 0x8a8f96 }), new THREE.MeshLambertMaterial({ color: 0x8a8f96 }), new THREE.MeshLambertMaterial({ color: 0x8a8f96 }), new THREE.MeshLambertMaterial({ color: 0x8a8f96 }), new THREE.MeshLambertMaterial({ map: tex }), new THREE.MeshLambertMaterial({ color: 0x8a8f96 })]); board.position.y = 2.4; const pole = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }); for (const s of [-0.9, 0.9]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.95, 6), pole); p.position.set(s, 1.475, -0.09); g.add(p); } g.add(board); g.position.set(x, groundH(x, z), z); g.rotation.y = faceDeg * Math.PI / 180; g.traverse(o => o.castShadow = true); signs.add(g); }   // #822: poles behind the 0.08 deep board, 5 cm under its top
 
@@ -7179,7 +7179,7 @@ window.__mm.duplicateTextures = () => { const seen = new Set(); let mb = 0; scen
 window.__mm.camStep = (dt, from) => { if (from) camPos.set(...from); stepCamera(dt); return window.__mm.cam(); };   // #102: one camera step from a given position (the loop's frames are too slow to catch an easing camera)
 window.__mm.look = () => ({ yaw: LOOKAT.st.yaw, pitch: LOOKAT.st.pitch, held: LOOKAT.id !== null });   // #1700: the drag-to-look offset, as the tests see it
 window.__mm.camPull = () => ({ ...CAM.pull });   // #777: the chase cam's eased pull-in state, read-only, for the test
-window.__mm.cam = () => { const l = camera.getWorldDirection(new THREE.Vector3()); return { view: camView, d: [camera.position.x - P.x, camera.position.y - P.y, camera.position.z - P.z], back: CAM.back, look: [l.x, l.y, l.z], near: camera.near, up: camera.up.toArray(), top: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray() }; };   // back/look: #65; up: #1676 (the cockpit view banks with the plane); top: #1700 (the camera's own up in the world, after the look offset)
+window.__mm.cam = () => { const l = camera.getWorldDirection(new THREE.Vector3()); return { view: camView, d: [camera.position.x - P.x, camera.position.y - P.y, camera.position.z - P.z], back: CAM.back, look: [l.x, l.y, l.z], near: camera.near, up: camera.up.toArray(), top: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray(), fov: camera.fov, viewOffset: camera.view?.enabled ? { x: camera.view.offsetX, y: camera.view.offsetY } : null }; };   // back/look: #65; up: #1676 (the cockpit view banks with the plane); top: #1700 (the camera's own up in the world, after the look offset); fov/viewOffset: #2460, read-only for the attract-capture test
 window.__mm.drive = () => ({ gas: P.gas, nitro: P.nitro, back: CAM.back });   // #535
 window.__mm.nitroTank = () => ({ on: nitroOn(), level: NITRO_S.tank.level, locked: NITRO_S.tank.locked, shown: !$('nitrorow').hidden });   // #657 test hook
 window.__mm.setNitroLevel = (l) => { NITRO_S.tank = { level: l, locked: l <= 0 }; };   // #657 test hook
@@ -10960,6 +10960,9 @@ function showDebug(on) { DEBUG.on = on; DEBUG.t = 0; $('debug').hidden = !DEBUG.
 function toggleDebug() { showDebug(!DEBUG.on); try { localStorage.setItem(DEBUG_STORE, DEBUG.on ? '1' : '0'); } catch (e) { /* private mode: the panel just is not remembered */ } }
 // #74: one <div> per panel line; the label is drawn by CSS ::before from data-label, so innerText and the copied text stay the bare values
 function debugLineEl(line) { const el = document.createElement('div'); const key = lineLabelKey(line); el.dataset.label = key ? tr(key) : ''; el.textContent = line; return el; }
+// #2200: the frame line's split -- the game's steps and the render call, eased over the last frames (frameSplitLine)
+const FRAME_SPLIT = { sim: 0, draw: 0 };
+function splitFrame(sim, draw) { FRAME_SPLIT.sim += (sim - FRAME_SPLIT.sim) * 0.05; FRAME_SPLIT.draw += (draw - FRAME_SPLIT.draw) * 0.05; }
 function debugTick() { if (!DEBUG.on || performance.now() - DEBUG.t < 250) return; DEBUG.t = performance.now(); for (const l of DEBUG.layers) l.tick(P.x, P.z); DEBUG.lines = DEBUG.sections.flatMap(fn => fn()); $('debugtext').replaceChildren(...DEBUG.lines.map(debugLineEl)); drawPostautoPanel(); drawCamPathPanel(); }
 function copyDebug() { const text = copyText(DEBUG.lines); if (!navigator.clipboard) { toast(tr('copyFailed')); return; } navigator.clipboard.writeText(text).then(() => toast(tr('copied')), () => toast(tr('copyFailed'))); }
 $('debug').addEventListener('click', copyDebug);
@@ -11089,7 +11092,7 @@ debugSection(() => [sizeLine(CAR_SIZE)]);   // #124: the size measured at build 
 debugSection(() => mapLines(WV.grid.GW, WV.grid.GD));   // #124
 debugSection(() => NET.role ? [`net: ${NET.role} · peers ${NET.link ? NET.link.peerIds().length : 0} · bad ${NET.bad} · offset ${Math.round(NET.offset ?? 0)} ms`] : []);   // #835 part c: the multiplayer counters
 const DEBUG_GPU_NAME = glRendererName(renderer.getContext());   // #655: read once, the name never changes
-debugSection(() => [fpsLine(DEBUG_FPS.fps, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory), screenLine(innerWidth, innerHeight, devicePixelRatio, renderer.getPixelRatio()), deviceLine(navigator.hardwareConcurrency, DEBUG_GPU_NAME)]);   // #1069: frame rate and memory, for phones; #655: screen and device
+debugSection(() => [frameSplitLine(DEBUG_FPS.fps, FRAME_SPLIT.sim, FRAME_SPLIT.draw, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory), screenLine(innerWidth, innerHeight, devicePixelRatio, renderer.getPixelRatio()), deviceLine(navigator.hardwareConcurrency, DEBUG_GPU_NAME)]);   // #1069: frame rate and memory, for phones; #655: screen and device
 debugSection(() => [gfxLine(GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms, LOAD_DONE.stages, STAGE2.mode === 'off' || !STAGE2.total ? undefined : STAGE2.doneMs ?? null), buildLine(window.GAME_VERSION || '0.0.0', BUILD_AT.modified)]);
 const BUILD_AT = { modified: null };   // version.js's Last-Modified: the deploy time of the running build (force-cache: the copy this page loaded, not a newer deploy)
 fetch('./version.js', { method: 'HEAD', cache: 'force-cache' }).then((r) => { BUILD_AT.modified = r.headers.get('last-modified'); }).catch(() => {});   // #2146: the active graphics profile and why
@@ -11382,7 +11385,7 @@ window.__mm.campath = {   // #875 builds on these
    effects: the tour's own vehicles, the camera, the layer switches and the dip to black between two scenes.
    Nothing here touches the player's car, the run or the stored choice -- the tour only ever runs while the main
    menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
-const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false, shots: null, shot: null, slip: null, slipAt: 0, cockpit: false };
+const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false, shots: null, shot: null, slip: null, slipAt: 0, cockpit: false, capture: null };
 scene.add(ATTRACT.group);
 for (const s of TOUR_SMOKE.pool) ATTRACT.group.add(s);   // #2393: the tyre smoke belongs to the tour, so the world fingerprint leaves it out like the tour's vehicles
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
@@ -11452,7 +11455,7 @@ function startAttract() {
 function stopAttract() {
   if (!ATTRACT.on) return;
   console.info('Attract tour: stopping, the world goes back to the main menu state.');
-  ATTRACT.on = false; ATTRACT.state = null; ATTRACT.scene = null; ATTRACT.ready = false;
+  ATTRACT.on = false; ATTRACT.state = null; ATTRACT.scene = null; ATTRACT.ready = false; ATTRACT.capture = null;
   freeAttractVehicles();
   setTourLayer('modern');
   clearAttractBand();
@@ -11760,6 +11763,12 @@ function stepAttract(dt) {
 // there with a view offset, so every shot has its vehicle above the buttons whatever the screen size
 function applyAttractBand(now) {
   const w = innerWidth, h = innerHeight, key = `${w}x${h}`;
+  if (ATTRACT.capture) {   // #2460: a video capture has no menu to leave a band for -- its own fov and (optional) horizontal shift instead
+    const { fov, shiftX } = ATTRACT.capture;
+    camera.fov = fov; camera.updateProjectionMatrix();
+    if (shiftX) camera.setViewOffset(w, h, Math.round(shiftX * w), 0, w, h); else camera.clearViewOffset();
+    return;
+  }
   if (ATTRACT.band && now - ATTRACT.band.at < 300 && ATTRACT.band.key === key) return;
   const logo = document.querySelector('#overlay .logo'), bar = document.querySelector('#overlay .bar');
   if (!logo || !bar) return;
@@ -11770,7 +11779,7 @@ function applyAttractBand(now) {
 }
 function clearAttractBand() { if (ATTRACT.band) camera.clearViewOffset(); ATTRACT.band = null; }
 function stepAttractScene(dt) {
-  if (ATTRACT.cockpit) clearAttractBand(); else applyAttractBand(performance.now());   // #2399: the cockpit shot sits full-frame -- with the band offset the cabin moves up while the HUD canvas stays put
+  if (ATTRACT.cockpit && !ATTRACT.capture) clearAttractBand(); else applyAttractBand(performance.now());   // #2399: the cockpit shot sits full-frame -- with the band offset the cabin moves up while the HUD canvas stays put; #2460: during a capture, route through applyAttractBand so its fov/shiftX still apply to the cockpit shot instead of a stale band getting cleared to centered
   const { state, action } = attractStep(ATTRACT.state, dt, { ready: ATTRACT.ready, runnable: attractRunnable });
   ATTRACT.state = state;
   if (action) runAttractAction(action);
@@ -11814,6 +11823,22 @@ window.__mm.attractGo = (id) => {
   ATTRACT.state = { ...ATTRACT.state, index, phase: 'dip', t: 0, placed: false, skipped: new Set() };
   ATTRACT.ready = false; ATTRACT.scene = null;
   return { scene: id, index };
+};
+// #2460: the tour's own playback order (modern, then future, then 1952), read-only -- attract_video.py renders in
+// this order so a scene appended to ATTRACT_SCENES is picked up without a script change; the layer rides along so
+// the renderer knows which scenes need a warm-up pass (A11) without a second, hand-kept copy of ATTRACT_SCENES
+window.__mm.attractOrder = () => attractOrder(ATTRACT_SCENES).map((s) => ({ id: s.id, layer: s.layer }));
+// #2460: a video capture has no menu band to dodge and needs a wider horizontal field for portrait Reels -- opts =
+// { fov, shiftX? } (shiftX a fraction of the width, via setViewOffset), applied on the next tick's applyAttractBand;
+// null clears it and puts the camera's own 62 fov (game.js:3457) and the menu band back
+window.__mm.attractCapture = (opts) => {
+  if (!opts) {
+    ATTRACT.capture = null; ATTRACT.band = null;
+    camera.fov = 62; camera.updateProjectionMatrix(); camera.clearViewOffset();
+    return { capture: null };
+  }
+  ATTRACT.capture = { fov: opts.fov ?? 62, shiftX: opts.shiftX ?? 0 };
+  return { capture: ATTRACT.capture };
 };
 
 // ---------- video studio (#2074) ----------
@@ -12099,7 +12124,7 @@ function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2S
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
   syncAttract();   // #2071: the tour follows the main menu -- started when it is up, stopped the moment anything else is
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); stepTourSmoke(dt);   /* #2393: stepped every frame, also after a scene ends, so puffs fade instead of freezing */ if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepWindsock(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); stepFogCull(dt); renderer.render(scene, camera); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); maybeClearGfxFlag(); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); stepTourSmoke(dt);   /* #2393: stepped every frame, also after a scene ends, so puffs fade instead of freezing */ if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepWindsock(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); stepFogCull(dt); const tDraw = performance.now(); renderer.render(scene, camera); splitFrame(tDraw - t0, performance.now() - tDraw); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); maybeClearGfxFlag(); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
