@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-22 12:41` Die **Einschnitte** enden überall sanft im Boden statt mit einer Stufe: die Bank hinter der Mauer hebt sich an jedem freien Ende über 12 m aus dem Boden, auch auf kurzen Stücken, die über ihre halbe Länge ansteigen. Enden an **Tunnel**, Haus oder Seitenstrasse bleiben wie sie waren, und die **Patrouille** meldet eine Stufe steiler als 1:1.
+  - en: The **cuttings** everywhere now end fading into the ground instead of with a step: the bench behind the wall rises over 12 m at every free end, on short pieces too, which fade over half their length. Ends against a **tunnel**, a house or a side street stay as they were, and the **patrol** reports a step steeper than 1:1.
 - `2026-12-21 17:54` Die **Fussgängerstreifen** sind im **Sonnenlicht** jetzt kräftig gelb statt blass buttergelb, und im Schatten bleiben sie gelb statt grünlich.
   - en: The **pedestrian crossings** are now a strong yellow in **sunlight** instead of a pale butter yellow, and in the shade they stay yellow instead of turning greenish.
 - `2026-12-21 15:27` Die **Fussgängerstreifen** sind jetzt **gelb** wie in der Schweiz, und sie liegen auf der gezeichneten Fahrbahn: am Brückenkopf der **Rudolf-Brun-Brücke** auf dem Deck statt unsichtbar darunter, an Kreuzungen ganz statt zerstückelt.
