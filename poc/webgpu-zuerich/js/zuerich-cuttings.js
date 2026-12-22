@@ -19,6 +19,8 @@ export const CUTTING = Object.freeze({
   smooth: 2,        // samples either side the floor and the top are averaged over
   houseGap: 0.5,    // m: no wall sample this close to a building footprint
   minWall: 0.3,     // m: a lower wall is neither drawn nor a collision ring
+  runIn: 12,        // m over which a listed run's top fades in from the ground at its first and last sample (#2123)
+  runInCuttings: Object.freeze(['25956729:-1:0']), // the cuttings the run-in applies to: the Wasserwerkstrasse one (#2123); the rest bake plain
   coping: 0.35,     // m the wall stands over the ground on top
   copingDepth: 0.4, // m the coping's top face reaches behind the wall
   ring: 0.4,        // m: thickness of the collision ring behind a wall
@@ -182,16 +184,35 @@ function cuttingsOnSide(lane, side, context) {
   // the sample before and after a run joins it where the run ended on a low bank, so the wall falls to the ground there instead
   // of ending as a block; where it ended on a dropped sample there is nothing to fall onto and the wall stops dead
   const reach = (k, step) => (dropped[k + step] === false ? k + step : k);
+  // #2123: the run-in (see runIn below): the ground at the wall's foot can read below the road's floor (a dip, a culvert), so the
+  // faded value is held to the floor like every top here is. A run keeps that ground per sample until its id is known.
+  const groundAtWall = (i) => heightAt(wall[i][0], wall[i][1]);
   return runsOf(bank, dropped).map(([start, end]) => {
     const from = reach(start, -1);
     const to = reach(end, 1);
     const pointsOf = [];
+    const grounds = [];
     for (let i = from; i <= to; i++) {
       const edge = i === from || i === to;
-      const top = Math.max(floors[i], edge ? heightAt(wall[i][0], wall[i][1]) : tops[i]);
-      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(top)]);
+      grounds.push(groundAtWall(i));
+      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i]))]);
     }
-    return { road: lane.road, hw, side, pts: pointsOf };
+    return { road: lane.road, hw, side, pts: pointsOf, grounds };
+  });
+}
+
+/**
+ * #2123: the run-in -- the top of a listed cutting fades in from the ground at the wall at its first and last sample to full over
+ * CUTTING.runIn m, no steeper than 0.7 m per m for a wall within it. The wall, the bench behind it and the lift liftAt gives all
+ * read the baked top, so all three rise out of the ground together; at a cutting's mouth the bench used to jump out within one
+ * sample and the clip left shards of it standing (the Milchbuck ramp, between portals 37 and 44).
+ */
+function fadeIn(cutting) {
+  const last = cutting.pts.length - 1;
+  cutting.pts = cutting.pts.map(([x, z, floor, top], i) => {
+    const ground = cutting.grounds[i];
+    const faded = Math.max(floor, ground + (top - ground) * Math.min(1, Math.min(i, last - i) * CUTTING.sample / CUTTING.runIn));
+    return [x, z, floor, round2(faded)];
   });
 }
 
@@ -201,7 +222,7 @@ function cuttingsOnSide(lane, side, context) {
  * a way that leaves the frame and comes back may appear as two), `buildings` their rings, `heightAt(x, z)` the 4 m terrain and
  * `tunnels` the tunnel index (#1590/#1940), whose tubes and hill portals are left out.
  */
-export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null }) {
+export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null, runInCuttings = CUTTING.runInCuttings }) {
   const lanes = roads.filter(isDrivable).map((road) => ({
     road: road.id, hw: halfWidth(road), pts: lineSamples(road.pts, CUTTING.sample).map((s) => [round2(s.x), round2(s.z)])
   })).filter((lane) => lane.pts.length >= 2);
@@ -214,6 +235,7 @@ export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null 
     const k = counts.get(key) ?? 0;
     counts.set(key, k + 1);
     cutting.id = `${key}:${k}`;
+    if (runInCuttings.includes(cutting.id)) fadeIn(cutting);
   }
   return out.map(({ id, road, hw, side, pts }) => ({ id, road, hw, side, pts }));
 }
