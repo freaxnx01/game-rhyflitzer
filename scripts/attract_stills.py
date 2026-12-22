@@ -11,7 +11,7 @@ exactly what the live tour shows a second later -- re-run it after a graphics ch
 A SwiftShader capture is flat and dark compared with the real renderer. Say so in the PR when the stills were taken
 without a GPU browser, so the operator can re-take them.
 
-plane-rhine is skipped unless --all is given: it is hand-framed, see HAND_FRAMED.
+All six stills are skipped unless --all is given: they are hand-framed, see HAND_FRAMED.
 """
 import argparse
 import base64
@@ -41,9 +41,10 @@ SHOTS = [
     ("cablecar-future", "cablecar-future", 3.5),
 ]
 
-# Hand-framed stills (framed by hand on the GPU browser, #2308: plane in the lower third, clear of the load box) — the
-# tour scene cannot frame their subject off-centre, so a re-run must not put the centred plane back. --all re-takes them too.
-HAND_FRAMED = {"plane-rhine"}
+# Hand-framed stills (framed by hand on the GPU browser, #2308, #2326: subject in the lower third, clear of the load
+# box, tour scene with a raised follow.look, see the #2326 spec) — the tour scene cannot frame their subject there, so
+# a re-run would put the covered framing back. --all re-takes them too.
+HAND_FRAMED = {"plane-rhine", "heli-holzbruecke", "train", "postauto-sisseln", "ente-1952", "cablecar-future"}
 
 
 def serve():
@@ -78,7 +79,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--width", type=int, default=1280, help="stored width in pixels (default 1280)")
     ap.add_argument("--all", action="store_true",
-                    help="also re-take the hand-framed stills, which puts the centred plane back")
+                    help="also re-take the hand-framed stills, which puts the covered framing back")
     args = ap.parse_args()
     shots = [s for s in SHOTS if args.all or s[0] not in HAND_FRAMED]
     OUT.mkdir(parents=True, exist_ok=True)
