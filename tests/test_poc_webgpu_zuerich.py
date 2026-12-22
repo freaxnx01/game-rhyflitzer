@@ -6,10 +6,10 @@ local SwiftShader (about one frame a second at the tiled page's load). The tests
 ones marked BOTH_BACKENDS also run on the WebGPU path (#1708): on https://poc.test, answered from the repo files by Playwright's routing
 (tests/poc_backends.py), a secure context. The WebGPU runs need the GPU browser and PW_GPU_LOCAL_CHECKS=1 (skipped otherwise, so
 the CI GPU runners leave them out) and fail at once on a
-fallback or software adapter or on a page that rendered through WebGL2; PW_ALLOW_SOFTWARE_GL=1 does not relax that.
+fallback or software adapter or on a page that rendered through WebGL2.
 
 A software renderer (SwiftShader, llvmpipe) fails every rendering test at once, so a run never falls back to it silently:
-set PW_CDP_ENDPOINT (GPU browser) or, knowingly, PW_ALLOW_SOFTWARE_GL=1 (local SwiftShader, about one frame a second).
+set PW_CDP_ENDPOINT (GPU browser); there is no software opt-out.
 """
 import io
 import json
@@ -151,7 +151,7 @@ def open_gate_page(page):
 
 
 def require_hardware_gl(page):
-    """Fails at once on a software renderer unless PW_ALLOW_SOFTWARE_GL=1 (see the module docstring)."""
+    """Fails at once on a software renderer (see the module docstring)."""
     problem = poc_backends.software_gl_problem(poc_backends.gl_renderer(page), os.environ)
     if problem:
         pytest.fail(problem, pytrace=False)

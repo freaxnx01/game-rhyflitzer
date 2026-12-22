@@ -5,7 +5,7 @@ a LAN http origin is not, so the page is opened on https://poc.test and every re
 by Playwright's routing (route_repo). No certificate, no server: the browser never reaches poc.test over the network.
 
 The guards return a message (or None) so the tests can pytest.fail with it and the tools can refuse with it:
-software_gl_problem on the WebGL2 path (PW_ALLOW_SOFTWARE_GL=1 relaxes it), adapter_problem and backend_problem on the WebGPU path
+software_gl_problem on the WebGL2 path (a software renderer is always refused), adapter_problem and backend_problem on the WebGPU path
 (nothing relaxes them: a fallback or software adapter, or a page that rendered through WebGL2, never counts as a WebGPU run).
 """
 import re
@@ -91,11 +91,11 @@ def page_url(backend, server, query=""):
 
 
 def software_gl_problem(renderer, env):
-    """Why a WebGL2 run on `renderer` must not proceed, or None. PW_ALLOW_SOFTWARE_GL=1 lets a software renderer through knowingly."""
-    if env.get("PW_ALLOW_SOFTWARE_GL") == "1" or not SOFTWARE.search(renderer or ""):
+    """Why a WebGL2 run on `renderer` must not proceed, or None. A software renderer is always refused, there is no opt-out."""
+    if not SOFTWARE.search(renderer or ""):
         return None
-    hint = "" if env.get("PW_CDP_ENDPOINT") else " (GPU browser not set: set PW_CDP_ENDPOINT or PW_ALLOW_SOFTWARE_GL=1)"
-    return f"software WebGL renderer {renderer!r}{hint}; set PW_ALLOW_SOFTWARE_GL=1 to run on it knowingly"
+    hint = "" if env.get("PW_CDP_ENDPOINT") else " (GPU browser not set: set PW_CDP_ENDPOINT)"
+    return f"software WebGL renderer {renderer!r}{hint}; run on the GPU browser"
 
 
 def adapter_problem(info):

@@ -1,7 +1,6 @@
 """WebGPU Zürich PoC on the GPU browser (#1551): the fps baseline the tiled version is held to, and the tiles checks that need a real GPU.
 
-GPU browser only (PW_CDP_ENDPOINT); skipped otherwise, and a software renderer fails at once (PW_ALLOW_SOFTWARE_GL=1 to run on it
-knowingly). The fps checks and the WebGPU path are hardware-bound and run only with PW_GPU_LOCAL_CHECKS=1 (the local direnv), so the
+GPU browser only (PW_CDP_ENDPOINT); skipped otherwise, and a software renderer fails at once. The fps checks and the WebGPU path are hardware-bound and run only with PW_GPU_LOCAL_CHECKS=1 (the local direnv), so the
 CI GPU runners skip them, as does the Badenerstrasse build budget (#1853); the teleport test is an expected failure until #1748. Run in the foreground. The page is served over LAN http, so it runs the WebGL2 path (?webgl=1): every fps number here is a
 WebGL2 number on the GPU browser's Vega 11. #1708: the Limmatquai fps check also runs on the WebGPU path (the routed https origin of
 tests/poc_backends.py), held to the same WebGL2 baseline; a fallback or software adapter fails it at once.

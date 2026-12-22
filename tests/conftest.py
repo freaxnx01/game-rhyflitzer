@@ -44,8 +44,8 @@ def _install_gpu_hook(config):
     if warning:
         config.issue_config_time_warning(pytest.PytestConfigWarning(warning), stacklevel=2)
     if endpoint is None:
-        if not gpu_browser.software_allowed(os.environ):   # no SwiftShader: a browser test without a GPU browser fails fast
-            BrowserType.launch = gpu_browser.blocked_launch(BrowserType.launch, gpu_browser.local_launch_reason(os.environ, warning))
+        # no SwiftShader, no opt-out: a browser test without a GPU browser fails fast
+        BrowserType.launch = gpu_browser.blocked_launch(BrowserType.launch, gpu_browser.local_launch_reason(os.environ, warning))
         return
     GPU["endpoint"], GPU["launch"] = endpoint, BrowserType.launch
     # the restart command belongs to the primary browser; a fallback that was chosen at start-up is not restarted
