@@ -1,4 +1,6 @@
-"""Zürich roof records from swissBUILDINGS3D (#1661 part 1): the CityGML line scan, the profile and the edge roles."""
+"""Zürich roof records from swissBUILDINGS3D (#1661 part 1): the line scan, the measurement and the sidecar."""
+import json
+
 import numpy as np
 import pytest
 import shapely
@@ -98,3 +100,38 @@ def test_RoofRecord_Names_Flat_Uncovered():
     assert RS.roof_record(BOX, flat_roof()) == ["flat"]
     assert RS.roof_record(BOX, slab(0, 0, 8, 5, lambda x, y: 10 + y)) is None            # 42 % covered
     assert RS.roof_record(BOX, slab(0, 0, 8, 12, lambda x, y: 10 + x * 0.5)) == ["gable", 4.0, "ggge"]
+
+
+# ---------------------------------------------------------------- assignment and the sidecar
+
+def test_TileRings_GameToLv95_KeepsVertexOrder(tmp_path):
+    tile = {"buildings": [{"id": 42, "ring": [[0, 0], [10, 0], [10, -10], [0, -10]]}]}
+    (tmp_path / "0_0.json").write_text(json.dumps(tile))
+    rings = RS.tile_rings(tmp_path, {"E": 1000, "N": 2000})
+    assert list(rings) == ["42"]
+    assert list(rings["42"].exterior.coords)[:3] == [(1000, 2000), (1010, 2000), (1010, 2010)]
+
+
+def test_Assign_TriangleOverTwoHouses_CountsForBothByOverlap_OutsideDropped():
+    rings = {"a": shapely.box(0, 0, 10, 10), "b": shapely.box(10, 0, 20, 10)}
+    over_both = np.array([[5, 0, 10], [15, 0, 10], [15, 10, 13.0]])
+    far_away = np.array([[100, 100, 10], [110, 100, 10], [110, 110, 13.0]])
+    assigned = RS.assign(rings, [over_both, far_away])
+    assert sorted(assigned) == ["a", "b"]
+    assert [overlap for _, overlap in assigned["a"]] == pytest.approx([12.5])
+    assert [overlap for _, overlap in assigned["b"]] == pytest.approx([37.5])
+
+
+def test_Records_OnlyMeasuredBuildings():
+    rings = {"a": BOX, "b": shapely.box(100, 100, 108, 112)}
+    assigned = {"a": gable_ns(), "b": slab(100, 100, 108, 105, lambda x, y: 10 + y - 100)}
+    assert RS.records(rings, assigned) == {"a": ["gable", 4.8, "egeg"]}
+
+
+def test_Sidecar_SortedKeysAndStats():
+    measured = {"77": ["gable", 4.8, "egeg"], "12": ["flat"], "5": ["hipped", 4.0, "eeee"]}
+    items = [{"id": "swissbuildings3d_3_0_2025_1091-41", "datetime": "2025-04-01T00:00:00Z", "sha256": "ab"}]
+    out = RS.sidecar(measured, items, buildings=9)
+    assert list(out["roofs"]) == ["12", "5", "77"]
+    assert out["source"] == {"collection": RS.COLLECTION, "items": items}
+    assert out["stats"] == {"buildings": 9, "listed": 3, "flat": 1, "gable": 1, "hipped": 1}

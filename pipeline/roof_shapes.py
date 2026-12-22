@@ -17,7 +17,10 @@ keeps the `posList` lines inside a `bldg:RoofSurface` reads the whole tile in 45
 """
 from __future__ import annotations
 
+import json
 import math
+from collections import Counter
+from pathlib import Path
 from typing import Iterator, NamedTuple
 
 import numpy as np
@@ -28,6 +31,7 @@ FLAT_SHARE = 0.7        # share of the roof area that must be flat for the whole
 STEEP_TILT = 55.0       # degrees: the steep lower stage of a mansard roof
 MANSARD_SHARE = 0.3     # share of the pitched area the steep faces must make for a mansard profile
 RISE = (1.0, 8.0)       # m: the ridge rise is clamped to this
+MIN_OVERLAP = 0.3       # m2: a triangle covering less of a footprint than this is not counted for it
 MIN_PLAN_AREA = 0.02    # m2: a triangle with a smaller plan outline is noise
 MIN_NZ = 0.05           # a face more vertical than this is a wall the data labels as roof
 MIN_COVER = 0.5         # share of the footprint the roof triangles must cover for the building to be listed
@@ -38,6 +42,8 @@ SHORT_EDGE = 1.5        # m: a shorter edge takes the role of its longer neighbo
 NARROW_EDGE = 2.0       # m: under this only the edge's midpoint is sampled, not 25/50/75 %
 EAVES_LEVEL = 0.2       # percentile of the pitched faces' lowest points that is the eaves level
 RIDGE_LEVEL = 0.95      # percentile of the faces' highest points that is the ridge
+
+COLLECTION = "ch.swisstopo.swissbuildings3d_3_0"
 
 
 class RoofFace(NamedTuple):
@@ -267,3 +273,58 @@ def _percentile(values, weights, share: float) -> float:
 
 def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
+
+
+# ---------------------------------------------------------------- all buildings of the frame
+
+
+def tile_rings(tiles_dir, origin: dict) -> dict[str, shapely.Polygon]:
+    """Every shipped building's footprint ring in LV95, keyed by its id: `E = x + origin.E`, `N = origin.N - z`.
+    The vertex order is the tile's own, so a record's roles line up with the ring the bake and the page read."""
+    rings: dict[str, shapely.Polygon] = {}
+    for path in sorted(Path(tiles_dir).glob("*.json")):
+        for building in json.loads(path.read_text()).get("buildings", []):
+            rings[str(building["id"])] = _lv95_ring(building["ring"], origin)
+    return rings
+
+
+def _lv95_ring(ring, origin: dict) -> shapely.Polygon:
+    return shapely.Polygon([(x + origin["E"], origin["N"] - z) for x, z in ring])
+
+
+def assign(rings: dict[str, shapely.Polygon], triangles) -> dict[str, list[tuple[RoofFace, float]]]:
+    """Every roof triangle handed to each building ring whose footprint it covers by at least MIN_OVERLAP m2, with
+    that overlap. A triangle over two houses counts for both: swisstopo's roofs do not stop at the OSM party wall."""
+    ids = list(rings)
+    tree = shapely.STRtree([rings[building_id] for building_id in ids])
+    assigned: dict[str, list[tuple[RoofFace, float]]] = {}
+    for vertices in triangles:
+        face = face_of(vertices)
+        if face is None:
+            continue
+        for index in tree.query(face.poly):
+            building_id = ids[index]
+            overlap = rings[building_id].intersection(face.poly).area
+            if overlap >= MIN_OVERLAP:
+                assigned.setdefault(building_id, []).append((face, overlap))
+    return assigned
+
+
+def records(rings: dict[str, shapely.Polygon], assigned) -> dict[str, list]:
+    """The roof record of every building whose roof could be measured; the others stay as they are today."""
+    measured = {}
+    for building_id, faces in assigned.items():
+        record = roof_record(rings[building_id], faces)
+        if record is not None:
+            measured[building_id] = record
+    return measured
+
+
+def sidecar(measured: dict[str, list], items: list[dict], buildings: int) -> dict:
+    """The sidecar document: where the roofs come from, how many were listed per shape, and the records by building id."""
+    names = Counter(record[0] for record in measured.values())
+    return {
+        "source": {"collection": COLLECTION, "items": items},
+        "stats": {"buildings": buildings, "listed": len(measured), **{name: names[name] for name in sorted(names)}},
+        "roofs": {building_id: measured[building_id] for building_id in sorted(measured)},
+    }
