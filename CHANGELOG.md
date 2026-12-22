@@ -119,6 +119,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-22 16:20` Das **Bodengitter** zeigt am **Brückenanfang** keine falschen roten Pfosten mehr: Wo die Fahrbahn auf eine Brücke übergeht, misst es gegen die Brücke statt gegen den Boden darunter.
+  - en: The **ground grid** no longer shows false red posts where a road runs onto a **bridge**: there it measures against the deck, not the ground under it.
 - `2026-12-22 14:57` Vom **Smiley-Kreisel** auf die **Sissle-Brücke** fällt die Strasse nicht mehr in eine **Senke**: Die Brücke beginnt auf ihrer gemessenen Höhe, und die kurze Zufahrt läuft gleichmässig vom Kreisel hinunter. Dasselbe gilt für weitere Brücken, deren Ende bis zu 3 m zu tief sass.
   - en: From the **Smile roundabout** onto the **Sissle bridge** the road no longer drops into a **dip**: the bridge starts at its measured height and the short approach runs evenly down from the roundabout. The same goes for other bridges whose end sat up to 3 m too low.
 - `2026-12-22 14:51` Fährst Du **rückwärts**, zeigt das Feld **Gang** neben dem Tacho jetzt **R** statt 1.

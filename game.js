@@ -11027,7 +11027,8 @@ const GGRID = { on: (() => { try { return localStorage.getItem(GGRID_STORE) === 
   grid: new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x8fd8e8, transparent: true, opacity: 0.55 })),
   posts: new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true })) };
 for (const o of [GGRID.grid, GGRID.posts]) { o.visible = false; o.frustumCulled = false; o.renderOrder = 9; scene.add(o); }
-const GGRID_H = { surf: (x, z) => WV.roadSurfaceAt(x, z), top: (x, z) => WV.roadTopAt(x, z), ground: (x, z) => WV.heightAt(x, z) };
+const GGRID_H = { surf: (x, z) => WV.roadSurfaceAt(x, z), top: (x, z) => WV.roadTopAt(x, z), ground: (x, z) => WV.heightAt(x, z),
+  beside: (x, z, top) => (WV.bridgeAt(x, z, top + 0.5) ? WV.groundAt(x, z, top + 0.5) : WV.heightAt(x, z)) };   // a ribbon running onto a bridge deck is measured against the deck, not the ground under it
 function hideGroundGrid() { GGRID.grid.visible = GGRID.posts.visible = false; GGRID.stats = null; GGRID.x = NaN; }
 function buildGroundGrid(x, z) {
   const edges = edgeGaps(x, z, GGRID_R, 0.5, GGRID_H), posts = stiltSegments(edges);
