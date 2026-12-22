@@ -451,6 +451,49 @@ def test_plattform_orbit_scene_runs(server):
         assert near < 20, f"the camera stays near the tower at t = {t}: {pos}"
 
 
+# #2429: the landmark scenes -- one 4.5 s camera-only orbit per shot, the shots starting at 0 / 4.5 / 9 s; the third
+# Stein shot is the flight through the covered Holzbruecke. Each row: the shot's building centre and orbit radius,
+# None standing for the bridge flight (checked on the deck instead of on a circle).
+LANDMARK_ORBITS = {
+    "landmarks-sisseln": [((1744, -425), 28), ((1965, -323), 24)],
+    "landmarks-industrie": [((1833, 628), 80), ((1065, 345), 135), ((1126, -94), 75)],
+    "landmarks-stein": [((-1178, 796), 42), ((-1182.4, -83.4), 60), None],
+}
+
+
+@pytest.mark.parametrize("scene", list(LANDMARK_ORBITS))
+def test_landmark_scenes_run_with_no_vehicle(server, scene):
+    """#2429: each landmark scene runs with no vehicle, is never marked failed, and the camera is at the right
+    landmark in every shot -- on its orbit circle around that shot's building, on the bridge deck in the flight.
+    The full world: the buildings and the Holzbruecke only exist there."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, scene)
+        state = page.evaluate("() => window.__mm.attract()")
+        drawn = {}
+        for k in range(len(LANDMARK_ORBITS[scene])):
+            t = 4.5 * k + 0.1                     # the shots start at 0 / 4.5 / 9 s
+            drawn[k] = page.evaluate(f"""() => {{ const d = window.__mm.attractDraw({t});
+              return {{ shot: window.__mm.attract().shot, cam: d.cam }}; }}""")
+        b.close()
+    assert state["scene"] == scene, state
+    assert state["vehicles"] == 0, f"no vehicle in the landmark shots: {state}"
+    assert state["failed"] == [], "the landmark scene is never marked failed"
+    for k, orbit in enumerate(LANDMARK_ORBITS[scene]):
+        cam = drawn[k]["cam"]
+        assert drawn[k]["shot"] == k, f"shot {k + 1} of {scene} starts at {4.5 * k} s: {drawn[k]}"
+        if orbit is None:                          # the flight: 2 m over the deck, on the centreline stretch
+            assert 4.8 <= cam[1] <= 6.0, f"{scene} shot 3 flies at y {cam[1]:.2f}, not over the deck: {cam}"
+            assert -1210 <= cam[0] <= -1140, f"{scene} shot 3 is off the bridge walkway: {cam}"
+        else:
+            (cx, cz), radius = orbit
+            near = math.hypot(cam[0] - cx, cam[2] - cz)
+            assert abs(near - radius) < 3, \
+                f"{scene} shot {k + 1} sits {near:.1f} m from the centre, not on the {radius} m orbit: {cam}"
+    assert errors == []
+
+
 # #2440: the landscape scene -- three hard-cut drone shots over the Jura ridge, the Sisslerfeld knoll and the meadow
 # valley, 5 s each; the ridge and the knoll are 3 km apart, so the cut between shots 1 and 2 moves the camera by
 # kilometres, and every shot floats high over the ground it looks down at.
