@@ -354,7 +354,9 @@ CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952"
 # x of the open river under the Sisseln bridge (road 52453787, abutments at 1287.5 and 1326.9): the bed lies 2-4 m under
 # the deck there. Over the two abutments the deck meets the bank (0.2-0.4 m over the ground at the east end), so a car
 # correctly on the deck is not 2 m over "the bed" -- only the river span can tell a deck from the river bed.
-SISSELN_DECK = (1292.0, 1316.0)
+# #2476 lifts the west bank road up to the abutment and the road-end band carries that ground about 10 m into the span
+# (0.3 m under the deck at x 1294, 0.9 m at 1297), so the open river starts at about x 1299 now.
+SISSELN_DECK = (1300.0, 1316.0)
 ON_ROAD = """() => {
   const out = [];
   for (let t = 0; t <= 7.0001; t += 0.5) {       // the shortest of the car scenes; attractDraw clamps to the track anyway
