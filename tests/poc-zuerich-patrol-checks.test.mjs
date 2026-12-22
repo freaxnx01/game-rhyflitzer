@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { sliceWorld, SLICE, MARGIN, expandBox } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
-import { heightAt, lampRoads, lampSpots, LAMP_SPACING } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { heightAt, lampRoads, lampSpots, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, levelWaterBodies, createKeepIndex, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
@@ -947,6 +947,29 @@ test('checkLamp_namedRoad_textNamesIt', () => {
 
 test('checkLamp_noRoadsNear_isClean', () => {
   assert.equal(checkLamp({ x: 50, z: 0 }, []), null);
+});
+
+// #2057: the depth rule shared by checkLamp and lampSpots (lampDepth, zuerich-geom.js) -- pure geometry, so the
+// placement and the patrol cannot drift apart. Same members in the set as the patrol's old private one.
+test('lampDepth_spotInsideA6mRoad_isHalfWidthMinusDistance', () => {
+  const worst = lampDepth({ x: 50, z: 2.5 }, [straightRoad({ w: 6 })]);
+  assert.ok(worst && Math.abs(worst.depth - 0.5) < 1e-9, JSON.stringify(worst));
+  assert.ok(worst.road && worst.road.cls === 'residential', 'the blocking road travels with the depth');
+});
+
+test('lampDepth_footwayAndBridgeRoad_giveNoDepth', () => {
+  const footway = { id: 3, cls: 'footway', w: 4, pts: [[0, 0], [100, 0]] };
+  const bridge = { id: 7, cls: 'secondary', w: 8, pts: [[0, 0], [100, 0]], bridge: true };
+  assert.equal(lampDepth({ x: 50, z: 0 }, [footway, bridge]), null);
+  assert.equal(UNDRIVABLE.has('footway'), true);
+  assert.equal(LAMP_ON_ROAD, 0.3);
+});
+
+test('lampDepth_twoOverlappingRoads_theDeeperOneWins', () => {
+  const shallow = { id: 5, cls: 'residential', w: 6, pts: [[0, 0], [100, 0]] };     // half 3 m, 2 m away: depth 1 m
+  const deep = { id: 6, cls: 'residential', w: 10, pts: [[0, 1], [100, 1]] };       // half 5 m, 1 m away: depth 4 m
+  const worst = lampDepth({ x: 50, z: 2 }, [shallow, deep]);
+  assert.ok(worst && Math.abs(worst.depth - 4) < 1e-9 && worst.road === deep, JSON.stringify(worst));
 });
 
 test('thresholds_lamp_namesTheIssue', () => {

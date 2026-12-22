@@ -18,6 +18,14 @@ const LAMP_CLASSES = new Set([
 // How far the lamp post stands off the edge of the carriageway.
 const LAMP_VERGE = 1.2;
 
+// Classes no car drives on, so no lamp stands on their ribbon either (#2057 moved the set here from the patrol checks,
+// so placement and patrol share one rule).
+export const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
+
+// m a lamp foot may stand inside a road ribbon: more and it stands on the road (post foot radius 0.13 m, #1870). The
+// patrol's THRESHOLDS.lamp reads the same constant, so there is one number for the check and the placement (#2057).
+export const LAMP_ON_ROAD = 0.3;
+
 // m between lamp posts along a lit road (zuerich-roads.js).
 export const LAMP_SPACING = 30;
 
@@ -31,6 +39,39 @@ export function lampRoads(roads, bridges) {
     const piece = bridges.pieceFor(road);
     return piece ? { ...road, pts: piece.pts, w: Math.max(road.w - LAMP_OFFSET_ROOM, 0) } : road;
   });
+}
+
+// m from (x, z) to the nearest point of the polyline `pts` ([x, z] pairs).
+function distanceToPolyline(x, z, pts) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1];
+    const [bx, bz] = pts[i];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+  }
+  return best;
+}
+
+/**
+ * #2057: how deep `spot` stands inside the drawn ribbon of a drivable ground road of `roads` -- the worst of
+ * `max(w || 4, 2.5) / 2 - distance to the centre line`, the same width rule roadRibbon draws with, so the distance
+ * to the centre line is the ribbon test without building the ribbon. A bridge (a deck, not the ground) and UNDRIVABLE
+ * classes do not count. `{ depth, road }` of the road that reaches deepest, or null beside every such road. The
+ * patrol's checkLamp measures with it and lampSpots drops spots by it, so placement and patrol cannot drift apart.
+ */
+export function lampDepth(spot, roads) {
+  let worst = null;
+  for (const road of roads) {
+    if (road.bridge || UNDRIVABLE.has(road.cls)) continue;
+    const half = Math.max(road.w || 4, 2.5) / 2;
+    const depth = half - distanceToPolyline(spot.x, spot.z, road.pts);
+    if (!worst || depth > worst.depth) worst = { depth, road };
+  }
+  return worst;
 }
 
 /**

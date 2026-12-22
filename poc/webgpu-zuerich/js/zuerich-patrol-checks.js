@@ -3,7 +3,7 @@
 // level, the deck ends (zuerich-bridges.js), the road ribbons (zuerich-roads.js) and the car's own simulation -- and gives a
 // finding { kind, id, x, z, value, text } where it is off by more than its threshold. Pure: no three.js, no DOM.
 import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js';
-import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
+import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
 import { lineSamples } from './zuerich-tunnels.js';
@@ -50,7 +50,7 @@ export const THRESHOLDS = {
   bridgeStep: 0.4,   // m between a deck end and the road or deck it meets
   road: 1.5,         // m between a road ribbon and the drawn ground
   tunnelRoad: 10,    // m from a portal a drawn line may still run in a tube (#1590: the mouth, where the ribbon belongs)
-  lamp: 0.3,         // m a lamp foot may stand inside a road ribbon (post foot radius 0.13 m, zuerich-roads.js, #1870)
+  lamp: LAMP_ON_ROAD,    // m a lamp foot may stand inside a road ribbon (post foot radius 0.13 m, zuerich-roads.js, #1870; #2057: the shared constant)
   fall: 1.0,         // m the car drops between leaving the ground and landing
   sunk: 1.0,         // m the drawn ground stands over the car
   roof: 0.3,         // m the roof's lowest point stands over the walls' lowest top
@@ -79,7 +79,6 @@ const LANDED = 0.05;
 const VIEW_DISTANCE = 15;        // m from the object a viewpoint likes to stand
 const VIEW_REACH = 45;           // m: roads further away give no viewpoint
 const VIEW_STEP = 2;             // m between the road points a viewpoint is picked from
-const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
 const TUBE_STEP = 10;            // m between the samples of a line that are tested against the tunnels
 const TUBE_WINDOW = 10;          // m of the line around a sample whose share in a tube decides
 const TUBE_SHARE = 0.5;          // of that window in the tube: the line runs in it (zuerich-rail.js TUNNEL_SHARE)
@@ -384,35 +383,15 @@ export function checkRoad(road, { ground, mesh }) {
   };
 }
 
-// m from (x, z) to the nearest point of the polyline `pts` ([x, z] pairs).
-function distanceToPolyline(x, z, pts) {
-  let best = Infinity;
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, az] = pts[i - 1];
-    const [bx, bz] = pts[i];
-    const dx = bx - ax;
-    const dz = bz - az;
-    const len2 = dx * dx + dz * dz;
-    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
-    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
-  }
-  return best;
-}
-
 /**
- * #1870: a lamp post (`spot`, zuerich-geom.js lampSpots) standing on the drawn ribbon of any of `roads` -- not only the road
- * it was placed for (most hits are a lamp beside road A landing on road B at a junction). Bridges and UNDRIVABLE classes
- * (footway, steps, path, cycleway) are not roads here; the width is the same rule roadRibbon draws with, so the distance to
- * the centre line is the ribbon test without building the ribbon. The road whose ribbon reaches deepest wins.
+ * #1870: a lamp post (`spot`, zuerich-geom.js lampSpots) standing on the drawn ribbon of any of `roads` -- not only
+ * the road it was placed for (most hits are a lamp beside road A landing on road B at a junction). Bridges and
+ * UNDRIVABLE classes (footway, steps, path, cycleway) are not roads here; #2057: the depth itself is lampDepth
+ * (zuerich-geom.js), the same rule lampSpots drops spots by, so the check and the placement cannot drift apart.
+ * The road whose ribbon reaches deepest wins.
  */
 export function checkLamp(spot, roads) {
-  let worst = null;
-  for (const road of roads) {
-    if (road.bridge || UNDRIVABLE.has(road.cls)) continue;
-    const half = Math.max(road.w || 4, 2.5) / 2;
-    const depth = half - distanceToPolyline(spot.x, spot.z, road.pts);
-    if (!worst || depth > worst.depth) worst = { depth, road };
-  }
+  const worst = lampDepth(spot, roads);
   if (!worst || worst.depth <= THRESHOLDS.lamp) return null;
   const { depth, road } = worst;
   const name = road.n ? ` (${road.n})` : '';
