@@ -94,6 +94,30 @@ def test_EdgeRoles_RowHouse_PartyWallsAreGable_DormerIgnored():
     assert RS.edge_roles(BOX, gable_ns() + dormer) == "egeg"
 
 
+def valley():
+    """A roof running up to every wall -- the low point is the middle, so no wall carries eaves."""
+    low = (5.0, 5.0, 10.0)
+    corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+    pairs = []
+    for i in range(4):
+        (ax, ay), (bx, by) = corners[i], corners[(i + 1) % 4]
+        face = RS.face_of(np.array([[ax, ay, 14.0], [bx, by, 14.0], low], float))
+        pairs.append((face, face.poly.area))
+    return pairs
+
+
+def test_EdgeRoles_ShortEdgeTakesLongerNeighboursRole():
+    clipped = shapely.Polygon([(0, 0), (8, 0), (8, 11), (7, 12), (0, 12)])   # a 1.4 m cut corner
+    assert RS.edge_roles(clipped, gable_ns()) == "eggeg"
+
+
+def test_RoofRecord_BigRing_NoEavesEdge_NotListed():
+    big_ring = shapely.Point(4, 6).buffer(5, quad_segs=12)                   # 48 vertices
+    assert len(list(big_ring.exterior.coords)) - 1 > RS.MAX_RING
+    assert RS.roof_record(big_ring, gable_ns()) is None
+    assert RS.roof_record(shapely.box(0, 0, 10, 10), valley()) is None
+
+
 def test_RoofRecord_Names_Flat_Uncovered():
     assert RS.roof_record(BOX, gable_ns()) == ["gable", 4.8, "egeg"]
     assert RS.roof_record(BOX, mansard_ns()) == ["gambrel", 4.5, "egeg", 3.0]
