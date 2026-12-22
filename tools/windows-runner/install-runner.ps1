@@ -37,6 +37,16 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is much faster without the progress bar on 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# #2423: when Windows PowerShell 5.1 is started from PowerShell 7 (elevated via a pwsh-associated "Run with PowerShell"),
+# 5.1 inherits pwsh's PSModulePath and tries to load Microsoft.PowerShell.Security from pwsh's install, which fails
+# ("ConvertTo-SecureString ... the module could not be loaded"). Reset to the Machine value plus the user's 5.1 modules
+# folder before the first Microsoft.PowerShell.Security cmdlet (Set-RunnerUser's ConvertTo-SecureString).
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    $machineModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+    if (-not $machineModulePath) { $machineModulePath = "$env:windir\System32\WindowsPowerShell\v1.0\Modules" }
+    $env:PSModulePath = $machineModulePath + ';' + "$HOME\Documents\WindowsPowerShell\Modules"
+}
+
 # Pinned downloads (SHA-256 checked). Keep PlaywrightVersion equal to PLAYWRIGHT_VERSION in .github/workflows/tests.yml.
 $RunnerUser = 'ghrunner'
 $Root = 'C:\gh-runner'
@@ -154,12 +164,46 @@ function Install-Hooks {
     return (Join-Path $hooks 'job-started.ps1')
 }
 
+function Reset-Instance([int]$Index) {
+    # #2423: re-install without config.cmd remove (which hangs on a hidden token prompt when no --token is given).
+    # Stop the service, sc.exe delete it, stop leftover runner processes, delete the dir. --replace takes over the
+    # GitHub entry by name.
+    $dir = Join-Path $Root "$Index"
+    $name = "gpu-desktop-$Index"
+    $svc = "actions.runner.$(Get-RunnerSuffix).$name"
+    if (-not (Remove-RunnerService $svc)) { throw "Could not remove service $svc; $dir is left in place. Stop the job or reboot, then re-run." }
+    Stop-RunnerProcesses $dir
+    if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Remove-RunnerService([string]$ServiceName) {
+    # Returns $true when the service is gone afterwards; a failure is reported, never swallowed (the caller keeps the folder then).
+    $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if (-not $service) { return $true }
+    Write-Host "Removing service $ServiceName"
+    try { Stop-Service -InputObject $service -Force -ErrorAction Stop } catch { Write-Warning "Stopping $ServiceName failed: $($_.Exception.Message)" }
+    $output = & sc.exe delete $ServiceName 2>&1
+    if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
+        Write-Warning "Service $ServiceName is still registered after sc.exe delete: $output"
+        return $false
+    }
+    Write-Host "Removed service $ServiceName"
+    return $true
+}
+
+function Stop-RunnerProcesses([string]$Dir) {
+    Get-Process -Name 'Runner.Listener','Runner.Worker' -ErrorAction SilentlyContinue | Where-Object {
+        $p = $null; try { $p = $_.Path } catch { }
+        $p -and $p -like "$Dir\*"
+    } | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
 function Install-Instance([int]$Index, [string]$Zip, [string]$Password, [string]$Hook) {
     $dir = Join-Path $Root "$Index"
     $name = "gpu-desktop-$Index"
     $port = $BasePort + $Index
     Write-Host "Setting up runner $name (Chromium debug port $port)"
-    if (Test-Path -LiteralPath (Join-Path $dir '.runner')) { Remove-Instance $Index $null }
+    if (Test-Path -LiteralPath (Join-Path $dir '.runner')) { Reset-Instance $Index }
     Protect-Directory $dir 'M'
     Expand-Archive -Path $Zip -DestinationPath $dir -Force
     Push-Location $dir
@@ -182,12 +226,20 @@ function Remove-Instance([int]$Index, [string]$Token) {
     $dir = Join-Path $Root "$Index"
     if (-not (Test-Path -LiteralPath $dir)) { return }
     Write-Host "Removing runner gpu-desktop-$Index"
-    Push-Location $dir
-    try {
-        $tokenArguments = @()
-        if ($Token) { $tokenArguments = @('--token', $Token) }
-        if (Test-Path -LiteralPath (Join-Path $dir '.runner')) { & (Join-Path $dir 'config.cmd') remove @tokenArguments | Out-Null }   # also stops and uninstalls the service
-    } finally { Pop-Location }
+    $name = "gpu-desktop-$Index"
+    $svc = "actions.runner.$(Get-RunnerSuffix).$name"
+    if ($Token) {
+        if (Test-Path -LiteralPath (Join-Path $dir '.runner')) {
+            Push-Location $dir
+            try {
+                & (Join-Path $dir 'config.cmd') remove --token $Token
+            } finally { Pop-Location }
+        }
+    } else {
+        if (-not (Remove-RunnerService $svc)) { Write-Warning "Keeping $dir because $svc could not be removed."; return }
+        Write-Host "No remove token: service and folder deleted; remove gpu-desktop-$Index in the GitHub UI (Settings, Actions, Runners)."
+    }
+    Stop-RunnerProcesses $dir
     Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
@@ -204,6 +256,23 @@ function Invoke-Install {
     $download = Join-Path ([IO.Path]::GetTempPath()) ('runner-setup-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $download | Out-Null
     try {
+        # #2423: stop running instances before touching shared files. pip cannot replace Playwright while a job holds
+        # node.exe (the Playwright driver), and Set-RunnerUser resets the runner user's password (a still-running service
+        # would not come back). A job in flight is aborted and will be re-run by the next dispatch.
+        $existing = Get-Service -Name $ServiceFilter -ErrorAction SilentlyContinue
+        if ($existing) {
+            foreach ($service in $existing) { Stop-Service -InputObject $service -Force -ErrorAction SilentlyContinue }
+            Write-Host "Stopped existing runner services; a job in flight is aborted and will be re-run."
+        }
+        # node.exe is Playwright's driver (Python site-packages) or a job's own; chrome.exe comes from the browser cache or a job
+        $processDirs = @{ 'node' = @('C:\Program Files\Python312\*', "$Root\*"); 'chrome' = @("$BrowsersPath\*", "$Root\*") }
+        foreach ($procName in $processDirs.Keys) {
+            Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object {
+                $p = $null; try { $p = $_.Path } catch { }
+                $patterns = $processDirs[$procName]
+                $p -and @($patterns | Where-Object { $p -like $_ }).Count -gt 0
+            } | Stop-Process -Force -ErrorAction SilentlyContinue
+        }
         $password = New-RandomPassword
         Set-RunnerUser $password
         Install-Prerequisites $download

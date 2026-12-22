@@ -232,6 +232,26 @@ test('buildTile_yieldsPerStage', () => {
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
+// #2378: the markings stage draws the Velostreifen lines after the crossings -- a `bike-lane` group on the ribbon the roads
+// stage drew, one `bike-lane-lines` mesh on the shared crossing material. A tile whose roads carry no cycle mark gets none.
+test('buildTile_cycleRoads_getABikeLaneGroup', () => {
+  const materials = stubCache();
+  const group = build('1_1', materials, ['roads', 'markings']);
+  const names = group.children.map((child) => child.name);
+  assert.ok(names.includes('bike-lane'), `${names}: no bike-lane group`);
+  const lane = group.children.find((child) => child.name === 'bike-lane');
+  assert.deepEqual(lane.children.map((mesh) => mesh.name), ['bike-lane-lines']);
+  assert.equal(lane.children[0].material.key, 'crossing', 'the shared crossing material, so the yellow tuning reaches the lines');
+  assert.ok(materials.keys().includes('crossing'));
+
+  const tile = view.tile('1_1');
+  const bare = { ...tile, data: { ...tile.data, roads: tile.data.roads.filter((road) => !(road.mark || '').startsWith('cycle')) } };
+  const steps = buildTile(bare, view, stubCache(), ['roads', 'markings'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  assert.ok(!step.value.children.some((child) => child.name === 'bike-lane'), 'a bike-lane group without cycle roads');
+});
+
 // #1590: the frame's tunnels are global, like the water -- the view answers them and every tile builds the pieces meeting its box.
 // Tile 0_2 holds the Ulmbergtunnel's tube and its southwestern portal. #1940: the portal walls come from the baked portals, which
 // tools/portals.mjs writes from the tiles; here they are built over the fixture's own terrain.

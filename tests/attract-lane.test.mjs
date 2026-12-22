@@ -67,6 +67,35 @@ const lateral = (x, z, centre, yaw) => (x - centre[0]) * -Math.sin(yaw) + (z - c
 
 const vehicleTrack = (id) => buildTrack(parseCamPath(TRACKS.scenes[id].vehicle).path);
 
+// ---------- the coupé drift scene's driving shots (#2393) ----------
+// A11: the spin shot is exempt -- the 25-degree heading rule fails while the car rotates on the handbrake. Shots 1
+// and 2 run on the 8 m Eikerstrasse (374737894) at width / 4 right of the centreline, so the window holds. The exit
+// shot runs on the 5.5 m Lampet road (30804169) with the scouted, approved points (A12, not re-tuned): they sit
+// 2.0 m right of the centreline, 0.36 of that narrow road's width, so its window is a touch wider than the 8 m road's.
+const COUPE_SHOTS = [
+  ['approach', 0, LANE],
+  ['chase', 1, LANE],
+  ['exit', 3, { min: 0.18, max: 0.40 }],
+];
+
+for (const [name, index, lane] of COUPE_SHOTS) {
+  test(`ShotLaneTest_coupe-drift_${name}_RightLaneOfTheRoad`, () => {
+    const shot = TRACKS.scenes['coupe-drift'].shots[index];
+    const track = buildTrack(parseCamPath(shot.vehicle).path);
+    let found = 0;
+    for (let t = 0; t <= track.duration + 1e-9; t += 0.1) {   // a shot lasts only 3-3.5 s, so it needs the finer step to find 20 samples
+      const at = sampleTrack(track, Math.min(t, track.duration));
+      const hit = roadUnder(at.x, at.z, at.yaw);
+      if (!hit) continue;
+      found++;
+      const share = lateral(at.x, at.z, pointAlong(hit.road.pts, hit.near.t), at.yaw) / hit.road.w;
+      assert.ok(share >= lane.min && share <= lane.max,
+        `coupe-drift ${name} at ${t.toFixed(2)} s is ${share.toFixed(3)} of road ${hit.road.id} (w ${hit.road.w} m) right of its centre`);
+    }
+    assert.ok(found >= 20, `coupe-drift ${name}: only ${found} samples found a road to measure against`);
+  });
+}
+
 for (const id of CAR_SCENES) {
   test(`LaneTest_${id}_RightLaneOfTheRoad`, () => {
     const track = vehicleTrack(id);

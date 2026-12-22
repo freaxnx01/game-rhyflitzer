@@ -12,11 +12,17 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-21 19:23` Im **Debug-Panel** zeigt der neue Knopf **Bodengitter**, wo der Boden unter den Fahrbahnrändern liegt: ein Drahtgitter auf dem Boden im Umkreis von 40 m und an jedem Fahrbahnrand ein farbiger Pfosten (grün bis 10 cm Abstand, gelb bis 30 cm, rot darüber), dazu die Zeile **Fahrbahnrand** mit dem Abstand beim Auto, im Mittel und am höchsten.
+  - en: In the **debug panel** the new **Ground grid** button shows where the ground lies under the road edges: a wire lattice on the ground within 40 m and a coloured post at every road edge (green up to 10 cm gap, yellow up to 30 cm, red beyond), plus a **road edge** line with the gap at the car, the mean and the highest.
 - `2026-12-21 16:43` Im **Venom-Cockpit** zeigt ein grünes **HUD** die Flugwerte: laufende Bänder für Geschwindigkeit, Höhe (m ü. M.) und Kurs, dazu **g-Kraft**, Steigrate und Gas als grüne Zahlen — und kein Wert steht doppelt. Ausserhalb des Cockpits und in der Super Cub verteilen sich die **Flugwerte** in kleinen Zellen am Bildrand: Kurs und Wind oben mittig, Höhe über Grund und Steigrate links, g-Kraft und Gas rechts.
   - en: In the **Venom cockpit** a green **HUD** shows the flight values: moving tapes for speed, altitude (m above sea level) and heading, plus **g-force**, vertical speed and throttle as green numbers — and no value appears twice. Outside the cockpit, and in the Super Cub, the **flight values** sit in small cells at the screen edges: heading and wind top centre, height over the ground and vertical speed left, g-force and throttle right.
 
 ### Changed
 
+- `2026-12-21 21:29` Jeder Eintrag im **☰ Touch-Menü** hat ein kleines **Icon** vor dem Text (Hupe 📯, Kamera 🎥, Landen 🛬, Reset ↺ …) in einer festen Spalte, und die Liste sieht frischer aus: etwas Abstand zwischen den Zeilen, ein dezenter Zeilenhintergrund und ein Druckeffekt. Lässt sich auf dem Tablet schneller überblicken.
+  - en: Every entry in the **☰ touch menu** now carries a small **icon** before the label (horn 📯, camera 🎥, land 🛬, reset ↺ …) in a fixed column, and the list looks a little fresher: more space between rows, a subtle row background and a pressed state. It reads at a glance on a tablet.
+- `2026-12-21 19:41` Eine **Rolle** lässt sich jetzt wie der **Looping** abbrechen: Mit <kbd>↑</kbd> oder <kbd>↓</kbd> während der Rolle geht die Nase sofort nach unten oder oben, und die Flügel richten sich auf. Erst nach dem Loslassen der Seitentaste rollt das Flugzeug wieder. Gilt für Super Cub und Venom.
+  - en: A **roll** can now be broken off like a **loop**: <kbd>↑</kbd> or <kbd>↓</kbd> mid-roll moves the nose down or up at once while the wings level. The plane only rolls again once the bank key has been let go. Applies to the Super Cub and the Venom.
 - `2026-12-21 12:11` Auf **schwachen Geräten** lädt die Welt schneller: der **Boden** mit Flussbett, Waldboden und **Bächen** ist vorberechnet und in deutlich kürzerer Zeit gebaut, die Welt sieht genau gleich aus.
   - en: On **slow devices** the world loads faster: the **ground** with its riverbed, forest floor and **streams** is precomputed and built in much less time, and the world looks exactly the same.
 - `2026-12-21 12:01` Auf **schwachen Geräten** und langsamen Leitungen geht das Laden schneller: die **Kartendaten** (Welt, Gelände, vorberechnete Teile) kommen **gleichzeitig** statt nacheinander, und die **3D-Grafikbibliothek** wird sofort angefordert.
@@ -47,6 +53,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Added
 
+- `2026-12-21 19:19` Das **Intro** startet jetzt mit einer neuen Szene: Ein oranger **Rhy Coupé** fährt die Eikerstrasse hinab und dreht am Lampet eine **Handbremskehre** mit **Reifenqualm** — gezeigt in vier harten Kameraschnitten.
+  - en: The **Intro** now opens with an orange **Rhy Coupé** on the Eikerstrasse and the Lampet hairpin: four camera cuts and a **handbrake turn** with tyre smoke.
 - `2026-12-21 19:13` Mit <kbd>J</kbd> → **„Super Cub (startbereit)“** oder **„Venom (startbereit)“** sitzt Du sofort im Flugzeug auf der Piste, gegen den Wind ausgerichtet und bereit zum Start. Das Auto bleibt am Flugplatz stehen.
   - en: <kbd>J</kbd> → **"Super Cub (ready for take-off)"** or **"Venom (ready for take-off)"** puts you straight into the plane on the runway, facing into the wind and ready to roll. The car waits at the airfield.
 - `2026-12-21 12:13` Im **Region-Editor** kannst Du nach dem Bauen **Dein eigenes Haus** auf der Karte anklicken und ihm Deine Farben geben: **Fassade**, **Fensterläden**, **Fensterrahmen** und **Garagentor**, die Farbe wahlweise mit der Pipette aus einem **Foto**. Die Farben reisen im Link mit und bleiben sonst auf Deinem Gerät — das Foto verlässt es nie.
@@ -93,10 +101,14 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-21 20:23` Das grüne **HUD** im Venom-Cockpit passt jetzt auch bei **Bildschirmskalierung** (z. B. 125 %) aufs Bild: Die Mitte sitzt über dem Visier, das Höhenband rechts ist nicht mehr abgeschnitten. Beim **Blick nach hinten** (<kbd>B</kbd>) und beim Umschauen mit der Maus ist das HUD ausgeblendet.
+  - en: The green **HUD** in the Venom cockpit now fits the picture with **display scaling** too (e.g. 125 %): its centre sits over the gunsight and the altitude tape on the right is no longer cut off. **Looking back** (<kbd>B</kbd>) or looking around with the mouse hides the HUD.
 - `2026-12-21 13:47` Die **Säule** beim Balkon des Holzhauses an der Winkelackerstrasse 10 in Sisseln **flackert** nicht mehr.
   - en: The **post** by the balcony of the wood house at Winkelackerstrasse 10 in Sisseln no longer **flickers**.
 - `2026-12-21 13:16` Auf **schwachen Geräten** (Grafik «leicht») liegt die **Fahrbahn** wieder auf dem Boden: Am **Smile-Kreisel**, in der Kurve der **Hauptstrasse** in Sisseln und überall sonst schwebten die Strassen bis zu einem halben Meter über der Wiese, jetzt trifft der Boden die Strassenränder wie bei Grafik «voll».
   - en: On **slow devices** (graphics "light") the **roads** lie on the ground again: at the **Smile roundabout**, on the bend of the **Hauptstrasse** in Sisseln and everywhere else they floated up to half a metre over the grass; the ground now meets the road edges as it does on "full" graphics.
+- `2026-12-21 12:16` Auf dem **Tablet** lässt sich das **☰ Menü** jetzt **scrollen**, auch die untersten Einträge sind erreichbar, und lange Beschriftungen **brechen um**, statt am Rahmen anzustossen.
+  - en: On a **tablet** the **☰ menu** now **scrolls**, the bottom entries can be reached, and long labels **wrap** instead of touching the frame.
 - `2026-12-20 22:46` Die **Wind-Tafel** am Flugplatz Schupfart ist kürzer und passt wieder ganz drauf: nur noch **Wind** und **Startrichtung** („Start nach Westen“), keine Pistennummer mehr.
   - en: The **wind board** at Schupfart airfield is shorter and fits again: just the **wind** and the **take-off direction** („Take off to the west“), no runway number any more.
 - `2026-12-20 21:52` In Sisseln kann man nicht mehr durch die **Info-Stelen** an den Dorfeingängen und den Mast der **Smiley-Geschwindigkeitsanzeige** fahren: Sie sind jetzt **fest** wie Häuser und Zäune.

@@ -95,8 +95,22 @@ export function barEntries(context, contextAction = null) {
   return label ? [{ action: 'context', cap: 'E', label, highlight: true }, ...core] : core;
 }
 
+// #2390: one icon per menu action, keyed by `action` so every context that lists it shows the same glyph.
+// Emoji are fine if they render on Android and iPad; an action without an entry here falls back to no icon (never a broken glyph).
+const MENU_ICONS = {
+  getOut: '🚪', getIn: '🚪', leaveHeli: '🚪', leaveTrain: '🚪', leavePlane: '🚪',
+  jump: '📍', camera: '🎥', land: '🛬', hover: '🛸',
+  switchLeft: '⇦', switchRight: '⇨', signalLeft: '⇦', signalRight: '⇨',
+  whistle: '📯', horn: '📯',
+  lights: '💡', hazard: '⚠️', autopilot: '🤖', navi: '🧭', heli: '🚁', pontoon: '🌉',
+  hideCar: '🙈', bounds: '⬚', borders: '🗺️', trip: '🧾',
+  reset: '↺', trainReset: '↺', planeReset: '↺',
+  style: '🎨', photo: '📷', mute: '🔇', record: '⏺',
+};
+
 export function menuEntries(context) {
-  return entriesFor(context).filter(e => e.touch === 'menu').map(e => ({ action: e.action, label: e.label, cmd: e.keys[0] }));
+  return entriesFor(context).filter(e => e.touch === 'menu')
+    .map(e => ({ action: e.action, label: e.label, cmd: e.keys[0], icon: MENU_ICONS[e.action] || '' }));
 }
 
 export function conflicts() {
