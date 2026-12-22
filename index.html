@@ -278,8 +278,10 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
    plays, and the player must be able to press a start button during that hold. */
 #overlay.loading:has(#attractstills.on) .bar{visibility:hidden}
 /* the dip to black between two tour scenes (#2249): fades both ways, so the layer switch and the vehicle placement
-   that happen in the black are never seen as a cut; lifting it fades the next scene in */
-#attractdip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s ease-out}
+   that happen in the black are never seen as a cut; lifting it fades the next scene in. z-index:-1 keeps it under the
+   whole menu inside #overlay's stacking context: as a plain positioned layer it covered the menu's unpositioned content
+   while the music switch's position:relative track still painted over it, so that switch alone stayed visible. */
+#attractdip{position:absolute;inset:0;z-index:-1;background:#000;opacity:0;pointer-events:none;transition:opacity .6s ease-out}
 #attractdip.on{opacity:1;transition:opacity .6s ease-in}
 /* #2071 the menu while the attract tour runs (game.js adds .touring): the scene shows between the logo and the bar and
    through the bar. The text slot keeps its place (the buttons never jump) but stays out of flow and clear until a
@@ -331,7 +333,8 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 #album{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:10px;text-align:left}#album h3{grid-column:1/-1;margin:0;font-size:16px}#album figure{margin:0}#album img,#album .empty::before{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:2px solid var(--ink)}#album .empty::before{content:'';border-style:dashed;opacity:.5}#album figcaption{font-size:13px}   /* #508 */
 /* #346 Worlds dialog: RaceSetup vocabulary -- sunken list well on the left, raised preview on the right, steel footer */
 #worlds{position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;gap:14px;padding:16px 24px 0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:radial-gradient(ellipse at center,rgba(28,31,38,.7),rgba(10,8,20,.95));color:var(--cream)}#worlds[hidden]{display:none}
-.ws-head{display:flex;align-items:baseline;gap:16px}
+.ws-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:16px}
+.ws-head>.btn{white-space:nowrap;margin-left:auto}   /* a phone: "‹ Zurück" stays on one line and drops under the title instead of running off the right edge */
 .ws-head h1{margin:0;font-family:Bungee,sans-serif;font-weight:400;font-size:clamp(28px,5vw,48px);color:var(--sun);transform:skewX(-8deg)}
 .ws-sub{flex:1;font-size:18px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l)}
 .ws-body{display:flex;gap:18px;flex:1;min-height:0}

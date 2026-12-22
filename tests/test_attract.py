@@ -632,6 +632,29 @@ def test_subpanel_stops_and_restarts_tour(server):
     assert errors == []
 
 
+def test_dip_stays_behind_the_whole_menu(server):
+    """The dip to black between two tour scenes (#2249) darkens the scene, not the menu: the logo and every button
+    stay drawn on top of it. It used to cover the menu's plain content while the music switch's position:relative
+    track painted over it, so only that switch floated through the black. Hit-testing follows paint order,
+    so the dip is made hit-testable and held at full black for the check."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server)
+        loaded(page)
+        page.wait_for_function(TOURING, timeout=60000)
+        on_top = page.evaluate("""() => {
+          const dip = document.getElementById('attractdip');
+          dip.style.transition = 'none'; dip.style.opacity = '1'; dip.style.pointerEvents = 'auto';
+          const top = (sel) => { const el = document.querySelector(sel), r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return hit === el || el.contains(hit) || `${hit?.id || hit?.tagName} at ${[r.left, r.top, r.width, r.height].map(Math.round)}`; };
+          return { logo: top('.logo h1'), cruise: top('#cruisebtn'), music: top('#musicbtn [data-i18n=setMusic]'),
+                   track: top('#musicbtn .sw-track'), settings: top('#settingsbtn') };
+        }""")
+        b.close()
+    assert all(v is True for v in on_top.values()), f"drawn under the dip: {on_top}"
+    assert errors == []
+
+
 def test_back_to_menu_restarts_tour(server):
     with sync_playwright() as p:
         b, page, errors, _ = boot(p, server)
