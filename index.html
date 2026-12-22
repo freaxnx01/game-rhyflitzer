@@ -131,7 +131,7 @@ body:has(#overlay:not([hidden])) #patrol,body:has(#worlds:not([hidden])) #patrol
 #debug{padding-right:36px;box-sizing:border-box;max-width:calc(100vw - 32px)}#debugtext>div{white-space:pre-wrap}#debughelp{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font:inherit;line-height:18px;color:#b6ff7a;background:#14171d;border:2px solid #3a404b;cursor:pointer}
 /* the open legend must not push the panel (and its ? button) off screen: the panel is a column capped at the room its anchor leaves (below),
    and the legend is the one part that gives, so it scrolls instead of the panel growing past the screen edge (#415, #439) */
-#debug{display:flex;flex-direction:column;max-height:calc(100vh - 236px - env(safe-area-inset-bottom,0px))}#debug[hidden]{display:none}#debugtext,#debuglinks,#debugjump,#debugcampath,#knockreset,#debuggrid{flex:none}#debuggrid[aria-pressed="true"]{border-color:#b6ff7a}
+#debug{display:flex;flex-direction:column;max-height:calc(100vh - 236px - env(safe-area-inset-bottom,0px));overflow-y:auto}#debug[hidden]{display:none}#debugtext,#debuglinks,#debugjump,#debugcampath,#knockreset,#debuggrid{flex:none}#debuggrid[aria-pressed="true"]{border-color:#b6ff7a}
 #debugcampath{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;white-space:normal}#debugcampath button{font:inherit;color:#8fd8e8;background:none;border:1px solid #3a404b;padding:1px 6px;cursor:pointer}
 @media (max-width:900px){#debug{max-height:calc(100vh - 166px - env(safe-area-inset-bottom,0px))}}
 @media (min-width:901px){#debug{max-width:min(508px,calc(50vw - 180px))}}   /* #965: stay left of the centred key toast (322 px wide at 1280) */

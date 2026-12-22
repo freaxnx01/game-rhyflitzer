@@ -437,6 +437,7 @@ SPY_OPEN = ("() => { window.__opened = []; window.open = (u, t, f) => { window._
 CLICK_NOW = """(sel) => {
   const el = document.querySelector(sel);
   if (!el || el.hidden || el.disabled) return 'missing-or-disabled';
+  el.scrollIntoView({ block: 'nearest' });   // #2200: the debug panel scrolls once it is taller than the screen
   const r = el.getBoundingClientRect();
   if (r.width <= 0 || r.height <= 0 || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return 'outside-viewport';
   const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
