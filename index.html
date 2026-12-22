@@ -313,8 +313,12 @@ html:not(.installed) #pausereload{display:none}   /* #1076 */
 /* four tiles in one centred row; the group tiles carry the ▸/▾ caret and a selected look while their sub-row is open */
 .tiles{display:flex;justify-content:center;flex-wrap:wrap;gap:16px}
 .tiles .btn{min-width:180px}
-#challengesbtn[aria-expanded=false]::after,#timebtn[aria-expanded=false]::after{content:" \25B8"}
-#challengesbtn[aria-expanded=true]::after,#timebtn[aria-expanded=true]::after{content:" \25BE"}
+/* the open/closed arrow is ::before moved behind the label (order), so ::after stays free for the NEW chip (#2051) */
+#challengesbtn,#timebtn{display:inline-flex;align-items:center;justify-content:center}
+#challengesbtn::before,#timebtn::before{order:2;margin-left:.35em}
+#challengesbtn[aria-expanded=false]::before,#timebtn[aria-expanded=false]::before{content:"\25B8"}
+#challengesbtn[aria-expanded=true]::before,#timebtn[aria-expanded=true]::before{content:"\25BE"}
+#challengesbtn::after,#timebtn::after{order:1}
 .tiles .btn[aria-expanded=true]{background:linear-gradient(#ffe27a,#ffc61a 45%,#ff9a1a);border-color:#fff2b8 #a04a00 #a04a00 #fff2b8}   /* the open tile reads as selected */
 /* one text-link row under the tiles: First steps · About · Settings */
 .links{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 18px;margin-top:10px}

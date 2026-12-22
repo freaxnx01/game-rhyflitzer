@@ -89,11 +89,15 @@ def test_a_new_child_gives_its_tile_a_chip(server):
         page.wait_for_function("() => !document.querySelector('#startbtn').disabled", timeout=T)
         chip = "() => document.querySelector('#challengesbtn').dataset.new || null"
         none = page.evaluate(chip)
+        look = """() => { const t = document.querySelector('#timebtn'); t.hidden = false; t.dataset.new = 'NEW'; const c = getComputedStyle(t, '::after'), a = getComputedStyle(t, '::before');
+            return { chip: c.content, arrow: a.content, chipFirst: +c.order < +a.order }; }"""
+        shown = page.evaluate(look)
         page.evaluate("() => { document.querySelector('#blitzbtn').dataset.new = 'NEW'; window.__mm.renderTiles(); }")
         marked = page.evaluate(chip)
         page.evaluate("() => { document.querySelector('#blitzbtn').hidden = true; window.__mm.renderTiles(); }")
         hidden_child = page.evaluate(chip)
         b.close()
+    assert shown["chip"] == '"NEW"' and shown["arrow"] in ('"\u25b8"', '"\u25be"') and shown["chipFirst"], shown   # the chip keeps its text next to the label, the arrow stays (open under the flat menu)
     assert (none, marked, hidden_child) == (None, "NEW", None), (none, marked, hidden_child)
     assert not errors, errors
 
