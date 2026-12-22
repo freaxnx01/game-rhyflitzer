@@ -350,6 +350,7 @@ test('slipSmokeRate_AtFortyDegrees_IsTheMaximum', () => {
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
 import { readFileSync } from 'node:fs';
 import { parseCamPath, buildTrack, sampleTrack } from '../campath.js';
+import { decodeMmh2 } from '../mmh2.js';
 
 const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
 // #2399: a camera may also be the cockpit view -- { "cockpit": true } is no path of its own, like a follow rule
@@ -585,6 +586,66 @@ test('attractTracks_PlattformOrbit_HalfOrbitAroundTheTowerWithoutVehicle', () =>
   const sweep = (angleOf(points[points.length - 1]) - angleOf(points[0]) + 360) % 360;
   assert.ok(Math.abs(sweep - 180) <= 5, `the orbit sweeps ${sweep.toFixed(1)} degrees, not half a round`);
   assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${track.duration} s`);
+});
+
+// ---------- the landscape views: three vehicle-less drone shots (#2440) ----------
+
+const LANDSCAPE_VIEWS = () => TRACKS.scenes['landscape-views'];
+
+test('attractTracks_LandscapeViews_ThreeCameraOnlyShotsSummingToTheScene', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'landscape-views');
+  const entry = LANDSCAPE_VIEWS();
+  assert.ok(entry, 'no landscape-views entry');
+  assert.equal(entry.vehicle, undefined, 'the landscape is the subject, no vehicle');
+  const shots = entry.shots;
+  assert.equal(shots.length, 3, 'the Jura ridge, the Sisslerfeld knoll and the meadow valley');
+  assert.deepEqual(shots.map((s) => s.seconds), [5, 5, 5]);
+  assert.equal(shots.reduce((sum, s) => sum + s.seconds, 0), scene.seconds, 'the shot seconds add up to the scene');
+  for (const [i, shot] of shots.entries()) {
+    assert.ok(!shot.vehicle, `shot ${i + 1} drives no vehicle`);
+    const read = parseCamPath(shot.camera);
+    assert.ok(read.path, `shot ${i + 1}: ${read.error}`);
+    assert.equal(read.path.region, 'hochrhein', `shot ${i + 1}`);
+    assert.ok(!shot.camera.follow && !shot.camera.aim, `shot ${i + 1}: the camera is its own path, no follow rule, no aim`);
+    const track = buildTrack(read.path);
+    assert.ok(Math.abs(track.duration - shot.seconds) <= 0.01, `shot ${i + 1}: ${track.duration} s, the shot lasts ${shot.seconds} s`);
+  }
+});
+
+test('attractTracks_LandscapeViews_EveryShotStaysHighAboveTheTerrain', () => {
+  // A11: the path y is absolute, so the clearance is guarded here against the terrain file (the browser test checks
+  // __mm.ground): every shot flies at least 25 m over the ground -- the lowest shot clears 39.8 m.
+  const { hdr, data } = decodeMmh2(readFileSync(new URL('../data/terrain_hochrhein.mmh', import.meta.url)));
+  const terrain = (x, z) => {   // bilinear on the row-major grid, as the game's realH (hochrhein-terrain.js)
+    const fx = (x - hdr.x0) / hdr.step, fz = (z - hdr.z0) / hdr.step;
+    const i = Math.max(0, Math.min(Math.floor(fx), hdr.w - 2)), j = Math.max(0, Math.min(Math.floor(fz), hdr.h - 2));
+    const tx = Math.min(Math.max(fx - i, 0), 1), tz = Math.min(Math.max(fz - j, 0), 1);
+    const a = data[j * hdr.w + i], b = data[j * hdr.w + i + 1], c = data[(j + 1) * hdr.w + i], d = data[(j + 1) * hdr.w + i + 1];
+    return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
+  };
+  const inside = (x, z) => x >= hdr.x0 && x <= hdr.x0 + (hdr.w - 1) * hdr.step && z >= hdr.z0 && z <= hdr.z0 + (hdr.h - 1) * hdr.step;
+  for (const [i, shot] of LANDSCAPE_VIEWS().shots.entries()) {
+    const track = buildTrack(parseCamPath(shot.camera).path);
+    for (let k = 0; k <= 20; k++) {
+      const t = track.duration * k / 20, at = sampleTrack(track, t);
+      assert.ok(inside(at.x, at.z), `shot ${i + 1} at ${t.toFixed(2)} s leaves the terrain grid`);
+      const over = at.y - terrain(at.x, at.z);
+      assert.ok(over >= 25, `shot ${i + 1} at ${t.toFixed(2)} s: ${over.toFixed(1)} m over the terrain, under the 25 m floor`);
+    }
+  }
+});
+
+test('attractTracks_LandscapeViews_EveryShotLooksDownAndMovesSlowly', () => {
+  for (const [i, shot] of LANDSCAPE_VIEWS().shots.entries()) {
+    const track = buildTrack(parseCamPath(shot.camera).path);
+    const a = sampleTrack(track, 0), b = sampleTrack(track, track.duration);
+    for (const p of [a, b]) {
+      const deg = p.pitch * 180 / Math.PI;
+      assert.ok(deg >= -20 && deg <= -5, `shot ${i + 1} looks ${deg.toFixed(1)} degrees, not 10-17 down`);
+    }
+    const drift = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / shot.seconds;
+    assert.ok(drift >= 3 && drift <= 15, `shot ${i + 1} drifts ${drift.toFixed(1)} m/s, not a slow drone`);
+  }
 });
 
 // ---------- the Boxer's nitro straight (#2319) ----------
