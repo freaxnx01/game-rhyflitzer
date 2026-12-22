@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { debugAtStart, debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from '../debug.js';
+import { debugAtStart, debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, frameSplitLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from '../debug.js';
 import { translate } from '../strings.js';
 
 const ORIGIN = { lat: 47.5506, lon: 7.9671, E: 2639781.3458206826, N: 1266787.080520644, crs: 'EPSG:2056' };   // data/world_hochrhein.json
@@ -263,4 +263,14 @@ test('buildLine: version and deploy time in local time, a dash while unknown', (
   assert.equal(buildLine('0.48.2', at.toUTCString()), 'build v0.48.2 · 2026-12-19 18:10');
   assert.equal(buildLine('0.48.2', null), 'build v0.48.2 · –');
   assert.equal(buildLine('0.48.2', 'not a date'), 'build v0.48.2 · –');
+});
+
+test('frameSplitLine_splitsTheFrameIntoSimDrawAndTheRest', () => {
+  assert.equal(frameSplitLine(31.4, 18.2, 66.7), 'cpu sim 31 · draw 18 · rest 17 ms');
+});
+test('frameSplitLine_restNeverNegative', () => {
+  assert.equal(frameSplitLine(10, 10, 15), 'cpu sim 10 · draw 10 · rest 0 ms');
+});
+test('frameSplitLine_hasItsLabel', () => {
+  assert.equal(lineLabelKey('cpu sim 1 · draw 1 · rest 1 ms'), 'dbgLabCpu');
 });
