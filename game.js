@@ -142,7 +142,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractOrder, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround, takeoverFor, takeoverPhase, speedAt } from './attract.js';   // #2071: the attract tour behind the main menu; #2499: the Intro take-over's rules
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractOrder, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround, takeoverFor, takeoverPhase, speedAt, tapStep } from './attract.js';   // #2071: the attract tour behind the main menu; #2499: the Intro take-over's rules
 import { ATTRACT_STILLS, stillsShown, stillAdvance, stillsHandover } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -11644,6 +11644,18 @@ function syncAttract() {
   if (want === ATTRACT.on) return;
   if (want) startAttract(); else stopAttract();
 }
+/* #2499: the take-over gesture -- two clicks on the free picture band of the menu, within TAKEOVER_TAP's window.
+   click (not pointerdown, not dblclick) so the gesture is over before the overlay hides, and the trailing dblclick
+   reaches #gl only after BEAM.t has blocked the beam (A14). The free band is #overlay, .start and .mid itself: the
+   logo, tags, slot, bar, foot and every button carry their own content and start nothing -- tapStep sorts that out. */
+let tapPrev = null;
+$('overlay').addEventListener('click', (e) => {
+  if (!ATTRACT.on) { tapPrev = null; return; }   // no tour behind the menu, nothing to take over
+  const free = ['overlay', 'start', 'mid'].some((c) => e.target.id === c || e.target.classList.contains(c));
+  const r = tapStep(tapPrev, { t: performance.now() / 1000, x: e.clientX, y: e.clientY, free });
+  tapPrev = r.prev;
+  if (r.fired) takeOverTour();
+});
 function startAttract() {
   if (ATTRACT.on) return;
   console.info('Attract tour: starting behind the main menu.');
