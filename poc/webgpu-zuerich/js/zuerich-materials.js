@@ -2,6 +2,7 @@
 // (MIT, (c) Mr.doob -- see LICENSE) and trimmed: no city-config.js, no Manhattan bounds, no Times Square neon.
 // Kept as they were: the shared time-of-day uniforms, the noise and bump helpers, and the puddle / wetness masks
 // that make `R` (wet roads) work. New here: village plaster, industrial wall, roof, field and river materials.
+import { CROSSING_PAINT, MARKING_COLOURS } from './zuerich-marking-colours.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn,
@@ -38,7 +39,10 @@ import {
   sqrt,
   fwidth,
   select,
-  If
+  If,
+  exp,
+  vec4,
+  output
 } from 'three/tsl';
 
 // Shared live uniforms controlled by the lighting / time-of-day presets (lighting.js writes them).
@@ -110,11 +114,11 @@ function roadPuddleField(wx, wz) {
 }
 
 /**
- * Wetness masks over the puddle field, driven by cityUniforms.uRoadWetness (0 = bone dry ... 1 = after a downpour):
- * x = damp stains (darker, satin), y = standing water (mirror-smooth), z = the wet film over everything.
+ * Wetness masks over the puddle field, driven by `wetness` (0 = bone dry ... 1 = after a downpour; cityUniforms.uRoadWetness
+ * by default): x = damp stains (darker, satin), y = standing water (mirror-smooth), z = the wet film over everything.
  */
-function roadWetMasks(field, drainage = 0.0) {
-  const w = cityUniforms.uRoadWetness;
+function roadWetMasks(field, drainage = 0.0, wetness = cityUniforms.uRoadWetness) {
+  const w = wetness;
   const level = mix(float(0.86), float(0.56), clamp(w.sub(0.1).div(0.55), 0.0, 1.0)).add(drainage);
   const damp = smoothstep(level.sub(0.09), level.sub(0.015), field);
   const puddle = smoothstep(level, level.add(0.022), field).mul(smoothstep(0.1, 0.22, w));
@@ -125,8 +129,10 @@ function roadWetMasks(field, drainage = 0.0) {
 /**
  * Swiss village asphalt: a quieter surface than Manhattan's (no utility-cut patches, tar snakes or manholes), with
  * the same puddle field so `R` turns it wet and SSR puts the sky and the street lamps back into the standing water.
+ * `wetness` defaults to the live uniform (so `R` keeps working); #1983's createTunnelFloorMaterial fixes it at 0 instead, for a
+ * surface that is never wet, however the HUD's wetness is set.
  */
-function createRoadSurfaceMaterial() {
+function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.2, roughness: 0.9 });
 
   // #1577: darker and a touch warm (r >= b) instead of the old blue-grey pair. A road in the shade of a street canyon
@@ -141,7 +147,7 @@ function createRoadSurfaceMaterial() {
 
   const pixelSize = length(fwidth(positionWorld.xz));
   const puddleField = roadPuddleField(positionWorld.x, positionWorld.z);
-  const wet = roadWetMasks(puddleField);
+  const wet = roadWetMasks(puddleField, 0.0, wetness);
   const damp = wet.x;
   const puddle = wet.y;
   const film = wet.z;
@@ -205,6 +211,49 @@ function createRoadSurfaceMaterial() {
     return skyMirror.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(cityUniforms.uInteriorGlow).mul(0.07).add(canyonBounce);
   })();
 
+  return mat;
+}
+
+/** #1983: the floor of a road tube, sheltered from the rain -- the road surface with its wetness fixed at 0, so a tunnel never
+ * shows the mirror puddles or damp stains that make a road look rained on. */
+function createTunnelFloorMaterial() {
+  return createRoadSurfaceMaterial(float(0));
+}
+
+// A painted marking: matte, pushed towards the eye by the polygon offset so the flat paint never z-fights with the ribbon
+// it lies on.
+function createPaintMaterial(color) {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0, color });
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -2;
+  return mat;
+}
+
+/** #1902: the white road markings (lane lines, bike lanes, #2378) -- worn off-white. */
+function createRoadMarkingMaterial() {
+  return createPaintMaterial(MARKING_COLOURS.line);
+}
+
+// #1902: crossingPaintResponse() of zuerich-marking-colours.js in TSL, on the lit colour (`output`: after the lights and the
+// fog, before the tone mapper). The why and the numbers are there.
+const crossingPaintOutput = Fn(() => {
+  const { knee, ceiling, minGreenPerRed, maxGreenPerRed, shadeGreenPerRed } = CROSSING_PAINT;
+  const red = max(output.r, 0.0001);
+  const span = ceiling - knee;
+  const overKnee = max(red.sub(knee), 0);
+  const limited = min(red, knee).add(float(1).sub(exp(overKnee.div(span).negate())).mul(span));
+  const greenPerRedLimit = mix(shadeGreenPerRed, maxGreenPerRed, clamp(red.div(knee), 0, 1));
+  const greenPerRed = clamp(output.g.div(red), minGreenPerRed, greenPerRedLimit);
+  return vec4(limited, limited.mul(greenPerRed), output.b.mul(limited.div(red)), output.a);
+});
+
+/**
+ * #1902: a zebra crossing's stripes -- traffic yellow, as the Swiss Fussgängerstreifen are (SSV Art. 77). The paint holds its
+ * yellow in full sun and in the shade (crossingPaintOutput); the white markings keep the plain paint material.
+ */
+function createCrossingMaterial() {
+  const mat = createPaintMaterial(MARKING_COLOURS.crossing);
+  mat.outputNode = crossingPaintOutput();
   return mat;
 }
 
@@ -402,6 +451,41 @@ function createStructureMaterial(baseColor = 0x8a8f94, roughness = 0.65) {
   return mat;
 }
 
+/** #1588: the dark timber piles a house stands on over water. */
+function createPilesMaterial() {
+  return new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.0, color: 0x2e2015 });
+}
+
+/**
+ * #1940: the concrete of a tunnel portal -- head wall, wing walls, sills and the wall that closes an open mouth. Darker and
+ * matte where the bridges' slab is light and a little metallic, which read as white in the sun; the streaks run down the wall.
+ */
+function createPortalConcreteMaterial() {
+  const base = 0x7d7b74;
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.0, color: base });
+  mat.colorNode = Fn(() => {
+    const weather = noise2D(positionWorld.xz.mul(0.6).add(positionWorld.y.mul(0.3)));
+    const streaks = noise2D(vec2(positionWorld.x.add(positionWorld.z).mul(1.7), positionWorld.y.mul(0.12)));
+    return color(base).mul(mix(float(0.82), float(1.06), weather)).mul(mix(float(0.86), float(1.0), streaks));
+  })();
+  return mat;
+}
+
+/**
+ * #1940: the lining of a tube -- ceiling and side walls, double-sided (a tube is seen from inside, and from above where the
+ * ground is open over it). It darkens over the first 20 m inside, so a mouth seen from the road reads as a dark opening rather
+ * than a lit box. `depth` is the metres from the nearest end that is open to daylight (99 where the tube has none).
+ */
+function createTunnelLiningMaterial() {
+  const base = 0x55534e;
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0.0, color: base, side: THREE.DoubleSide });
+  mat.colorNode = Fn(() => {
+    const inside = smoothstep(0.0, 20.0, attribute('depth', 'float'));
+    return color(base).mul(mix(float(0.4), float(0.08), inside));
+  })();
+  return mat;
+}
+
 export {
   cityUniforms,
   hash2D,
@@ -410,6 +494,9 @@ export {
   roadPuddleField,
   roadWetMasks,
   createRoadSurfaceMaterial,
+  createTunnelFloorMaterial,
+  createRoadMarkingMaterial,
+  createCrossingMaterial,
   createPlasterFacadeMaterial,
   createIndustrialWallMaterial,
   createRoofMaterial,
@@ -417,5 +504,8 @@ export {
   createTerrainMaterial,
   createFoliageMaterial,
   createLampGlobeMaterial,
-  createStructureMaterial
+  createStructureMaterial,
+  createPilesMaterial,
+  createPortalConcreteMaterial,
+  createTunnelLiningMaterial
 };

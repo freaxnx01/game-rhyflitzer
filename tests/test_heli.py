@@ -64,7 +64,7 @@ def test_f_takes_off_climbs_and_shows_the_helicopter(server):
         b.close()
     assert s["on"] is True
     assert abs(s["y"] - s["ground"] - 120) < 6, s
-    assert "Helicopter" in toast, toast
+    assert "Rotor clear" in toast, toast   # #2139: the first take-off says the heliTakeoff saying, not "Helicopter!"
 
 
 def test_flight_controls(server):

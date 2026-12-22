@@ -3,7 +3,7 @@
 // the shared cache, every geometry stamped with the tile's cell); buildRoads keeps the whole-slice page and its lamp lights.
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
-import { heightAt, roadRibbon, lampSpots, pickLampLights } from './zuerich-geom.js';
+import { heightAt, roadRibbon, lampSpots, pickLampLights, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
 import { profileAlong } from './zuerich-bridges.js';
 import { emptySurface, appendSurface, capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { spend, startStep } from './zuerich-step-work.js';
@@ -13,7 +13,6 @@ const city = await import('./zuerich-materials.js').catch(nullInNode);
 
 // Roads sit a few centimetres over the terrain so the ground cannot poke through them on a slope.
 const ROAD_LIFT = 0.06;
-const LAMP_SPACING = 30;
 const LAMP_HEIGHT = 7.2;
 const LAMP_CAP = 1600;
 // The clustered lighting path can afford this many shadowless point lights; the rest of the lamps glow only.
@@ -114,31 +113,22 @@ function buildLampPosts(spots, groundAt, materials, cell, lib) {
   return group;
 }
 
-// Lamps on a bridge stand on its parapet line, on the deck; the pseudo road is as wide as the lamp offset puts them there.
-const LAMP_OFFSET_ROOM = 2 * 1.2;
-
-function lampRoads(roads, bridges) {
-  return roads.filter((road) => !bridges.areaFor(road)).map((road) => {
-    const piece = bridges.pieceFor(road);
-    return piece ? { ...road, pts: piece.pts, w: Math.max(road.w - LAMP_OFFSET_ROOM, 0) } : road;
-  });
-}
-
 /**
  * The roads of one tile (or of the whole slice): { surface (the `roads` mesh, or null), lamps (a group, or null), spots (the lamp
- * spots with their y) }. `groundAt` is the ground under a road, `bridges` answers pieceFor/areaFor/surfaceAt; materials `roadSurface`,
+ * spots with their y), ribbon (the plain surface the mesh was made from: the markings lie on it, #1902) }. `groundAt` is the ground under a road, `bridges` answers pieceFor/areaFor/surfaceAt; materials `roadSurface`,
  * `lamp/post` and `lamp/globe` (layer detail) come from `materials`; `cell` stamps every geometry (null: none). A generator that
  * yields between bounded steps (roadTileSteps); buildRoadTile runs it to the end.
  */
 export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = threeLib) {
   startStep();
   const material = materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial());
-  const surface = yield* roadMeshSteps(yield* roadSurfaceSteps(roads, groundAt, bridges, lib), material, cell, lib);
+  const ribbon = yield* roadSurfaceSteps(roads, groundAt, bridges, lib);
+  const surface = yield* roadMeshSteps(ribbon, material, cell, lib);
   yield;
   const spots = lampSpots(lampRoads(roads, bridges), LAMP_SPACING).slice(0, LAMP_CAP);
   const lampGround = (x, z) => bridges.surfaceAt(x, z) ?? groundAt(x, z);
   const lamps = buildLampPosts(spots, lampGround, materials, cell, lib);
-  return { surface, lamps, spots };
+  return { surface, lamps, spots, ribbon };
 }
 
 export const buildRoadTile = (...args) => finish(roadTileSteps(...args));

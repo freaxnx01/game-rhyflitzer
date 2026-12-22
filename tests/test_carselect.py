@@ -83,7 +83,7 @@ def lit_counts(page):
 def test_choose_car_opens_the_screen_with_the_hatchback(server):
     with sync_playwright() as p:
         b, page, errors = open_page(p, server, query="?mode=trial")   # #551: cruise is the default now; this test stays a trial's
-        assert page.evaluate("() => [...document.querySelector('#overlay .bar .row').children].map(b => b.id)") == ["cruisebtn", "startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "futurebtn", "deliverybtn", "carbtn", "mpbtn"]   # #107 Delivery; #582 Sisslerfeld tomorrow
+        assert page.evaluate("() => [...document.querySelector('#overlay .bar .row').children].map(b => b.id)") == ["cruisebtn", "startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "timegroup", "deliverybtn", "carbtn", "mpbtn"]   # #107 Delivery; #1969 the Zeitreise group holds 1952 and the future tour
         assert page.evaluate("() => [...document.querySelector('#overlay .row.secondary').children].map(b => b.id).slice(0, 3)") == ["worldbtn", "ytbtn", "stylebtn2"]   # the YouTube link (fc446778) sits between World and Style
         open_carsel(page)
         wait_for_the_start_car(page)
@@ -104,10 +104,10 @@ def test_choose_car_opens_the_screen_with_the_hatchback(server):
         bars = lit_counts(page)
         b.close()
     assert shown["overlayHidden"] is True and shown["role"] == "dialog" and shown["modal"] == "true"
-    assert shown["title"] == "Choose car" and shown["mode"] == "Time trial · Hochrhein" and shown["count"] == "Car 1 of 21"
+    assert shown["title"] == "Choose car" and shown["mode"] == "Time trial · Hochrhein" and shown["count"] == "Car 1 of 28"
     assert shown["name"] == "Hatchback" and shown["cls"] == "Compact hatchback · Class A" and shown["desc"].startswith("A proper little")
-    assert shown["paintName"] == "Swiss red" and shown["swatches"] == ["false"] * 3 + ["true"] + ["false"] * 9 and shown["selected"] == "hatchback"
-    assert shown["garage"] == "Garage · 21 vehicles" and shown["back"] == "‹ Back" and shown["race"] == "Race! ›"
+    assert shown["paintName"] == "Swiss red" and shown["swatches"] == ["false"] * 3 + ["true"] + ["false"] * 11 and shown["selected"] == "hatchback"
+    assert shown["garage"] == "Garage · 28 vehicles" and shown["back"] == "‹ Back" and shown["race"] == "Race! ›"
     assert bars == [{"lit": 9, "score": 9}, {"lit": 9, "score": 9}, {"lit": 9, "score": 9}, {"lit": 4, "score": 4}]
     assert got["open"] is True and got["id"] == "hatchback" and got["paint"] == "swiss" and got["focus"] == "csrace"      # #830: the factory red, as any first pick of the hatchback
     assert got["carVisible"] is True and got["bodyColor"] == "e0322d" and got["paintable"] is True
@@ -121,7 +121,7 @@ def test_garage_has_no_blank_tiles(server):
         open_carsel(page)
         wait_for_the_start_car(page)
         assert page.evaluate("() => document.querySelector('#csgarage') === null")
-        assert page.evaluate("() => document.querySelector('#csgaragelabel').textContent") == "Garage · 21 vehicles"
+        assert page.evaluate("() => document.querySelector('#csgaragelabel').textContent") == "Garage · 28 vehicles"
         assert page.is_visible("#csgallerybtn")
         assert errors == []
         b.close()
@@ -215,9 +215,9 @@ def test_third_vehicle_and_race(server):
         page.wait_for_function("() => document.querySelector('#carsel').hidden && document.querySelector('#overlay').hidden", timeout=T)
         raced = page.evaluate("() => ({ open: window.__mm.carsel().open, top: window.__mm.vehicle().drive.top, stored: localStorage.getItem('mm.car'), mode: window.__mm.blitz().mode })")
         b.close()
-    assert count1 == "Car 1 of 22"
-    assert shown["count"] == "Car 22 of 22" and shown["name"] == "slow" and shown["cls"] == "Class C" and shown["selected"] == "slow"   # #493: no type name, but the class is computed from its drive values
-    assert shown["garage"] == "Garage · 22 vehicles" and shown["top"] == 30
+    assert count1 == "Car 1 of 29"
+    assert shown["count"] == "Car 29 of 29" and shown["name"] == "slow" and shown["cls"] == "Class C" and shown["selected"] == "slow"   # #493: no type name, but the class is computed from its drive values
+    assert shown["garage"] == "Garage · 29 vehicles" and shown["top"] == 30
     assert bars[0] == {"lit": 4, "score": 4} and bars[3] == {"lit": 7, "score": 7}, bars
     assert raced["open"] is False and raced["top"] == 30 and raced["mode"] == "trial" and json.loads(raced["stored"]) == {"id": "slow", "paint": "navy"}
     assert errors == []
@@ -241,7 +241,7 @@ def test_delorean_has_fixed_paint_and_its_own_texts_and_bars(server):
         back = page.evaluate("() => ({ disabled: [...document.querySelectorAll('#cspaints button')].some(b => b.disabled), paintable: window.__mm.carsel().paintable })")
         b.close()
     assert fixed == {"disabled": True, "name": "fixed", "paintable": False}
-    assert texts["count"] == "Car 2 of 21" and texts["model"] == "delorean" and texts["name"] == "Rhy Gullwing" and texts["cls"] == "Stainless coupé · Class C" and texts["desc"].startswith("Brushed steel")
+    assert texts["count"] == "Car 2 of 28" and texts["model"] == "delorean" and texts["name"] == "Rhy Gullwing" and texts["cls"] == "Stainless coupé · Class C" and texts["desc"].startswith("Brushed steel")
     assert [b["score"] for b in bars] == [7, 5, 7, 3], bars
     assert back == {"disabled": False, "paintable": True}
     assert errors == []
@@ -261,11 +261,11 @@ def test_phone_layout_de(server):
             nav: getComputedStyle(document.querySelector('#game-nav')).display, touch: getComputedStyle(document.querySelector('#touch')).display,
             race: document.querySelector('#csrace').textContent }; }""")
         b.close()
-    assert got["title"] == "Auto wählen" and got["count"] == "Auto 1 von 21" and got["race"] == "Los! ›"
+    assert got["title"] == "Auto wählen" and got["count"] == "Auto 1 von 28" and got["race"] == "Los! ›"
     assert got["labels"] == ["Höchsttempo", "Beschleunigung", "Handling", "Masse"]
     assert got["scrollW"] <= 360 and got["docScrollW"] <= 360, got
     assert got["minBtn"] >= 44, got
-    assert got["swatchRows"] == 2, got                          # eleven swatches in a fixed six-column grid: 6 + 5
+    assert got["swatchRows"] == 2, got                          # fifteen swatches in a fixed eight-column grid: 8 + 7
     assert got["nav"] == "none" and got["touch"] == "none"
     assert errors == []
 
@@ -275,14 +275,14 @@ def test_language_toggle_rerenders_the_open_screen(server):
         b, page, errors = open_page(p, server)
         open_carsel(page)
         page.click("#gg-lang-toggle")
-        page.wait_for_function("() => document.querySelector('#cscount').textContent === 'Auto 1 von 21'", timeout=T)
+        page.wait_for_function("() => document.querySelector('#cscount').textContent === 'Auto 1 von 28'", timeout=T)
         got = page.evaluate("""() => ({ title: document.querySelector('#carseltitle').textContent, name: document.querySelector('#csname').textContent,
             cls: document.querySelector('#csclass').textContent, paint: document.querySelector('#cspaintname').textContent,
             garage: document.querySelector('#csgaragelabel').textContent, race: document.querySelector('#csrace').textContent,
             prev: document.querySelector('#csprev').getAttribute('aria-label'), carbtn: document.querySelector('#carbtn').textContent })""")
         b.close()
     assert got == {"title": "Auto wählen", "name": "Hatchback", "cls": "Kompaktklasse · Klasse A", "paint": "Schweizer Rot",
-                   "garage": "Garage · 21 Fahrzeuge", "race": "Los! ›", "prev": "Vorheriges Fahrzeug", "carbtn": "Auto wählen"}
+                   "garage": "Garage · 28 Fahrzeuge", "race": "Los! ›", "prev": "Vorheriges Fahrzeug", "carbtn": "Auto wählen"}
     assert errors == []
 
 
@@ -553,6 +553,7 @@ def test_choose_car_after_a_rollover_shows_an_upright_car_with_all_its_wheels(se
     """#625: a Wobbler on its side (and wrecked, its wheels off) is frozen by the pause; Change vehicle must not show it that way."""
     with sync_playwright() as p:
         b, page, errors = open_page(p, server)
+        wait_for_the_start_car(page)      # #830: the start car's own swap must have landed, or it replaces the Wobbler on Start and nothing tips over
         page.evaluate("async () => { await window.__mm.loadVehicle('wobbler'); window.__mm.setVehicle(window.__mm.vehicles().wobbler); }")
         wait_frames(page)
         page.click("#startbtn", timeout=T)

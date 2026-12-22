@@ -66,10 +66,11 @@ const TABLE = {
     entry('land', ['KeyF'], { core: true, touch: 'menu', label: 'barLand', cap: 'F' }), entry('leaveHeli', ['KeyZ'], { touch: 'menu', label: 'barGetOut' }), ...radio(), ...camPath(), help()],   // the bar says how to land: a hint can put a new player in the air
   train: [entry('steam', ['KeyW'], { hold: true, core: true, label: 'barSteam', cap: 'W' }), entry('trainBrake', ['KeyS'], { hold: true, core: true, label: 'barBrake', cap: 'S' }), entry('trainNitro', ['KeyN'], { hold: true, core: true, label: 'barNitro', cap: 'N' }), menu('switchLeft', ['KeyQ'], 'menuSwitchLeft'), menu('switchRight', ['KeyE'], 'menuSwitchRight'),
     menu('whistle', ['KeyH'], 'menuWhistle'), menu('trainReset', ['KeyR'], 'keyReset'), entry('trainCamera', ['KeyC'], {}), entry('turnLeft', ['KeyA'], {}), entry('turnRight', ['KeyD'], {}), entry('leaveTrain', ['KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'Z' }), ...radio(), ...camPath(), help()],
-  // #1430: the Super Cub -- W/S throttle (S at idle brakes), A/D bank, Space/Shift nose up/down; E or Z gets out once stopped, R back to the stand
-  plane: [entry('throttle', ['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'], { hold: true, core: true, label: 'barThrottle', cap: 'W S' }),
+  // #1955: the Super Cub, flight-sim style -- Space/Alt throttle (Alt at idle brakes), ↓/S nose up, ↑/W nose down, A/D bank; E or Z gets out once stopped, R back to the stand
+  plane: [entry('throttleUp', ['Space'], { hold: true, core: true, label: 'barThrottleUp', cap: 'Space' }),
+    entry('throttleDown', ['AltLeft', 'AltRight'], { hold: true, core: true, label: 'barThrottleDown', cap: 'Alt' }),
     entry('bank', ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'], { hold: true, core: true, label: 'barBank', cap: 'A D' }),
-    entry('pullUp', ['Space'], { hold: true, core: true, label: 'barPullUp', cap: 'Space' }), entry('pushDown', SHIFT, { hold: true, core: true, label: 'barPushDown', cap: 'Shift' }),
+    entry('pullUp', ['ArrowDown', 'KeyS'], { hold: true, core: true, label: 'barPullUp', cap: '↓' }), entry('pushDown', ['ArrowUp', 'KeyW'], { hold: true, core: true, label: 'barPushDown', cap: '↑' }),
     entry('leavePlane', ['KeyE', 'KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'E' }), camera(),   // #1676: C cycles the Cub's views, cockpit included
     menu('planeReset', ['KeyR'], 'keyReset'),
     entry('lookBack', ['KeyB'], { hold: true, label: 'keyLookBack' }),   // #1675: B looks back, not core, so the key bar stays as it was
@@ -94,8 +95,22 @@ export function barEntries(context, contextAction = null) {
   return label ? [{ action: 'context', cap: 'E', label, highlight: true }, ...core] : core;
 }
 
+// #2390: one icon per menu action, keyed by `action` so every context that lists it shows the same glyph.
+// Emoji are fine if they render on Android and iPad; an action without an entry here falls back to no icon (never a broken glyph).
+const MENU_ICONS = {
+  getOut: '🚪', getIn: '🚪', leaveHeli: '🚪', leaveTrain: '🚪', leavePlane: '🚪',
+  jump: '📍', camera: '🎥', land: '🛬', hover: '🛸',
+  switchLeft: '⇦', switchRight: '⇨', signalLeft: '⇦', signalRight: '⇨',
+  whistle: '📯', horn: '📯',
+  lights: '💡', hazard: '⚠️', autopilot: '🤖', navi: '🧭', heli: '🚁', pontoon: '🌉',
+  hideCar: '🙈', bounds: '⬚', borders: '🗺️', trip: '🧾',
+  reset: '↺', trainReset: '↺', planeReset: '↺',
+  style: '🎨', photo: '📷', mute: '🔇', record: '⏺',
+};
+
 export function menuEntries(context) {
-  return entriesFor(context).filter(e => e.touch === 'menu').map(e => ({ action: e.action, label: e.label, cmd: e.keys[0] }));
+  return entriesFor(context).filter(e => e.touch === 'menu')
+    .map(e => ({ action: e.action, label: e.label, cmd: e.keys[0], icon: MENU_ICONS[e.action] || '' }));
 }
 
 export function conflicts() {

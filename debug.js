@@ -6,6 +6,10 @@ export function debugFromQuery(search) {
   const p = new URLSearchParams(search);
   return p.has('debug') && !OFF.has(p.get('debug').toLowerCase());
 }
+// whether the panel opens on load: ?debug / ?debug=0 decide for this load, otherwise the remembered choice ('1' / '0')
+export function debugAtStart(search, stored) {
+  return new URLSearchParams(search).has('debug') ? debugFromQuery(search) : stored === '1';
+}
 
 // the game frame is LV95 shifted to the world origin, x east, z south (pipeline/geo.py Frame.lv95_to_game)
 export function gameToLv95(origin, x, z) {
@@ -25,13 +29,26 @@ export function debugPosition(origin, x, z) {
   return { x, z, ...lv, ...lv95ToWgs84(lv.E, lv.N) };
 }
 
-// data values, not the drawn height: eaves h, +ridge rh when measured, source ('osm' = OSM tag, levels or type default)
+// #1970: the GWR build year of a Swiss building -- a year, an oldest-newest range, or the build period text
+export function yearText(b) {
+  if (typeof b.gy === 'number') return typeof b.gyMax === 'number' ? `${b.gy}-${b.gyMax}` : `${b.gy}`;
+  return b.gp || '';
+}
+// data values, not the drawn height: eaves h, +ridge rh when measured, source ('osm' = OSM tag, levels or type
+// default), then the GWR build year when the register knows one (#1970)
 export function heightText(b) {
   const ridge = typeof b.rh === 'number' ? ` +${b.rh.toFixed(1)}` : '';
-  return `${b.h.toFixed(1)} m${ridge} ${b.hsrc || 'osm'}`;
+  const year = yearText(b);
+  return `${b.h.toFixed(1)} m${ridge} ${b.hsrc || 'osm'}${year ? ` · ${year}` : ''}`;
 }
 export function heightLabels(buildings) {
   return buildings.map(b => ({ t: heightText(b), x: b.rect[0], z: b.rect[1], top: roofTop(b), id: b.id }));
+}
+
+// #1961: while the 1952 layer is on, a hidden building must not leave its height label floating in the air
+export function eraLabels(items, modernIds, eraOn) {
+  if (!eraOn) return items;
+  return items.filter(it => !modernIds.has(it.id));
 }
 
 export function positionLines(pos, y, bearing) {
@@ -71,6 +88,32 @@ export function memLine(mem) {
   return [`mem ${mb(mem.usedJSHeapSize)} / ${mb(mem.jsHeapSizeLimit)} MB`];
 }
 
+// #2146: the active graphics profile, its reason, the device's RAM (null where the browser does not report one, e.g.
+// Safari) and the render pixel ratio
+export function gfxLine(profile, reason, deviceMemory, pixelRatio) {
+  const ram = typeof deviceMemory === 'number' ? `≈ ${deviceMemory} GB` : 'unknown';
+  return `gfx: ${profile} (${reason}) · RAM ${ram} · px ${pixelRatio}`;
+}
+
+// the world's load time since the page was opened (null while it still loads), so a tablet run needs no stopwatch; the four
+// slowest stages (ms by name) follow, so a weak device shows where its time went. farMs (#2200 B3): when the far houses
+// built after the menu were done (null while they still build, undefined when there is no such stage), shown after the menu
+const secs = ms => (ms / 1000).toFixed(1);
+export function loadLine(ms, stages = {}, farMs) {
+  if (ms == null) return 'load –';
+  const slowest = Object.entries(stages).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const far = farMs === undefined ? [] : [`far ${farMs === null ? '…' : `+${secs(farMs - ms)}`}`];
+  return [`load ${secs(ms)} s`, ...far, ...slowest.map(([name, t]) => `${name} ${secs(t)}`)].join(' · ');
+}
+
+// which deploy is running: the version and the deploy time (version.js's Last-Modified, which Pages sets on every deploy)
+const pad2 = n => String(n).padStart(2, '0');
+export function buildLine(version, lastModified) {
+  const at = lastModified ? new Date(lastModified) : null;
+  const when = at && !isNaN(at) ? `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())} ${pad2(at.getHours())}:${pad2(at.getMinutes())}` : '–';
+  return `build v${version} · ${when}`;
+}
+
 // #655: window, pixel ratios, CPU cores and GPU name; the GPU name is read once from the WebGL context, never per tick
 const ratio = r => String(+r.toFixed(2));
 export function screenLine(width, height, dpr, renderRatio) { return `screen ${width} × ${height} · ratio ${ratio(dpr)} · render ${ratio(renderRatio)}`; }
@@ -99,7 +142,7 @@ export function clampLabelY(view, tanHalf, x, y, z, ndcMax, floor) {
 }
 
 // #74: the short label drawn left of each panel line (a strings.js key); the line text itself stays language-neutral
-const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice']];
+const LINE_LABELS = [['x ', 'dbgLabCar'], ['LV95 ', 'dbgLabLv95'], ['WGS84 ', 'dbgLabWgs84'], ['bldg ', 'dbgLabBldg'], ['size ', 'dbgLabSize'], ['map ', 'dbgLabMap'], ['fps ', 'dbgLabFps'], ['gpu ', 'dbgLabGpu'], ['mem ', 'dbgLabMem'], ['screen ', 'dbgLabScreen'], ['device ', 'dbgLabDevice'], ['gfx: ', 'dbgLabGfx'], ['load ', 'dbgLabLoad'], ['build ', 'dbgLabBuild'], ['gap ', 'dbgLabGap']];
 export function lineLabelKey(line) {
   const hit = LINE_LABELS.find(([prefix]) => line.startsWith(prefix));
   return hit ? hit[1] : null;

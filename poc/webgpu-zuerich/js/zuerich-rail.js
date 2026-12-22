@@ -19,6 +19,7 @@ export const TRACK = {
   bedCrown: 1.5,      // m from a centre line the bed lies level at the track's seat; from there it falls to the ground at its edge
   bedLift: 0.03,      // m over the terrain: under the road ribbons (0.06), as the game's rail ribbon
   bedCell: 2,         // m: the bed's grid, half the terrain's, on the terrain's own lines
+  deckJoin: 7,        // m: two raised tracks of different lines this close together share one ballast bed and slab (#1983)
   slab: 1.2,          // m: the deck under a raised stretch (the game's UNDERPASS.deck)
   chunk: 100,         // m: sleepers and rails are drawn in square chunks this wide, so those out of view or out of reach are skipped
   detailReach: 120,   // m from the eye: further away a sleeper is its top face and a rail its head (the sides are a pixel high)
@@ -644,9 +645,11 @@ export function* railStripsAndHeadsSteps(track, parts, spend) {
   }
 }
 
-// The drawn track segments in a grid, built a track at a time (a generator): { near(x, z), tested }. near is the nearest
-// segment within reach as { d, y, raised }, or null; it reads the point's one grid cell (as gridQuery with radius 0, without its
-// Set) and adds the segments it tested to `tested`, the bed's unit of work (#1551 Task 20b).
+// The drawn track segments in a grid, built a track at a time (a generator): { near(x, z), near2(x, z), tested }. near is the
+// nearest segment within reach as { d, y, raised, track }, or null; near2 is the nearest RAISED segment of a track other than
+// the one near's last answer came from -- a second raised track within TRACK.deckJoin shares the bed and slab with it (#1983).
+// Both read the point's one grid cell (as gridQuery with radius 0, without its Set) and add the segments they test to `tested`,
+// the bed's unit of work (#1551 Task 20b).
 function* segmentIndexSteps(tracks, reach) {
   const grid = makeGrid(16);
   for (const track of tracks) {
@@ -654,14 +657,15 @@ function* segmentIndexSteps(tracks, reach) {
       if (track.hidden[i - 1] || track.hidden[i]) continue;
       const [ax, az] = track.pts[i - 1];
       const [bx, bz] = track.pts[i];
-      gridAddSegment(grid, ax, az, bx, bz, reach, { ax, az, bx, bz, ya: track.ys[i - 1], yb: track.ys[i], raised: track.raised[i - 1] || track.raised[i] });
+      gridAddSegment(grid, ax, az, bx, bz, reach, { ax, az, bx, bz, ya: track.ys[i - 1], yb: track.ys[i], raised: track.raised[i - 1] || track.raised[i], track });
     }
     if (spend('point', track.pts.length)) yield;
   }
-  const index = { tested: 0, near: null };
+  const index = { tested: 0, near: null, near2: null };
   // The answer is one object that every call fills in again (callers read it at once): the bed asks about ten times per clipped
   // edge, and a record per call was the bed's garbage. The grid cell of the last call is remembered (the bed's points come in runs).
-  const hit = { d: 0, y: 0, raised: false };
+  const hit = { d: 0, y: 0, raised: false, track: null };
+  const hit2 = { d: 0, y: 0 };
   index.near = (x, z) => {
     const segments = gridCellItems(grid, x, z);
     index.tested += segments.length;
@@ -676,9 +680,28 @@ function* segmentIndexSteps(tracks, reach) {
         hit.d = d;
         hit.y = s.ya + (s.yb - s.ya) * u;
         hit.raised = s.raised;
+        hit.track = s.track;
       }
     }
     return bestD === Infinity ? null : hit;
+  };
+  index.near2 = (x, z) => {
+    const segments = gridCellItems(grid, x, z);
+    index.tested += segments.length;
+    let bestD = Infinity;
+    for (const s of segments) {
+      if (!s.raised || s.track === hit.track) continue;
+      const dx = s.bx - s.ax, dz = s.bz - s.az, len2 = dx * dx + dz * dz;
+      const u = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - s.ax) * dx + (z - s.az) * dz) / len2));
+      const ex = x - (s.ax + dx * u), ez = z - (s.az + dz * u);
+      const d = Math.sqrt(ex * ex + ez * ez);
+      if (d <= reach && d < bestD) {
+        bestD = d;
+        hit2.d = d;
+        hit2.y = s.ya + (s.yb - s.ya) * u;
+      }
+    }
+    return bestD === Infinity ? null : hit2;
   };
   return index;
 }
@@ -691,13 +714,15 @@ const bedCellI = (key) => Math.floor(key / CELL_ROW) - CELL_OFFSET;
 const bedCellJ = (key) => (key % CELL_ROW) - CELL_OFFSET;
 
 // The grid cells a track's drawn segments can reach, as bedKey numbers; a generator that yields between segments once a step is
-// full (each segment a point, each new cell a cell).
-function* bedCellSteps(tracks, origin, reach) {
+// full (each segment a point, each new cell a cell). A raised segment reaches TRACK.deckJoin / 2, far enough for the join with
+// a neighbouring raised track (#1983); a ground one reaches TRACK.bedHalf, as before.
+function* bedCellSteps(tracks, origin) {
   const cell = TRACK.bedCell;
   const cells = new Set();
   for (const track of tracks) {
     for (let k = 1; k < track.pts.length; k++) {
       if (track.hidden[k - 1] || track.hidden[k]) continue;
+      const reach = track.raised[k - 1] || track.raised[k] ? TRACK.deckJoin / 2 : TRACK.bedHalf;
       const before = cells.size;
       const [x0, z0, x1, z1] = boxOf([track.pts[k - 1], track.pts[k]]);
       for (let i = Math.floor((x0 - reach - origin.x0) / cell); i <= Math.floor((x1 + reach - origin.x0) / cell); i++) {
@@ -764,17 +789,27 @@ function growingArray(Type, capacity = 4096) {
  */
 export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
   const cell = TRACK.bedCell;
-  const reach = TRACK.bedHalf + 2 * cell;
+  const reach = Math.max(TRACK.bedHalf + 2 * cell, TRACK.deckJoin);
   const segments = yield* segmentIndexSteps(tracks, reach);
   const near = segments.near;
+  const near2 = segments.near2;
   const positions = growingArray(Float64Array);
   const indices = growingArray(Uint32Array);
   const vertexIds = new Map();   // corner vertices by bedKey
   const edgeIds = new Map();     // crossing vertices by edgeKey (a number: a string per call was garbage)
   const corners = new Map();
 
-  // How far inside the bed a point lies (negative: outside).
-  const insideAt = (x, z) => TRACK.bedHalf - (near(x, z)?.d ?? reach);
+  // How far inside the bed a point lies (negative: outside). On a raised stretch, a second raised track within TRACK.deckJoin
+  // widens this past TRACK.bedHalf, to the midpoint between the two (#1983): the bed closes the gap between them.
+  const insideAt = (x, z) => {
+    const hit = near(x, z);
+    if (!hit) return TRACK.bedHalf - reach;
+    const base = TRACK.bedHalf - hit.d;
+    if (!hit.raised) return base;
+    const joined = near2(x, z);
+    if (!joined) return base;
+    return Math.max(base, (TRACK.deckJoin - hit.d - joined.d) / 2);
+  };
 
   function corner(i, j) {
     const key = bedKey(i, j);
@@ -787,12 +822,20 @@ export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
   }
 
   // The bed at a point: level at the nearest track's seat on its crown, falling to the ground over the shoulder -- never under
-  // the ground, which would show through. On a raised stretch it is the deck: level right to its edge.
+  // the ground, which would show through. On a raised stretch it is the deck: level right to its edge, or in the join with a
+  // second raised track within TRACK.deckJoin, the seat interpolated between the two (#1983: Stadelhofen's two tracks share a
+  // deck on a slope, with no step where they meet).
   function bedHeight(x, z) {
     const ground = groundAt(x, z);
     const hit = near(x, z);
     if (!hit) return ground;
-    if (hit.raised) return Math.max(ground, hit.y);
+    if (hit.raised) {
+      const joined = near2(x, z);
+      if (joined && hit.d + joined.d <= TRACK.deckJoin) {
+        return Math.max(ground, (hit.y * joined.d + joined.y * hit.d) / (hit.d + joined.d));
+      }
+      return Math.max(ground, hit.y);
+    }
     const shoulder = Math.min(1, Math.max(0, (hit.d - TRACK.bedCrown) / (TRACK.bedHalf - TRACK.bedCrown)));
     return Math.max(ground, hit.y + (ground - hit.y) * shoulder);
   }
@@ -851,7 +894,7 @@ export function* bedSurfaceSteps(tracks, groundAt, origin, box = null) {
   // reads every segment of its cell, so the work is reported after each edge. The triangle and its ring are reused (no garbage per cell).
   const tri = [null, null, null];
   const ring = [];
-  for (const key of yield* bedCellSteps(tracks, origin, TRACK.bedHalf)) {
+  for (const key of yield* bedCellSteps(tracks, origin)) {
     const i = bedCellI(key), j = bedCellJ(key);
     if (box && !cellInBox(origin, i, j, box)) continue;
     segments.tested = 0;
@@ -890,19 +933,57 @@ function raisedRuns(track) {
   return runs;
 }
 
+// A distance index over every raised segment of `tracks`, for deckSlabs's join with a neighbouring raised track (#1983):
+// nearest(x, z, own) is the nearest raised segment of a track other than `own`, within `reach`, as { d, nx, nz } (nx, nz: the
+// unit vector from (x, z) towards it) or null.
+function raisedNeighbourIndex(tracks, reach) {
+  const grid = makeGrid(16);
+  for (const track of tracks) {
+    for (let i = 1; i < track.pts.length; i++) {
+      if (!(track.raised[i - 1] || track.raised[i]) || track.hidden[i - 1] || track.hidden[i]) continue;
+      const [ax, az] = track.pts[i - 1];
+      const [bx, bz] = track.pts[i];
+      gridAddSegment(grid, ax, az, bx, bz, reach, { ax, az, bx, bz, track });
+    }
+  }
+  return (x, z, own) => {
+    let best = null, bestD = Infinity;
+    for (const s of gridCellItems(grid, x, z)) {
+      if (s.track === own) continue;
+      const dx = s.bx - s.ax, dz = s.bz - s.az, len2 = dx * dx + dz * dz;
+      const u = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - s.ax) * dx + (z - s.az) * dz) / len2));
+      const ex = x - (s.ax + dx * u), ez = z - (s.az + dz * u);
+      const d = Math.sqrt(ex * ex + ez * ez);
+      if (d <= reach && d < bestD) { bestD = d; best = { d, nx: d ? -ex / d : 0, nz: d ? -ez / d : 0 }; }
+    }
+    return best;
+  };
+}
+
 /**
  * The slab under every raised stretch (a span over water, a rail bridge, the run onto one): a box as wide as the bed and
- * TRACK.slab thick, its top just under the seat. { positions, indices } as plain arrays.
+ * TRACK.slab thick, its top just under the seat -- each side TRACK.bedHalf wide, or where a raised track of a different line
+ * lies within TRACK.deckJoin on that side, out to the midpoint between them (#1983: the slab closes up under a joined deck, as
+ * the bed above it does). { positions, indices } as plain arrays.
  */
 export function deckSlabs(tracks, out = { positions: [], indices: [] }) {
   const half = TRACK.bedHalf;
+  const neighbours = raisedNeighbourIndex(tracks, TRACK.deckJoin);
   for (const track of tracks) {
     for (const run of raisedRuns(track).map((r) => ownRun(track, r)).filter(Boolean)) {
+      // The offset on one side of the run's own centre line: wider than `half` where a neighbour's own join half-width (plus a
+      // little overlap past the midline) asks for it, towards whichever side (sign of the dot with the point's own normal `m`)
+      // that neighbour lies on.
+      const side = (sign) => (s, p, m) => {
+        const hit = neighbours(p[0], p[1], track);
+        if (hit && (hit.nx * m[0] + hit.nz * m[1]) * sign > 0) return sign * Math.max(half, hit.d / 2 + 0.05);
+        return sign * half;
+      };
       const row = (offset, drop) => offsetPolyline(run.pts, offset).map((p, i) => [p[0], run.ys[i] - drop, p[1]]);
-      strip(row(-half, SLAB_SINK), row(half, SLAB_SINK), out);     // top
-      strip(row(half, TRACK.slab), row(-half, TRACK.slab), out);   // underside
-      strip(row(-half, TRACK.slab), row(-half, SLAB_SINK), out);   // the left face
-      strip(row(half, SLAB_SINK), row(half, TRACK.slab), out);     // the right face
+      strip(row(side(-1), SLAB_SINK), row(side(1), SLAB_SINK), out);     // top
+      strip(row(side(1), TRACK.slab), row(side(-1), TRACK.slab), out);   // underside
+      strip(row(side(-1), TRACK.slab), row(side(-1), SLAB_SINK), out);   // the left face
+      strip(row(side(1), SLAB_SINK), row(side(1), TRACK.slab), out);     // the right face
     }
   }
   return out;

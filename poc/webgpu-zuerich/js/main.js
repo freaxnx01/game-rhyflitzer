@@ -28,6 +28,7 @@ import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { streetViewTarget, isStreetViewKey, streetViewStrings, currentLang } from './zuerich-streetview.js';
 import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
 import { createFindingMark } from './zuerich-patrol-mark.js';
@@ -91,19 +92,22 @@ const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
-    loadOptionalJson(`${DATA_URL}tunnels.json`),
+    loadOptionalJson(`${DATA_URL}tunnels.json`), loadOptionalJson(`${DATA_URL}portals.json`),
+    loadOptionalJson(`${DATA_URL}cuttings.json`), loadOptionalJson(`${DATA_URL}crossings.json`),
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`)
   ]);
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
-    tunnels: tunnels.tunnels ?? [], landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
+    tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
+    crossings: crossings.crossings ?? [],
+    landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
   };
 }
 
@@ -235,7 +239,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
   const grid = index.tile;
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
@@ -253,7 +257,7 @@ async function initApp() {
   // the water cover the whole frame from the start, the streamer swaps tiles in and out around the focus.
   setStatus('Gelände, See und Limmat …');
   await breathe();
-  const world = createTiledWorld({ index, coarse, global, tunnels });
+  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings });
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
@@ -517,6 +521,30 @@ async function initApp() {
     districts: () => jumpIndex?.districts ?? null, loadDistricts: () => { loadJumpIndex().catch(() => {}); },
     landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base)
   });
+  // #2162: the Street View link -- the button and G open the panorama at the car's (while flying, the camera's) position and
+  // heading in one named tab: a second press updates that tab instead of opening another one
+  const streetViewBtn = document.getElementById('streetview-btn');
+  const streetViewHint = document.getElementById('hint-streetview');
+  function openStreetView() {
+    const target = streetViewTarget(meta.origin ?? index.origin, flight.viewpoint);
+    if (!target) return showSpotLabel(streetViewStrings(currentLang()).noPosition);
+    const tab = window.open(target.url, 'rhyflitzer-streetview');   // a named target, so every press reuses the same tab
+    if (tab) tab.opener = null;
+  }
+  function applyStreetViewStrings() {
+    const strings = streetViewStrings(currentLang());
+    if (streetViewBtn) {
+      streetViewBtn.textContent = strings.button;
+      streetViewBtn.title = strings.title;
+    }
+    if (streetViewHint) streetViewHint.querySelector('span').textContent = strings.hint;
+  }
+  applyStreetViewStrings();
+  window.addEventListener('gg-langchange', applyStreetViewStrings);
+  streetViewBtn?.addEventListener('click', () => {
+    openStreetView();
+    streetViewBtn.blur();   // Enter / Space must not click it again
+  });
   // #1536: F lifts off from the parked car (the game's helicopter, heli.js) and F again lands back in the chase view
   function toggleFly() {
     const on = flight.toggle(camera);
@@ -529,9 +557,33 @@ async function initApp() {
   // #1551: its beams (start, Hin) go through teleport
   const patrolOptions = patrolParams(location.search, distances.load);
   const patrolCar = Object.create(car, { setPose: { value: (pose) => teleport(pose) } });
+  // #1941: the ground a landmark model replaces (PR#1938 Rathaus re-tile), shared by the debug API (__poc.landmarks.groundUnder
+  // below) and the patrol's checkLandmark.
+  function groundUnderLandmark(id) {
+    const ids = new Set(landmarkReplaces[id] ?? []);
+    const rings = loadedRecords().flatMap((record) => record.data.buildings).filter((building) => ids.has(building.id)).map((building) => building.ring);
+    const heights = rings.flatMap((ring) => ring.map(([x, z]) => view.heightAt(x, z)));
+    return heights.length ? { min: Math.min(...heights), max: Math.max(...heights) } : null;
+  }
+  // #1941: loaded landmark models as checkLandmark wants them: ground (groundUnderLandmark) and inWater (any of a 5 x 5
+  // footprint grid over a water surface, as tests/test_poc_webgpu_zuerich.py samples the Rathaus's quay).
+  function landmarksForPatrol() {
+    const out = [];
+    for (const [id, model] of Object.entries(landmarks.state())) {
+      if (model.status !== 'loaded' || !model.bounds) continue;
+      const ground = groundUnderLandmark(id);
+      if (!ground) continue;
+      const { min: lo, max: hi } = model.bounds;
+      const inWater = [0, 1, 2, 3, 4].some((i) => [0, 1, 2, 3, 4].some((j) => waterLevelAt(
+        view.water, lo[0] + (hi[0] - lo[0]) * (i / 4), lo[2] + (hi[2] - lo[2]) * (j / 4)
+      ) !== null));
+      out.push({ id, bounds: model.bounds, ground, inWater });
+    }
+    return out;
+  }
   const patrol = createPatrol({
     view, world, load: distances.load, grid, failedIds: () => streamer.stats().failed, budgetMs: () => buildBudget.budgetMs(), car: patrolCar, panel: document.getElementById('patrol'), say: showSpotLabel,
-    houses: () => totals().houses, facadeMode: () => look.facade,
+    houses: () => totals().houses, facadeMode: () => look.facade, landmarks: landmarksForPatrol,
     storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? index.built ?? '?').slice(0, 10)}`,
     mark: createFindingMark(scene, view.heightAt)
   });
@@ -585,7 +637,8 @@ async function initApp() {
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
       return;
-    } else return;
+    } else if (isStreetViewKey(event)) return openStreetView();
+    else return;
     applyLook();
   });
 
@@ -808,12 +861,7 @@ async function initApp() {
           .map(([id, parts]) => [id, [...new Set(parts.map((part) => part.of))].filter((buildingId) => drawn.has(buildingId))])
           .filter(([, ids]) => ids.length > 0));
       },
-      groundUnder: (id) => {
-        const ids = new Set(landmarkReplaces[id] ?? []);
-        const rings = loadedRecords().flatMap((record) => record.data.buildings).filter((building) => ids.has(building.id)).map((building) => building.ring);
-        const heights = rings.flatMap((ring) => ring.map(([x, z]) => view.heightAt(x, z)));
-        return heights.length ? { min: Math.min(...heights), max: Math.max(...heights) } : null;
-      }
+      groundUnder: groundUnderLandmark
     },
     /** #1572: the wall meshes and photo walls drawn in the current facade mode, by name. */
     shownWalls: () => [...buildingGroups()].flatMap(meshesIn).filter((mesh) => {
@@ -846,6 +894,10 @@ async function initApp() {
     setPose: (pose) => teleport(pose),
     /** #1551: the terrain height the world answers at (x, z) (a loaded tile's 4 m grid, else the coarse one). */
     heightAt: (x, z) => view.heightAt(x, z),
+    /** #1989: what a car standing at (x, z) would stand on -- a deck, a street cutting's floor or bench, else the terrain. */
+    groundAt: (x, z) => view.bridges.groundAt(x, z, Infinity),
+    /** #1989: the names of the meshes the loaded tiles have drawn (`cutting-walls`, `tunnel-portals`, `roads` …). */
+    meshNames: () => [...new Set(detailGroups().flatMap(meshesIn).map((mesh) => mesh.name))],
     /** #1551: resolves once the streamer has nothing left to load, build or fade. */
     waitTiles: () => streamer.whenIdle(),
     /**
@@ -947,6 +999,7 @@ async function initApp() {
         map: maps.mode,
         mapFull: maps.full,
         mapShown: maps.shown,
+        mapSharp: maps.sharp,
         audio: sound.state,
         engineMuted: sound.muted,
         debug: debug.on,

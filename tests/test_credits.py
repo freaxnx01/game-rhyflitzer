@@ -86,6 +86,20 @@ def test_modelt_model_is_committed_and_small():
     assert glb.exists() and 50_000 < glb.stat().st_size <= 600 * 1024
 
 
+def test_duck_model_is_credited_everywhere():
+    """#1968: "Citroen 2cv" by 3DDomino, CC BY 4.0 (Sketchfab) -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
+    for f in ("README.md", "CHANGELOG.md", "assets/duck.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "3DDomino" in t and "CC BY 4.0" in t and "Citroen 2cv" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditDuck") == 2 and 'data-i18n="creditDuck"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_duck_model_is_committed_and_small():
+    glb = ROOT / "assets" / "duck.glb"
+    assert glb.exists() and 100_000 < glb.stat().st_size <= 1024 * 1024
+
+
 def test_rally_model_is_credited_everywhere():
     """"2013 Hyundai - i20 WRC" by D3NK, 3D Warehouse General Model License -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
     for f in ("README.md", "CHANGELOG.md", "assets/rally.LICENSE.md"):
@@ -296,6 +310,20 @@ def test_estate_model_is_committed_and_small():
     assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024
 
 
+def test_pony_model_is_credited_everywhere():
+    """#863: "1965 Ford Mustang Convertible" by kristian123, CC BY 4.0 (Sketchfab) -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
+    for f in ("README.md", "CHANGELOG.md", "assets/pony.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "kristian123" in t and "CC BY 4.0" in t and "1965 Ford Mustang Convertible" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditPony") == 2 and 'data-i18n="creditPony"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_pony_model_is_committed_and_small():
+    glb = ROOT / "assets" / "pony.glb"
+    assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024
+
+
 def test_ds9_and_defiant_models_are_credited_everywhere():
     """#620: "Deep Space Nine - Star Trek" by rossrobotics and "U.S.S. Defiant" by Feltman_Langer, both CC BY 4.0 (Sketchfab) --
     README, CHANGELOG, CREDITS.md, the licence notes beside the files, and the F1 help (both languages)."""
@@ -360,3 +388,45 @@ def test_vasa_and_asphalt_have_licence_files_1716():
     assert "scripts/vasa/build.mjs" in vasa, "names the procedural build script"
     asphalt = (ROOT / "textures" / "asphalt_sisseln.LICENSE.md").read_text(encoding="utf-8")
     assert "own" in asphalt and "MIT" in asphalt and "Sisseln" in asphalt
+
+
+def test_boxer_model_is_credited_everywhere():
+    """"2006 Subaru Impreza WRX STI" by iammoney45, CC BY 4.0 (Sketchfab) -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
+    for f in ("README.md", "CHANGELOG.md", "assets/boxer.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "iammoney45" in t and "CC BY 4.0" in t and "2006 Subaru Impreza WRX STI" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditBoxer") == 2 and 'data-i18n="creditBoxer"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_boxer_model_is_committed_and_small():
+    glb = ROOT / "assets" / "boxer.glb"
+    assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024
+
+
+def test_wedge_model_is_credited_everywhere():
+    """"1989 Lamborghini Countach" by SINNIK, CC BY 4.0 (Sketchfab) -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
+    for f in ("README.md", "CHANGELOG.md", "assets/wedge.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "SINNIK" in t and "CC BY 4.0" in t and "1989 Lamborghini Countach" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditWedge") == 2 and 'data-i18n="creditWedge"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_wedge_model_is_committed_and_small():
+    glb = ROOT / "assets" / "wedge.glb"
+    assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024
+
+
+def test_rumble_model_is_credited_everywhere():
+    """#864: "Ford Model A downloadable" by Libau Media (robinmikart), CC BY 4.0 (Sketchfab) -- README, CHANGELOG, the licence note beside the file, and the F1 help (both languages)."""
+    for f in ("README.md", "CHANGELOG.md", "assets/rumble.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "robinmikart" in t and "CC BY 4.0" in t and "Ford Model A downloadable" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditRumble") == 2 and 'data-i18n="creditRumble"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_rumble_model_is_committed_and_small():
+    glb = ROOT / "assets" / "rumble.glb"
+    assert glb.exists() and 50_000 < glb.stat().st_size <= 1000 * 1024

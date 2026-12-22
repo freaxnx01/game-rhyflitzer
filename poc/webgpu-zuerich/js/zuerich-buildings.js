@@ -10,7 +10,8 @@ import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
 import { groundLayout } from './zuerich-shopfront.js';
 import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
 import { isGableDrawn, ridgeRise } from './zuerich-building-facts.js';
-import { WALL_BUFFERS, buildingPlan, fitsLimits, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
+import { WALL_BUFFERS, WALL_STEP, buildingPlan, fitsLimits, pileFootprint, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
+import { tubeTopUnder, wallColumns } from './zuerich-over-tube.js';
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
 import { roofStyle } from './zuerich-roof-colours.js';
 import { splitReplaced, remainderBuildings } from './zuerich-landmark-plan.js';
@@ -38,18 +39,20 @@ export const HOUSE_VERTEX_BUDGET = 300;
 
 
 /**
- * The walls of one footprint, from `base` up to a top edge that `topOf(from, to)` gives as points { x, z, y } along
- * the edge (flat at the eaves, or following a gable roof with a vertex on the ridge line). Walls face outwards and
- * carry a `uv` of (metres along the wall, metres up from `ground`), a `facade` of (bay width, upper storey height, seed), a
- * `wallTop` (metres of the eaves above `ground`, so the facade material draws no window rows into a gable end), a
- * `rowStart` (#1543: metres above `ground` where this wall's window rows start, `facadeSpec.rowStarts` by edge; plinth below),
- * and (#1572) `levels` = (ground storey height, top of the storeys) and `shop` = the ground storey's layout along this wall
- * (zuerich-shopfront.js groundLayout for `facadeSpec.groundKind`).
+ * The walls of one footprint, from a foot that `footAt(x, z)` gives per column up to a top edge that `topOf(from, to)`
+ * gives as points { x, z, y } along the edge (flat at the eaves, or following a gable roof with a vertex on the ridge
+ * line; #2108: an edge whose `facadeSpec.overTubes[i]` runs over a road tube is refined to a column every WALL_STEP m,
+ * so its foot can step from the tube's top to the plinth at the corridor edge -- every other edge keeps its two
+ * columns). Walls face outwards and carry a `uv` of (metres along the wall, metres up from `ground`), a `facade` of
+ * (bay width, upper storey height, seed), a `wallTop` (metres of the eaves above `ground`, so the facade material draws
+ * no window rows into a gable end), a `rowStart` (#1543: metres above `ground` where this wall's window rows start,
+ * `facadeSpec.rowStarts` by edge; plinth below), and (#1572) `levels` = (ground storey height, top of the storeys) and
+ * `shop` = the ground storey's layout along this wall (zuerich-shopfront.js groundLayout for `facadeSpec.groundKind`).
  * With `facadeSpec.derived` (#1504: `{ look, streetEdge, streetBays }`) the walls also carry the look attributes of the
  * derived facade, and the bay width comes from the street wall (`streetBays` whole bays across it), not from the era.
  * PoC Zürich: edges under MIN_WALL are dropped -- a zero-area face has no normal and would light as NaN.
  */
-function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec, lib) {
+function wallGeometry(ring, footAt, topOf, ground, eaves, facadeSpec, lib) {
   const { THREE } = lib;
   const positions = [];
   const uvs = [];
@@ -68,12 +71,14 @@ function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec, lib) {
     if (length < MIN_WALL) continue;
     const { bays, bayWidth } = facadeSpec.derived ? derivedBays(length, i, facadeSpec.derived) : fitBays(length, facadeSpec.era);
     const groundUnits = groundLayout(facadeSpec.groundKind, bays, bayWidth);
-    const top = topOf(from, to);
+    const top = wallColumns(topOf(from, to), facadeSpec.overTubes[i], WALL_STEP, footAt);
+    let previous = null;
     for (const point of top) {
       const along = Math.hypot(point.x - from[0], point.z - from[1]);
+      const foot = footAt(point.footX ?? point.x, point.footZ ?? point.z);
       const column = positions.length / 6;
-      positions.push(point.x, base, point.z, point.x, point.y, point.z);
-      uvs.push(along, base - ground, along, point.y - ground);
+      positions.push(point.x, foot, point.z, point.x, point.y, point.z);
+      uvs.push(along, foot - ground, along, point.y - ground);
       for (let k = 0; k < 2; k++) {
         facade.push(bayWidth, facadeSpec.storeyHeight, facadeSpec.seed);
         wallTop.push(eaves - ground);
@@ -82,7 +87,9 @@ function wallGeometry(ring, base, topOf, ground, eaves, facadeSpec, lib) {
         shop.push(...groundUnits);
         if (derivedValues) for (const name of Object.keys(look)) look[name].push(...derivedValues[name]);
       }
-      if (point !== top[0]) indices.push(column * 2 - 2, column * 2, column * 2 + 1, column * 2 - 2, column * 2 + 1, column * 2 - 1);
+      // a coincident pair (#2108: the foot steps at a corridor edge) spans no area: no quad between its two columns
+      if (previous && (previous.x !== point.x || previous.z !== point.z)) indices.push(column * 2 - 2, column * 2, column * 2 + 1, column * 2 - 2, column * 2 + 1, column * 2 - 1);
+      previous = point;
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -198,6 +205,39 @@ function photoQuad(from, to, base, top, v0, lib) {
   return geometry;
 }
 
+const PILE_SIZE = 0.25; // m: the side of one square timber pile
+
+/**
+ * #1588: the piles of one house standing on `plan.piles` ({ bottom, top, posts }), as one geometry -- a 0.25 m square timber
+ * box per post, six faces each with its own four vertices (as addColumn's bridge piers, so the edges stay sharp).
+ */
+function pilesGeometry(piles, lib) {
+  const { THREE } = lib;
+  const half = PILE_SIZE / 2;
+  const positions = [];
+  const indices = [];
+  const face = (quad) => {
+    const base = positions.length / 3;
+    for (const point of quad) positions.push(...point);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  for (const [x, z] of piles.posts) {
+    const corners = [[-half, -half], [half, -half], [half, half], [-half, half]].map(([dx, dz]) => [x + dx, z + dz]);
+    for (let i = 0; i < 4; i++) {
+      const [ax, az] = corners[i];
+      const [bx, bz] = corners[(i + 1) % 4];
+      face([[ax, piles.bottom, az], [bx, piles.bottom, bz], [bx, piles.top, bz], [ax, piles.top, az]]);
+    }
+    face(corners.map(([cx, cz]) => [cx, piles.bottom, cz]).reverse());
+    face(corners.map(([cx, cz]) => [cx, piles.top, cz]));
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /**
  * #1572: the derived walls as one mesh with a material per kind of ground storey (shop, arcade, plain) over the groups of its
  * geometry: a shader that had to work out all three for every pixel cost a third of the frame rate in front of such a wall.
@@ -240,10 +280,13 @@ export function drawnBuildings(buildings, { replaces = {}, remainders = {}, miss
   return { buildings: drawn, replaced: hidden };
 }
 
-/** The vertices one house adds: its walls, its roof and, for a derived house, its derived walls (the last derived geometry). */
-function houseVertices(walls, roof, derivedGeometries, derived) {
+/**
+ * The vertices one house adds: its walls, its roof, its piles (#1588, a house standing in water) and, for a derived house, its
+ * derived walls (the last derived geometry).
+ */
+function houseVertices(walls, roof, piles, derivedGeometries, derived) {
   const count = (geometry) => geometry.getAttribute('position').count;
-  return count(walls) + count(roof) + (derived ? count(derivedGeometries[derivedGeometries.length - 1].geometry) : 0);
+  return count(walls) + count(roof) + (piles ? count(piles) : 0) + (derived ? count(derivedGeometries[derivedGeometries.length - 1].geometry) : 0);
 }
 
 /**
@@ -284,18 +327,23 @@ function stepMeter(meter) {
 }
 
 /**
- * The wall, roof and photo geometry of `buildings`, a generator that yields after every BUILDING_BATCH buildings, whenever
+ * The wall, roof, pile and photo geometry of `buildings`, a generator that yields after every BUILDING_BATCH buildings, whenever
  * VERTEX_BUDGET vertices are built, merged or interleaved (stepMeter), and between the meshes, and returns the layer: { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds,
  * facadeSets }. `ground(x, z)` is the terrain, `cell` the tile cell every vertex carries (the fade reads it), `materials` the
- * shared cache (zuerich-material-cache.js: `get(key, layer, make)`, `photo(id, url)`).
+ * shared cache (zuerich-material-cache.js: `get(key, layer, make)`, `photo(id, url)`). `waterLevelOf(building)` (#1588) gives the
+ * level of the water a house stands on piles in, or null on land (default: never). `tubeTopOf(building)` (#2072) gives the
+ * highest drawn top of a cut-away road tube under its footprint, or null (default: never). `tunnels` (#2108) is the tunnel
+ * index (`view.tunnels`): with it the walls stand on the foot per column (zuerich-building-plan.js footAt) -- without it, or
+ * for a house on piles, every column keeps the one `plan.foot` as before.
  */
-function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = new Map(), streetPieces, cell, materials, lib, meter }) {
+function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = new Map(), streetPieces, cell, materials, lib, meter, waterLevelOf = () => null, tubeTopOf = () => null, tunnels = null }) {
   const { THREE } = lib;
   const { spend, spendHouse, pause } = stepMeter(meter);
   if (meter) meter.phase = 'plan';
   const wallBatches = new Map();
   const derivedGeometries = [];
   let derivedCount = 0;
+  const pileBatches = [];
   const roofBatches = { village: [], industrial: [] };
   const roofKinds = {};       // roof kind (zuerich-roof-colours.js) -> how many roofs got it
   const photoWalls = [];
@@ -312,19 +360,20 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
     if (k > 0 && k % BUILDING_BATCH === 0) yield* pause();
     const building = buildings[k];
     samples = 0;
-    const plan = buildingPlan(building, { ground: sampledGround, gwr, facadeParams, streetPieces });
+    const plan = buildingPlan(building, { ground: sampledGround, gwr, facadeParams, streetPieces, waterLevelOf, tubeTop: tubeTopOf(building), tunnels });
     if (!plan) continue;
-    const { ring, base, height, eaves, foot, era, category, look, derivedEdge } = plan;
+    const { ring, base, height, eaves, foot, footAt, era, category, look, derivedEdge } = plan;
     if (era !== 'unknown') matched++;
 
     const spec = {
       era, storeyHeight: plan.storeyHeight, groundHeight: plan.groundHeight, rowsTop: plan.rowsTop, seed: plan.seed, cell,
-      groundKind: category === 'mixed' ? 'shop' : 'plain', rowStarts: plan.walls.map((wall) => wall.rowStart)
+      groundKind: category === 'mixed' ? 'shop' : 'plain', rowStarts: plan.walls.map((wall) => wall.rowStart),
+      overTubes: plan.walls.map((wall) => wall.overTube)
     };
     const key = plan.derived ? `${era}/${category}/derived` : `${era}/${category}`;
     if (!wallBatches.has(key)) wallBatches.set(key, { era, category, geometries: [], hiddenWhenDerived: plan.derived });
     const roof = roofOf(building, ring, eaves, lib);
-    const walls = wallGeometry(ring, foot, roof.topOf, base, eaves, spec, lib);
+    const walls = wallGeometry(ring, footAt, roof.topOf, base, eaves, spec, lib);
     wallBatches.get(key).geometries.push(walls);
     const wallMeshes = { procedural: `walls ${key}` };
     if (plan.derived) {
@@ -332,15 +381,17 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
       const to = ring[(derivedEdge + 1) % ring.length];
       const streetBay = Math.hypot(to[0] - from[0], to[1] - from[1]) / plan.streetBays;
       const derived = { look, streetEdge: derivedEdge, streetBays: plan.streetBays, streetBay };
-      derivedGeometries.push({ ground: look.ground, geometry: wallGeometry(ring, foot, roof.topOf, base, eaves, { ...spec, groundKind: look.ground, derived }, lib) });
+      derivedGeometries.push({ ground: look.ground, geometry: wallGeometry(ring, footAt, roof.topOf, base, eaves, { ...spec, groundKind: look.ground, derived }, lib) });
       derivedCount++;
       wallMeshes.derived = 'walls derived';
     }
     const style = roofStyle(building, gwrRows[building.id]);
     roofKinds[style.kind] = (roofKinds[style.kind] ?? 0) + 1;
     roofBatches[building.palette === 'industrial' ? 'industrial' : 'village'].push(setRoofTint(addTileCell(roof.geometry, cell, lib), style, lib));
+    const piles = plan.piles ? addTileCell(pilesGeometry(plan.piles, lib), cell, lib) : null;
+    if (piles) pileBatches.push(piles);
     houses.push({
-      id: plan.id, x: plan.x, z: plan.z, base, eaves, derived: plan.derived, wallMeshes,
+      id: plan.id, x: plan.x, z: plan.z, base, eaves, foot, footAt, ring, derived: plan.derived, wallMeshes,
       walls: plan.walls.map(({ from, to, rowStart }) => ({ from, to, rowStart })),
       roofBase: lowestY(roof.geometry), wallTop: lowestTop(walls)
     });
@@ -355,7 +406,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
         });
       }
     }
-    yield* spendHouse(houseVertices(walls, roof.geometry, derivedGeometries, plan.derived), samples);
+    yield* spendHouse(houseVertices(walls, roof.geometry, piles, derivedGeometries, plan.derived), samples);
   }
   yield* pause();
   if (meter) meter.phase = 'meshes';
@@ -390,6 +441,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
   const derivedDrawn = houses.filter((house) => house.derived && house.wallSets.derived && fitsLimits(house.wallSets.derived)).map((house) => house.id);
   yield* addMesh('villageRoof', roofBatches.village, materials.get('roof/village', 'buildings', () => city.createRoofMaterial(false)));
   yield* addMesh('industrialRoof', roofBatches.industrial, materials.get('roof/industrial', 'buildings', () => city.createRoofMaterial(true)));
+  yield* addMesh('piles', pileBatches, materials.get('piles', 'buildings', () => city.createPilesMaterial()));
 
   const photoGroup = new THREE.Group();
   photoGroup.name = 'facade photos';
@@ -412,19 +464,22 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
 
 /**
  * #1551: the buildings layer of one loaded tile (a TileRecord of zuerich-tiled-world.js) as a generator that yields between
- * batches of BUILDING_BATCH buildings and returns the THREE.Group. `view` is the WorldView (heightAt), the GWR rows come from
- * `tile.data.gwr`, `photos` is facades/photos.json, `facadeParams` the parsed facade-params.json, `landmarks` =
+ * batches of BUILDING_BATCH buildings and returns the THREE.Group. `view` is the WorldView (heightAt, water), the GWR rows come
+ * from `tile.data.gwr`, `photos` is facades/photos.json, `facadeParams` the parsed facade-params.json, `landmarks` =
  * { replaces, remainders, missing } (drawnBuildings), `materials` the shared cache (layer 'buildings'; photo walls through
  * `materials.photo(id, url)`), `meter` (optional) counts the vertices of each step (stepMeter). The derived walls' street is the tile's own Limmatquai pieces. `models` (swissBUILDINGS3D) are
- * not drawn here: the landmark models load page-wide (zuerich-landmarks.js).
+ * not drawn here: the landmark models load page-wide (zuerich-landmarks.js). #1588: a house whose footprint lies fully in one of
+ * `view.water`'s rings (pileFootprint) stands on a deck and piles instead -- no wall reaches under the surface.
  * group.userData = { id, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds, replaced,
  * facadeSets: { derived, proceduralOfDerived, photo } }.
  */
 export function* buildTileBuildings(tile, view, { photos = {}, facadeParams = new Map(), landmarks = {}, meter } = {}, materials, lib = threeLib) {
   const { buildings, replaced } = drawnBuildings(tile.data.buildings, landmarks);
+  const waterLevelOf = (building) => pileFootprint(building, view.water)?.level ?? null;
+  const tubeTopOf = (building) => (view.tunnels ? tubeTopUnder(building.ring, view.heightAt, view.tunnels) : null);
   const layer = yield* layerSteps(buildings, {
     ground: view.heightAt, gwr: tile.data.gwr ?? {}, photos, facadeParams, streetPieces: streetPiecesOf(tile.data),
-    cell: tile.cell, materials, lib, meter
+    cell: tile.cell, materials, lib, meter, waterLevelOf, tubeTopOf, tunnels: view.tunnels
   });
   const { group, ...stats } = layer;
   group.name = `buildings ${tile.id}`;
@@ -508,7 +563,8 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     derivedCount,
     gwrMatchRate: slice.buildings.length ? matched / slice.buildings.length : 0,
     ready,
-    /** #1547: per building { id, x, z, base, derived, roofBase, wallTop, wallSets } (zuerich-patrol-checks.js checkRoof). */
+    /** #1547: per building { id, x, z, base, foot, ring, derived, roofBase, wallTop, wallSets } (zuerich-patrol-checks.js
+     * checkRoof, #2072 checkHouseInTube). */
     houses,
     /** #1547: wall mesh name -> { buffers, attributes } of its geometry. */
     wallSets,

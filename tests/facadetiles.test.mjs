@@ -17,10 +17,23 @@ test('facadeType_eachRule_matchesSpecTable', () => {
   assert.equal(facadeType(B({ roof: 'flat', h: 8 }), H), 'low');
 });
 
+// #1969: outside Sisseln every building is flagged so 1952 hides it -- that flag says nothing about the building's age,
+// so today's farmhouse keeps its farm facade
+test('facadeType_hiddenOutsideTheVillage_stillTypedByItsAge', () => {
+  assert.equal(facadeType(B({ modern: true, eraOut: true }), H), 'farm');
+  assert.equal(facadeType(B({ modern: true }), H), 'house');
+});
+
 test('facadeType_excluded_returnsNull', () => {
   assert.equal(facadeType(B({ fc: '#a0522d' }), H), null);
   assert.equal(facadeType(B({}), { ...H, isRowHouse: () => true }), null);
   assert.equal(facadeType(B({}), { ...H, isBodenacker6: () => true }), null);
+});
+
+// #1340: the player's own house is painted with its own canvas texture (shutters, frames), so it leaves the photo path
+// even when only shutters or frames are set and there is no facade colour
+test('facadeType_ownHouse_null (#1340)', () => {
+  assert.equal(facadeType(B({ own: { shutters: '#5a6b4a', frames: null, garage: null } }), H), null);
 });
 
 test('facadeVariant_anyId_stableAndInRange', () => {

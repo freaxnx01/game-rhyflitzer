@@ -347,14 +347,16 @@ test('the ballast bed is one surface: parallel tracks share it, nothing overlaps
     const key = `${Math.floor((cx - terrain.hdr.x0) / cell)},${Math.floor((cz - terrain.hdr.z0) / cell)}`;
     perCell.set(key, (perCell.get(key) || 0) + areaXZ(tri));
   }
+  // #1983: a vertex between two raised tracks sharing a deck may lie as far as the join's own half-width from either of them
+  const pad = TRACK.deckJoin / 2 + 0.05;
   for (let v = 0; v < bed.positions.length; v += 3) {
     const [x, y, z] = bed.positions.slice(v, v + 3);
-    const close = tracksNear(near, x, z, TRACK.bedHalf + 0.05).map((track) => ({ track, n: nearestOnPolyline(track.pts, x, z) }));
+    const close = tracksNear(near, x, z, pad).map((track) => ({ track, n: nearestOnPolyline(track.pts, x, z) }));
     const gap = Math.min(...close.map((hit) => hit.n.d));
-    assert.ok(gap <= TRACK.bedHalf + 0.05, `bed vertex ${gap} m from a track`);
+    assert.ok(gap <= pad, `bed vertex ${gap} m from a track`);
     // never under the drawn ground (it would show through); level at the seat under a track, on the ground at the bed's edge
     assert.ok(y >= ground(x, z) + TRACK.bedLift - 1e-4, `bed vertex ${y - ground(x, z)} m over the terrain`);
-    const raisedNear = close.some(({ track, n }) => n.d <= TRACK.bedHalf + 0.05 && (track.raised[n.i] || track.raised[n.i + 1]));
+    const raisedNear = close.some(({ track, n }) => n.d <= pad && (track.raised[n.i] || track.raised[n.i + 1]));
     if (!raisedNear && gap >= TRACK.bedHalf - 0.01) assert.ok(Math.abs(y - (ground(x, z) + TRACK.bedLift)) < 0.02, `the bed's edge is ${y - ground(x, z)} m over the terrain`);
     if (!raisedNear) assert.ok(y <= ground(x, z) + TRACK.bedLift + 0.35, `bed vertex ${y - ground(x, z)} m over the terrain`);
   }
@@ -392,17 +394,106 @@ test('the whole bed: every cell covered once at most', () => {
   assert.ok(total > trackMetres * TRACK.bedHalf * 0.5);
 });
 
+// #1983: two synthetic, parallel raised tracks `gap` m apart along x (40 m, a sample every TRACK.step), their own seat `yA`/`yB`
+// metres up, so the bed-join and slab-join rules can be checked without the fixture's geometry getting in the way.
+const ORIGIN = { x0: -100, z0: -100 };
+
+function pair(gap, { raisedA = true, raisedB = true, yA = 25, yB = 25 } = {}) {
+  const xs = Array.from({ length: 21 }, (_, i) => i * 2);
+  const track = (z, raised, y, index) => ({
+    kind: raised ? 'bridge' : 'ground',
+    index,
+    pts: xs.map((x) => [x, z]),
+    ys: xs.map(() => y),
+    raised: xs.map(() => raised),
+    hidden: xs.map(() => false)
+  });
+  return [track(0, raisedA, yA, 0), track(gap, raisedB, yB, 1)];
+}
+
+// Whether some triangle of `surface` contains (x, z) in the xz plane (a barycentric test, y ignored).
+function pointInTriangle(x, z, [a, b, c]) {
+  const side = (p, q) => (q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0]);
+  const d1 = side(a, b), d2 = side(b, c), d3 = side(c, a);
+  return (d1 >= -1e-9 && d2 >= -1e-9 && d3 >= -1e-9) || (d1 <= 1e-9 && d2 <= 1e-9 && d3 <= 1e-9);
+}
+
+function coveredAt(surface, x, z) {
+  return triangles(surface).some((tri) => pointInTriangle(x, z, tri));
+}
+
+// The barycentric y of the triangle of `surface` that contains (x, z), or null if none does.
+function bedHeightAt(surface, x, z) {
+  const tri = triangles(surface).find((t) => pointInTriangle(x, z, t));
+  if (!tri) return null;
+  const [a, b, c] = tri;
+  const denom = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+  const w1 = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / denom;
+  const w2 = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / denom;
+  return w1 * a[1] + w2 * b[1] + (1 - w1 - w2) * c[1];
+}
+
+test('bedSurface_raisedPair5_4m_closesTheGap', () => {
+  const bed = bedSurface(pair(5.4), () => 19.6, ORIGIN);
+  for (const x of [5, 13, 21, 29]) {
+    assert.equal(coveredAt(bed, x, 2.7), true, `hole between the tracks at x ${x}`);
+    assert.ok(Math.abs(bedHeightAt(bed, x, 2.7) - (25 + TRACK.bedLift)) < 0.01);
+  }
+});
+
+test('bedSurface_raisedPair8m_keepsTheGap', () => {
+  assert.equal(coveredAt(bedSurface(pair(8), () => 19.6, ORIGIN), 20, 4), false);
+});
+
+// A wider gap than the closesTheGap tests above: within TRACK.deckJoin (so a raised pair this far apart still joins, as
+// bedSurface_raisedPairOnASlope_interpolatesTheSeat already covers at 5.4 m), but wide enough that the bed's own 2 m grid
+// resolves the gap between two tracks neither side widens (unlike 5.4 m, where the grid's corners straddle the gap and miss it).
+test('bedSurface_raisedBesideGround_gapStaysOpen', () => {
+  assert.equal(coveredAt(bedSurface(pair(6.4, { raisedB: false }), () => 19.6, ORIGIN), 20, 3.2), false);
+});
+
+test('bedSurface_groundPair_unchanged', () => {
+  assert.equal(coveredAt(bedSurface(pair(6.4, { raisedA: false, raisedB: false }), () => 19.6, ORIGIN), 20, 3.2), false);
+});
+
+test('bedSurface_raisedPair_outerEdgeStaysAtBedHalf', () => {
+  const bed = bedSurface(pair(5.4), () => 19.6, ORIGIN);
+  assert.equal(coveredAt(bed, 20, -(TRACK.bedHalf + 0.3)), false);
+  assert.equal(coveredAt(bed, 20, 5.4 + TRACK.bedHalf + 0.3), false);
+});
+
+test('bedSurface_raisedPairOnASlope_interpolatesTheSeat', () => {
+  const bed = bedSurface(pair(5.4, { yA: 25, yB: 26 }), () => 19.6, ORIGIN);
+  assert.ok(Math.abs(bedHeightAt(bed, 20, 2.7) - (25.5 + TRACK.bedLift)) < 0.05);
+});
+
+test('bedSurface_threeRaisedTracks_noCellCoveredTwice', () => {
+  const [a, b] = pair(5.4);
+  const c = { ...b, pts: b.pts.map(([x, z]) => [x, z + 5.4]) };
+  const bed = bedSurface([a, b, c], () => 19.6, ORIGIN);
+  assert.equal(coveredAt(bed, 20, 2.7), true);
+  assert.equal(coveredAt(bed, 20, 8.1), true);
+  const perCell = new Map();
+  for (const tri of triangles(bed)) {
+    const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, cz = (tri[0][2] + tri[1][2] + tri[2][2]) / 3;
+    const key = `${Math.floor((cx - ORIGIN.x0) / TRACK.bedCell)},${Math.floor((cz - ORIGIN.z0) / TRACK.bedCell)}`;
+    perCell.set(key, (perCell.get(key) || 0) + areaXZ(tri));
+  }
+  for (const [key, area] of perCell) assert.ok(area <= TRACK.bedCell ** 2 + 1e-6, `cell ${key} covered ${area} m2`);
+});
+
 test('a slab carries every raised stretch: under the track, from the seat down', () => {
   const slabs = deckSlabs(rail.tracks);
   assert.ok(slabs.indices.length > 0 && slabs.indices.length % 3 === 0);
   const raised = rail.tracks.filter((track) => track.raised.some(Boolean));
+  const pad = TRACK.deckJoin / 2 + 0.05;
   for (let v = 0; v < slabs.positions.length; v += 3) {
     const [x, y, z] = slabs.positions.slice(v, v + 3);
     // under the seat of one of the raised tracks beside it, by the slab's thickness at most (two tracks side by side may ride
-    // at different heights: Stadelhofen lies on a slope)
-    const carried = tracksNear(raised, x, z, TRACK.bedHalf + 0.6).some((track) => {
+    // at different heights: Stadelhofen lies on a slope; #1983: a raised pair up to TRACK.deckJoin apart shares one slab)
+    const carried = tracksNear(raised, x, z, pad).some((track) => {
       const near = nearestOnPolyline(track.pts, x, z);
-      if (near.d > TRACK.bedHalf + 0.6) return false;
+      if (near.d > pad) return false;
       const [ax, az] = track.pts[near.i], [bx, bz] = track.pts[near.i + 1];
       const k = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
       const seat = track.ys[near.i] + (track.ys[near.i + 1] - track.ys[near.i]) * k;
@@ -410,6 +501,22 @@ test('a slab carries every raised stretch: under the track, from the seat down',
     });
     assert.ok(carried, `a slab vertex at ${x}, ${y}, ${z} hangs under no raised track`);
   }
+});
+
+test('deckSlabs_singleRaisedTrack_isBedHalfBothSides', () => {
+  const slabs = deckSlabs([pair(5.4)[0]]);
+  const zs = [];
+  for (let v = 2; v < slabs.positions.length; v += 3) zs.push(slabs.positions[v]);
+  assert.ok(Math.abs(Math.max(...zs) - TRACK.bedHalf) < 1e-3 && Math.abs(Math.min(...zs) + TRACK.bedHalf) < 1e-3);
+});
+
+test('deckSlabs_raisedPair5_4m_undersideCoversTheMidline', () => {
+  const slabs = deckSlabs(pair(5.4));
+  assert.equal(coveredAt(slabs, 20, 2.7), true);
+});
+
+test('deckSlabs_raisedPair8m_keepsTheGap', () => {
+  assert.equal(coveredAt(deckSlabs(pair(8)), 20, 4), false);
 });
 
 // PR#1560: the tracks cost a quarter of the frame rate as four unculled batches. In chunks the renderer culls what is behind

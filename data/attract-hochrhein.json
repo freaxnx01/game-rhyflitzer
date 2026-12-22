@@ -1,0 +1,941 @@
+{
+ "format": "rhyflitzer-attract",
+ "version": 1,
+ "region": "hochrhein",
+ "note": "#2071 attract tour: one entry per scene of attract.js. Vehicle and camera paths are rhyflitzer-campath v1 in world metres (x east, z south, y up); a camera may instead be a follow rule (back/side metres behind and beside the vehicle, up metres over it, look metres over it to aim at). The per-point dt is the scene's own clock: they add up to the scene's seconds in ATTRACT_SCENES. A scene may carry `roll` keyframes ([seconds, degrees], for the lead vehicle) and a camera path with `aim: \"vehicle\"` (the camera looks at the lead vehicle instead of along its own path). #2251: a car scene (attract.js ATTRACT_ON_ROAD) drives in the right-hand lane -- half a lane, the road's width / 4, right of its centreline in data/world_hochrhein.json, checked by tests/attract-lane.test.mjs -- and the game snaps its y and pitch to the ground, so the `y` and `pitch` of such a path are only the hint that picks a bridge deck over the river bed. #2393: an entry may instead carry `shots` -- { seconds, vehicle, camera, slip? } per hard-cut shot, the seconds adding up to the scene's -- and `slip` keyframes ([seconds, degrees], read like `roll` but on the body yaw alone) turn the car further than its direction of travel (the handbrake turn).",
+ "scenes": {
+  "coupe-drift": {
+   "shots": [
+    {
+     "seconds": 3.5,
+     "vehicle": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": 1141.7,
+        "y": 150.9,
+        "z": 3426.0,
+        "yaw": -40.0,
+        "pitch": 0.0
+       },
+       {
+        "x": 1150.9,
+        "y": 150.07,
+        "z": 3418.2,
+        "yaw": -44.0,
+        "pitch": 0.0,
+        "dt": 1.75
+       },
+       {
+        "x": 1158.4,
+        "y": 149.31,
+        "z": 3409.9,
+        "yaw": -48.0,
+        "pitch": 0.0,
+        "dt": 1.75
+       }
+      ]
+     },
+     "camera": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": 1157.5,
+        "y": 151.05,
+        "z": 3413.1,
+        "yaw": 141.0,
+        "pitch": 0.0
+       },
+       {
+        "x": 1157.5,
+        "y": 151.05,
+        "z": 3413.1,
+        "yaw": 141.0,
+        "pitch": 0.0,
+        "dt": 3.5
+       }
+      ],
+      "aim": "vehicle"
+     }
+    },
+    {
+     "seconds": 3.5,
+     "vehicle": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": 1141.7,
+        "y": 150.9,
+        "z": 3426.0,
+        "yaw": -40.34,
+        "pitch": 0.0
+       },
+       {
+        "x": 1150.09,
+        "y": 150.14,
+        "z": 3418.87,
+        "yaw": -40.34,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1157.75,
+        "y": 149.37,
+        "z": 3410.59,
+        "yaw": -48.28,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1164.77,
+        "y": 148.58,
+        "z": 3401.69,
+        "yaw": -59.13,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1170.42,
+        "y": 147.78,
+        "z": 3392.23,
+        "yaw": -59.13,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1176.1,
+        "y": 146.98,
+        "z": 3382.8,
+        "yaw": -59.13,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1181.5,
+        "y": 146.11,
+        "z": 3371.83,
+        "yaw": -66.83,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1186.21,
+        "y": 145.25,
+        "z": 3360.82,
+        "yaw": -66.83,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1190.05,
+        "y": 144.39,
+        "z": 3349.2,
+        "yaw": -74.61,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1193.23,
+        "y": 143.54,
+        "z": 3337.65,
+        "yaw": -74.61,
+        "pitch": 0.0,
+        "dt": 0.35
+       },
+       {
+        "x": 1196.4,
+        "y": 142.7,
+        "z": 3326.1,
+        "yaw": -74.61,
+        "pitch": 0.0,
+        "dt": 0.35
+       }
+      ]
+     },
+     "camera": {
+      "follow": {
+       "back": 7,
+       "up": 2.2,
+       "side": 0,
+       "look": 1.0
+      }
+     }
+    },
+    {
+     "seconds": 5,
+     "slip": [[0, 0], [1.2, 0], [2.4, 70], [3.6, 180], [5, 180]],
+     "vehicle": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": -930.6,
+        "y": 242.72,
+        "z": 5154.5,
+        "yaw": 56.0,
+        "pitch": 0.0
+       },
+       {
+        "x": -926.5,
+        "y": 243.17,
+        "z": 5157.8,
+        "yaw": 67.0,
+        "pitch": 0.0,
+        "dt": 2.0
+       },
+       {
+        "x": -924.3,
+        "y": 243.7,
+        "z": 5163.3,
+        "yaw": 78.0,
+        "pitch": 0.0,
+        "dt": 3.0
+       }
+      ]
+     },
+     "camera": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": -920.6,
+        "y": 254.16,
+        "z": 5165.4,
+        "yaw": -127.0,
+        "pitch": 0.0
+       },
+       {
+        "x": -920.6,
+        "y": 254.16,
+        "z": 5165.4,
+        "yaw": -127.0,
+        "pitch": 0.0,
+        "dt": 5.0
+       }
+      ],
+      "aim": "vehicle"
+     }
+    },
+    {
+     "seconds": 3,
+     "vehicle": {
+      "format": "rhyflitzer-campath",
+      "version": 1,
+      "region": "hochrhein",
+      "speed": 8,
+      "ease": 0.0,
+      "points": [
+       {
+        "x": -945.4,
+        "y": 247.24,
+        "z": 5180.3,
+        "yaw": -177.15,
+        "pitch": 0.0
+       },
+       {
+        "x": -948.9,
+        "y": 247.68,
+        "z": 5180.13,
+        "yaw": -177.15,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -952.4,
+        "y": 248.11,
+        "z": 5179.96,
+        "yaw": -177.15,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -956.23,
+        "y": 248.53,
+        "z": 5179.86,
+        "yaw": 173.25,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -959.7,
+        "y": 248.91,
+        "z": 5180.3,
+        "yaw": 173.25,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -964.27,
+        "y": 249.33,
+        "z": 5180.99,
+        "yaw": 154.36,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -967.86,
+        "y": 249.72,
+        "z": 5182.72,
+        "yaw": 154.36,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -971.45,
+        "y": 250.09,
+        "z": 5184.44,
+        "yaw": 154.36,
+        "pitch": 0.0,
+        "dt": 0.375
+       },
+       {
+        "x": -974.8,
+        "y": 250.44,
+        "z": 5187.7,
+        "yaw": 134.12,
+        "pitch": 0.0,
+        "dt": 0.375
+       }
+      ]
+     },
+     "camera": {
+      "follow": {
+       "back": 3,
+       "up": 1.8,
+       "side": 8,
+       "look": 0.9
+      }
+     }
+    }
+   ]
+  },
+  "sisseln-car": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 1277.4,
+      "y": 12.8,
+      "z": -145.7,
+      "yaw": -3.0,
+      "pitch": 0.0
+     },
+     {
+      "x": 1300.1,
+      "y": 10.8,
+      "z": -147.4,
+      "yaw": -3.8,
+      "pitch": 0.0,
+      "dt": 2.0
+     },
+     {
+      "x": 1330.1,
+      "y": 10.8,
+      "z": -148.7,
+      "yaw": -2.7,
+      "pitch": 0.0,
+      "dt": 2.5
+     },
+     {
+      "x": 1360.1,
+      "y": 10.0,
+      "z": -150.2,
+      "yaw": -2.7,
+      "pitch": 0.0,
+      "dt": 2.5
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": -11,
+     "up": 3.3,
+     "side": 5,
+     "look": 1.0
+    }
+   }
+  },
+  "postauto-thanks": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 1501.3,
+      "y": 7.9,
+      "z": -194.5,
+      "yaw": -47.5,
+      "pitch": 0.0
+     },
+     {
+      "x": 1525.6,
+      "y": 8.2,
+      "z": -221.1,
+      "yaw": -49.2,
+      "pitch": 0.0,
+      "dt": 3.0
+     },
+     {
+      "x": 1545.8,
+      "y": 8.8,
+      "z": -244.4,
+      "yaw": -52.2,
+      "pitch": 0.0,
+      "dt": 2.5
+     },
+     {
+      "x": 1558.6,
+      "y": 9.4,
+      "z": -260.9,
+      "yaw": -52.2,
+      "pitch": 0.0,
+      "dt": 2.5
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": 20,
+     "up": 3.6,
+     "side": 0,
+     "look": 2.6
+    }
+   }
+  },
+  "planes-rhine": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 1150,
+      "y": 60,
+      "z": -485,
+      "yaw": -177.9,
+      "pitch": 0.7
+     },
+     {
+      "x": 1070,
+      "y": 61,
+      "z": -488,
+      "yaw": -177.1,
+      "pitch": -0.7,
+      "dt": 2.7
+     },
+     {
+      "x": 990,
+      "y": 60,
+      "z": -492,
+      "yaw": -176.4,
+      "pitch": -0.7,
+      "dt": 2.7
+     },
+     {
+      "x": 910,
+      "y": 59,
+      "z": -497,
+      "yaw": -176.4,
+      "pitch": -0.7,
+      "dt": 2.6
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": 40,
+     "up": 13,
+     "side": 23,
+     "look": 2.0
+    }
+   }
+  },
+  "venom-action": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     { "x": 1170,   "y": 62,    "z": -490, "yaw": 180, "pitch": 0 },
+     { "x": 1000,   "y": 62,    "z": -490, "yaw": 180, "pitch": 0,   "dt": 1.8 },
+     { "x": 965.1,  "y": 75.2,  "z": -490, "yaw": 180, "pitch": 45,  "dt": 0.375 },
+     { "x": 948.8,  "y": 107.0, "z": -490, "yaw": 180, "pitch": 90,  "dt": 0.375 },
+     { "x": 958.8,  "y": 138.8, "z": -490, "yaw": 180, "pitch": 135, "dt": 0.375 },
+     { "x": 987.5,  "y": 152.0, "z": -490, "yaw": 180, "pitch": 180, "dt": 0.375 },
+     { "x": 1016.2, "y": 138.8, "z": -490, "yaw": 180, "pitch": 225, "dt": 0.375 },
+     { "x": 1026.2, "y": 107.0, "z": -490, "yaw": 180, "pitch": 270, "dt": 0.375 },
+     { "x": 1009.9, "y": 75.2,  "z": -490, "yaw": 180, "pitch": 315, "dt": 0.375 },
+     { "x": 975.0,  "y": 62.0,  "z": -490, "yaw": 180, "pitch": 360, "dt": 0.375 },
+     { "x": 862,    "y": 66,    "z": -490, "yaw": 180, "pitch": 364, "dt": 1.2 },
+     { "x": 749,    "y": 71,    "z": -490, "yaw": 180, "pitch": 365, "dt": 1.2 },
+     { "x": 674,    "y": 76,    "z": -490, "yaw": 180, "pitch": 366, "dt": 0.8 }
+    ]
+   },
+   "roll": [[4.8, 0], [5.5, 20], [6.75, -20], [7.4, 0]],
+   "camera": {
+    "aim": "vehicle",
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     { "x": 1140, "y": 70,  "z": -450, "yaw": -90, "pitch": 0 },
+     { "x": 1005, "y": 70,  "z": -450, "yaw": -90, "pitch": 0, "dt": 1.8 },
+     { "x": 968,  "y": 104, "z": -450, "yaw": -90, "pitch": 0, "dt": 0.75 },
+     { "x": 987,  "y": 138, "z": -450, "yaw": -90, "pitch": 0, "dt": 0.75 },
+     { "x": 1006, "y": 104, "z": -450, "yaw": -90, "pitch": 0, "dt": 0.75 },
+     { "x": 980,  "y": 70,  "z": -450, "yaw": -90, "pitch": 0, "dt": 0.75 },
+     { "x": 877,  "y": 73,  "z": -450, "yaw": -90, "pitch": 0, "dt": 1.2 },
+     { "x": 756,  "y": 77,  "z": -450, "yaw": -90, "pitch": 0, "dt": 1.2 },
+     { "x": 681,  "y": 81,  "z": -450, "yaw": -90, "pitch": 0, "dt": 0.8 }
+    ]
+   }
+  },
+  "heli-holzbruecke": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": -1100,
+      "y": 42,
+      "z": -75,
+      "yaw": -173.3,
+      "pitch": 0.0
+     },
+     {
+      "x": -1160,
+      "y": 42,
+      "z": -82,
+      "yaw": -173.3,
+      "pitch": -0.9,
+      "dt": 2.3
+     },
+     {
+      "x": -1220,
+      "y": 41,
+      "z": -89,
+      "yaw": -173.3,
+      "pitch": -0.9,
+      "dt": 2.3
+     },
+     {
+      "x": -1280,
+      "y": 40,
+      "z": -96,
+      "yaw": -173.3,
+      "pitch": -0.9,
+      "dt": 2.4
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": 28,
+     "up": 10,
+     "side": 17,
+     "look": 1.5
+    }
+   }
+  },
+  "train": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 1830.0,
+      "y": 21.7,
+      "z": 573.0,
+      "yaw": -12.1,
+      "pitch": 0.0
+     },
+     {
+      "x": 1877.2,
+      "y": 21.7,
+      "z": 562.9,
+      "yaw": -10.9,
+      "pitch": 0.0,
+      "dt": 2.3
+     },
+     {
+      "x": 1933.6,
+      "y": 21.7,
+      "z": 552.0,
+      "yaw": -9.8,
+      "pitch": 0.0,
+      "dt": 2.4
+     },
+     {
+      "x": 1973.0,
+      "y": 21.7,
+      "z": 545.2,
+      "yaw": -9.8,
+      "pitch": 0.0,
+      "dt": 2.3
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": 25,
+     "up": 8,
+     "side": 16,
+     "look": 2.0
+    }
+   }
+  },
+  "cablecar-future": {
+   "camera": {
+    "follow": {
+     "back": 28,
+     "up": 9,
+     "side": 42,
+     "look": 0
+    }
+   }
+  },
+  "duck-1952": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 1369.9,
+      "y": 9.7,
+      "z": -154.5,
+      "yaw": 177.1,
+      "pitch": 0.0
+     },
+     {
+      "x": 1339.9,
+      "y": 10.7,
+      "z": -152.9,
+      "yaw": 177.1,
+      "pitch": 0.0,
+      "dt": 2.3
+     },
+     {
+      "x": 1309.9,
+      "y": 10.8,
+      "z": -151.3,
+      "yaw": 177.2,
+      "pitch": 0.0,
+      "dt": 2.3
+     },
+     {
+      "x": 1287.4,
+      "y": 10.7,
+      "z": -150.2,
+      "yaw": 177.2,
+      "pitch": 0.0,
+      "dt": 2.4
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": 9,
+     "up": 2.9,
+     "side": 4,
+     "look": 1.1
+    }
+   }
+  },
+  "sportscar-country": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 905.1,
+      "y": 20.5,
+      "z": 496.8,
+      "yaw": 175.5,
+      "pitch": 0.0
+     },
+     {
+      "x": 876.2,
+      "y": 20.4,
+      "z": 499.1,
+      "yaw": 178.0,
+      "pitch": 0.0,
+      "dt": 2.0
+     },
+     {
+      "x": 808.7,
+      "y": 20.3,
+      "z": 501.5,
+      "yaw": -179.1,
+      "pitch": 0.0,
+      "dt": 2.5
+     },
+     {
+      "x": 736.1,
+      "y": 20.4,
+      "z": 500.3,
+      "yaw": -179.1,
+      "pitch": 0.0,
+      "dt": 2.5
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": -15,
+     "up": 2.6,
+     "side": 6,
+     "look": 0.9
+    }
+   }
+  },
+  "plattform-orbit": {
+   "camera": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 315.7,
+      "y": 26.5,
+      "z": 415.4,
+      "yaw": 133,
+      "pitch": -7.1
+     },
+     {
+      "x": 320.1,
+      "y": 26.5,
+      "z": 422.4,
+      "yaw": 163,
+      "pitch": -7.1,
+      "dt": 1.3333
+     },
+     {
+      "x": 320.4,
+      "y": 26.5,
+      "z": 430.7,
+      "yaw": 193,
+      "pitch": -7.1,
+      "dt": 1.3333
+     },
+     {
+      "x": 316.5,
+      "y": 26.5,
+      "z": 438.0,
+      "yaw": 223,
+      "pitch": -7.1,
+      "dt": 1.3333
+     },
+     {
+      "x": 309.5,
+      "y": 26.5,
+      "z": 442.4,
+      "yaw": 253,
+      "pitch": -7.1,
+      "dt": 1.3333
+     },
+     {
+      "x": 301.2,
+      "y": 26.5,
+      "z": 442.7,
+      "yaw": 283,
+      "pitch": -7.1,
+      "dt": 1.3333
+     },
+     {
+      "x": 293.9,
+      "y": 26.5,
+      "z": 438.8,
+      "yaw": 313,
+      "pitch": -7.1,
+      "dt": 1.3333
+     }
+    ]
+   }
+  },
+  "boxer-nitro": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 95,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 2211.5,
+      "y": 33.0,
+      "z": 2147.2,
+      "yaw": 55.1,
+      "pitch": 0.0
+     },
+     {
+      "x": 2411.7,
+      "y": 35.5,
+      "z": 2434.3,
+      "yaw": 55.1,
+      "pitch": 0.0
+     },
+     {
+      "x": 2611.9,
+      "y": 38.8,
+      "z": 2721.4,
+      "yaw": 55.1,
+      "pitch": 0.0
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": 6.5,
+     "up": 1.0,
+     "side": 0.8,
+     "look": 0.7
+    }
+   }
+  },
+  "tanker-suedspange": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 556.0,
+      "y": 20.3,
+      "z": 508.1,
+      "yaw": -1.2,
+      "pitch": 0.0
+     },
+     {
+      "x": 598.0,
+      "y": 20.3,
+      "z": 507.2,
+      "yaw": -1.2,
+      "pitch": 0.0,
+      "dt": 2.3
+     },
+     {
+      "x": 640.0,
+      "y": 20.3,
+      "z": 506.3,
+      "yaw": -1.2,
+      "pitch": 0.0,
+      "dt": 2.4
+     },
+     {
+      "x": 682.0,
+      "y": 20.3,
+      "z": 505.4,
+      "yaw": -1.2,
+      "pitch": 0.0,
+      "dt": 2.3
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": 2,
+     "up": 4.5,
+     "side": 17,
+     "look": 1.8
+    }
+   }
+  },
+  "harvester-field": {
+   "vehicle": {
+    "format": "rhyflitzer-campath",
+    "version": 1,
+    "region": "hochrhein",
+    "speed": 8,
+    "ease": 0.0,
+    "points": [
+     {
+      "x": 880.0,
+      "y": 20.5,
+      "z": 577.0,
+      "yaw": 180.0,
+      "pitch": 0.0
+     },
+     {
+      "x": 870.0,
+      "y": 20.5,
+      "z": 577.0,
+      "yaw": 180.0,
+      "pitch": 0.0,
+      "dt": 2.0
+     },
+     {
+      "x": 857.0,
+      "y": 20.5,
+      "z": 577.0,
+      "yaw": 180.0,
+      "pitch": 0.0,
+      "dt": 2.5
+     },
+     {
+      "x": 844.0,
+      "y": 20.5,
+      "z": 577.0,
+      "yaw": 180.0,
+      "pitch": 0.0,
+      "dt": 2.5
+     }
+    ]
+   },
+   "camera": {
+    "follow": {
+     "back": -17,
+     "up": 4.5,
+     "side": 9,
+     "look": 2
+    }
+   }
+  }
+ }
+}

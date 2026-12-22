@@ -33,6 +33,10 @@ const NORTH = -Math.PI / 2;   // both stations face along the line, which runs d
 export const CABLECAR = {
   valley: { x: VALLEY.x, z: VALLEY.z, th: NORTH, y: VALLEY.y, g: VALLEY.g },
   top: { x: TOP.x, z: TOP.z, th: NORTH, y: TOP.y, g: TOP.g },
+  // #1957 / #2110: the boarding cabin's window panes -- a pale, clear tint, never writing depth, drawn after the river
+  // (water renderOrder 0, current 2): with depth written and the same order, the 6 km river mesh sorted behind the
+  // panes whenever its far-off centre was behind the camera, and the Rhine vanished from the windows
+  glass: { colour: 0xdcebf2, opacity: 0.12, order: 3 },
   supports: SUPPORTS,
   towers: SUPPORTS.slice(2, 4).map(s => ({ x: s.x, z: s.z, g: s.g, y: s.y, h: s.y - s.g })),   // h = the mast's height over its ground
   station: { w: 13, d: 32, h: 13 },         // ~380 m² footprint, as the study's Weissenstein example
@@ -81,6 +85,12 @@ export function sheaveAt(c = CABLECAR) {
   return { x: c.top.x, y: c.top.y, z: c.top.z, r: c.rope.gauge / 2 };
 }
 
+// the wheel in the valley hall (#1730): the top wheel's twin -- same radius, on the line at the valley support, so the
+// two ropes start tangent on its rim instead of in mid-air
+export function valleySheaveAt(c = CABLECAR) {
+  return { x: c.valley.x, y: c.valley.y, z: c.valley.z, r: c.rope.gauge / 2 };
+}
+
 // E boards only the cabin waiting in the valley station, and only while it waits
 export function canBoard(px, pz, state, c = CABLECAR) {
   if (state.phase !== 'waiting') return false;
@@ -97,11 +107,37 @@ export function rideStep(state, dt, c = CABLECAR) {
   return t >= 1 ? { phase: 'arrived', t: 1 } : { phase: 'riding', t };
 }
 
-// the scenery cabins: one loop is up the line on one rope and back down on the other, so cabin i is 2/n of a loop
-// behind cabin i-1. Never boardable -- the player's cabin is the one waiting in the valley station.
+// the line's heading, and the sideways offset `off` that tells the two ropes apart: +gauge/2 is the up rope (east of the
+// line), -gauge/2 the down one
+const lineAngle = (c) => Math.atan2(c.top.z - c.valley.z, c.top.x - c.valley.x);
+
+// a cabin on one rope: the rope at t, shifted `off` m sideways
+function onRope(t, off, th, c) {
+  const a = lineAngle(c), p = ropeAt(t, c);
+  return { x: p.x - Math.sin(a) * off, y: p.y, z: p.z + Math.cos(a) * off, th };
+}
+
+// a cabin `phi` radians round a wheel, starting on the rope at `off`: phi 0 is that rope's end, phi pi the other rope's,
+// and the half in between runs out past the support, so the turn is made beyond the rope ends and not between them
+function roundWheel(centre, phi, off, th, c) {
+  const a = lineAngle(c), out = Math.cos(phi) * off, ahead = Math.sin(phi) * off;
+  return {
+    x: centre.x - Math.sin(a) * out + Math.cos(a) * ahead,
+    y: centre.y,
+    z: centre.z + Math.cos(a) * out + Math.sin(a) * ahead,
+    th,
+  };
+}
+
+// the scenery cabins (#1730): one loop is `2·L + 2·pi·r` m long -- up the east rope, half round the top wheel, down the
+// west rope, half round the valley wheel -- and the cabins are spread evenly over it, so none of them ever jumps from
+// one rope to the other. `th` turns with the wheels. Never boardable -- the player's cabin is the one waiting below.
 export function scenicCabin(i, time, c = CABLECAR) {
-  const loop = ((time * c.speed / ropeLength(c) + i * 2 / c.cabins) % 2 + 2) % 2;
-  const up = loop < 1, p = ropeAt(up ? loop : 2 - loop, c);
-  const a = Math.atan2(c.top.z - c.valley.z, c.top.x - c.valley.x), off = (up ? 1 : -1) * c.rope.gauge / 2;
-  return { x: p.x - Math.sin(a) * off, y: p.y, z: p.z + Math.cos(a) * off };
+  const len = ropeLength(c), r = c.rope.gauge / 2, arc = Math.PI * r, loop = 2 * len + 2 * arc;
+  const s = (((time * c.speed + i * loop / c.cabins) % loop) + loop) % loop, a = lineAngle(c);
+  if (s < len) return onRope(s / len, r, a, c);
+  if (s < len + arc) { const phi = (s - len) / r; return roundWheel(c.top, phi, r, a + phi, c); }
+  if (s < 2 * len + arc) return onRope(1 - (s - len - arc) / len, -r, a + Math.PI, c);
+  const phi = (s - 2 * len - arc) / r;
+  return roundWheel(c.valley, phi, -r, a + Math.PI + phi, c);
 }

@@ -240,15 +240,19 @@ test('contextLabel_Advent_NamesTheCalendarInTheKeyBar', () => {
   for (const l of ['en', 'de']) assert.notEqual(translate(l, 'barAdvent'), 'barAdvent', l);
 });
 
-test('plane context (#1430): throttle, bank, pull up / push down, get out, back to the stand', () => {
+test('plane context (#1955): flight-sim throttle, bank, pull up / push down, get out, back to the stand', () => {
   assert.ok(CONTEXTS.includes('plane'));
   const by = (a) => entriesFor('plane').find(e => e.action === a);
-  assert.deepEqual(by('throttle').keys.slice().sort(), ['ArrowDown', 'ArrowUp', 'KeyS', 'KeyW']);
-  assert.equal(by('throttle').core, true);
+  assert.equal(by('throttle'), undefined);
+  assert.deepEqual(by('throttleUp').keys, ['Space']);
+  assert.deepEqual(by('throttleDown').keys, ['AltLeft', 'AltRight']);
+  assert.deepEqual(by('pullUp').keys.slice().sort(), ['ArrowDown', 'KeyS']);
+  assert.deepEqual(by('pushDown').keys.slice().sort(), ['ArrowUp', 'KeyW']);
+  for (const a of ['throttleUp', 'throttleDown', 'pullUp', 'pushDown']) assert.equal(by(a).core, true, a);
+  assert.equal(by('throttleDown').cap, 'Alt');
+  assert.equal(actionFor('plane', 'ShiftLeft'), null);   // #1955: Shift is no plane key any more
   assert.deepEqual(by('bank').keys.slice().sort(), ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD']);
   assert.equal(by('bank').core, true);
-  assert.deepEqual(by('pullUp').keys, ['Space']);
-  assert.deepEqual(by('pushDown').keys, ['ShiftLeft', 'ShiftRight']);
   assert.deepEqual(by('leavePlane').keys, ['KeyE', 'KeyZ']);
   assert.equal(by('leavePlane').core, true);
   assert.equal(by('leavePlane').touch, 'menu');
@@ -267,7 +271,7 @@ test('plane context (#1430): throttle, bank, pull up / push down, get out, back 
 test('plane camera (#1676): C cycles the views, on the key bar and in the phone menu', () => {
   assert.ok(entriesFor('plane').some(e => e.action === 'camera' && e.keys.includes('KeyC')));
   assert.equal(actionFor('plane', 'KeyC'), 'camera');
-  assert.deepEqual(barEntries('plane').map(e => e.cap), ['W S', 'A D', 'Space', 'Shift', 'E', 'C', 'F1']);
+  assert.deepEqual(barEntries('plane').map(e => e.cap), ['Space', 'Alt', 'A D', '↓', '↑', 'E', 'C', 'F1']);
   assert.ok(menuEntries('plane').map(e => e.cmd).includes('KeyC'));
   assert.deepEqual(conflicts(), []);
 });
@@ -279,4 +283,33 @@ test('actionFor_Heli_QEStrafe_BLooksBack (#762)', () => {
   for (const l of ['en', 'de']) assert.notEqual(translate(l, 'keyHeliStrafe'), 'keyHeliStrafe', l);
   assert.ok(!menuEntries('heli').some(e => ['strafe', 'lookBack'].includes(e.action)));
   assert.deepEqual(conflicts().filter(c => c.context === 'heli'), []);
+});
+
+// #2390: every ☰ menu row carries a small icon in front of its label, so the list reads at a glance on a tablet
+test('menuEntries_EveryRow_HasANonEmptyIcon (#2390)', () => {
+  for (const c of CONTEXTS) {
+    for (const e of menuEntries(c)) {
+      assert.equal(typeof e.icon, 'string', `${c} ${e.action} icon is a string`);
+      assert.ok(e.icon.length > 0, `${c} ${e.action} icon is non-empty`);
+    }
+  }
+});
+
+test('menuEntries_IconIsStablePerAction_SameActionSameIcon (#2390)', () => {
+  // an action that shows up in more than one context (getOut, jump, camera, ...) keeps one icon across them
+  const byAction = new Map();
+  for (const c of CONTEXTS) for (const e of menuEntries(c)) {
+    if (byAction.has(e.action)) assert.equal(e.icon, byAction.get(e.action), `${e.action} same icon in ${c}`);
+    else byAction.set(e.action, e.icon);
+  }
+  assert.ok(byAction.size > 0, 'there is at least one menu action');
+});
+
+test('menuEntries_IconIsASingleGlyphOrShortEmoji_ClampedWidth (#2390)', () => {
+  // an icon is one code point (an emoji or a single arrow) -- the icon column stays fixed-width
+  for (const c of CONTEXTS) for (const e of menuEntries(c)) {
+    const cps = [...e.icon];
+    assert.ok(cps.length >= 1 && cps.length <= 2, `${c} ${e.action} icon length: ${e.icon}`);
+    assert.ok(e.icon.length <= 8, `${c} ${e.action} icon byte length: ${e.icon.length}`);
+  }
 });

@@ -15,6 +15,7 @@ import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { viewFromSlice } from '../poc/webgpu-zuerich/js/zuerich-worldview.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
+import { buildPortals, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
@@ -29,8 +30,8 @@ const out = cutWorld({
 const ALL_IDS = [...out.tiles.keys()];
 const REACH = 40;   // m: zuerich-driveworld.js's nearestRoad only looks this far for a road
 
-function tiledWith(ids, tunnels = []) {
-  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels });
+function tiledWith(ids, tunnels = [], portals = [], cuttings = []) {
+  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels, portals, cuttings });
   for (const id of ids) view.addTile(id, out.tiles.get(id));
   return view;
 }
@@ -254,8 +255,104 @@ test('wallsNear_insideTunnel_addsTheTubeWalls', () => {
   assert.deepEqual(view.bridges.wallsNear(x, z, 10, tube.floor + 1), [...plain.bridges.wallsNear(x, z, 10, tube.floor + 1), ...view.tunnels.wallsNear(x, z, 10, tube.floor + 1)]);
 });
 
+// #1940: in the cutting in front of a hill portal the car's ground is the tunnel floor, so it drives in level instead of up the face
+test('groundAt_inAPortalCutting_returnsTheLaneFloor', () => {
+  const plain = tiledWith(ALL_IDS);
+  const [x, z] = [120, -200];
+  const tube = synthetic(plain, x, z);
+  // a 1:1 hill rising east of the tube's west mouth, so that mouth is a hill portal with a cutting in front of it
+  const hill = (hx) => tube.floor + Math.max(0, hx - (x - 30));
+  const portal = buildPortals([tube], hill).find((found) => found.cls === 'hill');
+  assert.ok(portal, 'the probe tube got no hill portal');
+  const view = tiledWith(ALL_IDS, [tube], [portal]);
+  const [cx, cz] = toWorld(portal, portal.front / 2, 0);   // in the cutting, in front of the mouth
+  assert.equal(view.bridges.groundAt(cx, cz, tube.floor + 1), portal.ends[0].floor);
+  assert.notEqual(plain.bridges.groundAt(cx, cz, tube.floor + 1), portal.ends[0].floor, 'the terrain there is not the floor already');
+});
+
 test('tunnels_withoutTunnelData_isAnEmptyIndex', () => {
   const view = tiledWith(['1_1']);
   assert.equal(view.tunnels.at(0, 0), null);
   assert.equal(view.tunnels.inTube(0, 0, 0), false);
+});
+
+// #1989: a street cutting under the loaded tiles -- in the corridor between the walls the car's ground is the cutting floor, on
+// the bench behind a wall the top, and the wall itself is a collision ring, so the car cannot climb the bank. The cutting is
+// synthetic (60 m along +x with a floor DIG metres under the ground at a point of the fixture), so the expected heights are the
+// terrain reading minus that depth.
+const DIG = 6;      // m the synthetic cutting's floor lies under the ground
+const round2 = (value) => Math.round(value * 100) / 100;
+
+function syntheticCutting(view, x, z) {
+  const top = round2(view.heightAt(x, z));
+  const floor = round2(top - DIG);
+  // side 1 and a centre line drawn towards +x: the wall stands at z + hw + kerb = z + 5.5
+  return { id: '1:1:0', road: 1, hw: 4, side: 1,
+    pts: [[x - 30, z, floor, top], [x, z, floor, top], [x + 30, z, floor, top]] };
+}
+
+test('groundAt_inACuttingCorridor_isTheFloorAndOnTheBenchTheTop', () => {
+  const plain = tiledWith(ALL_IDS);
+  const [x, z] = [120, -200];
+  const cutting = syntheticCutting(plain, x, z);
+  const view = tiledWith(ALL_IDS, [], [], [cutting]);
+  const [floor, top] = [cutting.pts[1][2], cutting.pts[1][3]];
+  assert.equal(view.bridges.groundAt(x, z, Infinity), floor, 'in the corridor the ground is the cutting floor');
+  assert.equal(view.bridges.groundAt(x, z + 3, Infinity), floor);
+  assert.equal(view.bridges.groundAt(x, z + 8, Infinity), Math.max(plain.heightAt(x, z + 8), top), 'on the bench it is the top');
+  assert.equal(view.bridges.groundAt(x, z + 40, Infinity), plain.bridges.groundAt(x, z + 40, Infinity), 'past the probe nothing changes');
+  assert.equal(view.heightAt(x, z), plain.heightAt(x, z), 'the terrain field itself is untouched');
+  assert.equal(view.cuttings.cuttings.length, 1);
+});
+
+test('wallsNear_inACutting_addsTheWallRings', () => {
+  const plain = tiledWith(ALL_IDS);
+  const [x, z] = [120, -200];
+  const cutting = syntheticCutting(plain, x, z);
+  const view = tiledWith(ALL_IDS, [], [], [cutting]);
+  const rings = view.bridges.wallsNear(x, z + 5, 3, Infinity);
+  assert.ok(rings.length > 0, 'no wall ring beside the cutting');
+  assert.deepEqual(rings, [...plain.bridges.wallsNear(x, z + 5, 3, Infinity), ...view.cuttings.wallsNear(x, z + 5, 3)]);
+  for (const ring of rings) {
+    for (const [, rz] of ring) assert.ok(rz >= z + 5.5 - 1e-6, `a ring point at z ${rz} stands in the corridor`);
+  }
+});
+
+// #1989: a car on a bridge deck over a cutting stays on the deck -- the decks come before the cutting in the ground chain.
+test('groundAt_onADeckOverACutting_staysOnTheDeck', () => {
+  const plain = tiledWith(ALL_IDS);
+  const piece = baked.pieces[0];
+  const along = piece.len / 2;
+  const [x, z] = cutPolyline(piece.pts, along).at(-1);
+  const y = profileAlong(piece, along) + 0.3;
+  const cutting = syntheticCutting(plain, x, z);
+  const view = tiledWith(ALL_IDS, [], [], [cutting]);
+  assert.equal(view.bridges.surfaceAt(x, z, y), plain.bridges.surfaceAt(x, z, y));
+  assert.notEqual(view.bridges.surfaceAt(x, z, y), null, 'the probe point is not on a deck');
+  assert.equal(view.bridges.groundAt(x, z, y), plain.bridges.groundAt(x, z, y), 'the deck still wins over the cutting floor');
+  assert.notEqual(view.bridges.groundAt(x, z, y), cutting.pts[1][2]);
+});
+
+// #1902: the baked zebra crossings -- global like the cuttings, answered by view.crossings; an empty index draws none
+test('crossings_answeredByTheView_emptyWithoutTheParameter', () => {
+  const box = { x0: -10, x1: 10, z0: -10, z1: 10 };
+  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID,
+    crossings: [[0, 0, 0, 7, 0], [10, 5, 90, 5.5, 1]] });
+  assert.deepEqual(view.crossings.inBox(box), [[0, 0, 0, 7, 0]]);
+  assert.deepEqual(view.crossings.inBox({ x0: 10, x1: 20, z0: 0, z1: 20 }), [[10, 5, 90, 5.5, 1]]);
+  assert.deepEqual(tiledWith(['1_1']).crossings.inBox(box), [], 'without the parameter nothing is drawn');
+});
+
+test('groundAt_withoutCuttings_isTheChainAsItWas', () => {
+  const view = tiledWith(ALL_IDS);
+  const random = seeded(1989);
+  const { x0, z0, size, cols, rows } = FIXTURE_GRID;
+  assert.deepEqual(view.cuttings.cuttings, []);
+  for (let k = 0; k < 50; k++) {
+    const x = x0 + random() * size * cols;
+    const z = z0 + random() * size * rows;
+    assert.equal(view.bridges.groundAt(x, z, Infinity), slice.bridges.groundAt(x, z, Infinity), `groundAt(${x}, ${z})`);
+    assert.equal(view.cuttings.floorAt(x, z), null);
+    assert.equal(view.cuttings.liftAt(x, z, 7), 7);
+  }
 });

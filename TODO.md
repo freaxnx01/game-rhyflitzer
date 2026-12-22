@@ -124,3 +124,9 @@ The mockups are the visual spec for all menus and the HUD. They come from a Clau
 - [ ] `resolveTargets` takes the first match, so a street name that exists in two villages resolves to an arbitrary house; at least a one-line comment (spec assumption A8).
 - [ ] `editor/index.html`: the `aria-label="Jump target"` fallback is redundant, `data-i18n-aria` overwrites it at boot.
 - [ ] `tests/test_jump_targets.py::test_without_jt_the_stored_targets_of_the_world_are_used` failed once locally under load (161 s run) and passed alone; watch for flakiness.
+
+## #1939 follow-ups (found in review, not fixed)
+
+- [x] Test the inverted stall mid-loop: `fallOut`'s heading-reversal branch (`plane.js` ~81-83, `s.pitch` between pi/2 and 1.5 pi) has no unit test; the only mid-loop stall test starts at pitch 1.2 rad (PR#2143 review, medium).
+  - Source: PR#2143 automated review, merged without it by user decision 2026-12-15
+  - Done in #2339: the heading-flip branch is tested at pitch 2.0 (`tests/plane.test.mjs`, "a stall while inverted mid-loop falls out -- heading flips by π too"), the `pitch >= 1.5π` branch is now covered too ("a stall past 1.5π mid-loop falls out via the pitch - TAU branch"), and a rolled inverted stall ("a stall on its back in a rolled loop falls out wings level") was added with the loop-roll change.

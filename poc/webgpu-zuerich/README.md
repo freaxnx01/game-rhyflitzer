@@ -64,16 +64,103 @@ interpolated by arc length with the game's `bridgeSurfaceAt`), not on the terrai
 bridges (`js/zuerich-bridges.js`, node-tested). The terrain is never raised for a bridge. A deck end that a bank road goes on
 from is seated as the game seats it (`seatEnd`): on the bank top that road climbs to within 12 m, the measured profile bent to it
 over the last 8 m, and the deck runs on along the road to there, over the dip the terrain has at the quay wall. Where no bank top
-is found the deck runs on at its own height until the bank comes within 0.3 m of it (at most 30 m). An end only another piece
+is found the deck runs on at its own height until the bank comes within 0.3 m of it (at most 30 m), and where that road stays
+under the end it runs down to the ground along it (#1790, below). An end only another piece
 meets keeps its height. A piece without a profile takes the height of the piece it joins, else of the road deck it lies beside
 (OSM draws a bridge's sidewalks as pieces of their own), else of its bank. Each piece gets a deck slab (1 m, 0.3 m for footways;
 on the runs onto the bank it reaches down into the ground), parapets or, on footbridges, railings, and piers down to the bed on
 spans over 20 m (`js/zuerich-bridge-mesh.js`, three merged meshes). A footway across a road deck (a zebra) gets no railing. The
 car's ground is the deck (`bridgeAccepts`: only from 1.5 m under the surface up, so a road under a bridge keeps the terrain), and
-the parapets are walls, left open where a carriageway meets them: a ground road (`parapetBlocksRoad`, as in the game) or another
-road deck. The car's simulation (`js/zuerich-carsim.js`) is shared with a node test that drives across every Limmat road bridge
+the parapets are walls, left open where a carriageway meets them: a ground road (`parapetBlocksRoad`, as in the game), another
+road deck, or (for a carriageway's parapet) a sidewalk deck at its height. The drawn parapets and railings stand over exactly the
+stretches where those walls stand (each wall carries its `side` and its stretch `t`), so a parapet is never drawn across an
+opening. The car's simulation (`js/zuerich-carsim.js`) is shared with a node test that drives across every Limmat road bridge
 from both banks (`tests/poc-zuerich-bridge-drive.test.mjs`). `window.__poc.setPose({x, z, th})` puts the car anywhere and
 `window.__poc.waterAt(x, z)` gives the water level and the ground there (test and look-shot hooks).
+
+**One deck per profile** (#1789, `pipeline/world_tlm.py`). A piece's profile is read off *one* chain of swissTLM3D axes, not off
+the nearest axis per 2 m sample: the chain that minimises each sample's distance to its axis plus `JUMP_WEIGHT` (2.0) per metre of
+height jump between consecutive samples. Where that chain still steps over `MAX_RISE` (1 m per metre along the piece) it reads two
+decks: if the shorter stretch reads an axis that lies `UNDER_DROP` (2.5 m) or more over or under another candidate at the same
+sample (two decks stacked, not two bridges in a row), that axis is the neighbour's and the chain is solved again without it; of
+what is left, the longest stretch is kept with the stretches that meet it end to end. Without this, decks that run close and
+parallel at different heights read each other: at the A3 junction Brunau the layer-2 and layer-3 ramps lie within 8 m of each
+other in plan and 8.5 m apart in height, and the profiles stepped up to the neighbour and back within 10 to 30 m, so the slabs and
+parapets cut through each other.
+
+A measured road deck end is seated on a bank *above* its measured height only if the blend onto it steps no more than 1 m between
+two drawn samples (`seatFits`, `js/zuerich-bridges.js`); otherwise it keeps its measured height. The ramp 30166658 starts at the
+Galerie Brunau, whose cover is 7.3 m over the deck: it used to climb onto it within 8 m, and now runs into the portal at deck
+height. The committed tiles were patched in place rather than rebuilt from the OSM extract:
+
+```bash
+T=$(mktemp -d)
+python pipeline/tiles_tlm.py --tiles poc/webgpu-zuerich/data --out "$T/tlm.json"
+node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --tlm "$T/tlm.json"
+```
+
+`tiles_tlm.py` re-matches the tiles' bridge roads (15 of 825 changed in the first pass: 30166658, 137477226 and 137477231 at
+Brunau, plus 14378428, 39239532, 219038631, 288152480, 358990081, 365613466, 377211840, 377438208, 543888839, 656681144, 703111173
+and 1377868778 — the same defect at the Sihlhochstrasse, the Letten and the Hardbrücke; the stacked-deck re-solve then changed
+30166658, 14378428, 377438208 and 656681144 once more); `rebridge-tiles.mjs` resolves the frame's bridges again from the tiles
+themselves and rewrites the baked decks that change, their tiles and `index.json`. It self-checks first: resolving with the
+committed profiles must reproduce the baked decks of the tiles (812 of 824 come back identical in geometry and within a
+centimetre in height — the tiles carry whole centimetres, the tiler resolved the bridges before it quantised the grid — and with
+`--tlm` no deck it fails to reproduce is written). A patch that also changes how decks resolve passes `--before-bridges` with a copy of
+`js/zuerich-bridges.js` as the tiles were baked with (kept in `js/` for its imports): the seat rule above was baked that way.
+`tests/poc-zuerich-brunau-decks.test.mjs` keeps the junction's motorway decks within 1 m between consecutive drawn samples, ends
+included. Their ends at the Galerie Brunau and towards the Uetlibergtunnel portal still stop at the portal in the open: tunnel
+roads are dropped from the world (#1590).
+
+**The Altstetten ramp and the Europabrücke decks** (#1790). Three more rules in `js/zuerich-bridges.js`, from a tester's shots of
+the station Altstetten (a ramp ending in the air) and the Europabrücke (barrier pieces in the carriageway, doubled parapets):
+
+- **A deck end runs down to its road.** An OSM bridge way sometimes stops before the structure does — at Altstetten the ramp
+  1284235041 ends 34 m before the swissTLM3D axis does, its measured end 3.1 m over the service road that carries the rest —
+  so neither the seat (the bank does not climb) nor the reach (it never comes up to the deck) finds that road. Such an end runs
+  on along it at `DESCENT_GRADE` (10 %, the TLM slope there is 9.3 %) down to the terrain, `ceil(gap / grade)` metres, at most
+  `DESCENT_MAX` (40 m), for a gap of 0.3 to `DESCENT_MAX_DROP` (4.0 m). Frame-wide that takes the ends hanging more than a metre
+  over their road from 19 down to 10: the 9 that gained a run hung 1.1 to 3.8 m (among them the Europabrücke north ramps 30442422
+  and 157976727). **The remaining 10 hang 4.3 to 11.2 m** and keep their height — that would be a ramp of its own, not the end of
+  one: four around (-1640, -860), both ends of 14502407 at (-1490, -2170), and (-1720, -705), (-2578, -1474), (-1687, 2815),
+  (-1495, 3669).
+- **A sidewalk follows its carriageway.** OSM draws a bridge's sidewalks as footway pieces of their own and swissTLM3D does not
+  measure them, so run linear between their ends they sink under the deck they belong to: 601078970 lay 3.3 to 6.7 m under the
+  Europabrücke carriageway 27292996 for 200 m, its railing reaching up through the deck. An unprofiled footway piece now takes,
+  every 4 m, the surface of the profiled road deck it runs beside (within `ALONGSIDE_GAP` of their edges, `|cos| >= BESIDE_COS`
+  = 0.9, beside the deck proper and not off its clamped end), so a footbridge *across* a deck keeps its own line.
+- **A carriageway's parapet opens towards its sidewalk.** Those sidewalk pieces overlap the carriageway (4.3 to 4.5 m from its
+  axis, sidewalk hw 1.5), so the road parapet stood inside the sidewalk next to the sidewalk's own railing. It is left open
+  there as it always was towards a ground road; the sidewalk's outer railing is the edge, and the car may drive from the
+  carriageway onto the sidewalk deck.
+
+The tiles were re-baked in place again, this time with the profiles they already carry (`--all`, so the change to
+`js/zuerich-bridges.js` is the whole patch) and a copy of the module the tiles were baked with:
+
+```bash
+git show main:poc/webgpu-zuerich/js/zuerich-bridges.js > poc/webgpu-zuerich/js/zuerich-bridges-before.js
+node poc/webgpu-zuerich/tools/rebridge-tiles.mjs --data poc/webgpu-zuerich/data --all \
+  --before-bridges poc/webgpu-zuerich/js/zuerich-bridges-before.js [--dry-run]
+rm poc/webgpu-zuerich/js/zuerich-bridges-before.js
+```
+
+805 of 824 decks in 120 tiles changed (every wall gains `side` and `t`). `--dry-run` writes nothing, and on the unchanged module
+`--all` reports 0 changed tiles — the tool's own check that it moves nothing by itself. Since `--all` re-bakes every deck, the 12
+decks the self-check cannot reproduce from the tiles' centimetre-quantised heights (each a run onto the bank that ends a metre or
+so earlier or later) are listed and written rather than refused: held back, they would keep the walls of the old bake and so lose
+their drawn parapet altogether. `tests/poc-zuerich-altstetten-decks.test.mjs` measures the committed tiles — the three ends within
+0.3 m of the terrain, no wall and no drawn parapet 1 m or more inside another road deck at its height in the Europabrücke box,
+the two sidewalks within 0.5 m of their carriageway.
+
+**Deck joints at one height** (#2055). #1789 bounded the step within one deck's own profile but left the step between two decks
+meeting at a joint unmeasured: at the Brunau junction 137881933's swissTLM3D axis starts only at t=88, so its first 88 m ran flat
+at its extrapolated 42.12 m while the decks it meets there, 78508613 and 438296341, measure 44.33 m at the same point. A measured
+deck end whose nearest axis sample is 4 m or more away now takes the measured height of the piece it joins there and ramps to its
+first measured sample, in steps no larger than `DECK_STEP`, unless that ramp would climb steeper than 1 m per metre (keeping its
+measured height instead, as `seatFits` does for a seat). `tests/poc-zuerich-brunau-joints.test.mjs` measures every such joint in
+the Brunau box. The rebake changed 16 deck ends in 7 tiles; 14 lie outside the Brunau box, at the Sihlhochstrasse, the Letten and
+the Hardbrücke junctions (377438208, 14379153, 28196360, 377211840, 5880361, 527811417, 401789568, 401789569, 502711245,
+656681144, 17051721, 609261196, 609261198, 38687027).
 
 **Untagged crossings** (#1545, `js/zuerich-crossings.js`, `js/zuerich-area-decks.js`, node-tested). A road or square that
 crosses the water from bank to bank without `bridge=yes` is a bridge all the same. An open road whose stretch in the water
@@ -103,6 +190,130 @@ wall for the car only while no part of it stands on a deck or a ground road. Are
 (`tunnel`, `covered=yes`, `location=underground|indoor`; in this frame only the Sihl under the Hauptbahnhof) is left out by the
 pipeline, so the track field over it is neither carved to a river bed nor drawn as a river, and the Sihl north and south of the
 station — no longer chained through the culvert — is levelled separately (#1589).
+
+## Tunnels (#1590, #1940)
+
+The road and rail tunnels of swissTLM3D (`data/tunnels.json` TUN1, `pipeline/tunnels_tlm.py`) are the frame's tunnels: an axis
+with the tunnel floor height at every point, a width per road class, and per end whether it is a real portal, an `edge` the frame
+box cut, or a joint with the next tunnel. `js/zuerich-tunnels.js` answers them — the floor under the car inside a road tube, the
+tube's collision walls, the shapes the ground is cut along, and how much of a polyline runs in a tube (the rail rule above).
+A road tube is drawn with a floor ribbon, a lining (ceiling, side walls, light strips every 12 m) and an apron in front of a
+portal (`js/zuerich-tunnel-mesh.js`); a rail tunnel has no tube at all, only its wall and an unlit black plane behind it.
+
+**A portal is a group of tunnel ends, not one end** (#1940, `js/zuerich-portals.js`, baked into `data/portals.json` PRT1).
+TLM files a twin tube as two lines 5.7 m apart, so a head wall per end put a pier of each wall into the other carriageway — the
+Ulmbergtunnel read as a white block on three legs. Mouths of the same kind that lie within `hwA + hwB + 2 · pier` of each other
+and face the same way (directions' dot ≥ 0.8) are one portal: their openings are merged where they overlap or lie closer than
+1 m, and one wall spans them all. The Ulmbergtunnel's west portal is then one opening 12.7 m wide over both carriageways, its
+east portal one of 23.1 m over four ends. There are three classes:
+
+- **hill** — the ground covers the crown by 1.5 m within 16 m of the mouth and stays so for 4 m. That depth is the **face**: the
+  head wall stands there, not at the TLM mouth (at the Ulmberg the ground is 1.3 m over the floor at the mouth and 7.1 m at 4 m
+  in, so a wall at the mouth stood 4.7 m free in front of the slope). Its top follows the ground with a 0.35 m coping, each
+  opening is left as a flat arch, and nothing of the lining is drawn between the mouth and the face. In front of it lies the
+  **cutting**: a convex ring from the face out to the **front** (a metre in front of the first ground level with the floor, at
+  most 12 m out), flaring 0.5 m per metre, fenced by two **wing walls** that fall with the ground and closed by a **sill** on
+  its front edge. Its floor is the **apron**, one lane per end at that end's own floor (the Ulmberg's east tubes lie a metre
+  apart in height), and the approach road, its lamps and the car lie on that floor (`cuttingFloorAt`), so the road runs level
+  into the opening instead of climbing the hill face. The approach road is wider than the cutting (Tunnelstrasse: two 9 m
+  ribbons into a 12.7 m opening), so a ribbon keeps to the lane floor for 4 m beside the cutting as well, under the hill
+  (`roadFloorAt`): an edge left up on the slope made the ribbon climb out of the cutting as a mound of road surface. 5 of the
+  20 road portal groups are hill portals.
+- **buried** — the ground stands a metre or more over the crown at the mouth already: the hill has closed over it and it gets no
+  portal wall (the Ulmbergtunnel's two ramp pieces inside the hill). The tube is walled up there instead, like an end the frame
+  box cut (`isDeadEnd`), for the eye and for the car.
+- **open** — everything else, and every rail portal: one closing wall per group at the mouth, 2 m beside the openings, up to
+  `max(ground, crown) + 0.5`. 13 road groups (galleries, underpasses, the Milchbuck mouths whose TLM floor lies 5.4 m under the
+  surface road) and all 28 rail groups.
+
+The ground is cut **exactly along** the tube footprints and the cuttings (`js/zuerich-clip.js`, `terrainSurfaceSteps`): a 4 m
+terrain triangle that a shape crosses is split along it and the pieces inside are dropped, instead of dropping the whole triangle
+by its centroid, which left a saw-tooth edge. A tube's footprint drops the ground where less than 1.5 m of it would stand over
+the ceiling, and reaches 3 m out of a mouth that stands in the open; a cutting always drops. Only the 33 tiles with a tunnel
+change, by a few hundred vertices each.
+
+**The hill is a surface, not a solid.** The terrain is drawn one-sided, so wherever a look gets past the concrete and the lining
+it passes through the hollow inside of the hill and out the far side — sky and houses where rock should be. Everything a portal
+draws therefore has to be closed towards the road:
+
+- the portal concrete is one-sided too, so every wall is wound to face where it is seen from (`addUpright`): the head wall and a
+  closing wall out of the hill, the wing walls into the cutting, a lane riser towards the lower lane. A head wall wound the other
+  way is simply not there from the road, and the tube then stands as a free black box under a rim of terrain;
+- a tube rarely runs square to its portal, so its lining ends **in the plane of the face** on both sides (`shellSides`) instead of
+  square to its own axis;
+- **jambs** close the parts of an opening no tube stands behind and lap 0.3 m behind the head wall, and a **lintel** closes the
+  gap between the arch (at the crown of the highest carriageway) and a lower carriageway's ceiling (`addJambs`);
+- the wall across a dead end is carried on to a twin standing within 1.5 m of it (`endWallReach`).
+
+The portal concrete is `0x7d7b74`, matte and weathered (`createPortalConcreteMaterial`); the lining is darker still and darkens
+over the first 20 m from the nearest daylight end (a `depth` vertex attribute), and the shell casts shadows, so the floor inside
+lies in its own shadow rather than being lit through the hill.
+
+**`data/portals.json` is baked, not computed at runtime**: a tile would sample a neighbour that is not loaded yet, and only its
+20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
+`tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
+
+## Street cuttings
+
+Where a street lies well below the ground beside it, it runs in a **cutting between retaining walls**, not in a trench of soft
+earth mounds (#1989, `js/zuerich-cuttings.js`, baked into `data/cuttings.json` CUT1). At the Tunnelstrasse the car stood at
+y 16.6 m and the houses beside it at 23.7 m, the mounds reached up to the facades, lamps stood on the bank, and the car could
+drive up between the houses.
+
+A road side is a cutting where the **bank** — the ground 8 m past the carriageway edge over the road's own ground, less the
+slope that carries on to 16 m out — reaches **3 m** and holds, down to 1.5 m, over at least **12 m**. The second term is what
+keeps an ordinary hillside street out: there the ground keeps rising past the probe. A sample is dropped where the wall would
+stand within half a metre of a house, in another road's carriageway at the floor's own level (the other carriageway of a twin, a
+side street climbing out, a junction — a street along the *top* of the bank does not count, the wall belongs between the two of
+them), or inside a tunnel tube or a hill portal's cutting, which #1940 owns. Over the committed frame that is **470 cuttings and
+18.7 km of wall**: Tunnelstrasse, Rämistrasse, Seilergraben, Wasserwerkstrasse, Manessestrasse, the Sihlhölzlistrasse and the
+motorway trenches.
+
+A cutting is drawn like a portal's: the terrain loses the corridor between the far carriageway edge and the wall line
+(`hw + 1.5 m`, the back of the pavement) along the same exact clip, the grid points from a cell inside the wall out to the probe
+are **lifted** to the top of the wall so the ground up there lies level instead of sagging in, a paved floor fills the corridor
+and a concrete wall with a 0.35 m coping stands on the wall line (`cuttings` tile stage, `js/zuerich-cutting-mesh.js`, the
+portals' concrete). The road ribbon and its lamps lie on the cutting floor, the car's ground in the corridor is the floor and on
+the bench the top, and a wall is a collision ring, so the car cannot climb the bank; a bridge deck over a cutting still wins.
+
+**`data/cuttings.json` is baked** for the same reason as the portals, from the committed tiles and in seconds:
+`node poc/webgpu-zuerich/tools/cuttings.mjs` after every re-tile (and after re-baking the portals: the bake reads their batter).
+`tests/poc-zuerich-cuttings-data.test.mjs` rebuilds it and turns red when it is stale. Without the file every answer is empty and
+the page behaves as it did before.
+
+## Zebra crossings (#1902)
+
+The OSM crossings with stripes — `highway=crossing` nodes tagged `crossing=zebra` or `marked`, or `crossing:markings=zebra|yes`
+(the Swiss Fussgängerstreifen; `crossing=traffic_signals` and `uncontrolled` without a markings tag are not) — on ways the game
+draws as drivable road ribbons at ground level. Bridges and tunnels are left out: the stripes would not lie on their decks or
+floors, and a crossing node on two road ways becomes one crossing of the wider way. Crossings whose stripes would overlap become one (#2408): two
+nodes a few metres apart on one carriageway — one per parallel or merging way, or one on each one-way half of a dual
+carriageway — with axes within 20°, centres less than a stripe length (3 m) apart along the axis and stripe bands that overlap
+or leave less than one regular 0.5 m gap, transitively (three ways side by side are one crossing). The merged crossing takes the
+widest way's axis and spans the union of the ways' widths (2100 nodes → 2068 crossings, 30 merged). They come as the **baked sidecar
+`data/crossings.json`** (format `CRX1`: `[[x, z, deg, width, kind], ...]`, x/z world metres at 0.1 m, `deg` the road axis 0..179,
+`width` the road width, `kind` 0 zebra / 1 marked — both drawn the same), so **no re-tile is needed** and the tiles stay as they
+are (`pipeline/crossings_osm.py`, `pipeline/tests/test_crossings_osm.py`). The count and the 150 kB file budget are checked in the
+Weltbau step below.
+
+Each crossing is drawn as **yellow** stripes — Swiss Fussgängerstreifen are yellow (SSV Art. 77, VSS norm), not white as in most
+of Europe; lane lines and bike lanes stay white (#2378) — 3.0 m long along the road axis, 0.5 m wide with 0.5 m gaps, spread over
+the road width minus 0.6 m and centred on the OSM node (`js/zuerich-crossing-marks.js`, pure, node-tested): the stripes follow the
+node and its baked axis, not the tile polyline, which the tiler simplifies by up to about 1 m. They lie 0.04 m over the road surface
+**as the roads stage drew it** (polygon offset against z-fighting): each bar is cut to the ribbon triangles under it that a
+street at the crossing reaches (the car's 1.5 m deck reach, from the centre's ground or the piece's own, whichever is higher) and
+each piece lies on its triangle's plane, so the stripes lie exactly 0.04 m over the road and **end at the road's edge** — a merged
+crossing or a node on a way the tiler simplified no longer runs onto the pavement, and no corner drops to the ground under the
+higher edge of the ribbon (-500.9/3141.4 was shredded there). A piece whose middle lies under a higher reachable triangle (the
+street under a deck that runs over its bank) is left out. The ribbon is a plane over each cross-section's edge samples, so over a
+dip it lies a chord above the ground (0.17 m at 269.4/445.0), and at a bridgehead the deck piece runs over the bank (Rudolf-Brun-
+Brücke, 20.9/-270.8: the deck 1 m over the ground) — on the ground the stripes lay under the drawn surface there, cut up or out of
+sight. A bridge overhead is out of reach, so a crossing under it stays on its street. The ribbon is the ground the road lies on — in a
+street cutting its floor, in front of a portal its apron; a tile built without its roads stage lays each bar as one quad on that
+ground. One `crossings` mesh per tile in the `markings` stage after `roads` (`js/zuerich-crossing-mesh.js`, the `crossing` material; colours in
+`js/zuerich-marking-colours.js`). A crossing belongs to the tile holding its centre, so one on a tile edge is drawn once. **Without
+`data/crossings.json` the page loads and draws no stripes** (`loadOptionalJson` answers an empty list), so the code ships before
+the data does. Bike lanes and tram rails in the pavement are the follow-up #2378.
 
 ## Landmarks
 
@@ -311,6 +522,9 @@ node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain 
   --parks build/parks.json --stations build/stations.json --districts build/districts.json --places build/places.json \
   --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json \
   --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data
+node poc/webgpu-zuerich/tools/portals.mjs
+node poc/webgpu-zuerich/tools/cuttings.mjs
+python pipeline/crossings_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/crossings.json
 ```
 
 The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
@@ -477,6 +691,12 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
   - **Known gaps:** the tracks of the Museumstrasse ramp cross the surface tracks west of the hall on one level; at
     Stadelhofen the height data puts neighbouring tracks at different heights; no piers under the Sihl spans; no
     catenary, platforms or signals.
+  - **Buildings under a rail-bridge deck** (#1788, `js/zuerich-under-deck.js`): a building with 2 or more bridge-track
+    samples inside its footprint (the Im Viadukt arches, the Markthalle; 45 in the frame) is drawn flat up to the
+    deck's underside instead of its own roof. The surface model measures the deck there, not the arch roofs beneath
+    it, which used to give them gable roofs the rails ran through. Applied in `cutWorld`; the checked-in tiles were
+    patched once with `tools/under-deck-tiles.mjs` (the full world is not in this repo), and `far.json` keeps its old
+    boxes until the next regeneration.
 - Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. Nineteen landmarks as 3D models (see Landmarks).
 - **Roof colours per building** (`js/zuerich-roof-colours.js`, `roofStyle(building, gwrRow)`): a palette until the aerial photo gives real colours (#1630). An OSM roof colour comes first (`rc` in `world.json`, from `roof:colour` / `roof:material`; its hue is kept, loudness and brightness capped). Otherwise the GWR year picks the mix for a pitched roof: before 1900 nearly all weathered clay (6 % slate and grey), 1900–1949 clay with 15 % slate, Eternit and sheet metal, from 1950 about half grey (Eternit, sheet metal). Red is one clay tone among several (#1785): about a quarter of the pitched roofs are an aged red-brown, the rest of the clay is brown, greyed by soot, mossy or a dark engobed tile. Churches (GWR class 1272) get copper green in a third of the cases, other public buildings from before 1950 in a tenth. A roof drawn flat is never tile-coloured (#1785): gravel in a near neutral grey, bitumen, sheet metal and green roofs in every year band (an eighth green before 1950, a sixth to 1979, a third after 1980), even though a flat roof from before 1950 is often a pitched one whose shape OSM does not name. A stable hash of the building id picks the tone and shifts it a little lighter, darker, warmer or cooler, so a house keeps its roof and neighbours differ. The colour rides on the roof vertices (`roofTint`: linear rgb, and how weathered), so all roofs are still one mesh and one draw call; the roof material adds the tile grain and slow patches of soot and moss. The palette is darker than it reads on screen: the scene's light lifts a roof by about a factor of two.
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.

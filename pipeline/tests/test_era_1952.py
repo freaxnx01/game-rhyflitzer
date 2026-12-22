@@ -75,6 +75,25 @@ def test_german_side_untouched():
     assert E.classify([near_border], [], swiss) == {1: "de"}
 
 
+def test_override_makes_an_old_building_modern(monkeypatch):
+    monkeypatch.setattr(E, "MODERN_OVERRIDES", {1: "test"})
+    assert classify([house(1, 0, 0), house(2, 20, 0)], [pt(5, 5, None, 8011), pt(25, 5, None, 8011)]) == {1: "modern", 2: "old"}
+
+
+def test_override_leaves_a_german_building_alone(monkeypatch):
+    monkeypatch.setattr(E, "MODERN_OVERRIDES", {1: "test"})
+    assert classify([house(1, 5000, 5000)], []) == {1: "de"}
+
+
+def test_override_of_an_unknown_id_is_ignored(monkeypatch):
+    monkeypatch.setattr(E, "MODERN_OVERRIDES", {999: "test"})
+    assert classify([house(1, 0, 0)], [pt(5, 5, 1900)]) == {1: "old"}
+
+
+def test_winkelackerstrasse_block_is_overridden():
+    assert 171822637 in E.MODERN_OVERRIDES
+
+
 ORIGIN = {"lat": 47.5506, "lon": 7.9671}
 FRAME = Frame(ORIGIN["lat"], ORIGIN["lon"])
 OUTLINE_LV95 = box(FRAME.e0 - 1000, FRAME.n0 - 1000, FRAME.e0 + 1000, FRAME.n0 + 1000)
@@ -116,3 +135,50 @@ def test_apply_keeps_era_houses():
     world = {"origin": dict(ORIGIN), "sources": [], "buildings": [], "era": {"year": 1952, "houses": [h]}}
     E.apply(world, [], OUTLINE_LV95)
     assert world["era"]["houses"] == [h] and world["era"]["year"] == 1952
+
+
+# #1970: the GWR build year on the matched Swiss buildings, for the debug height label
+def years(buildings, points):
+    return E.years(buildings, points, SWISS)
+
+
+def test_years_single_year():
+    assert years([house(1, 0, 0)], [pt(5, 5, 1967)]) == {1: {"gy": 1967}}
+
+
+def test_years_several_points_give_range_and_years_beat_periods():
+    pts = [pt(3, 3, 1967), pt(6, 6, 1905), pt(7, 7, None, 8011)]
+    assert years([house(1, 0, 0)], pts) == {1: {"gy": 1905, "gyMax": 1967}}
+    assert years([house(1, 0, 0)], [pt(3, 3, 1950), pt(6, 6, 1950)]) == {1: {"gy": 1950}}
+
+
+def test_years_period_only_takes_oldest_known_period():
+    assert years([house(1, 0, 0)], [pt(3, 3, None, 8014), pt(6, 6, None, 8011)]) == {1: {"gp": "vor 1919"}}
+    assert years([house(1, 0, 0)], [pt(3, 3, None, 8013)]) == {1: {"gp": "1946-1960"}}
+
+
+def test_years_nothing_for_unknown_period_unmatched_or_german():
+    assert years([house(1, 0, 0)], [pt(5, 5, None, None)]) == {}
+    assert years([house(1, 0, 0)], [pt(5, 5, None, 9999)]) == {}
+    assert years([house(1, 0, 0)], [pt(13, 5, 1900)]) == {}           # outside MATCH_PAD
+    assert years([house(1, 1200, 0)], [pt(1205, 5, 1900)]) == {}      # centroid outside SWISS
+    assert years([house(1, 0, 0)], [pt(11.5, 5, 1900)]) == {1: {"gy": 1900}}  # within MATCH_PAD
+
+
+def test_annotate_years_writes_and_replaces_keys():
+    world = {"format": "MMW1", "origin": dict(ORIGIN), "sources": ["© OSM"],
+             "buildings": [house(1, 0, 0, modern=True, gp="vor 1919"), house(2, 50, 0, gy=1800, gyMax=1900)],
+             "era": {"year": 1952}}
+    rows = [{"E": FRAME.e0 + 5, "N": FRAME.n0 - 5, "year": 1967, "period": None}]
+    assert E.annotate_years(world, rows, OUTLINE_LV95) == 1
+    assert world["buildings"][0]["gy"] == 1967 and "gp" not in world["buildings"][0]
+    assert not any(k in world["buildings"][1] for k in ("gy", "gyMax", "gp"))
+    assert world["buildings"][0]["modern"] is True and "modern" not in world["buildings"][1]
+    assert world["era"] == {"year": 1952} and world["sources"] == ["© OSM"]
+
+
+def test_apply_writes_the_years_too():
+    world = {"origin": dict(ORIGIN), "sources": [], "buildings": [house(1, 0, 0)]}
+    rows = [{"E": FRAME.e0 + 5, "N": FRAME.n0 - 5, "year": 1967, "period": None}]
+    E.apply(world, rows, OUTLINE_LV95)
+    assert world["buildings"][0]["gy"] == 1967 and world["buildings"][0]["modern"] is True

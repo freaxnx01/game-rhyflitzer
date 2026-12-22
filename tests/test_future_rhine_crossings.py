@@ -95,6 +95,7 @@ def test_crossings_exist_only_in_the_future_and_carry_the_car(server):
     assert ds["stein"]["busOnly"] is True and ds["sisseln"]["busOnly"] is False, ds   # B is the bus/bike/foot one
     assert off["on"] is False and off["solidsOn"] == 0 and off["solids"] > 0, off
     assert on["on"] is True and on["solidsOn"] == on["solids"], on
+    assert on["signs"] == 2, on   # #1740: one no-car sign at each end of crossing B
     assert after == off, (after, off)
 
     for i, d in ds.items():
@@ -111,6 +112,50 @@ def test_crossings_exist_only_in_the_future_and_carry_the_car(server):
         for x, z, y, br in on_span:
             assert br is True, (i, x, z, y, "not on the deck")
             assert abs(y - surface_at(d, along(d, x, z))) < 0.6, (i, x, z, y, surface_at(d, along(d, x, z)))
+    assert errors == []
+
+
+# #2112: the tour's last leg. After the cable-car ride the car stands on the Murger Weg (future.js afterRide); from there it must
+# get to the bridge's north approach, over the deck, and down to station 4 on the south approach.
+LEG_BACK = """async ([secs]) => {
+  const { TOUR_DEFS } = await import('./future.js');
+  const [after, st4] = [TOUR_DEFS.hochrhein.stations[2].afterRide, TOUR_DEFS.hochrhein.stations[3]];
+  window.__mm.place(after.x, after.z, after.th);
+  const out = []; let turned = false, near = Infinity, speed = 0;
+  for (let i = 0; i < secs / 0.1; i++) {
+    const c = window.__mm.car(), th = window.__mm.foot().th;
+    if (c.x > 1342) turned = true;   // the Murger Weg east to the approach, then south over the deck on its axis x = 1352
+    const [gx, gz] = turned ? [1352, Math.min(st4.z, c.z + 20)] : [1360, -721];
+    let err = Math.atan2(gz - c.z, gx - c.x) - th; err = Math.atan2(Math.sin(err), Math.cos(err));
+    const hold = c.x > 1200 && speed > 5 ? [] : ['KeyW'];   // a driver slows for the turn onto the bridge
+    if (err > 0.04) hold.push('KeyD'); else if (err < -0.04) hold.push('KeyA');
+    const s = window.__mm.step(0.1, hold); speed = s.speed;
+    out.push([s.x, s.z, s.y, s.bridge]);
+    near = Math.min(near, Math.hypot(st4.x - s.x, st4.z - s.z));
+    if (turned && s.z >= st4.z - 6) break;
+  }
+  return { out, near, car: window.__mm.car() };
+}"""
+
+
+@needs_world
+def test_the_car_drives_from_the_murger_weg_over_the_bridge_to_sisseln(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        try:
+            page.evaluate("() => window.__mm.setFuture(true)")
+            ds = list(decks(page).values())
+            run = page.evaluate(LEG_BACK, [120])
+        finally:
+            b.close()
+    d = next(d for d in ds if d["id"] == "sisseln")
+    assert run["near"] < 12, run["car"]   # the car reached the last station's checkpoint (cpRadius is 25)
+    # south over the span the car stood on the deck surface, on its axis, not beside it in the water
+    span = [(x, z, y, br) for x, z, y, br in run["out"] if 5 <= along(d, x, z) <= d["len"] - 30]   # past the turn onto the approach
+    assert len(span) > 20, len(span)
+    for x, z, y, br in span:
+        assert br is True and abs(x - 1352) < d["hw"], (x, z, y, br)
+        assert abs(y - surface_at(d, along(d, x, z))) < 0.6, (x, z, y)
     assert errors == []
 
 
@@ -146,4 +191,50 @@ def test_the_crossings_leave_todays_world_alone(server):
         assert bridge is False, (x, z, "a deck carries the car in today's world")
     assert all(bridge for *_, bridge in future), future                     # in the future the whole deck carries the car
     assert sum(1 for _, _, inside, _ in future if inside) > len(future) / 2, future   # and the parapets are back
+    assert errors == []
+
+
+ROAD_ROLES = {"road", "roadOsm", "roadPlain"}
+# #2111: every 2 m along each approach, five lateral spots across the carriageway (fractions of hw): the topmost drawn
+# surface and the highest field/meadow surface of today's merged meshes there
+APPROACH_PROBES = """(ds) => { const spots = [];
+  for (const d of ds) for (const [[ax, az], [bx, bz]] of d.approaches) {
+    const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+    for (let s = 0; s <= len; s += 2) for (const f of [-0.9, -0.45, 0, 0.45, 0.9]) {
+      const l = f * d.hw;
+      spots.push({ id: d.id, ax, s, f, x: ax + ux * s - uz * l, z: az + uz * s + ux * l });
+    } }
+  // one grid-indexed pass over all spots: a Raycaster tests every triangle of the merged meshes, ~1 s per spot in CI
+  const pts = spots.map((q) => [q.x, q.z]), tops = window.__mm.topAtMany(pts), fields = window.__mm.indexTop(['field', 'meadow'], pts);
+  return spots.map((q, i) => ({ ...q, role: tops[i] && tops[i].role, y: tops[i] && tops[i].y, field: fields[i] ?? -1e9 })); }"""
+
+
+@needs_world
+def test_the_approaches_lie_on_top_of_the_fields(server):
+    """#2111: in the future no field parcel is drawn over an approach road; today and in 1952 the parcels are still there.
+    Measured before the fix: 302 of 375 spots on Sisseln's south approach (s 16..148) had the field on top, up to 0.237 m."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        try:
+            ds = list(decks(page).values())
+            page.evaluate("() => window.__mm.setFuture(true)")
+            future = page.evaluate(APPROACH_PROBES, ds)
+            page.evaluate("() => window.__mm.setFuture(false)")
+            today = page.evaluate(APPROACH_PROBES, ds)
+            shown_today = page.evaluate("() => window.__mm.futureCrossings().fieldsShown")
+            page.keyboard.press("Control+y")
+            era_shown = page.evaluate("() => window.__mm.futureCrossings().fieldsShown")
+            page.keyboard.press("Control+y")
+        finally:
+            b.close()
+
+    south = [q for q in future if q["id"] == "sisseln" and q["ax"] == 1360]
+    assert len(south) == 375, len(south)                    # 75 stations x 5 spots, as measured
+    for q in future:
+        assert q["role"] in ROAD_ROLES, q                   # the road is the topmost surface everywhere
+        assert q["field"] <= q["y"] - 0.03, q               # and no parcel left within 3 cm under it
+    # today the cereal parcel 2861 still covers the measured stretch (s 24..148 of the south approach, centre line)
+    measured = [q for q in today if q["id"] == "sisseln" and q["ax"] == 1360 and 24 <= q["s"] <= 148 and q["f"] == 0]
+    assert sum(1 for q in measured if q["role"] == "field") >= 0.9 * len(measured), measured
+    assert shown_today is True and era_shown is True        # the cut-off pieces stand today and in 1952
     assert errors == []

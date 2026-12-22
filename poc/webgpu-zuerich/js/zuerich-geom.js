@@ -18,6 +18,21 @@ const LAMP_CLASSES = new Set([
 // How far the lamp post stands off the edge of the carriageway.
 const LAMP_VERGE = 1.2;
 
+// m between lamp posts along a lit road (zuerich-roads.js).
+export const LAMP_SPACING = 30;
+
+// Lamps on a bridge stand on its parapet line, on the deck; the pseudo road is as wide as the lamp offset puts them there.
+const LAMP_OFFSET_ROOM = 2 * 1.2;
+
+/** `roads` with a bridge road's `pts`/`w` swapped for its deck piece, so lampSpots places its lamps there instead of on the
+ * ground; a road whose deck is a paved area (bridges.areaFor) is dropped -- a square, not a ribbon to walk lamps along. */
+export function lampRoads(roads, bridges) {
+  return roads.filter((road) => !bridges.areaFor(road)).map((road) => {
+    const piece = bridges.pieceFor(road);
+    return piece ? { ...road, pts: piece.pts, w: Math.max(road.w - LAMP_OFFSET_ROOM, 0) } : road;
+  });
+}
+
 /**
  * Terrain height from a parsed MMH1 grid (`parseMmh` in worlds.js), clamped at the edges: linear on the two triangles of each
  * data cell, split as THREE.PlaneGeometry splits a cell (the diagonal from its (i, j + 1) to its (i + 1, j) corner). That is the
@@ -65,8 +80,9 @@ function withoutRepeats(pts) {
   return out;
 }
 
-// The outward normal at point i: the average of the neighbouring segment normals, so joints do not pinch.
-function ribbonNormals(pts) {
+// The outward normal at point i: the average of the neighbouring segment normals, so joints do not pinch. #2378: the bike
+// lanes move their centre line along the same normals (zuerich-bike-lane-marks.js offsetLine).
+export function ribbonNormals(pts) {
   const normals = [];
   for (let i = 0; i < pts.length; i++) {
     const before = pts[Math.max(i - 1, 0)];

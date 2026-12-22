@@ -3,6 +3,7 @@ import http.server
 import socket
 import threading
 
+import fixture_server
 import gpu_browser
 import pytest
 from playwright.sync_api import Error as PlaywrightError
@@ -18,7 +19,7 @@ def _serve(status):
         def log_message(self, *args):
             pass
 
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    httpd = fixture_server.FixtureHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{httpd.server_address[1]}", httpd.shutdown
 
@@ -262,3 +263,36 @@ def test_connect_fallbackStaysFirstForLaterTests():
 def test_connect_otherBrowserTypes_stayLocal():
     firefox = _FakeBrowserType("firefox")
     assert _launch_with(["http://b:2"], up=set(), calls=[])(firefox) == "local browser"
+
+
+# ---------- no SwiftShader without an explicit opt-out ----------
+# A local Chromium renders WebGL in software (SwiftShader): slow, unrealistic. Only PW_ALLOW_SOFTWARE_GL=1 lets it start.
+
+def test_software_allowed_OnlyWithTheExplicitOptOut():
+    assert gpu_browser.software_allowed({}) is False
+    assert gpu_browser.software_allowed({"PW_ALLOW_SOFTWARE_GL": ""}) is False
+    assert gpu_browser.software_allowed({"PW_ALLOW_SOFTWARE_GL": "0"}) is False
+    assert gpu_browser.software_allowed({"PW_ALLOW_SOFTWARE_GL": "1"}) is True
+
+
+def test_blocked_launch_Chromium_RaisesNamingTheWayOut():
+    launch = gpu_browser.blocked_launch(lambda self, *a, **k: "local browser", "PW_CDP_ENDPOINT is not set")
+    with pytest.raises(gpu_browser.SoftwareGlBlocked) as caught:
+        launch(_FakeBrowserType("chromium"), args=["--use-angle=swiftshader"])
+    message = str(caught.value)
+    assert "PW_CDP_ENDPOINT is not set" in message
+    assert "PW_CDP_ENDPOINT" in message and "PW_ALLOW_SOFTWARE_GL=1" in message
+
+
+def test_blocked_launch_OtherBrowserTypes_KeepTheOriginal():
+    launch = gpu_browser.blocked_launch(lambda self, *a, **k: "local browser", "PW_CDP_ENDPOINT is not set")
+    assert launch(_FakeBrowserType("firefox")) == "local browser"
+
+
+def test_local_launch_reason_NoEndpoint_SaysNotSet():
+    assert gpu_browser.local_launch_reason({}, warning=None) == "PW_CDP_ENDPOINT is not set"
+
+
+def test_local_launch_reason_UnreachableEndpoint_KeepsTheWarning():
+    warning = "PW_CDP_ENDPOINT=http://gpu:9223 is not reachable; using the local browser"
+    assert gpu_browser.local_launch_reason({"PW_CDP_ENDPOINT": "http://gpu:9223"}, warning=warning) == warning

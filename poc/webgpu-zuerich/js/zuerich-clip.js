@@ -1,0 +1,102 @@
+// PoC Zürich (#1940): one terrain triangle split by one convex ring, in plan (x, z), heights carried along on the triangle's own
+// plane. The hole the ground has over a tunnel used to be made by dropping whole 4 m triangles by their centroid, which left the
+// saw-tooth edge the issue reports; the cut now runs exactly along the ring. Pure: no three.js, no DOM.
+
+const EPS = 1e-9;          // m2 of cross product: nearer than this to an edge counts as on it
+const SLIVER = 1e-6;       // m2: a piece this small is nothing and is dropped rather than drawn
+
+// Twice the signed area of the (x, z) loop: positive where it is wound so that its inside lies left of every edge.
+function windingArea(ring) {
+  let sum = 0;
+  for (let k = 0; k < ring.length; k++) {
+    const [ax, az] = ring[k];
+    const [bx, bz] = ring[(k + 1) % ring.length];
+    sum += ax * bz - bx * az;
+  }
+  return sum;
+}
+
+// Which side of the ring edge (a, b) the point lies on: positive inside, negative outside, 0 on it.
+const sideOf = (a, b, p) => (b[0] - a[0]) * (p[2] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+
+/**
+ * Where the segment (p, q) crosses the line through (a, b), the point interpolated on the segment so its height stays on the
+ * triangle's plane. Computed from the segment's endpoints in lexicographic order, so the two triangles sharing an edge get the
+ * bit-identical point and the cut leaves no crack in the ground.
+ */
+function crossing(p, q, a, b) {
+  const [from, to] = p[0] < q[0] || (p[0] === q[0] && p[2] <= q[2]) ? [p, q] : [q, p];
+  const here = sideOf(a, b, from);
+  const there = sideOf(a, b, to);
+  const u = here / (here - there);
+  return [from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u, from[2] + (to[2] - from[2]) * u];
+}
+
+// The convex polygon cut by the line through the ring edge (a, b): the part on the inside and the part outside, each still convex.
+function splitByEdge(polygon, a, b) {
+  const sides = polygon.map((p) => sideOf(a, b, p));
+  const keep = [];
+  const drop = [];
+  for (let i = 0; i < polygon.length; i++) {
+    const j = (i + 1) % polygon.length;
+    if (sides[i] >= -EPS) keep.push(polygon[i]);
+    if (sides[i] <= EPS) drop.push(polygon[i]);
+    if ((sides[i] > EPS && sides[j] < -EPS) || (sides[i] < -EPS && sides[j] > EPS)) {
+      const point = crossing(polygon[i], polygon[j], a, b);
+      keep.push(point);
+      drop.push(point);
+    }
+  }
+  return { keep, drop };
+}
+
+// A convex polygon as a fan of triangles, the slivers left out.
+const fan = (polygon) => Array.from({ length: Math.max(0, polygon.length - 2) }, (_, k) => [polygon[0], polygon[k + 1], polygon[k + 2]])
+  .filter((triangle) => Math.abs(sideOf([triangle[0][0], triangle[0][2]], [triangle[1][0], triangle[1][2]], triangle[2])) / 2 > SLIVER);
+
+// Whether the two convex loops are kept apart by the line through one edge of `edges`: the separating-axis test, one half of it.
+function apartAlong(edges, here, there) {
+  for (let k = 0; k < edges.length; k++) {
+    const a = edges[k];
+    const b = edges[(k + 1) % edges.length];
+    const [nx, nz] = [-(b[1] - a[1]), b[0] - a[0]];
+    const span = (loop) => loop.reduce(([lo, hi], p) => {
+      const value = p[0] * nx + p[1] * nz;
+      return [Math.min(lo, value), Math.max(hi, value)];
+    }, [Infinity, -Infinity]);
+    const [hereLo, hereHi] = span(here);
+    const [thereLo, thereHi] = span(there);
+    if (hereHi <= thereLo + EPS || thereHi <= hereLo + EPS) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether the two convex loops ([[x, z], ...]) overlap at all; touching along an edge or a corner does not count. The terrain asks
+ * it before splitting: a shape that only shares a cell with a triangle would otherwise cut it along the whole line its edge lies
+ * on, for no change to the surface -- which, over a tunnel running diagonally through a tile, is thousands of vertices.
+ */
+export const loopsOverlap = (one, other) => !apartAlong(one, one, other) && !apartAlong(other, one, other);
+
+/**
+ * `triangle` ([[x, y, z] x 3]) split by the convex `ring` ([[x, z], ...], either winding): { inside, outside }, lists of triangles
+ * that together tile the triangle. The triangle is cut by one ring edge after the other; what falls outside an edge is finished and
+ * what is left goes on to the next, so `inside` is the part under the whole ring.
+ */
+export function splitTriangle(triangle, ring) {
+  const loop = windingArea(ring) >= 0 ? ring : [...ring].reverse();
+  let pending = [triangle];
+  const outside = [];
+  for (let k = 0; k < loop.length && pending.length > 0; k++) {
+    const a = loop[k];
+    const b = loop[(k + 1) % loop.length];
+    const next = [];
+    for (const polygon of pending) {
+      const { keep, drop } = splitByEdge(polygon, a, b);
+      if (keep.length >= 3) next.push(keep);
+      if (drop.length >= 3) outside.push(drop);
+    }
+    pending = next;
+  }
+  return { inside: pending.flatMap(fan), outside: outside.flatMap(fan) };
+}

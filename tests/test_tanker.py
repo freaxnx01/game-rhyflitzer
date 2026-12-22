@@ -1,15 +1,17 @@
 """#1103: the Rhy Tanker's trailer swings behind the truck, straightens on a straight road, starts straight on every pick and
 stays straight on a parked depot copy. Slow (Playwright): run in the foreground."""
 import math
+import time
 
 from playwright.sync_api import sync_playwright
 
-from test_carselect import open_page, wait_frames
+from test_carselect import open_page, wait_for_the_start_car, wait_frames
 
 DEPOT_X, DEPOT_Z = 400.0, 170.0   # #1301: the depot's quiet meadow site
 
 
 def pick_tanker(page):
+    wait_for_the_start_car(page)   # #1492: the start car's late model would swap itself in over the tanker (vehicleLoaded, CHOICE stays the hatchback)
     page.evaluate("async () => { await window.__mm.loadVehicle('tanker'); window.__mm.setVehicle(window.__mm.vehicles().tanker); }")
     wait_frames(page)
 
@@ -38,6 +40,23 @@ def test_trailer_swings_to_the_inside_straightens_and_starts_straight_on_every_p
     assert abs(straight["phi"]) < 0.05, straight
     assert right["phi"] < -0.05 and right["rotY"] > 0.05, right
     assert picked["phi"] == 0 and picked["rotY"] == 0, picked
+    assert not errors, errors
+
+
+def test_a_start_car_that_arrives_late_does_not_replace_the_picked_tanker(server):
+    """#1492: the hatchback's model, held back until after the pick, must not swap itself in over the tanker."""
+    def hold_back(route):
+        time.sleep(20)
+        route.continue_()
+
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server, before=lambda pg: pg.route("**/hatchback.glb*", hold_back))
+        pick_tanker(page)
+        page.click("#startbtn", timeout=180000)
+        wait_frames(page)
+        trailer = page.evaluate("() => window.__mm.trailer()")
+        b.close()
+    assert trailer == {"phi": 0, "wheelTurn": 0, "rotY": 0}, trailer
     assert not errors, errors
 
 
@@ -95,7 +114,7 @@ def test_nitro_flames_sit_at_the_trailers_tail_and_swing_with_it(server):
         page.click("#startbtn", timeout=180000)
         wait_frames(page)
         x, z, th = page.evaluate("() => { const c = window.__mm.car(); return [c.x, c.z, window.__mm.heading()]; }")   # the start spot is dry land
-        st = page.evaluate("([x, z, th]) => { window.__mm.sim(x, z, th, 12, 8, ['KeyW', 'KeyA', 'KeyN']); return window.__mm.flames(); }", [x, z, th])   # read in the same task: the loop's next frame sees the keys released
+        st = page.evaluate("([x, z, th]) => { window.__mm.sim(x, z, th, 12, 3, ['KeyW', 'KeyA', 'KeyN']); return window.__mm.flames(); }", [x, z, th])   # read in the same task: the loop's next frame sees the keys released; #1566: since #657 the trial tank holds 4 s of boost, so N is held shorter than that or the flames are out when read
         page.evaluate("() => window.__mm.loadVehicle('hatchback').then(() => window.__mm.setVehicle(window.__mm.vehicles().hatchback))")
         wait_frames(page)
         after = lit_flames(page)

@@ -11,6 +11,7 @@ fallback or software adapter or on a page that rendered through WebGL2; PW_ALLOW
 A software renderer (SwiftShader, llvmpipe) fails every rendering test at once, so a run never falls back to it silently:
 set PW_CDP_ENDPOINT (GPU browser) or, knowingly, PW_ALLOW_SOFTWARE_GL=1 (local SwiftShader, about one frame a second).
 """
+import io
 import json
 import math
 import os
@@ -571,6 +572,19 @@ def test_look_keys_switch_time_and_wetness(poc_page):
     assert errors == []
 
 
+def test_dry_roads_have_no_standing_water_at_golden_hour(poc_page):
+    # #1983: "trocken" caps the preset's wetness at Mittag's own 0.08 (no puddles); Shift+R still makes it 0.9
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["time"] == "golden" and state["wet"] is False and state["roadWetness"] == 0.08
+    poc_page.keyboard.press("Shift+KeyR")
+    assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.9
+    poc_page.keyboard.press("Shift+KeyR")
+    assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.08
+    assert errors == []
+
+
 @pytest.mark.parametrize("key", ["KeyW", "Space"])
 def test_drive_keys_move_the_car(poc_page, key):
     # Wait for the car to arrive, not for a stretch of wall time: the loop clamps dt to 0.05 s and SwiftShader draws
@@ -639,6 +653,129 @@ def test_car_drives_through_ulmbergtunnel_both_ways(poc_page):
         assert gap <= 8, f"stopped {gap} m short of the end of the route, {TUNNEL_LEAD} m past the far portal"
         snaps = poc_page.evaluate("() => window.__poc.driveSnaps()")[snaps_before:]
         assert [snap for snap in snaps if snap["reason"] in ("stuck", "lost")] == [], snaps
+    assert errors == []
+
+
+# #1989: Tunnelstrasse (Enge) and every street like it runs in a cutting between retaining walls, not in a trench of earth
+# mounds: in the corridor the car's ground is the cutting floor, three metres behind the wall line the ground stands level at the
+# top of the wall, and the tile draws the concrete wall itself. Before the fix the mounds reached up to the facades, the lamps
+# stood on the bank and the car could drive up it.
+TUNNELSTRASSE_WAYS = {24150702, 188708015, 24043178, 4708285, 24150727, 24701204, 28675037, 609220454, 1163566968}
+CUTTING_KERB = 1.5         # m past the carriageway edge the wall stands (CUTTING.kerb in js/zuerich-cuttings.js)
+CUTTING_FLOOR_SLACK = 0.15  # m the ground in the corridor may differ from the baked floor
+CUTTING_BENCH_RISE = 4     # m the ground behind the wall has to stand over the floor
+
+
+def deepest_tunnelstrasse_cutting():
+    """The Tunnelstrasse cutting with the highest wall and the index of its highest sample, from data/cuttings.json."""
+    cuttings = json.loads((DATA_DIR / "cuttings.json").read_text(encoding="utf-8"))["cuttings"]
+    found = [c for c in cuttings if c["road"] in TUNNELSTRASSE_WAYS]
+    assert found, "Tunnelstrasse has no cutting in data/cuttings.json"
+    height = lambda cutting: max(top - floor for _, _, floor, top in cutting["pts"])
+    cutting = max(found, key=height)
+    k = max(range(len(cutting["pts"])), key=lambda i: cutting["pts"][i][3] - cutting["pts"][i][2])
+    return cutting, k
+
+
+def across_cutting(cutting, k, lateral):
+    """The world point `lateral` metres off the centre line at sample k, towards the cutting's wall."""
+    pts = cutting["pts"]
+    before, after = pts[max(0, k - 1)], pts[min(len(pts) - 1, k + 1)]
+    dx, dz = after[0] - before[0], after[1] - before[1]
+    length = math.hypot(dx, dz) or 1
+    nx, nz = -dz / length * cutting["side"], dx / length * cutting["side"]
+    return [pts[k][0] + nx * lateral, pts[k][1] + nz * lateral]
+
+
+def test_tunnelstrasse_runs_between_retaining_walls(poc_page):
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    cutting, k = deepest_tunnelstrasse_cutting()
+    x, z, floor, top = cutting["pts"][k]
+    assert top - floor >= CUTTING_BENCH_RISE, f"the deepest Tunnelstrasse cutting is only {top - floor} m deep"
+    pts = cutting["pts"]
+    ahead = pts[min(len(pts) - 1, k + 1)]
+    heading = math.atan2(ahead[1] - z, ahead[0] - x)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": x, "z": z, "th": heading})
+    poc_page.evaluate("() => window.__poc.waitTiles()")
+    wall_line = cutting["hw"] + CUTTING_KERB
+    ground = lambda point: poc_page.evaluate("([px, pz]) => window.__poc.groundAt(px, pz)", point)
+    inside = ground(across_cutting(cutting, k, wall_line - 1))
+    behind = ground(across_cutting(cutting, k, wall_line + 3))
+    assert abs(inside - floor) <= CUTTING_FLOOR_SLACK, f"the ground a metre inside the wall is {inside}, the floor {floor}"
+    assert behind >= floor + CUTTING_BENCH_RISE, f"the ground 3 m behind the wall is {behind}, the floor {floor}"
+    assert "cutting-walls" in poc_page.evaluate("() => window.__poc.meshNames()"), "no cutting wall was drawn"
+    assert errors == []
+
+
+# #1940: the Ulmbergtunnel's west portal, seen from the road in front of it at midday. A tunnel mouth has to read as a dark arch
+# in a concrete wall let into the hill -- before the fix, two head walls 11 m wide stood free in front of the slope, each with a
+# pier in the other carriageway, and the whole thing read as a white block.
+PORTAL_PATCH = 24          # px: the side of the square the mean colour is taken over
+PORTAL_OPENING_LUM = 60    # the opening's mean luminance has to stay under this
+PORTAL_OPENING_SHARE = 0.45   # and under this share of the head wall's
+PORTAL_WALL_LUM = 200      # the head wall's own luminance: concrete in the sun, not white
+PORTAL_EYE = 20            # m in front of the face the camera stands
+PORTAL_EYE_HEIGHT = 2.2    # m over the tunnel floor
+PORTAL_STAND = 25          # m in front of the face the car is put, so the tiles around the portal load
+
+
+def ulmberg_west_portal():
+    """The baked portal of the Ulmbergtunnel's west mouths (tunnel ends 64/0 and 66/1), from data/portals.json."""
+    portals = json.loads((DATA_DIR / "portals.json").read_text(encoding="utf-8"))["portals"]
+    wanted = {(64, 0), (66, 1)}
+    found = [p for p in portals if wanted <= {(e["tunnel"], e["end"]) for e in p["ends"]}]
+    assert len(found) == 1, [p["ends"] for p in portals if p["cls"] == "hill"]
+    assert found[0]["cls"] == "hill", found[0]["cls"]
+    return found[0]
+
+
+def portal_point(portal, depth, lateral, y):
+    """The world point of the portal frame's (depth into the hill, lateral offset) at height `y` -- toWorld in zuerich-portals.js."""
+    (ox, oz), (ux, uz) = portal["origin"], portal["out"]
+    return [ox - ux * depth - uz * lateral, y, oz - uz * depth + ux * lateral]
+
+
+def patch_luminance(page, image, point, what):
+    """The mean luminance of a PORTAL_PATCH square around where the world point falls on the screen."""
+    at = page.evaluate("([x, y, z]) => window.__poc.project(x, y, z)", point)
+    assert at["ahead"], f"{what} at {point} is behind the camera: {at}"
+    left, top = round(at["x"]) - PORTAL_PATCH // 2, round(at["y"]) - PORTAL_PATCH // 2
+    assert 0 <= left and left + PORTAL_PATCH <= image.width, f"{what} is off screen at {at}"
+    assert 0 <= top and top + PORTAL_PATCH <= image.height, f"{what} is off screen at {at}"
+    pixels = list(image.crop((left, top, left + PORTAL_PATCH, top + PORTAL_PATCH)).getdata())
+    red, green, blue = (sum(p[c] for p in pixels) / len(pixels) for c in range(3))
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+@fresh_page
+def test_ulmberg_portal_reads_as_a_dark_opening(poc_page):
+    if not os.environ.get("PW_CDP_ENDPOINT"):
+        pytest.skip("needs the GPU browser (set PW_CDP_ENDPOINT): SwiftShader needs minutes per frame at this resolution")
+    from PIL import Image
+
+    errors = watch_console_errors(poc_page)
+    portal = ulmberg_west_portal()
+    floor = max(end["floor"] for end in portal["ends"])
+    open_rendered_page(poc_page)
+    poc_page.evaluate("() => window.__poc.setTime('midday')")
+    stand = portal_point(portal, portal["face"] - PORTAL_STAND, 0, 0)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": stand[0], "z": stand[2], "th": 0})
+    poc_page.evaluate("() => window.__poc.waitTiles()")
+    # the camera on the approach road, looking 10 m into the tube: the opening fills the middle of the frame
+    eye = portal_point(portal, portal["face"] - PORTAL_EYE, 0, floor + PORTAL_EYE_HEIGHT)
+    target = portal_point(portal, portal["face"] + 10, 0, floor + PORTAL_EYE_HEIGHT)
+    poc_page.evaluate("([e, t]) => window.__poc.lookFrom({x: e[0], y: e[1], z: e[2]}, {x: t[0], y: t[1], z: t[2]})", [eye, target])
+    poc_page.wait_for_timeout(SETTLE_MS)
+    image = Image.open(io.BytesIO(poc_page.screenshot())).convert("RGB")
+
+    opening = patch_luminance(poc_page, image, portal_point(portal, portal["face"], 0, floor + 2.5), "the opening")
+    wall = patch_luminance(poc_page, image, portal_point(portal, portal["face"], 0, portal["crown"] + 0.8), "the head wall")
+    poc_page.evaluate("() => window.__poc.lookFrom(null, null)")
+    print(f"\nULMBERG PORTAL: opening {opening:.1f}, head wall {wall:.1f}, share {opening / wall:.2f}")
+    assert opening < PORTAL_OPENING_LUM, f"the opening reads at {opening}, not as a dark arch"
+    assert opening < PORTAL_OPENING_SHARE * wall, f"opening {opening} against head wall {wall}"
+    assert wall < PORTAL_WALL_LUM, f"the head wall reads at {wall}: white, not concrete"
     assert errors == []
 
 
@@ -1413,6 +1550,44 @@ def test_big_map_zooms_with_the_wheel_and_resets_when_closed(poc_page):
     assert errors == []
 
 
+def test_big_map_pans_by_left_drag_and_is_repainted_sharp(poc_page):
+    """#1987: zoomed in, a left-drag pans the M map, a short press does not, and the map is repainted at screen resolution."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("KeyM")
+    poc_page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
+    shown = "() => window.__poc.state().mapShown"
+    whole = poc_page.evaluate(shown)
+    whole_w = whole["x1"] - whole["x0"]
+    box = poc_page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }")
+    centre = (box[0] + box[2] / 2, box[1] + box[3] / 2)
+    poc_page.mouse.move(*centre)
+    poc_page.mouse.wheel(0, -400)
+    poc_page.wait_for_function(f"(w) => {{ const s = ({shown})(); return s.x1 - s.x0 < w * 0.7; }}", arg=whole_w, timeout=60000)
+    before = poc_page.evaluate(shown)
+
+    poc_page.mouse.down()
+    poc_page.mouse.move(centre[0] + 2, centre[1] + 1)
+    poc_page.mouse.up()
+    assert poc_page.evaluate(shown) == before   # under the threshold: a click, not a drag
+
+    poc_page.mouse.move(*centre)
+    poc_page.mouse.down()
+    poc_page.mouse.move(centre[0] + 120, centre[1] + 60, steps=6)
+    poc_page.mouse.up()
+    after = poc_page.evaluate(shown)
+    assert after["x0"] < before["x0"] and after["z0"] < before["z0"]   # dragged right and down: west and north come in
+    assert abs((after["x1"] - after["x0"]) - (before["x1"] - before["x0"])) < 1e-6
+
+    sharp_fits = """() => {
+      const st = window.__poc.state(), s = st.mapShown, sh = st.mapSharp, c = document.getElementById('map-big');
+      return !!sh && sh.box.x0 <= s.x0 + 1e-6 && sh.box.x1 >= s.x1 - 1e-6 && sh.box.z0 <= s.z0 + 1e-6 && sh.box.z1 >= s.z1 - 1e-6
+        && Math.abs(sh.pxPerMetre - c.width / (s.x1 - s.x0)) < 0.01 * sh.pxPerMetre;
+    }"""
+    poc_page.wait_for_function(sharp_fits, timeout=120000)
+    assert errors == []
+
+
 def test_j_jumps_the_flying_camera_and_leaves_the_car_parked(poc_page):
     """#1781: J while flying moves the flying camera to the chosen entry; the parked car stays where it was."""
     errors = watch_console_errors(poc_page)
@@ -1498,6 +1673,10 @@ def test_patrol_drives_the_route_and_flags_the_floating_house(poc_page):
     assert math.hypot(moved["x"] - start["start"]["x"], moved["z"] - start["start"]["z"]) > 10, (moved, start)   # left the route's first node
     poc_page.wait_for_function(
         f"() => {PATROL}.findings.some((f) => f.kind === 'floating' && f.id === {FLOATING_HOUSE})", timeout=300000, polling=500)
+    # pause first: a running patrol keeps adding findings between reading the list and counting its rows
+    poc_page.locator("#patrol [data-act=pause]").click()
+    poc_page.wait_for_function(   # the list is drawn on the next frame
+        f"() => document.querySelectorAll('#patrol .patrol-list li').length === {PATROL}.findings.length", timeout=30000, polling=200)
     findings = poc_page.evaluate(f"{PATROL}.findings")
     assert isinstance(findings, list) and all({"kind", "text", "x", "z", "view"} <= set(f) for f in findings), findings[:3]
     assert poc_page.locator("#patrol .patrol-list li").count() == len(findings)
@@ -1559,6 +1738,55 @@ def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     poc_page.locator("#patrol [data-act=clear]").click()
     assert poc_page.evaluate(f"{PATROL}.findings.length") == 0
     assert poc_page.evaluate("localStorage.getItem('zh-patrol-findings')") is None
+    assert errors == []
+
+
+REGRESSION_KINDS = ["pierTilt", "waterOverRail", "waterSliver", "landmarkFloat", "landmarkBuried"]
+
+
+@fresh_page
+def test_patrol_reports_no_regression_kinds_on_main(poc_page):
+    """#1941: two short patrols, one at the Münsterbrücke and one on the HB track field, report none of the defects
+    fixed by hand on 2026-12-12: tilted piers (#1791 / PR#1916) and water over the rails (#1589 / PR#1886). The panel also
+    carries a counter for the other two new kinds (waterSliver, landmarkFloat/Buried), even where the slice stays clean."""
+    errors = watch_console_errors(poc_page)
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&warp=8")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
+    # two short patrols one after the other, not one 35 km patrol over the whole slice (~20 min on the GPU browser, over the
+    # 10 min wait on a CI runner): the track field and the Limmatquai bridges lie 700 m apart. The findings add up across runs.
+    bridge = next(r for r in baked_roads() if r["id"] == 147692714)   # Münsterbrücke
+    ((ax, az), (bx, bz)) = (bridge["pts"][0], bridge["pts"][-1])
+    for cx, cz in [(-600, -810), ((ax + bx) / 2, (az + bz) / 2)]:   # the HB track field, the Münsterbrücke
+        poc_page.evaluate(f"(o) => {PATROL}.start(o)", {"cx": cx, "cz": cz, "r": 150})
+        poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
+        assert poc_page.is_visible("#patrol")
+        for kind in REGRESSION_KINDS:
+            assert poc_page.locator(f'.patrol-count[data-kind="{kind}"]').count() == 1, kind
+        poc_page.wait_for_function(f"() => {PATROL}.running === false", timeout=300000, polling=1000)
+    counts = poc_page.evaluate(f"{PATROL}.counts")
+    assert counts["pierTilt"] == 0, counts
+    assert counts["waterOverRail"] == 0, counts
+    assert errors == []
+
+
+@fresh_page
+def test_patrol_has_lamp_counter(poc_page):
+    """#1870: the patrol panel carries a counter for lamps standing on the road. (-600, -75) r 150, within the tiles
+    `rt=1000` loads around the start pose, measures 16 of the fixture's 748 lamp findings, so a short patrol hits one."""
+    errors = watch_console_errors(poc_page)
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&warp=8")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
+    poc_page.evaluate(f"(o) => {PATROL}.start(o)", {"cx": -600, "cz": -75, "r": 150})
+    poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
+    assert poc_page.is_visible("#patrol")
+    counter = poc_page.locator('.patrol-count[data-kind="lamp"]')
+    assert counter.count() == 1
+    assert "Laterne auf der Strasse" in counter.inner_text()
+    poc_page.wait_for_function(f"() => {PATROL}.running === false", timeout=300000, polling=1000)
+    counts = poc_page.evaluate(f"{PATROL}.counts")
+    assert counts["lamp"] > 0, counts
     assert errors == []
 
 
@@ -1654,3 +1882,4 @@ def test_fullscreen_button_maximises_the_page_and_back(poc_page):
     poc_page.wait_for_function("document.fullscreenElement === null", timeout=5000)
     poc_page.wait_for_function("document.getElementById('fs-toggle').getAttribute('aria-pressed') === 'false'", timeout=5000)
     assert errors == []
+

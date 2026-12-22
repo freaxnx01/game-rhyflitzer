@@ -42,6 +42,7 @@ def open_world(p, server, query="", hand=False):
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.route("**/api/gallery", lambda r: r.fulfill(status=404, body=""))
+    page.route("https://api.open-meteo.com/**", lambda r: r.fulfill(status=404, body=""))   # #2330: a live wind reading bends the sock every frame, so the digest would never settle -- no reading keeps it limp and still
     if hand:
         page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
         page.route("**/data/terrain_hochrhein.mmh", lambda r: r.fulfill(status=404, body=""))

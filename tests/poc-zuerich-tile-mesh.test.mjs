@@ -11,16 +11,20 @@ import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { treeSpots, treeTileSteps, buildTreesForTile, TILE_TREE_BUDGET, TREE_BATCH, forestTreeShape, TREE_WALL_GAP } from '../poc/webgpu-zuerich/js/zuerich-trees.js';
 import { TREE_KEEP_OUT_REACH } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
-import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { buildPortals } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
+import { lineSamples } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
 import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
+import { pileFootprint, DECK } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { createFacadeSwitch } from '../poc/webgpu-zuerich/js/zuerich-facade-switch.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
+const fixtureTerrain = parseMmh(read('terrain.mmh'));
 const out = cutWorld({
   world: readJson('world.json'), terrain: parseMmh(read('terrain.mmh')), gwr: readJson('gwr.json'), parks: readJson('parks.json'),
   stations: readJson('stations.json'), districts: readJson('districts.json'), places: [],
@@ -223,15 +227,39 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'rail', 'bridges', 'tunnels', 'trees']);   // #1590: 'tunnels' after 'bridges'
+  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
+// #2378: the markings stage draws the Velostreifen lines after the crossings -- a `bike-lane` group on the ribbon the roads
+// stage drew, one `bike-lane-lines` mesh on the shared crossing material. A tile whose roads carry no cycle mark gets none.
+test('buildTile_cycleRoads_getABikeLaneGroup', () => {
+  const materials = stubCache();
+  const group = build('1_1', materials, ['roads', 'markings']);
+  const names = group.children.map((child) => child.name);
+  assert.ok(names.includes('bike-lane'), `${names}: no bike-lane group`);
+  const lane = group.children.find((child) => child.name === 'bike-lane');
+  assert.deepEqual(lane.children.map((mesh) => mesh.name), ['bike-lane-lines']);
+  assert.equal(lane.children[0].material.key, 'crossing', 'the shared crossing material, so the yellow tuning reaches the lines');
+  assert.ok(materials.keys().includes('crossing'));
+
+  const tile = view.tile('1_1');
+  const bare = { ...tile, data: { ...tile.data, roads: tile.data.roads.filter((road) => !(road.mark || '').startsWith('cycle')) } };
+  const steps = buildTile(bare, view, stubCache(), ['roads', 'markings'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  assert.ok(!step.value.children.some((child) => child.name === 'bike-lane'), 'a bike-lane group without cycle roads');
+});
+
 // #1590: the frame's tunnels are global, like the water -- the view answers them and every tile builds the pieces meeting its box.
-// Tile 0_2 holds the Ulmbergtunnel's tube and its southwestern portal.
+// Tile 0_2 holds the Ulmbergtunnel's tube and its southwestern portal. #1940: the portal walls come from the baked portals, which
+// tools/portals.mjs writes from the tiles; here they are built over the fixture's own terrain.
 test('buildTile_ulmbergtunnel_putsATubeUnderAnOpenedGround', () => {
+  const tunnels = readJson('tunnels.json').tunnels;
   const tunnelWorld = createTiledWorld({
-    index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels: readJson('tunnels.json').tunnels
+    index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels,
+    portals: buildPortals(tunnels, (x, z) => heightAt(fixtureTerrain, x, z))
   });
   tunnelWorld.addTile('0_2', out.tiles.get('0_2'));
   const steps = buildTile(tunnelWorld.tile('0_2'), tunnelWorld, stubCache(), ['terrain', 'tunnels'], fakeLib);
@@ -239,9 +267,24 @@ test('buildTile_ulmbergtunnel_putsATubeUnderAnOpenedGround', () => {
   while (!step.done) step = steps.next();
   const names = meshesOf(step.value).map((mesh) => mesh.name);
   for (const part of ['tunnel-floor', 'tunnel-shell', 'tunnel-portals', 'tunnel-lights']) assert.ok(names.includes(part), part);
-  const triangles = (group) => meshesOf(group).find((mesh) => mesh.name === 'terrain').geometry.index.count / 3;
-  assert.ok(triangles(step.value) < triangles(build('0_2', stubCache(), ['terrain'])), 'the ground stays closed over the portal');
+  // the exact cut adds vertices where it crosses a 4 m triangle, so the hole shows in the ground's area, not in its triangle count
+  assert.ok(groundArea(step.value) < groundArea(build('0_2', stubCache(), ['terrain'])) - 100,
+    'the ground stays closed over the portal');
 });
+
+// The m2 of the tile's terrain mesh in plan, read off its own positions and index (the fake geometry's arrays).
+function groundArea(group) {
+  const geometry = meshesOf(group).find((mesh) => mesh.name === 'terrain').geometry;
+  const positions = geometry.attributes.position.array;
+  const indices = geometry.index.array;
+  let sum = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => indices[t + k] * 3);
+    sum += Math.abs((positions[b] - positions[a]) * (positions[c + 2] - positions[a + 2])
+      - (positions[c] - positions[a]) * (positions[b + 2] - positions[a + 2])) / 2;
+  }
+  return sum;
+}
 
 // The streamer runs build steps for a few milliseconds per frame: no step may take long. Work is counted, never timed (#1551
 // Task 20b: a wall-clock assert failed at 4.89 ms under load, and node does not see the browser's share): in every step the work
@@ -434,6 +477,20 @@ test('buildings_wallsCarryTileCell', () => {
     }
   }
   assert.ok(walls > 16, `${walls} wall meshes checked`);
+});
+
+// #1588: the hut off Utoquai (611595644) stands fully in the fixture's Zürichsee and gets a 'piles' mesh, one 0.25 m timber
+// box (6 faces, 24 vertices each) per post of its footprint, up to its deck.
+test('buildings_houseInWater_getsAPilesMesh', () => {
+  const id = tileWith((tile) => tile.data.buildings.some((building) => building.id === 611595644));
+  const group = housesOf(id);
+  const piles = meshesOf(group).find((mesh) => mesh.name === 'piles');
+  assert.ok(piles, 'no piles mesh');
+  const house = group.userData.houses.find((h) => h.id === 611595644);
+  const level = pileFootprint(view.tile(id).data.buildings.find((b) => b.id === 611595644), view.water).level;
+  assert.equal(house.base, level + DECK);
+  const posts = piles.geometry.getAttribute('position').count / 24;
+  assert.ok(Number.isInteger(posts) && posts >= 4 && posts <= 24, `${posts} posts`);
 });
 
 test('facadeSwitch_appliesToLaterTiles', () => {
@@ -733,4 +790,82 @@ test('disposeTile_freesTreeInstances', () => {
   assert.ok(trees.length >= 3);
   disposeTile(group);
   for (const mesh of trees) assert.equal(mesh.disposed, 1, mesh.name);
+});
+
+// #1989: a street cutting in a loaded tile -- the terrain loses the corridor between the walls, the road ribbon and its lamps lie
+// level on the cutting floor instead of climbing the bank, and the concrete wall stands on the wall line. The cutting is
+// synthetic: the first 30 m of a ground road of tile 2_2, with a floor DIG metres under the terrain.
+const DIG = 6;
+const RIBBON_LIFT = 0.06;   // ROAD_LIFT in zuerich-roads.js
+
+function cuttingAlong(road) {
+  const samples = lineSamples(road.pts, 2).slice(0, 16);
+  const round2 = (value) => Math.round(value * 100) / 100;
+  return { id: `${road.id}:1:0`, road: road.id, hw: Math.max(road.w || 4, 2.5) / 2, side: 1,
+    pts: samples.map(({ x, z }) => {
+      const top = round2(heightAt(fixtureTerrain, x, z));
+      return [round2(x), round2(z), round2(top - DIG), top];
+    }) };
+}
+
+test('buildTile_streetCutting_laysTheRibbonOnTheFloorAndWallsTheBank', () => {
+  const road = view.tile('2_2').data.roads.find((r) => !r.bridge && r.cls === 'residential' && lineSamples(r.pts, 2).length >= 16);
+  assert.ok(road, 'tile 2_2 has no long ground road to dig a cutting along');
+  const cutting = cuttingAlong(road);
+  const cutWorldView = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, cuttings: [cutting] });
+  cutWorldView.addTile('2_2', out.tiles.get('2_2'));
+  const steps = buildTile(cutWorldView.tile('2_2'), cutWorldView, stubCache(), ['terrain', 'roads', 'cuttings'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const names = meshesOf(step.value).map((mesh) => mesh.name);
+  for (const part of ['cutting-floor', 'cutting-walls']) assert.ok(names.includes(part), `${part} is missing: ${names}`);
+
+  // a ribbon vertex over the corridor lies ROAD_LIFT over the cutting floor, not on the bank
+  const ribbon = vertices(meshesOf(step.value).find((mesh) => mesh.name === 'roads'));
+  const middle = cutting.pts[8];
+  // the ribbon's vertices lie on the carriageway edges, half a width off the centre line the cutting's samples run along
+  const onFloor = ribbon.filter(([x, y, z]) => Math.hypot(x - middle[0], z - middle[1]) < cutting.hw + 1
+    && Math.abs(y - (middle[2] + RIBBON_LIFT)) < 0.2);
+  assert.ok(onFloor.length > 0, `no ribbon vertex on the cutting floor ${middle[2]} near (${middle[0]}, ${middle[1]})`);
+});
+
+// #1902 v2: the stripes lie on the road surface the roads stage drew, not on the ground under it. At the Walchebrücke's west
+// end (as at the Rudolf-Brun-Brücke, 20.9/-270.8) the deck piece runs over the bank, 1.1 m over the ground 3 m in from its end,
+// and the ground street's ribbon is a chord over its edge samples: on the ground the stripes lay under the deck, out of sight.
+// Every corner here lies 0.04 m over the highest drawn ribbon triangle under it (one that a street at the crossing reaches).
+function drawnTop(mesh, x, z, reach) {
+  const p = mesh.geometry.getAttribute('position').array;
+  const index = mesh.geometry.index.array;
+  let top = null;
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
+    const d = (p[b + 2] - p[c + 2]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 2] - p[c + 2]);
+    if (Math.abs(d) < 1e-12) continue;
+    const l1 = ((p[b + 2] - p[c + 2]) * (x - p[c]) + (p[c] - p[b]) * (z - p[c + 2])) / d;
+    const l2 = ((p[c + 2] - p[a + 2]) * (x - p[c]) + (p[a] - p[c]) * (z - p[c + 2])) / d;
+    const l3 = 1 - l1 - l2;
+    if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+    const y = l1 * p[a + 1] + l2 * p[b + 1] + l3 * p[c + 1];
+    if (y <= reach && (top === null || y > top)) top = y;
+  }
+  return top;
+}
+
+test('buildTile_crossingAtABridgehead_liesOnTheDrawnDeckNotUnderIt', () => {
+  const crossing = [-23.0, -759.4, 166, 7, 0];   // 3 m in from the Walchebrücke's west deck end, tile 1_0
+  const crossingView = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, crossings: [crossing] });
+  crossingView.addTile('1_0', out.tiles.get('1_0'));
+  const steps = buildTile(crossingView.tile('1_0'), crossingView, stubCache(), ['roads', 'markings'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const meshes = meshesOf(step.value);
+  const roads = meshes.find((mesh) => mesh.name === 'roads');
+  const stripes = meshes.find((mesh) => mesh.name === 'crossing-stripes');
+  assert.ok(stripes, 'no crossing-stripes mesh');
+  const reach = crossingView.heightAt(crossing[0], crossing[1]) + RIBBON_LIFT + 1.5;
+  for (const [x, y, z] of vertices(stripes)) {
+    const top = drawnTop(roads, x, z, reach);
+    assert.ok(top !== null, `no ribbon drawn under the corner (${x}, ${z})`);
+    assert.ok(Math.abs(y - (top + 0.04)) < 1e-4, `the corner (${x.toFixed(1)}, ${z.toFixed(1)}) lies at ${y.toFixed(3)}, the drawn ribbon at ${top.toFixed(3)}`);
+  }
 });

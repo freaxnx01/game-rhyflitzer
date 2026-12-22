@@ -27,9 +27,15 @@ export function modeTextKey(mode, regionStrings) {
   if (mode === 'view') return 'viewIntro';
   if (mode === 'tutorial') return 'tutorialIntro';
   if (mode === 'future') return 'futureIntro';
+  if (mode === 'era') return 'eraIntro';   // #1969: the 1952 trip is not a start mode, but its button explains itself in the same slot
   if (mode === 'blitz') return 'blitzIntro';
   if (mode === 'hunt') return 'huntIntro';
   return regionStrings.intro;
+}
+
+// #1969: the Time travel group in the bar -- each trip needs its own layer, the group needs one of the two
+export function timeTravelShown(eraOk, futureOk) {
+  return { group: !!(eraOk || futureOk), era: !!eraOk, future: !!futureOk };
 }
 
 // #551: the modes that race the five checkpoints and the finish

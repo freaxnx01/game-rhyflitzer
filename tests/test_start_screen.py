@@ -1,19 +1,21 @@
 """#346: the Sunset Steel start screen and the Worlds dialog. One file, fast: no race is driven except via finishNow.
 Slow (Playwright): run in the foreground."""
+import pytest
 from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from conftest import start_ready
 
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 READY = start_ready()
 T = 240000
-BAR = ["cruisebtn", "startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "futurebtn", "deliverybtn", "carbtn", "mpbtn"]   # #107 Delivery before Choose car, #582 Sisslerfeld morgen after the tutorial
+BAR = ["cruisebtn", "startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "erabtn", "futurebtn", "deliverybtn", "carbtn", "mpbtn"]   # #107 Delivery before Choose car; #1969 the two time trips share the #timegroup after the tutorial
 SECONDARY = ["worldbtn", "stylebtn2", "aboutbtn", "settingsbtn", "musicbtn", "reloadbtn"]   # #735 Music, #842 Settings between About and Music, #1076 Reload (hidden on the website)
 
 
-def boot(p, server, viewport=(1280, 720), touch=False, query=""):
+def boot(p, server, viewport=(1280, 720), touch=False, query="", locale="en-US"):
     b = p.chromium.launch(args=ARGS)
-    ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, has_touch=touch, locale="en-US")
+    ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, has_touch=touch, locale=locale)
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -28,14 +30,14 @@ def ids(page, sel):
 
 
 def test_bar_order_focus_order_and_enter_starts(server):
-    """The steel bar is 8 + 2 buttons in wireframe order (#107 added Delivery), Tab walks it, Enter on the focused button starts."""
+    """The steel bar is 7 + the time travel pair + 2 buttons in wireframe order (#107 added Delivery; #1969 the pair sits in #timegroup), Tab walks it, Enter on the focused button starts."""
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
         bar = ids(page, "#overlay .bar .row:not(.secondary) > button")
         secondary = ids(page, "#overlay .bar .row.secondary > button")
         first = page.evaluate("() => document.activeElement.id")
         order = []
-        for _ in range(9):
+        for _ in range(10):
             page.keyboard.press("Tab")
             order.append(page.evaluate("() => document.activeElement.id"))
         page.focus("#startbtn")
@@ -45,7 +47,7 @@ def test_bar_order_focus_order_and_enter_starts(server):
     assert bar == BAR, bar
     assert secondary == SECONDARY, secondary
     assert first == "cruisebtn"
-    assert order == ["startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "futurebtn", "deliverybtn", "carbtn", "mpbtn"], order
+    assert order == ["startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "erabtn", "futurebtn", "deliverybtn", "carbtn", "mpbtn"], order
     assert errors == []
 
 
@@ -223,3 +225,80 @@ def test_youtube_link_sits_in_the_bar_without_making_the_phone_bar_taller(server
     assert phone["secH"] <= 88, phone                     # two rows, as before the link
     assert phone["textBottom"] <= phone["barTop"] + 1, phone
     assert errors == [] and errors2 == []
+
+
+@pytest.mark.parametrize("locale", ["en-US", "de-CH"])
+def test_menu_bar_stays_under_the_loading_intro(server, locale):
+    """#2288: the Intro stills (#attractstills.on) are position:absolute and cover the whole bar, but #timegroup (#2261)
+    and the music switch's .sw-track are position:relative, so they painted above the stills instead of under them --
+    1952, Zukunft and the music toggle stayed visible, and clickable, while the world was still loading."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_context(viewport={"width": 1920, "height": 1080}, locale=locale).new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html")
+        try:
+            page.wait_for_selector("#attractstills.on", timeout=15000)
+        except PlaywrightTimeout:
+            b.close()
+            pytest.skip("the game stills never turned on in this environment (needs the Hochrhein world and a non-light GFX profile)")
+        got = page.evaluate("""() => {
+            const inBar = (x, y) => !!document.elementFromPoint(x, y)?.closest('#overlay .bar');
+            const centre = sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+            return {
+                era: inBar(...centre('#erabtn')),
+                future: inBar(...centre('#futurebtn')),
+                music: inBar(...centre('#musicbtn .sw-track')),
+            };
+        }""")
+        b.close()
+    assert got == {"era": False, "future": False, "music": False}, got
+    assert errors == []
+
+
+@pytest.mark.parametrize("locale", ["en-US", "de-CH"])
+def test_timegroup_pair_shares_the_first_rows_baseline(server, locale):
+    """#2261: the ZEITREISE/Time travel label above #timegroup used to grow the pair taller than the other first-row
+    buttons, so the row's shared cross size grew with it and 1952/Future hung ~20px below HERUMFAHREN and friends.
+    #2288 then dropped the visible label outright, so there is nothing left to float above the pair and push it down;
+    1952 and Future's bottom edge still matches the row's other buttons, and the group keeps an accessible name."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, viewport=(1920, 1080), locale=locale)
+        got = page.evaluate("""() => {
+            const cruise = document.getElementById('cruisebtn').getBoundingClientRect().bottom;
+            const pair = [...document.querySelectorAll('#timegroup .btn')].map(el => el.getBoundingClientRect().bottom);
+            return { cruise, pair, timelblGone: document.getElementById('timelbl') === null, ariaLabel: document.getElementById('timegroup').getAttribute('aria-label') };
+        }""")
+        b.close()
+    assert all(abs(bottom - got["cruise"]) < 1 for bottom in got["pair"]), got
+    assert got["timelblGone"], got                  # #2288: the visible label is gone
+    expected = "Zeitreise" if locale == "de-CH" else "Time travel"
+    assert got["ariaLabel"] == expected, got        # ...but screen readers still get an accessible name
+    assert errors == []
+
+
+@pytest.mark.parametrize("locale", ["en-US", "de-CH"])
+@pytest.mark.parametrize("viewport", [(1280, 720), (390, 844)])
+def test_hover_text_slot_keeps_its_height(server, locale, viewport):
+    """#2070: the hover/focus text above the bar used to switch height per button, so the bar jumped up and down as you
+    moved across it. The slot now reserves the height of its tallest text (current language, current slot width), so
+    hovering or focusing any bar button leaves #ovtext's height and the bar's top edge unchanged."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, viewport=viewport, locale=locale)
+        heights, bar_tops = [], []
+        for btn_id in BAR:
+            if page.is_hidden(f"#{btn_id}"):
+                continue
+            page.hover(f"#{btn_id}")
+            got = page.evaluate("""() => ({
+                h: document.getElementById('ovtext').getBoundingClientRect().height,
+                barTop: document.querySelector('#overlay .bar').getBoundingClientRect().top
+            })""")
+            heights.append(got["h"])
+            bar_tops.append(got["barTop"])
+        b.close()
+    assert max(heights) - min(heights) < 0.5, heights
+    assert max(bar_tops) - min(bar_tops) < 1, bar_tops
+    assert errors == []

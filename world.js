@@ -1,19 +1,51 @@
 // Pure helpers for the OSM world (no three.js, no DOM): spatial grid, water distance field,
 // water levels, polyline tools, world file -> layout. Unit-tested with `node --test tests/`.
 
-export function makeGrid(cell = 32) { return { cell, m: new Map() }; }
+// #2200: each cell is kept twice -- `m` under the "i,j" string key (read directly by the PoCs and tests) and `n` under a
+// numeric key, with the min corner (i0, j0) of the cell rectangle each item was added over. The queries read `n`: no
+// string building per cell, and the repeats drop without hashing -- an item spans a rectangle of cells, so the first cell
+// of the query (i-major, then j) that holds it is (max(qi0, i0), max(qj0, j0)), and it is listed there only. gridQuery
+// answers the old Set, same items in the same order (an item added over two rectangles is listed at the first cell of
+// either -- where the old Set first met it -- and the Set drops the second). gridItems answers that list as a plain
+// array without the Set, for the hot loops that take a min or an any over it: such an item may come twice there.
+// `m` is built on first read (and rebuilt after a new cell), so a grid only the queries read never builds its strings
+export function makeGrid(cell = 32) {
+  return { cell, n: new Map(), sm: null, get m() { if (!this.sm) { this.sm = new Map(); for (const e of this.n.values()) this.sm.set(gk(e.i, e.j), e.a); } return this.sm; } };
+}
 const gk = (i, j) => i + ',' + j;
+const nk = (i, j) => (i > -16384 && i < 16384 && j > -32768 && j < 32768 ? i * 65536 + j : gk(i, j));
 export function gridAdd(g, x0, z0, x1, z1, item) {
-  const c = g.cell;
-  for (let i = Math.floor(x0 / c); i <= Math.floor(x1 / c); i++) for (let j = Math.floor(z0 / c); j <= Math.floor(z1 / c); j++) {
-    const k = gk(i, j); let a = g.m.get(k); if (!a) g.m.set(k, a = []); a.push(item);
+  const c = g.cell, i0 = Math.floor(x0 / c), i1 = Math.floor(x1 / c), j0 = Math.floor(z0 / c), j1 = Math.floor(z1 / c);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    if (!g.n) { const k = gk(i, j); let a = g.m.get(k); if (!a) g.m.set(k, a = []); a.push(item); continue; }   // a grid built without makeGrid
+    const k = nk(i, j); let e = g.n.get(k);
+    if (!e) { e = { a: [], ij: [], i, j }; g.n.set(k, e); g.sm = null; }
+    e.a.push(item); e.ij.push(i0, j0);
   }
 }
 export function gridAddSegment(g, ax, az, bx, bz, pad, item) { gridAdd(g, Math.min(ax, bx) - pad, Math.min(az, bz) - pad, Math.max(ax, bx) + pad, Math.max(az, bz) + pad, item); }
-export function gridQuery(g, x, z, r) {
+function gridQueryLegacy(g, x, z, r) {   // a grid built without makeGrid: the string-keyed cells only
   const c = g.cell, out = new Set();
-  for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) {
-    const a = g.m.get(gk(i, j)); if (a) for (const it of a) out.add(it);
+  for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) { const a = g.m.get(gk(i, j)); if (a) for (const it of a) out.add(it); }
+  return out;
+}
+export function gridQuery(g, x, z, r) {
+  if (!g.n) return gridQueryLegacy(g, x, z, r);
+  const c = g.cell, n = g.n, qi0 = Math.floor((x - r) / c), qi1 = Math.floor((x + r) / c), qj0 = Math.floor((z - r) / c), qj1 = Math.floor((z + r) / c), out = new Set();
+  for (let i = qi0; i <= qi1; i++) for (let j = qj0; j <= qj1; j++) {
+    const e = n.get(nk(i, j)); if (e === undefined) continue;
+    const a = e.a, ij = e.ij;
+    for (let k = 0; k < a.length; k++) { const i0 = ij[2 * k], j0 = ij[2 * k + 1]; if ((i0 > qi0 ? i0 : qi0) === i && (j0 > qj0 ? j0 : qj0) === j) out.add(a[k]); }
+  }
+  return out;
+}
+export function gridItems(g, x, z, r) {
+  if (!g.n) return [...gridQueryLegacy(g, x, z, r)];
+  const c = g.cell, n = g.n, qi0 = Math.floor((x - r) / c), qi1 = Math.floor((x + r) / c), qj0 = Math.floor((z - r) / c), qj1 = Math.floor((z + r) / c), out = [];
+  for (let i = qi0; i <= qi1; i++) for (let j = qj0; j <= qj1; j++) {
+    const e = n.get(nk(i, j)); if (e === undefined) continue;
+    const a = e.a, ij = e.ij;
+    for (let k = 0; k < a.length; k++) { const i0 = ij[2 * k], j0 = ij[2 * k + 1]; if ((i0 > qi0 ? i0 : qi0) === i && (j0 > qj0 ? j0 : qj0) === j) out.push(a[k]); }
   }
   return out;
 }
@@ -41,12 +73,18 @@ export function terrainGrid(sdf) {
   return { GW: nx * MESH_CELL, GD: nz * MESH_CELL, nx, nz, x0: sdf.x0, z0: sdf.z0, dx: MESH_CELL, dz: MESH_CELL, h: null };
 }
 
-function inRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, zi] = r[i], [xj, zj] = r[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
+function inRing(r, x, z) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const pi = r[i], pj = r[j], zi = pi[1], zj = pj[1]; if ((zi > z) !== (zj > z)) { const xi = pi[0]; if (x < (pj[0] - xi) * (z - zi) / (zj - zi) + xi) c = !c; } } return c; }
 export function waterIndex(water) {
   const items = water.map(w => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, z] of w.rings[0]) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } return { w, bb: [a, b, c, d] }; });
-  return { levelAt(x, z) { for (const { w, bb } of items) { if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue; if (inRing(w.rings[0], x, z) && !w.rings.slice(1).some(h => inRing(h, x, z))) return w.level; } return null; },
-    nameAt(x, z) { for (const { w, bb } of items) { if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue; if (inRing(w.rings[0], x, z) && !w.rings.slice(1).some(h => inRing(h, x, z))) return w.name || ''; } return ''; } };
+  // #2200: the items whose box reaches each WATER_CELL cell, in list order -- a query tests only its cell's list, so the
+  // first hit is the same item the full scan finds (every item it skips fails the box test anyway)
+  const cells = new Map(), key = (i, j) => i * 65536 + j, none = [];
+  items.forEach((it) => { const [a, b, c, d] = it.bb; for (let i = Math.floor(a / WATER_CELL); i <= Math.floor(c / WATER_CELL); i++) for (let j = Math.floor(b / WATER_CELL); j <= Math.floor(d / WATER_CELL); j++) { const k = key(i, j); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(it); } });
+  const near = (x, z) => cells.get(key(Math.floor(x / WATER_CELL), Math.floor(z / WATER_CELL))) ?? none;
+  return { levelAt(x, z) { for (const { w, bb } of near(x, z)) { if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue; if (inRing(w.rings[0], x, z) && !w.rings.slice(1).some(h => inRing(h, x, z))) return w.level; } return null; },
+    nameAt(x, z) { for (const { w, bb } of near(x, z)) { if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue; if (inRing(w.rings[0], x, z) && !w.rings.slice(1).some(h => inRing(h, x, z))) return w.name || ''; } return ''; } };
 }
+const WATER_CELL = 128;
 
 // car parks (#72): is a disc (a tree's footprint) clear of every lot surface? holes are islands, not car park
 function ringDist(r, x, z) {
@@ -60,13 +98,20 @@ function ringDist(r, x, z) {
 }
 export function parkingIndex(lots) {
   const items = lots.map(l => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, z] of l.ring) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); } return { rings: [l.ring, ...(l.holes || [])], bb: [a, b, c, d] }; });
+  // #2200: a grid of the lots' boxes padded by PAD, so a query with r <= PAD reads the lots of its own cell only (the
+  // trees ask ~20 000 times); a larger r scans them all. Any lot rejecting the spot rejects it, so the order is free.
+  const PAD = 16, grid = makeGrid(64);
+  for (const it of items) gridAdd(grid, it.bb[0] - PAD, it.bb[1] - PAD, it.bb[2] + PAD, it.bb[3] + PAD, it);
+  const blocks = (it, x, z, r) => {
+    const { rings, bb } = it;
+    if (x < bb[0] - r || x > bb[2] + r || z < bb[1] - r || z > bb[3] + r) return false;
+    if (inRing(rings[0], x, z)) { let hole = false; for (let h = 1; h < rings.length; h++) if (inRing(rings[h], x, z)) { hole = true; break; } if (!hole) return true; }
+    for (const ring of rings) if (ringDist(ring, x, z) < r) return true;
+    return false;
+  };
   return {
     clear(x, z, r = 0) {
-      for (const { rings, bb } of items) {
-        if (x < bb[0] - r || x > bb[2] + r || z < bb[1] - r || z > bb[3] + r) continue;
-        if (inRing(rings[0], x, z) && !rings.slice(1).some(h => inRing(h, x, z))) return false;
-        if (rings.some(ring => ringDist(ring, x, z) < r)) return false;
-      }
+      for (const it of (r <= PAD ? gridItems(grid, x, z, 0) : items)) if (blocks(it, x, z, r)) return false;
       return true;
     },
   };
@@ -90,17 +135,28 @@ export function motorwayLabelSpots(roads, spacing = 1500) {
 export function polylineLength(pts) { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; }
 // #319: a polyline without consecutive repeated points; a zero-length step has no direction, and a ribbon built on one gets NaN vertices
 export function dropRepeats(pts) { return pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]); }
+// #2186: a scalar loop (no per-segment { d, t, i } allocation) and a squared-distance pre-check (no hypot) until a
+// segment can actually beat the best so far -- bit-identical to the old per-segment-object body (tests/world-nearest.test.mjs)
 export function nearestOnPolyline(pts, x, z) {
-  let best = { d: Infinity, t: 0, i: 0 }, acc = 0;
+  let bd = Infinity, bt = 0, bi = 0, acc = 0, lim = Infinity;
   for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
+    const a = pts[i], b = pts[i + 1], ax = a[0], az = a[1], dx = b[0] - ax, dz = b[1] - az, L2 = dx * dx + dz * dz, L = Math.sqrt(L2);
     const u = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
-    const d = Math.hypot(x - ax - dx * u, z - az - dz * u);
-    if (d < best.d) best = { d, t: acc + u * L, i };
+    const ex = x - ax - dx * u, ez = z - az - dz * u;
+    if (ex * ex + ez * ez <= lim) { const d = Math.hypot(ex, ez); if (d < bd) { bd = d; bt = acc + u * L; bi = i; lim = bd * bd * (1 + 1e-9); } }
     acc += L;
   }
-  return best;
+  return { d: bd, t: bt, i: bi };
 }
+// #2186: the axis-aligned box `reach` m past a polyline's extent -- a point outsideBox of it is farther than reach
+// from every point on the polyline, so a query need not run nearestOnPolyline at all (underLiftedDeck, onBank,
+// inGuardBleed, presents.js's underDeck)
+export function polylineBox(pts, reach) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [x, z] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  return [x0 - reach - 1e-6, z0 - reach - 1e-6, x1 + reach + 1e-6, z1 + reach + 1e-6];
+}
+export function outsideBox(b, x, z) { return x < b[0] || x > b[2] || z < b[1] || z > b[3]; }
 export function offsetPolyline(pts, d) {   // d: metres, or (#1231) d(arc length, vertex, its unit normal)
   const n = pts.length, out = []; let s = 0;
   const nrm = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
@@ -176,6 +232,35 @@ export function pointAtLength(pts, t) {
   return pts[pts.length - 1].slice();
 }
 
+// #2200: the running arc lengths of pts, summed as pointAtLength sums them (cum[i] = length up to point i)
+export function polylineCum(pts) { const cum = new Float64Array(pts.length); for (let i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return cum; }
+// #2200: pointAtLength with the arc lengths given (polylineCum): a binary search for the first segment whose end reaches t, the
+// one the linear scan stops at -- bit-identical to it
+export function pointAtCum(pts, cum, t) {
+  const n = pts.length;
+  if (t <= 0) return pts[0].slice();
+  if (!(cum[n - 1] >= t)) return pts[n - 1].slice();
+  let lo = 0, hi = n - 2;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m + 1] >= t) hi = m; else lo = m + 1; }
+  const [ax, az] = pts[lo], [bx, bz] = pts[lo + 1], L = Math.hypot(bx - ax, bz - az), u = L ? (t - cum[lo]) / L : 0;
+  return [ax + (bx - ax) * u, az + (bz - az) * u];
+}
+
+// #2200: pointAtCum for a caller stepping forward along pts: the segment search resumes where the last call ended (and restarts if t
+// goes back), so a walk costs one pass -- the same first segment whose end reaches t, so bit-identical to pointAtLength
+export function cumWalker(pts, cum) {
+  const n = pts.length; let seg = 0, last = -Infinity;
+  return (t) => {
+    if (t <= 0) return pts[0].slice();
+    if (!(cum[n - 1] >= t)) return pts[n - 1].slice();
+    if (t < last) seg = 0;
+    last = t;
+    while (!(cum[seg + 1] >= t)) seg++;
+    const [ax, az] = pts[seg], [bx, bz] = pts[seg + 1], L = Math.hypot(bx - ax, bz - az), u = L ? (t - cum[seg]) / L : 0;
+    return [ax + (bx - ax) * u, az + (bz - az) * u];
+  };
+}
+
 function segmentHit(ax, az, bx, bz, cx, cz, dx, dz) {
   const rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz, den = rx * sz - rz * sx;
   if (Math.abs(den) < 1e-9) return null;
@@ -183,25 +268,34 @@ function segmentHit(ax, az, bx, bz, cx, cz, dx, dz) {
   return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v, sin: Math.abs(den) / (Math.hypot(rx, rz) * Math.hypot(sx, sz)) } : null;
 }
 
+// #2200: the road segments are walked once against a grid (CROSS_CELL m) of the bridges' boxes, CROSS_PAD m wide; each bridge
+// collects its hits in road, segment and bridge-segment order, and the arc lengths are summed as before (polylineCum), so the
+// crossings come out bit-identical to the full scan
+const CROSS_PAD = 1, CROSS_CELL = 64, crossKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
 export function railRoadCrossings(roads, railBridges) {
-  const out = [];
-  railBridges.forEach((rb, bridge) => {
-    for (const road of roads) {
-      if (road.bridge || (road.layer ?? 0) >= rb.layer) continue;
-      let ta = 0;
-      for (let i = 0; i < road.pts.length - 1; i++) {
-        const [ax, az] = road.pts[i], [bx, bz] = road.pts[i + 1], la = Math.hypot(bx - ax, bz - az);
-        let tb = 0;
-        for (let j = 0; j < rb.pts.length - 1; j++) {
-          const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], lb = Math.hypot(dx - cx, dz - cz), h = segmentHit(ax, az, bx, bz, cx, cz, dx, dz);
-          if (h) out.push({ road, bridge, x: ax + (bx - ax) * h.u, z: az + (bz - az) * h.u, tRoad: ta + la * h.u, tRail: tb + lb * h.v, sin: h.sin });
-          tb += lb;
-        }
-        ta += la;
-      }
+  const grid = new Map(), cell = (v) => Math.floor(v / CROSS_CELL), hits = railBridges.map(() => []);
+  const boxes = railBridges.map((rb) => polylineBox(rb.pts, CROSS_PAD)), cumB = railBridges.map((rb) => polylineCum(rb.pts));
+  boxes.forEach((box, n) => { for (let i = cell(box[0]); i <= cell(box[2]); i++) for (let j = cell(box[1]); j <= cell(box[3]); j++) { const key = crossKey(i, j); let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(n); } });
+  const seen = new Set();
+  for (const road of roads) {
+    if (road.bridge) continue;
+    const p = road.pts, layer = road.layer ?? 0;
+    let ta = 0;
+    for (let i = 0; i < p.length - 1; i++) {
+      const [ax, az] = p[i], [bx, bz] = p[i + 1], la = Math.hypot(bx - ax, bz - az), x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
+      seen.clear();
+      for (let gi = cell(x0); gi <= cell(x1); gi++) for (let gj = cell(z0); gj <= cell(z1); gj++) { const a = grid.get(crossKey(gi, gj)); if (!a) continue;
+        for (const n of a) { if (seen.has(n)) continue; seen.add(n);
+          const rb = railBridges[n], box = boxes[n];
+          if (layer >= rb.layer || x1 < box[0] || x0 > box[2] || z1 < box[1] || z0 > box[3]) continue;
+          for (let j = 0; j < rb.pts.length - 1; j++) {
+            const [cx, cz] = rb.pts[j], [dx, dz] = rb.pts[j + 1], h = segmentHit(ax, az, bx, bz, cx, cz, dx, dz);
+            if (h) hits[n].push({ road, bridge: n, x: ax + (bx - ax) * h.u, z: az + (bz - az) * h.u, tRoad: ta + la * h.u, tRail: cumB[n][j] + Math.hypot(dx - cx, dz - cz) * h.v, sin: h.sin });
+          } } }
+      ta += la;
     }
-  });
-  return out;
+  }
+  return hits.flat();
 }
 
 // #1044: ground roads under a road bridge; a deck end within DECK_END_GAP of the road is a join, not a crossing, and motorways stay up
@@ -214,9 +308,23 @@ export function roadBridgeCrossings(roads, decks) {
 
 // #1044: ground roads that end on a road deck's end keep their ground (the cut under the deck must not eat the bank road); pts run
 // away from the deck, cut to `reach` m
+// #2200: the roads with an end in the 1 m cells around p, as indices into roads in order -- a 1 m grid of the road ends per roads
+// array, rebuilt only if the array's length changes; every road with an end within 0.5 m of p is among them
+const END_INDEX = new WeakMap();
+function roadEndCandidates(roads, ps) {
+  let c = END_INDEX.get(roads);
+  if (!c || c.len !== roads.length) {
+    const m = new Map();
+    roads.forEach((r, k) => { for (const q of [r.pts[0], r.pts[r.pts.length - 1]]) { const key = Math.floor(q[0]) + ',' + Math.floor(q[1]); let a = m.get(key); if (!a) m.set(key, a = []); if (a[a.length - 1] !== k) a.push(k); } });
+    END_INDEX.set(roads, c = { m, len: roads.length });
+  }
+  const ks = new Set();
+  for (const p of ps) { const cx = Math.floor(p[0]), cz = Math.floor(p[1]); for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) { const a = c.m.get(i + ',' + j); if (a) for (const k of a) ks.add(k); } }
+  return [...ks].sort((a, b) => a - b).map((k) => roads[k]);
+}
 export function deckGuards(deckPts, roads, reach = 30) {
   const ends = [deckPts[0], deckPts[deckPts.length - 1]], near = (p) => ends.some((e) => Math.hypot(p[0] - e[0], p[1] - e[1]) <= 0.5), out = [];
-  for (const road of roads) {
+  for (const road of roadEndCandidates(roads, ends)) {
     if (road.bridge) continue;
     const first = near(road.pts[0]), last = near(road.pts[road.pts.length - 1]);
     if (!first && !last) continue;
@@ -368,12 +476,30 @@ export function roadwayGround(ground, pts, t, hw) {
 // ribbon would make at the reach end becomes the ramp's own grade and no face is left at the end. Only a side that stopped on the ground gets one; it ends before a
 // junction or a piece end (those are nodes of the network only inside the reach, so nothing is cut there), at most TLM_TAIL_MAX m.
 export const TLM_TAIL_MAX = 40;
+// #2200: the junctions in the JUNCTION_CELL cells a box covers, in array order (a 32 m grid per junctions array, rebuilt only
+// if its length changes); the caller still tests each against the box
+const JUNCTION_CELL = 32, JUNCTION_INDEX = new WeakMap();
+function junctionsIn(junctions, box) {
+  if (junctions.length < 64) return junctions;
+  let c = JUNCTION_INDEX.get(junctions);
+  if (!c || c.len !== junctions.length) {
+    const m = new Map();
+    junctions.forEach((q, k) => { const key = Math.floor(q[0] / JUNCTION_CELL) + ',' + Math.floor(q[1] / JUNCTION_CELL); let a = m.get(key); if (!a) m.set(key, a = []); a.push(k); });
+    JUNCTION_INDEX.set(junctions, c = { m, len: junctions.length });
+  }
+  const i0 = Math.floor(box[0] / JUNCTION_CELL), i1 = Math.floor(box[2] / JUNCTION_CELL), j0 = Math.floor(box[1] / JUNCTION_CELL), j1 = Math.floor(box[3] / JUNCTION_CELL);
+  if ((i1 - i0 + 1) * (j1 - j0 + 1) > c.m.size) return junctions;   // a box wider than the grid holds: the plain scan is cheaper
+  const ks = [];
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = c.m.get(i + ',' + j); if (a) for (const k of a) ks.push(k); }
+  return ks.sort((a, b) => a - b).map((k) => junctions[k]);
+}
 export function armTail(a, roadway, len, junctions, u = UNDERPASS) {
   return [-1, 1].map((dir, k) => {
     if (a.stop?.[k] !== 'ground') return 0;
     const room = Math.max(0, dir < 0 ? a.t : len - a.t), r = a.reach[k];
     let limit = Math.min(TLM_TAIL_MAX, room - r);
-    for (const [jx, jz] of junctions) { const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) { const s = dir * (n.t - a.t); if (s > r) limit = Math.min(limit, s - r - a.hw - u.margin); } }
+    const box = polylineBox(a.pts, a.hw + 2);   // #2200: a junction outside it is farther than hw + 2 from the arm
+    for (const [jx, jz] of junctionsIn(junctions, box)) { if (outsideBox(box, jx, jz)) continue; const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) { const s = dir * (n.t - a.t); if (s > r) limit = Math.min(limit, s - r - a.hw - u.margin); } }
     let t = 0;
     while (t < limit && cutFloor(a, r + t, u) < roadway(dir * (r + t)) - 1e-9) t++;
     return Math.max(0, Math.min(t, limit));
@@ -387,7 +513,8 @@ export function armNodes(a, junctions, len) {
     out.push({ x, z, s, end });
   };
   add(...a.pts[0], -a.t, true); add(...a.pts[a.pts.length - 1], len - a.t, true);
-  for (const [jx, jz] of junctions) { const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) add(jx, jz, n.t - a.t, false); }
+  const box = polylineBox(a.pts, a.hw + 2);   // #2200: a junction outside it is farther than hw + 2 from the arm
+  for (const [jx, jz] of junctionsIn(junctions, box)) { if (outsideBox(box, jx, jz)) continue; const n = nearestOnPolyline(a.pts, jx, jz); if (n.d < a.hw + 2) add(jx, jz, n.t - a.t, false); }
   return out;
 }
 const sameStreet = (a, b) => a.id === b.id || (!!a.n && a.n === b.n);
@@ -424,6 +551,9 @@ function continuedFloor(a, pts, t, floor, u) {
 // #120: every road piece meeting the cut (or one of its arms) at a node below the ground descends with it: an arm anchored
 // there, starting at the floor of the road it leaves and ramping back up at u.grade (same street) or u.sideGrade. Breadth-
 // first, each piece once. What cannot take an arm becomes a cap point for capFloor.
+// #2200: a road's box 0.6 m wide (the reach a node touches it within), per pts array -- rebuilt only if the array's length changes
+const TOUCH_BOXES = new WeakMap();
+function touchBox(pts) { let c = TOUCH_BOXES.get(pts); if (!c || c.len !== pts.length) TOUCH_BOXES.set(pts, c = { box: polylineBox(pts, 0.6), len: pts.length }); return c.box; }
 export function cutNetwork(cut, roads, junctions, ground, u = UNDERPASS, tail = false) {
   const arms = [], caps = [], used = new Set([cut.road]), queue = [{ a: cut, rise0: 0 }];
   while (queue.length) {
@@ -431,7 +561,7 @@ export function cutNetwork(cut, roads, junctions, ground, u = UNDERPASS, tail = 
     for (const nd of armNodes(a, junctions, polylineLength(a.pts))) {
       const floor = cutFloor(a, nd.s, u), g = ground(nd.x, nd.z), rise = rise0 + floor - a.f0;
       if (floor >= g - 0.05) continue;
-      const touch = roads.filter((o) => o !== a.road && nearestOnPolyline(o.pts, nd.x, nd.z).d < 0.6), open = touch.filter((o) => !o.bridge && (o.layer ?? 0) === 0);
+      const touch = roads.filter((o) => o !== a.road && !outsideBox(touchBox(o.pts), nd.x, nd.z) && nearestOnPolyline(o.pts, nd.x, nd.z).d < 0.6), open = touch.filter((o) => !o.bridge && (o.layer ?? 0) === 0);
       if (open.length < touch.length) caps.push({ x: nd.x, z: nd.z, rise, ground: g, kind: 'bridge' });
       else if (nd.end && !open.length) caps.push({ x: nd.x, z: nd.z, rise, ground: g, kind: 'dead' });
       for (const o of open) {
@@ -662,8 +792,8 @@ export function snapSeamEdge(values, step) {
 export function fitMargin(n, cell = MESH_CELL) { return cell / n * Math.SQRT2 + 0.5; }
 export function fitRoad(r, h0, margin) {
   const pts = dropRepeats(r.pts), cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  const len = cum[cum.length - 1], h = (t) => roadProfileH(r, t); let maxGap = 0;
-  for (let t = 0; t <= len + 2; t += 4) { const s = Math.min(t, len), [x, z] = pointAtLength(pts, s); maxGap = Math.max(maxGap, Math.abs(h(s) - h0(x, z))); }
+  const len = cum[cum.length - 1], h = (t) => roadProfileH(r, t), at = cumWalker(pts, cum); let maxGap = 0;
+  for (let t = 0; t <= len + 2; t += 4) { const s = Math.min(t, len), [x, z] = at(s); maxGap = Math.max(maxGap, Math.abs(h(s) - h0(x, z))); }
   const hw = r.w / 2; return { pts, hw, cum, h, len, outer: hw + margin + Math.min(FIT.bank * (maxGap + 0.5), FIT.maxBank) };
 }
 // one road's change at distance d from its axis, station t. The flat band (d <= hw + margin) is always exactly at the
@@ -714,21 +844,36 @@ export function deckTwins(roads) {
   return { decks, ground };
 }
 const DUAL_LEN = new WeakMap(), dualLen = (r) => { let l = DUAL_LEN.get(r); if (l === undefined) DUAL_LEN.set(r, l = polylineLength(r.pts)); return l; };   // the fit asks per lattice vertex
-function axisDir(pts, t) { const a = pointAtLength(pts, Math.max(0, t - 1)), b = pointAtLength(pts, t + 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
+function axisDir(pts, t, cum = null) { const at = (q) => (cum ? pointAtCum(pts, cum, q) : pointAtLength(pts, q)), a = at(Math.max(0, t - 1)), b = at(t + 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
 // b seen from the point (x, z) on a's axis at station s: its nearest point, or null where b is past its end or not parallel
-function partnerFoot(a, s, b, x, z) {
+function partnerFoot(a, s, b, x, z, cumA = null, cumB = null) {   // cumA/cumB (#2200): a's and b's polylineCum, if the caller has them
   if (pastEnd(b.pts, x, z) !== 0) return null;
-  const n = nearestOnPolyline(b.pts, x, z), da = axisDir(a.pts, s), db = axisDir(b.pts, n.t);
+  const n = nearestOnPolyline(b.pts, x, z), da = axisDir(a.pts, s, cumA), db = axisDir(b.pts, n.t, cumB);
   return da[0] * db[0] + da[1] * db[1] <= -DUAL.cos ? n : null;
 }
+// #2200: per item, the items whose box lies within `pad` of its own, in array order -- a DUAL_CELL grid over the boxes; a
+// non-finite pad (a road without a width) gives every item, as the plain scan did
+const DUAL_CELL = 128;
+function boxNeighbours(items, pad) {
+  if (!Number.isFinite(pad)) return () => items;
+  const m = new Map(), cell = (v) => Math.floor(v / DUAL_CELL);
+  items.forEach((it, k) => { for (let i = cell(it.box[0]); i <= cell(it.box[2]); i++) for (let j = cell(it.box[1]); j <= cell(it.box[3]); j++) { const key = i + ',' + j; let a = m.get(key); if (!a) m.set(key, a = []); a.push(k); } });
+  return (it) => {
+    const ks = new Set();
+    for (let i = cell(it.box[0] - pad - 1); i <= cell(it.box[2] + pad + 1); i++) for (let j = cell(it.box[1] - pad - 1); j <= cell(it.box[3] + pad + 1); j++) { const a = m.get(i + ',' + j); if (a) for (const k of a) ks.add(k); }
+    return [...ks].sort((a, b) => a - b).map((k) => items[k]);
+  };
+}
 export function dualPartners(roads) {
-  const cand = roads.filter(dualable).map((r) => { const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]); return { r, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], len: polylineLength(r.pts) }; });
+  const cand = roads.filter(dualable).map((r) => { const xs = r.pts.map((p) => p[0]), zs = r.pts.map((p) => p[1]); return { r, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], len: polylineLength(r.pts), cum: polylineCum(r.pts) }; });
   const out = new Map(), add = (a, b) => { if (!out.has(a)) out.set(a, []); if (!out.get(a).includes(b)) out.get(a).push(b); };
-  for (const A of cand) for (const B of cand) {
+  const near = boxNeighbours(cand, Math.max(0, ...cand.map((c) => c.r.w)) + DUAL.fade);   // #2200
+  for (const A of cand) for (const B of near(A)) {
     if (A === B) continue;
     const reach = (A.r.w + B.r.w) / 2 + DUAL.fade;
     if (A.box[0] > B.box[2] + reach || B.box[0] > A.box[2] + reach || A.box[1] > B.box[3] + reach || B.box[1] > A.box[3] + reach) continue;
-    for (let s = 0; s <= A.len; s += 8) { const [x, z] = pointAtLength(A.r.pts, s), n = partnerFoot(A.r, s, B.r, x, z); if (n && n.d < reach) { add(A.r, B.r); add(B.r, A.r); break; } }
+    const at = cumWalker(A.r.pts, A.cum);
+    for (let s = 0; s <= A.len; s += 8) { const [x, z] = at(s), n = partnerFoot(A.r, s, B.r, x, z, A.cum, B.cum); if (n && n.d < reach) { add(A.r, B.r); add(B.r, A.r); break; } }
   }
   return out;
 }
@@ -1061,7 +1206,8 @@ export function facadeLabels(x, z, rot, w, d, off = 0.1) {
 }
 // #901: the facade layout of a gable house -- storeys anchored at the door's ground, whole window columns, the attic window
 // and the face the door goes on. index.html's gableHouseWalls draws from these; pure maths here, node-tested.
-export const FACADE = { storey: 3, maxStorey: 3.5, minWall: 2.2, half: 2, minFace: 1.6, reach: 40, door: { w: 1.0, h: 2.1, off: 0.03 },
+// #2225: sill = where a window's frame starts, as a share of the storey (TEX.facade's frame bottom at canvas y 154 of 192)
+export const FACADE = { storey: 3, maxStorey: 3.5, minWall: 2.2, half: 2, minFace: 1.6, sill: 0.2, reach: 40, door: { w: 1.0, h: 2.1, off: 0.03 },
   attic: { w: 0.9, h: 1.1, sill: 0.4, margin: 0.3 } };
 // rows of window texture from floor0 to bandTop: whole storeys fitted between the door's ground (clamped under the eave) and
 // base + h; floors 0 when what is left is under minWall (sheds); a storey over maxStorey falls back to the nominal height
@@ -1074,6 +1220,25 @@ export function facadeRows(base, h, ground) {
 }
 // n half tiles stretched to exactly len, so a face always ends on a whole window; n 0 on a sliver face
 export function facadeColumns(len) { if (len < FACADE.minFace) return { n: 0, cw: len }; const n = Math.max(1, Math.round(len / FACADE.half)); return { n, cw: len / n }; }
+// #2225: the highest ground along a wall a..b ([x, z]), sampled every step m with both ends included (the PoC's wallHigh)
+export function edgeHigh(a, b, groundAt, step = 1) {
+  const parts = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+  let high = -Infinity;
+  for (let k = 0; k <= parts; k++) high = Math.max(high, groundAt(a[0] + (b[0] - a[0]) * k / parts, a[1] + (b[1] - a[1]) * k / parts));
+  return high;
+}
+// #2225: the first facadeRows row whose window frame starts at or above `high` (the PoC's rowStart) -- a row the ground
+// covers is left out instead of cut; rows.floors when no row is left at all, so the wall goes out as plain plaster
+export function wallRowStart(rows, high) {
+  for (let k = 0; k < rows.floors; k++) if (rows.floor0 + (k + FACADE.sill) * rows.sh >= high - 1e-9) return k;
+  return rows.floors;
+}
+// #2225: whole tiles of about tileW stretched to exactly len, so a tile never ends mid-window at a corner; n 0 on a sliver wall
+export function fitTiles(len, tileW) {
+  if (len < FACADE.minFace) return { n: 0, tw: len };
+  const n = Math.max(1, Math.round(len / tileW));
+  return { n, tw: len / n };
+}
 // one attic window under both slopes of a d-wide, rh-tall gable (margin included), or null when it does not fit
 export function gableWindow(span, rh) {
   const a = FACADE.attic, x = a.w / 2 + a.margin, top = a.sill + a.h + a.margin;
@@ -1088,20 +1253,35 @@ export function facingFace(x, z, rot, w, d, road) {
 
 // car parks (#40): split triangles at their longest edge until no edge is longer than maxEdge, so a lot draped on the
 // terrain follows it; midpoints are shared between neighbours. pts: [[x, z]], tris: [[i, j, k]] (winding kept)
+// #2200: a flat stack of index triples and numeric midpoint keys -- the same pops, the same longest edge (the first of
+// (a, b), (b, c), (c, a) that is strictly longest) and the same midpoint order as the array-per-triangle version.
+// Lengths are compared on their squares and Math.hypot only decides when two squares (or a square and maxEdge^2) lie
+// within 1e-9 of each other -- far wider than either rounding, so every decision is the one Math.hypot makes.
+const SUB_EPS = 1e-9;
 export function subdivideTris(pts, tris, maxEdge) {
-  const out = pts.slice(), done = [], todo = tris.map(t => t.slice()), mid = new Map();
-  const len = (a, b) => Math.hypot(out[a][0] - out[b][0], out[a][1] - out[b][1]);
+  const out = pts.slice(), done = [], todo = [], mid = new Map(), xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+  for (const t of tris) todo.push(t[0], t[1], t[2]);
+  const max2 = maxEdge * maxEdge;
+  const sq = (a, b) => { const dx = xs[a] - xs[b], dz = zs[a] - zs[b]; return dx * dx + dz * dz; };
+  const len = (a, b) => Math.hypot(xs[a] - xs[b], zs[a] - zs[b]);
+  // Math.hypot(edge a-b) > Math.hypot(edge c-d), given their squares sab and scd
+  const longer = (sab, scd, a, b, c, d) => (sab > scd * (1 + SUB_EPS) ? true : sab < scd * (1 - SUB_EPS) ? false : len(a, b) > len(c, d));
   const midpoint = (a, b) => {
-    const key = a < b ? `${a},${b}` : `${b},${a}`;
-    if (!mid.has(key)) { out.push([(out[a][0] + out[b][0]) / 2, (out[a][1] + out[b][1]) / 2]); mid.set(key, out.length - 1); }
-    return mid.get(key);
+    const key = a < b ? a * 67108864 + b : b * 67108864 + a;
+    let m = mid.get(key);
+    if (m === undefined) { const x = (xs[a] + xs[b]) / 2, z = (zs[a] + zs[b]) / 2; out.push([x, z]); xs.push(x); zs.push(z); m = out.length - 1; mid.set(key, m); }
+    return m;
   };
   while (todo.length) {
-    const [a, b, c] = todo.pop();
-    const [p, q, r] = [[a, b, c], [b, c, a], [c, a, b]].reduce((best, e) => len(e[0], e[1]) > len(best[0], best[1]) ? e : best);
-    if (len(p, q) <= maxEdge) { done.push([a, b, c]); continue; }
+    const c = todo.pop(), b = todo.pop(), a = todo.pop();
+    const s0 = sq(a, b), s1 = sq(b, c), s2 = sq(c, a), sMax = Math.max(s0, s1, s2);
+    if (sMax < max2 * (1 - SUB_EPS)) { done.push([a, b, c]); continue; }   // no edge can reach maxEdge: the split edge does not matter
+    let p = a, q = b, r = c, sL = s0;
+    if (longer(s1, sL, b, c, p, q)) { p = b; q = c; r = a; sL = s1; }
+    if (longer(s2, sL, c, a, p, q)) { p = c; q = a; r = b; sL = s2; }
+    if (sL > max2 * (1 + SUB_EPS) ? false : len(p, q) <= maxEdge) { done.push([a, b, c]); continue; }
     const m = midpoint(p, q);
-    todo.push([p, m, r], [m, q, r]);
+    todo.push(p, m, r, m, q, r);
   }
   return { pts: out, tris: done };
 }
@@ -1144,6 +1324,68 @@ export function cutRect(pts, tris, { x0, x1, z0, z1 }) {
   return { pts: out, tris: result };
 }
 
+// #2111: split triangles ([[x, y, z] x 3]) by a union of bands. A band { a, b, hw } is the rectangle from a to b
+// ([x, z]), hw either side. Returns { inside, outside }: the winding is kept, and a cut vertex's y is interpolated
+// along the cut edge, so both halves lie in the original triangle's plane (a field split this way shows no seam).
+// A triangle whose box misses every band goes to `outside` as the same array.
+function clipPlane(poly, nx, nz, c, keepIn) {
+  const out = [], side = (p) => nx * p[0] + nz * p[2] - c;
+  for (let i = 0; i < poly.length; i++) {
+    const curr = poly[i], prev = poly[(i - 1 + poly.length) % poly.length], cv = side(curr), pv = side(prev);
+    const currIn = keepIn ? cv <= 0 : cv >= 0, prevIn = keepIn ? pv <= 0 : pv >= 0;
+    if (currIn !== prevIn) { const t = pv / (pv - cv); out.push([0, 1, 2].map((k) => prev[k] + t * (curr[k] - prev[k]))); }
+    if (currIn) out.push(curr);
+  }
+  return out;
+}
+function fanInto(poly, into) {
+  if (poly.length < 3) return;
+  for (let k = 1; k + 1 < poly.length; k++) {
+    const t = [poly[0], poly[k], poly[k + 1]];
+    if (Math.abs((t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) - (t[1][2] - t[0][2]) * (t[2][0] - t[0][0])) > 1e-9) into.push(t);
+  }
+}
+function bandPlanes({ a, b, hw }) {                     // each [nx, nz, c]: inside the band where nx * x + nz * z <= c
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+  const va = -uz * a[0] + ux * a[1];
+  return [[-ux, -uz, -(ux * a[0] + uz * a[1])], [ux, uz, ux * b[0] + uz * b[1]], [-uz, ux, va + hw], [uz, -ux, -va + hw]];
+}
+export function splitByBands(tris, bands) {
+  let outside = tris; const inside = [];
+  for (const band of bands) {
+    const planes = bandPlanes(band), r = band.hw;
+    const x0 = Math.min(band.a[0], band.b[0]) - r, x1 = Math.max(band.a[0], band.b[0]) + r;
+    const z0 = Math.min(band.a[1], band.b[1]) - r, z1 = Math.max(band.a[1], band.b[1]) + r;
+    const next = [];
+    for (const t of outside) {
+      if (Math.max(t[0][0], t[1][0], t[2][0]) <= x0 || Math.min(t[0][0], t[1][0], t[2][0]) >= x1
+        || Math.max(t[0][2], t[1][2], t[2][2]) <= z0 || Math.min(t[0][2], t[1][2], t[2][2]) >= z1) { next.push(t); continue; }
+      let rest = t;
+      for (const [nx, nz, c] of planes) {
+        fanInto(clipPlane(rest, nx, nz, c, false), next);   // beyond this plane: outside the band
+        rest = clipPlane(rest, nx, nz, c, true);
+        if (rest.length < 3) break;
+      }
+      fanInto(rest, inside);
+    }
+    outside = next;
+  }
+  return { inside, outside };
+}
+
+// #2147: positions plus an index for draped triangles. A corner carrying its `pts` id (tri.ids) shares one vertex with every
+// other corner of that id; a corner without one (a vertex a crossing band's cut created) keeps its own.
+export function weldTris(tris) {
+  const pos = [], index = [], byId = [];
+  for (const t of tris) for (let k = 0; k < 3; k++) {
+    const id = t.ids ? t.ids[k] : undefined;
+    let v = id === undefined ? undefined : byId[id];
+    if (v === undefined) { v = pos.length / 3; pos.push(t[k][0], t[k][1], t[k][2]); if (id !== undefined) byId[id] = v; }
+    index.push(v);
+  }
+  return { pos, index };
+}
+
 // car parks (#40): each [ax, az, bx, bz] line becomes a quad `width` wide, corners [[x, z] x4] in order around it
 export function lineQuads(lines, width) {
   const out = [];
@@ -1176,9 +1418,15 @@ export function forestIndex(forests, step = 8) {
   for (const f of forests) {                       // even-odd scanline fill of ring + holes at the grid nodes, OR-ed into the mask
     const rings = [f.ring, ...(f.holes || [])];
     let j0 = Infinity, j1 = -Infinity; for (const [, z] of f.ring) { j0 = Math.min(j0, z); j1 = Math.max(j1, z); }
-    for (let j = Math.max(0, Math.ceil((j0 - z0) / step)); j <= Math.min(h - 1, Math.floor((j1 - z0) / step)); j++) {
-      const z = z0 + j * step, xs = [];
-      for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) { const [xi, zi] = r[i], [xk, zk] = r[k]; if ((zi > z) !== (zk > z)) xs.push(xi + (z - zi) * (xk - xi) / (zk - zi)); }
+    // #2200: each edge adds its crossing to the rows it spans (a row tests its own z exactly, one row of slack either side), not
+    // every row every edge; a row's crossings are sorted, so the order they arrive in changes nothing
+    const ja = Math.max(0, Math.ceil((j0 - z0) / step)), jb = Math.min(h - 1, Math.floor((j1 - z0) / step)), rows = [];
+    for (let j = ja; j <= jb; j++) rows.push([]);
+    for (const r of rings) for (let i = 0, k = r.length - 1; i < r.length; k = i++) { const [xi, zi] = r[i], [xk, zk] = r[k];
+      const ea = Math.max(ja, Math.floor((Math.min(zi, zk) - z0) / step) - 1), eb = Math.min(jb, Math.ceil((Math.max(zi, zk) - z0) / step) + 1);
+      for (let j = ea; j <= eb; j++) { const z = z0 + j * step; if ((zi > z) !== (zk > z)) rows[j - ja].push(xi + (z - zi) * (xk - xi) / (zk - zi)); } }
+    for (let j = ja; j <= jb; j++) {
+      const xs = rows[j - ja];
       xs.sort((a, b) => a - b);
       for (let n = 0; n + 1 < xs.length; n += 2) { const ia = Math.max(0, Math.ceil((xs[n] - x0) / step)), ib = Math.min(w - 1, Math.floor((xs[n + 1] - x0) / step)); for (let i = ia; i <= ib; i++) mask[j * w + i] = 1; }
     }
@@ -1288,19 +1536,33 @@ function joinPiece(chain, p, same) {
   if (same(chain[0], p.at(-1))) return p.slice(0, -1).concat(chain);
   return p.slice(1).reverse().concat(chain);
 }
-// One polyline from the CH/DE border lines, or null when there are none or they don't join end to end.
-export function nationalBorder(boundaries, de = BORDER_DE, tol = 1) {
-  const pieces = boundaries.filter(b => b.names.length === 2 && b.names.filter(n => de.includes(n)).length === 1).map(b => b.pts);
+// The lines joined end to end into one polyline, or null when there are none or one of them does not join.
+function chainLines(pieces, same) {
   if (!pieces.length) return null;
-  const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
-  let chain = pieces.shift().slice();
-  while (pieces.length) {
-    const i = pieces.findIndex(p => [p[0], p.at(-1)].some(e => same(chain[0], e) || same(chain.at(-1), e)));
+  const rest = pieces.slice(1);
+  let chain = pieces[0].slice();
+  while (rest.length) {
+    const i = rest.findIndex(p => [p[0], p.at(-1)].some(e => same(chain[0], e) || same(chain.at(-1), e)));
     if (i < 0) return null;
-    chain = joinPiece(chain, pieces.splice(i, 1)[0], same);
+    chain = joinPiece(chain, rest.splice(i, 1)[0], same);
   }
   return chain;
 }
+// One polyline from the CH/DE border lines, or null when there are none or they don't join end to end.
+export function nationalBorder(boundaries, de = BORDER_DE, tol = 1) {
+  const pieces = boundaries.filter(b => b.names.length === 2 && b.names.filter(n => de.includes(n)).length === 1).map(b => b.pts);
+  return chainLines(pieces, (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol);
+}
+// #1969: one Gemeinde's ring: every #48 boundary line that names it, chained into a closed loop (1952 keeps only what
+// stands inside Sisseln). null when the world has no such lines or they do not close.
+export function villageRing(boundaries, name, tol = 1) {
+  const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
+  const ring = chainLines(boundaries.filter(b => b.names.includes(name)).map(b => b.pts), same);
+  return ring && ring.length > 3 && same(ring[0], ring.at(-1)) ? ring : null;
+}
+const RING_BOX = new WeakMap();   // #2200: a point off a ring's box (1e-6 slack) is never inside it -- skips the edge walk
+function ringBox(ring) { let b = RING_BOX.get(ring); if (!b) { b = [Infinity, Infinity, -Infinity, -Infinity]; for (const p of ring) { if (p[0] < b[0]) b[0] = p[0]; if (p[1] < b[1]) b[1] = p[1]; if (p[0] > b[2]) b[2] = p[0]; if (p[1] > b[3]) b[3] = p[1]; } b[0] -= 1e-6; b[1] -= 1e-6; b[2] += 1e-6; b[3] += 1e-6; RING_BOX.set(ring, b); } return b; }
+export function outsideRing(ring, x, z) { if (!ring) return false; const b = ringBox(ring); return x < b[0] || x > b[2] || z < b[1] || z > b[3] || !inRing(ring, x, z); }
 // #397: the ring of the first wood that contains the point (the Fridolinsinsel is an OSM wood), or null
 export function ringAround(forests, pt) { return forests.find(f => inRing(f.ring, pt[0], pt[1]))?.ring ?? null; }
 // #397: the OLD national border (the Talweg of 1808). There is no data source for it; this is an APPROXIMATION from the press reports
@@ -1457,6 +1719,22 @@ export function trisHeightAt(tris, x, z) {
   return h;
 }
 
+// #2275: trisHeightAt's twin for a triangle list stored as shared vertices (flat [x, y, z] per vertex) plus a
+// shared index (the triangle corners, 3 per triangle) instead of every corner expanded -- same arithmetic in the
+// same order, so it returns the same double for the same geometry.
+export function ringHeightAt(verts, index, x, z) {
+  let h = -Infinity;
+  for (let k = 0; k < index.length; k += 3) {
+    const ia = index[k] * 3, ib = index[k + 1] * 3, ic = index[k + 2] * 3;
+    const ax = verts[ia], ay = verts[ia + 1], az = verts[ia + 2], bx = verts[ib], by = verts[ib + 1], bz = verts[ib + 2], cx = verts[ic], cy = verts[ic + 1], cz = verts[ic + 2], det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(det) < 1e-12) continue;
+    const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, w = 1 - u - v;
+    if (u < -1e-9 || v < -1e-9 || w < -1e-9) continue;
+    h = Math.max(h, u * ay + v * by + w * cy);
+  }
+  return h;
+}
+
 // #290: how far to lift each vertex of a draped strip so its drawn triangles stay on or over hAt([x, z]) everywhere on it.
 // Per quad (A/B = left/right at i, D/C at i + 1, drawn as (A,B,C) and (A,C,D) like ribbonGeo emits them) a lattice at most
 // `across` m apart across and `along` m along, edges included; both ends of the quad take its worst excess. Lifting a quad's
@@ -1492,11 +1770,18 @@ export function ribbonLift(left, right, hl, hr, hAt, across = 0.5, along = 1, di
   return up;
 }
 
-// #290: the height of a registered strip (sf = { pts, hw, hl, hr }) at (x, z) with the split it is drawn with -- triangle
-// (A,B,C) where f >= t, (A,C,D) elsewhere, as surfH reads it -- on the nearest segment; null where the strip does not reach
-export function surfTriAt(sf, x, z) {
+// #290, #2234: the height of a registered strip (sf = { pts, hw, hl, hr }) at (x, z) with the split it is drawn with --
+// triangle (A,B,C) where f >= t, (A,C,D) elsewhere, as surfH reads it -- on the nearest segment; null where the strip does
+// not reach. `cand`, if given, is an ascending array of segment indices to search instead of every segment of the strip --
+// the caller (SURF_GRID) already knows which segments can possibly be nearest, since it pads each one by hw + 1.
+export function surfTriAt(sf, x, z, cand = null) {
   const { pts, hw, hl, hr } = sf; let best = null;
-  for (let i = 0; i < pts.length - 1; i++) {
+  if (cand) for (const i of cand) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; if (!L2) continue;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    const side = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2);
+    if (!best || d < best.d) best = { d, i, t, side, f: Math.min(1, Math.max(0, (side / hw + 1) / 2)) };
+  } else for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; if (!L2) continue;
     const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
     const side = ((x - ax) * -dz + (z - az) * dx) / Math.sqrt(L2);
@@ -1620,12 +1905,15 @@ function drapeDev(pts, h, t, hAt, tol, step) {
   return dev;
 }
 
+const EDGE_BASE = 2 ** 26;                       // vertex indices stay far below this; lo * base + hi < 2^53 is exact
+// #2206: a numeric, order-independent key for an undirected (a, b) edge — avoids allocating a string per edge test
+export function edgeKey(a, b) { return a < b ? a * EDGE_BASE + b : b * EDGE_BASE + a; }
+
 // #1943: split the draped triangles that do not follow hAt: corners on hAt, the worst |hAt - plane| on a lattice <= step m
 // apart (early out past tol). Over tol and longest edge > minEdge: that edge is split at its midpoint, shared by both
 // neighbours, so no T-junction opens a crack. Children are checked again, accepted triangles not. Winding kept.
 export function refineDraped(pts, tris, hAt, tol, minEdge, step) {
   const P = pts.slice(), h = P.map((p) => hAt(p)), mid = new Map(), done = new Set();
-  const edgeKey = (a, b) => a < b ? a + ',' + b : b + ',' + a;
   const edgeLen = (a, b) => Math.hypot(P[b][0] - P[a][0], P[b][1] - P[a][1]);
   let list = tris.slice();
   for (let pass = 0; pass < 12; pass++) {

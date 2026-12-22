@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import Browser, BrowserType
 
 import context_loss
+import fixture_server
 import gpu_browser
 import hermetic_api
 import mute_audio
@@ -33,6 +34,7 @@ def start_ready(hook="sim"):
     """JS predicate: the world is loaded and the start car is ready. #840 keeps the start bar disabled while the
     default glTF car (#830) loads, so '#worldstatus has text' alone lets a test press a disabled button."""
     return ("() => window.__mm && window.__mm." + hook + " && document.querySelector('#worldstatus')?.textContent"
+            " && !window.__mm.stage2?.().pending"   # #2200 B3: the world is complete only once stage 2 has built the far houses
             " && (() => { const id = window.__mm.carsel?.().id, d = id && window.__mm.vehicles?.()[id];"
             " return !!d && (!d.gltf || ['ready', 'failed'].includes(window.__mm.gltfVehicle(d.gltf.id).state)); })()")
 
@@ -42,6 +44,8 @@ def _install_gpu_hook(config):
     if warning:
         config.issue_config_time_warning(pytest.PytestConfigWarning(warning), stacklevel=2)
     if endpoint is None:
+        if not gpu_browser.software_allowed(os.environ):   # no SwiftShader: a browser test without a GPU browser fails fast
+            BrowserType.launch = gpu_browser.blocked_launch(BrowserType.launch, gpu_browser.local_launch_reason(os.environ, warning))
         return
     GPU["endpoint"], GPU["launch"] = endpoint, BrowserType.launch
     # the restart command belongs to the primary browser; a fallback that was chosen at start-up is not restarted
@@ -145,7 +149,7 @@ def server():
     bind, host = gpu_browser.bind_for(GPU["endpoint"])
     s = socket.socket(); s.bind((bind, 0)); port = s.getsockname()[1]; s.close()
     handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
-    httpd = http.server.ThreadingHTTPServer((bind, port), handler)
+    httpd = fixture_server.FixtureHTTPServer((bind, port), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://{host}:{port}"
     httpd.shutdown()
@@ -170,7 +174,7 @@ def world_host(tmp_path_factory):
     root = tmp_path_factory.mktemp("worldhost")
     bind, host = gpu_browser.bind_for(GPU["endpoint"])
     s = socket.socket(); s.bind((bind, 0)); port = s.getsockname()[1]; s.close()
-    httpd = http.server.ThreadingHTTPServer((bind, port), partial(_CorsHandler, directory=str(root)))
+    httpd = fixture_server.FixtureHTTPServer((bind, port), partial(_CorsHandler, directory=str(root)))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://{host}:{port}", root
     httpd.shutdown()

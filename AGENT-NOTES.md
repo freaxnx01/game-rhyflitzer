@@ -20,10 +20,42 @@ and the wire contract [`docs/relay-protocol.md`](docs/relay-protocol.md) (#1198)
 `index.html` is markup, the importmap and one `<script type="module" src="./game.js">`. The game code that used to
 be the inline module is in `game.js`, byte for byte (phase 1 of #631). Edit game code there, not in `index.html`.
 
+- A vehicle PR sets `since: 'YYYY-MM-DD'` (its merge date) next to `type:` in its own module; a new start mode adds its date to `NEW_MODES` in `newlabel.js`; the NEW label shows for 30 days (#2051).
+
 - An `index.html:N` reference in a comment, spec or plan written before the split, with `N` > K, means
   `game.js:(N - K)`, K = 1102 (index.html as of de447cdd). Old references are not rewritten.
 - `git blame -C game.js` follows the lines back into `index.html`.
 - Tests that grep the game's text read `tests/source.mjs` (`PAGE_SOURCE`) or both files, never `index.html` alone.
+
+## Sayings (#2139)
+
+The DE/EN list of sayings shown as a toast on take-off/departure (and the Rhine water homage) lives in `sayings.js`
+(`SAYINGS`, pure, no DOM) — adding a saying is one line. `SAYING_RULES` sets each occasion's cooldown (`coolS`) and
+whether it is suppressed in multiplayer/the video studio (`solo`). `game.js`'s `say(occasion)` picks one with
+`pickSaying`, enforces the cooldown with `sayingDue`, and shows it with the existing `toast()`. A new occasion needs
+an entry in both `SAYINGS` and `SAYING_RULES`, plus a `say('<occasion>')` call at its trigger — fall back to the old
+toast with `say(x) || toast(tr(oldKey))` where one existed before.
+
+## GPU browser (#304)
+
+An always-on Chromium on a real GPU (AMD Vega 11, an LXC on cirrus-pve) that the Python tests and
+`scripts/shots.py`, `scripts/patrol.py`, `scripts/campath_video.py` connect to over CDP. Without it, agent-dev
+and GitHub-hosted runners render WebGL in software (SwiftShader), about 10× slower
+(`test_hideout.py -k "lift or room"`: 949 s vs 88 s).
+
+- Opt-in: `PW_CDP_ENDPOINT=http://<gpu-browser>:9223` (direnv on the local machines). The address and the runbook
+  are in the homelab vault (`Services/gpu-browser`); the relay only accepts agent-dev. Test servers then listen on
+  the LAN, never on 127.0.0.1 (#879).
+- Health check: `python3 scripts/gpu_browser_check.py` (exit 0 gpu, 1 software, 2 unreachable, 3 off; `--json` for
+  scripts). Run it before a long visual run; `software` means the host lost its GPU and the run is slow again even
+  though everything connects.
+- Fallback: unset or unreachable → a warning and the local browser; nothing to do. (With `PW_CDP_FALLBACKS` set the
+  run fails instead: see "CI runners (#1566)".)
+- `PW_CDP_RESTART` (#746): a shell command the hook runs to restart a hung browser before connecting again; CI sets
+  it, the homelab browser's systemd restarts itself.
+- Run heavy local browser runs under a memory cap (`systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 …`,
+  as `.claude/commands/patrol.md` does), so a runaway render cannot take the machine down.
+- Not measured yet (maintainer, homelab only): the full suite on the GPU browser, and two sessions sharing it.
 
 ## World access goes through WV (#1802)
 
@@ -72,13 +104,27 @@ before `ERA`/`FUTURE`/`HIDE` exist — snapshotting a value instead would keep 1
 | `handRiver`, `handBridges` | `RIVER`, `BRIDGES` | the water and the decks where there is no layout |
 | `scale` | `S` | the hand-traced plan's m/px, for the made-up hills |
 
-## CI runners (#1566)
+## No SwiftShader (2026-12-20)
+
+Browser tests run only on a GPU browser. Without one, `tests/conftest.py` blocks every local `chromium.launch()` with
+`SoftwareGlBlocked`: a local Chromium would render WebGL in SwiftShader, about 10x slower and not what players see.
+`PW_ALLOW_SOFTWARE_GL=1` is the only opt-out; `tests.yml` sets it just for the hosted path (fork PRs, `hosted=true`).
+CI's GPU shards also check the renderer at start (`scripts/gpu_browser_check.py`) and fail on software rendering.
+
+**Pipeline agents (ai-implement, self-fix) run on GitHub-hosted runners without a GPU browser.** There:
+
+- Write the browser tests the plan asks for, but do **not** run Playwright tests (`tests/test_*.py` that open a page). They
+  fail with `SoftwareGlBlocked` by design. Do not set `PW_ALLOW_SOFTWARE_GL` to get around it.
+- Run the node tests (`node --test tests/*.test.mjs`) and the pure-Python tests that open no browser.
+- Push and open the draft PR: the PR's `Tests` workflow runs the browser tests on the GPU runners. That run is the RED/GREEN
+  evidence for browser tests; say so in the PR body. A red shard there is fixed in the PR (self-fix).
+
 
 Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners, PRs from forks on GitHub-hosted runners (SwiftShader).
 
-- **GPU pool**, label `self-hosted, gpu-browser`. `pull_request` jobs ask for `Linux` as well (PR code is untrusted). `workflow_dispatch` and the nightly (`schedule`) ask for no OS, so a full run uses Linux and Windows and gets the faster Windows shards. Linux members (`X64, Linux`): gpu-cirrus, gpu-odroid, gpu-futro. gpu-futro is the slowest: a PR shard there can hit the 45 min job limit and ends `cancelled`, which is a runner limit, not a test failure.
+- **GPU pool**, label `self-hosted, gpu-browser`. Same-repo `pull_request` jobs, `workflow_dispatch` and the nightly (`schedule`) ask for no OS, so they use Linux and Windows and get the faster Windows shards (PRs since 2026-12-19; before that PRs asked for `Linux` too). Fork PRs never reach the GPU pool. Linux members (`X64, Linux`): gpu-cirrus, gpu-odroid, gpu-futro. gpu-futro is the slowest: a PR shard there can hit the 45 min job limit and ends `cancelled`, which is a runner limit, not a test failure.
 - **Windows members** (labels `self-hosted, X64, Windows, gpu-windows, gpu-browser`): gpu-desktop-1..3, three instances on one desktop (AMD Radeon RX 7700 XT, ANGLE D3D11), each with its own Chromium over CDP (ports 9223..9225, `tools/windows-runner/`). They are faster than gpu-cirrus but share one GPU. They are persistent (nothing is cleaned between jobs) and sit on a personal PC in the LAN, so **no pull_request job runs there** (the nightly and manual runs do, since 2026-12-10). They were pulled out of the pool on 2026-12-09 (PR#1618) while their bash step failed; #1598 fixed that and a smoke run on 2026-12-10 passed on all three. A run on 2026-12-08 (run 48160441836) had 22 tests red only on Windows, listed in #1566.
-- **Local GPU browsers (`tests/gpu_browser.py`):** a local session sets `PW_CDP_ENDPOINT` (direnv). `PW_CDP_FALLBACKS` is an optional comma-separated list of further CDP endpoints (a second GPU browser). The hook tries `PW_CDP_ENDPOINT` first (restart/wait as before), then each fallback once; the first that answers is used and stays first for the session. When the variable is set and nothing answers, the run fails (`NoGpuBrowser`); it never falls back to a local SwiftShader launch. CI does not set it, so CI is unchanged. Keep the endpoints out of the repo.
+- **Local GPU browsers (`tests/gpu_browser.py`):** a local session sets `PW_CDP_ENDPOINT` (direnv). `PW_CDP_FALLBACKS` is an optional comma-separated list of further CDP endpoints (a second GPU browser). The hook tries `PW_CDP_ENDPOINT` first (restart/wait as before), then each fallback once; the first that answers is used and stays first for the session. When nothing answers, or the variable is unset, browser tests fail (`NoGpuBrowser` / `SoftwareGlBlocked`); they never fall back to a local SwiftShader launch (see "No SwiftShader"). Keep the endpoints out of the repo.
 - A test red only on one runner or OS is a runner/GPU finding for #1566, not a game bug. Compare with a Linux run before fixing game code.
 - The Pipeline's App token cannot push `.github/workflows/` changes; such edits go through a PR from a person.
 - Time zone: Git Bash `date` on the Windows runners reports WEST, not Europe/Zurich. The browser tests set `timezone_id` themselves or use UTC, so none depends on it; the `plan` job runs on hosted Linux. The browsers differ too: the Windows Chromium reports `Europe/Zurich`, the Linux one `UTC` (measured 2026-12-10).

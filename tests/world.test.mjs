@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { decodeMmh2 } from '../mmh2.js';
 import { oldNationalBorder, apartRuns } from '../world.js';
 import { borderCrossing, BORDER } from '../holzbruecke.js';
-import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece, roadBounds, dropEdgeCaps } from '../world.js';
+import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, splitByBands, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, villageRing, outsideRing, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece, roadBounds, dropEdgeCaps } from '../world.js';
 import { GRADE_BAND, GRADE_CUT, gradeProfile, profileY, gradeY, gradeCut, gradeCutAt, gradeCells } from '../world.js';
 import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
-import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
+import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, edgeKey, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
 
 test('grid finds segments near a point only', () => {
   const g = makeGrid(32);
@@ -225,7 +226,7 @@ test('wallPlate (#557): short walls, fallbacks, every plate stays within 0.1 m o
 });
 
 // #901: storeys, window columns, the attic window and the door face of a gable house (see FACADE in world.js)
-import { FACADE, facadeRows, facadeColumns, gableWindow, facingFace } from '../world.js';
+import { FACADE, facadeRows, facadeColumns, edgeHigh, wallRowStart, fitTiles, gableWindow, facingFace } from '../world.js';
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
 test('facadeRows_TwoStoreyEave_WholeRowsUpToEave', () => {
@@ -267,6 +268,38 @@ test('facadeColumns_AnyLength_EndsOnWholeHalfTile', () => {
     assert.ok(cw >= 4 / 3 && cw <= 4, `half tile ${cw} out of range for ${len}`);
   }
   assert.equal(facadeColumns(1.2).n, 0);   // a sliver face: no windows, plain plaster
+});
+
+// #2225: no half windows -- the highest ground along a wall, the first row that clears it, and whole tiles per wall
+test('edgeHigh_Slope_ReturnsHighestSample', () => {
+  const g = (x) => x * 0.1;                                  // rises 0.1 m per m along x
+  assert.ok(near(edgeHigh([0, 0], [10, 0], g), 1));
+  assert.ok(near(edgeHigh([0, 0], [2.5, 0], g, 1), 0.25));    // the end is always sampled
+});
+
+test('wallRowStart_FlatGround_FirstRow', () => {
+  assert.equal(wallRowStart(facadeRows(0, 6.4, 0), 0), 0);
+});
+
+test('wallRowStart_GroundOverFirstSill_SkipsRow', () => {
+  const r = facadeRows(0, 6.4, 0);                           // 2 rows, sh 3.2, sills at 0.64 and 3.84
+  assert.equal(wallRowStart(r, 0.64), 0);                    // the ground may reach exactly the frame's bottom
+  assert.equal(wallRowStart(r, 1.09), 1);
+  assert.equal(wallRowStart(r, 4), 2);                       // no row left: the wall is plain
+});
+
+test('wallRowStart_NoRows_ReturnsFloors', () => {
+  const r = facadeRows(0, 2, 0);
+  assert.equal(wallRowStart(r, 0), r.floors);
+});
+
+test('fitTiles_AnyLength_WholeTiles', () => {
+  for (const len of [1.7, 5.1, 12.1, 30]) {
+    const { n, tw } = fitTiles(len, 8);
+    assert.ok(n >= 1);
+    assert.ok(near(n * tw, len), `${n} * ${tw} != ${len}`);
+  }
+  assert.equal(fitTiles(1.2, 8).n, 0);                       // under minFace: plain cladding
 });
 
 test('gableWindow_SteepWideGable_Fits', () => {
@@ -399,6 +432,48 @@ test('cutRect: a rect fully inside the shape removes exactly its own area', () =
   const { pts: out, tris } = cutRect([[0, 0], [10, 0], [10, 10], [0, 10]], [[0, 1, 2], [0, 2, 3]], { x0: 4, x1: 6, z0: 4, z1: 6 });
   const area = shoelaceArea(out);
   assert.ok(Math.abs(tris.reduce((s, t) => s + area(t), 0) - 96) < 1e-6);
+});
+
+// #2111: the bands the planned Rhine crossings clear out of the field parcels
+const triArea = ([p, q, r]) => ((q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0])) / 2;   // signed, xz
+const sumArea = (ts) => ts.reduce((s, t) => s + Math.abs(triArea(t)), 0);
+const plane = (x, z) => 1 + 0.1 * x + 0.2 * z;
+const P = (x, z) => [x, plane(x, z), z];
+const square = [[P(0, 0), P(0, 20), P(20, 0)], [P(20, 0), P(0, 20), P(20, 20)]];
+
+test('splitByBands_triangleFarAway_staysUntouched', () => {
+  const t = [P(100, 100), P(100, 110), P(110, 100)];
+  const { inside, outside } = splitByBands([t], [{ a: [10, -5], b: [10, 25], hw: 2 }]);
+  assert.equal(inside.length, 0); assert.equal(outside.length, 1); assert.equal(outside[0], t);
+});
+
+test('splitByBands_bandAcrossSquare_splitsAreaExactlyInPlane', () => {
+  const { inside, outside } = splitByBands(square, [{ a: [10, -5], b: [10, 25], hw: 2 }]);
+  assert.ok(Math.abs(sumArea(inside) - 80) < 1e-6, sumArea(inside));     // 4 m wide x 20 m
+  assert.ok(Math.abs(sumArea(outside) - 320) < 1e-6, sumArea(outside));
+  for (const t of [...inside, ...outside]) for (const [x, y, z] of t) assert.ok(Math.abs(y - plane(x, z)) < 1e-9);
+  const sign = Math.sign(triArea(square[0]));
+  for (const t of [...inside, ...outside]) assert.equal(Math.sign(triArea(t)), sign);   // winding kept
+  for (const t of inside) for (const [x] of t) assert.ok(x >= 8 - 1e-9 && x <= 12 + 1e-9, x);
+});
+
+test('splitByBands_triangleInsideBand_goesInsideWhole', () => {
+  const t = [P(9, 5), P(9, 6), P(10, 5)];
+  const { inside, outside } = splitByBands([t], [{ a: [10, -5], b: [10, 25], hw: 2 }]);
+  assert.equal(outside.length, 0); assert.ok(Math.abs(sumArea(inside) - 0.5) < 1e-9);
+});
+
+test('splitByBands_twoOverlappingBands_countUnionOnce', () => {
+  const bands = [{ a: [10, -5], b: [10, 25], hw: 2 }, { a: [-5, 10], b: [25, 10], hw: 2 }];   // a cross
+  const { inside, outside } = splitByBands(square, bands);
+  assert.ok(Math.abs(sumArea(inside) - (80 + 80 - 16)) < 1e-6, sumArea(inside));
+  assert.ok(Math.abs(sumArea(inside) + sumArea(outside) - 400) < 1e-6);
+});
+
+test('splitByBands_obliqueBand_keepsTotalArea', () => {
+  const { inside, outside } = splitByBands(square, [{ a: [-3, -2], b: [24, 21], hw: 1.5 }]);
+  assert.ok(Math.abs(sumArea(inside) + sumArea(outside) - 400) < 1e-6);
+  assert.ok(sumArea(inside) > 50 && sumArea(inside) < 100, sumArea(inside));
 });
 
 test('lineQuads gives a quad of the given width around each line and skips empty ones', () => {
@@ -1136,6 +1211,19 @@ test('nationalBorder: joins the CH/DE lines in any order and direction, skips in
   assert.deepEqual(BORDER_DE, ['Bad Säckingen', 'Murg']);
 });
 
+// #1969: the Sisseln ring -- 1952 keeps only what stands inside the Gemeinde
+test('villageRing: chains the named lines into a closed ring; outsideRing tests against it', () => {
+  const b = [{ names: ['A', 'S'], pts: [[0, 0], [10, 0]] }, { names: ['S', 'B'], pts: [[10, 10], [10, 0]] },
+    { names: ['S', 'C'], pts: [[10, 10], [0, 10], [0, 0]] }, { names: ['A', 'B'], pts: [[50, 50], [60, 60]] }];
+  const r = villageRing(b, 'S');
+  assert.ok(r && r.length >= 4);
+  assert.equal(outsideRing(r, 5, 5), false);
+  assert.equal(outsideRing(r, 20, 5), true);
+  assert.equal(outsideRing(null, 20, 5), false);
+  assert.equal(villageRing(b.slice(0, 2), 'S'), null);   // does not close
+  assert.equal(villageRing(b, 'X'), null);
+});
+
 test('sameBank: even number of border crossings, null border means same bank', () => {
   const border = [[-1000, 0], [0, 10], [1000, 0]];
   assert.equal(sameBank(border, 200, 100, 200, -100), false);
@@ -1614,6 +1702,44 @@ test('surfTriAt reads the drawn diagonal, not the bilinear centre', () => {
   assert.equal(surfTriAt(TWIST, 2, 2.5), null);                 // 2.5 m off the centre line, hw 2: not on the strip
 });
 
+// #2234: an explicit empty candidate list means "no segment nearby" -- unlike today, where a third argument is ignored
+test('surfTriAt with an explicit empty candidate list finds nothing, even on the strip', () => {
+  assert.equal(surfTriAt(TWIST, 2, 0, []), null);
+});
+
+// #2234: surfTriAt(sf, x, z, cand) with cand = SURF_GRID's own candidate segments must equal the unrestricted full scan,
+// exactly, for a bent strip, a strip clipped by `lim` (paired carriageway), and a strip with an exact tie between segments
+const BENT = { pts: [[0, 0], [10, 0], [10, 10]], hw: 2, hl: [0, 1, 2], hr: [0.5, 1.5, 2.5] };
+const LIMITED = { pts: [[0, 0], [10, 0], [20, 0]], hw: 3, hl: [0, 1, 2], hr: [0, 1, 2], lim: { l: [1, 1, 3], r: [3, 3, 1] } };
+const TIED = { pts: [[0, 0], [5, 0], [5, 5]], hw: 3, hl: [0, 1, 2], hr: [0, 1, 2] };
+
+function candFor(g, sf, x, z) {
+  const idx = [];
+  for (const hit of gridQuery(g, x, z, 1)) if (hit.sf === sf) idx.push(hit.i);
+  return idx.sort((a, b) => a - b);
+}
+
+test('surfTriAt: an exact tie between two segments (both nearest points at the shared corner) resolves the same way with candidates as with the full scan (#2234)', () => {
+  const g = makeGrid(32);
+  for (let i = 0; i < TIED.pts.length - 1; i++) gridAddSegment(g, ...TIED.pts[i], ...TIED.pts[i + 1], TIED.hw + 1, { sf: TIED, i });
+  const x = 7, z = -1;   // outside both segments' own span, equidistant from the shared corner (5, 0): sqrt(5) either way
+  const cand = candFor(g, TIED, x, z);
+  assert.ok(cand.length >= 2, `expected both segments as candidates, got ${JSON.stringify(cand)}`);
+  assert.equal(surfTriAt(TIED, x, z, cand), surfTriAt(TIED, x, z));
+});
+
+test('surfTriAt(sf, x, z, cand) from SURF_GRID-style candidates matches the full scan exactly, for 2000 random points around 3 kinds of strip (#2234)', () => {
+  const g = makeGrid(32), strips = [BENT, LIMITED, TIED];
+  for (const sf of strips) for (let i = 0; i < sf.pts.length - 1; i++) gridAddSegment(g, ...sf.pts[i], ...sf.pts[i + 1], sf.hw + 1, { sf, i });
+  const next = rng(2234);
+  for (let k = 0; k < 2000; k++) {
+    const sf = strips[k % strips.length];
+    const x = -5 + next() * 30, z = -5 + next() * 20;
+    const cand = candFor(g, sf, x, z);
+    assert.equal(surfTriAt(sf, x, z, cand), surfTriAt(sf, x, z), `strip ${strips.indexOf(sf)} at ${x}, ${z}`);
+  }
+});
+
 test('surfFolds adds the diagonal crossing, so a line between its points stays on the drawn strip', () => {
   const line = surfFolds(TWIST, [[0, 0], [4, 0]]);
   assert.deepEqual(line.map(([x, z]) => [+x.toFixed(6), +z.toFixed(6)]), [[0, 0], [2, 0], [4, 0]]);
@@ -1692,6 +1818,13 @@ test('meshLift spends lookups by area, not by the longest side, so a sliver stay
   const fat = [[0, 0], [30, 0], [0, 30]];
   calls = 0; meshLift(fat, [[0, 1, 2]], [0, 0, 0], bump);
   assert.ok(calls > 40, `${calls} lookups`);                                   // a real triangle still gets a real lattice
+});
+
+test('edgeKey is a numeric, order-independent, collision-free pair key (#2206)', () => {
+  assert.equal(typeof edgeKey(3, 7), 'number');
+  assert.equal(edgeKey(3, 7), edgeKey(7, 3));
+  assert.notEqual(edgeKey(1, 2), edgeKey(1, 3));
+  assert.notEqual(edgeKey(0, 70000), edgeKey(1, 4464));
 });
 
 test('refineDraped leaves a triangle on a plane alone', () => {
@@ -1893,10 +2026,9 @@ test('nearbyWaterLevel_NearestLargePolygonWithinRadius', () => {
 });
 const TERRAIN_HOCHRHEIN = new URL('../data/terrain_hochrhein.mmh', import.meta.url);
 test('roadUnderpassConditions_Hochrhein_AllMeasuredLohgerbeAndNewWet', { skip: !existsSync(WORLD_HOCHRHEIN) || !existsSync(TERRAIN_HOCHRHEIN) }, () => {
-  const w = JSON.parse(readFileSync(WORLD_HOCHRHEIN)), buf = readFileSync(TERRAIN_HOCHRHEIN);   // MMH1, u32 header length, JSON header, Float32 samples
-  assert.equal(buf.toString('latin1', 0, 4), 'MMH1');
-  const n = buf.readUInt32LE(4), hdr = JSON.parse(buf.toString('utf8', 8, 8 + n));
-  const data = new Float32Array(buf.buffer.slice(buf.byteOffset + 8 + n, buf.byteOffset + 8 + n + hdr.w * hdr.h * 4)), mmh = { hdr, data };
+  const w = JSON.parse(readFileSync(WORLD_HOCHRHEIN)), buf = readFileSync(TERRAIN_HOCHRHEIN);   // #2166: the shipped terrain is MMH2 (cm row deltas)
+  assert.equal(buf.toString('latin1', 0, 4), 'MMH2');
+  const mmh = decodeMmh2(buf);
   const L = layoutFromWorld(w), decks = L.roads.filter((r) => r.bridge);
   const cs = roadBridgeCrossings(L.roads, decks.map((r) => ({ pts: r.pts, layer: r.layer ?? 0 })))
     .filter((c) => ISSUE_1044_PAIRS.some(([b, r]) => decks[c.bridge].id === b && c.road.id === r));

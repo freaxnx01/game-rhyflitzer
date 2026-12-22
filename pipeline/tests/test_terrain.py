@@ -19,7 +19,7 @@ def test_default_step_is_8_m(monkeypatch, tmp_path):
         return {"w": 1, "h": 1}, np.zeros((1, 1), np.float32)
 
     monkeypatch.setattr(terrain, "build", fake_build)
-    monkeypatch.setattr(terrain, "write_mmh", lambda path, header, heights: None)
+    monkeypatch.setattr(terrain, "write_mmh", lambda path, header, heights, fmt="MMH1": None)
     assert terrain.main(["--out", str(tmp_path / "x.mmh")]) == 0
     assert seen["step"] == 8.0
 

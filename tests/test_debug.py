@@ -31,9 +31,17 @@ def open_page(p, server, block_world=False, query="", **page_opts):
     return b, page
 
 
+def year_text(b):
+    """#1970: the GWR build year of a Swiss building, mirroring debug.js yearText."""
+    if isinstance(b.get("gy"), int):
+        return f"{b['gy']}-{b['gyMax']}" if isinstance(b.get("gyMax"), int) else str(b["gy"])
+    return b.get("gp") or ""
+
+
 def height_text(b):
     ridge = f" +{b['rh']:.1f}" if isinstance(b.get("rh"), (int, float)) else ""
-    return f"{b['h']:.1f} m{ridge} {b.get('hsrc') or 'osm'}"
+    year = year_text(b)
+    return f"{b['h']:.1f} m{ridge} {b.get('hsrc') or 'osm'}" + (f" · {year}" if year else "")
 
 
 def snap_chase_camera(page):
@@ -242,7 +250,7 @@ def test_tall_building_label_stays_on_screen(server, bid):
 
 
 # #74: a short label left of every line, drawn by CSS ::before so the line text and the copied text stay bare
-HAND_LABELS = ["car", "Swiss", "nearest", "car body", "world", "frame", "GPU", "memory", "screen", "device"]
+HAND_LABELS = ["car", "Swiss", "nearest", "car body", "world", "frame", "GPU", "memory", "screen", "device", "graphics", "load", "build"]
 
 
 def test_every_panel_line_has_a_label(server):
@@ -267,7 +275,7 @@ def test_world_layout_labels_every_line(server):
         page.wait_for_function("() => (window.__mm.debug().labels || []).includes('GPU')", timeout=120000)
         dbg = page.evaluate("() => window.__mm.debug()")
         br.close()
-    perf = ["frame", "GPU", "memory", "screen", "device"]   # #655: 'memory' always shows (n/a without performance.memory)
+    perf = ["frame", "GPU", "memory", "screen", "device", "graphics", "load", "build"]   # #655: 'memory' always shows (n/a without performance.memory)
     assert dbg["labels"] == ["car", "Swiss", "GPS", "nearest", "car body", "world"] + perf, dbg
     assert dbg["lines"][2].startswith("WGS84 "), dbg["lines"]
 
@@ -374,7 +382,7 @@ def test_labels_and_legend_follow_the_language(server):
         copy = page.evaluate("() => window.__mm.debug().copy")
         page.evaluate("() => window.ggSetLang('en')")                         # gg-lang is shared across the site's games
         br.close()
-    perf = ["Bild", "GPU", "Speicher", "Bildschirm", "Gerät"]   # #655: 'Speicher' always shows (n/a without performance.memory)
+    perf = ["Bild", "GPU", "Speicher", "Bildschirm", "Gerät", "Grafik", "Laden", "Build"]   # #655: 'Speicher' always shows (n/a without performance.memory)
     assert labels == ["Auto", "Schweiz", "nächstes", "Karosserie", "Welt"] + perf, labels
     assert "Traufe" in legend and "Dach" in legend and "2.5 m" in legend and "digitales Oberflächenmodell (DSM)" in legend, legend
     assert "Bildschirm" in legend and "Gerät" in legend, legend   # #655: the legend explains the new lines too

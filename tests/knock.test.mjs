@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, KNOCKABLE, knockAction, touches, touchesAny, propGrid, nearProps, launch, stepBody, upAxis, pivotOf, bendAngle, BEND_MAX, newDrop, stepDrop, fountainSeconds, newCloth, stepCloth, newPoo, stepPoo, POO_PER_ROBIDOG, POO_COLOURS, touchesLying, shove, shovable, lyingR, SHOVE_MIN, soundPlan, hissPlan, soundLevel, fallAction, remoteSpeed, remoteCar, restoreDue, RESTORE_AFTER, KNOCK_SOUNDS } from '../knock.js';
+import { KINDS, KNOCKABLE, knockAction, touches, touchesAny, propGrid, nearProps, launch, stepBody, upAxis, pivotOf, bendAngle, BEND_MAX, newDrop, stepDrop, fountainSeconds, newCloth, stepCloth, newPoo, stepPoo, POO_PER_ROBIDOG, POO_COLOURS, touchesLying, shove, shovable, lyingR, SHOVE_MIN, soundPlan, hissPlan, soundLevel, fallAction, remoteSpeed, remoteCar, restoreDue, RESTORE_AFTER, KNOCK_SOUNDS, propWire } from '../knock.js';
 
 const seq = (...v) => { let i = 0; return () => v[i++ % v.length]; };
 
@@ -148,7 +148,7 @@ test('lying props (#428): solid for the car, shoved along its direction by its s
 });
 
 test('soundPlan: every recipe has events, gains scale with the level, times stay short', () => {
-  for (const s of ['clatter', 'wood', 'clang', 'lamp', 'glass', 'clink', 'scrape', 'clothes', 'hydrant']) {
+  for (const s of ['clatter', 'wood', 'clang', 'lamp', 'glass', 'clink', 'scrape', 'clothes', 'hydrant', 'tear']) {
     const loud = soundPlan(s, 1, seq(0.5)), soft = soundPlan(s, 0.3, seq(0.5));
     assert.ok(loud.length >= 3, s);
     assert.ok(Math.max(...loud.map(e => e.gain)) <= 1 && Math.max(...loud.map(e => e.t + e.dur)) < 2.5, s);
@@ -162,6 +162,14 @@ test('soundPlan: every recipe has events, gains scale with the level, times stay
   assert.deepEqual(soundPlan('nothing', 1), []);
   assert.ok(hissPlan(9).every(e => e.dur === 9 && e.noise));
   assert.ok(soundLevel(2) < soundLevel(20) && soundLevel(100) === 1);
+});
+
+test('soundPlan tear (#1958): a quick rip, then the halves flap down; not a network knock', () => {
+  const ev = soundPlan('tear', 1, seq(0.5));
+  assert.ok(ev.filter(e => e.noise && e.noise.type === 'bandpass' && e.t < 0.25).length >= 6, 'rip ticks');
+  assert.ok(ev.some(e => e.noise && e.noise.type === 'lowpass' && e.t >= 0.15), 'flap whoosh');
+  assert.ok(Math.max(...ev.map(e => e.t + e.dur)) < 1, 'short');
+  assert.equal(KNOCK_SOUNDS.includes('tear'), false);
 });
 
 test('KNOCK_SOUNDS: the primary knock sounds only, one of each (#1112)', () => {
@@ -189,4 +197,13 @@ test('remoteSpeed (#1191): inverts soundLevel inside its range, clamped outside'
 test('remoteCar (#1191): drives along the angle at remoteSpeed', () => {
   const n = remoteCar(Math.PI / 2, soundLevel(10));
   assert.ok(Math.abs(n.vx) < 1e-9 && Math.abs(n.vz - 10) < 1e-9);
+});
+
+// #2203: a knock travels by the prop's unthinned index n, so a light peer's thinned list still names the prop a
+// full peer (or another light peer with a different thinned set) can find.
+test('propWire (#2203): the prop\'s unthinned index when it carries one, else the list index', () => {
+  assert.equal(propWire({ n: 7 }, 2), 7);
+  assert.equal(propWire({ n: 0 }, 5), 0);
+  assert.equal(propWire({}, 3), 3);
+  assert.equal(propWire({ n: undefined }, 4), 4);
 });

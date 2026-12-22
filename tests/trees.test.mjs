@@ -103,6 +103,17 @@ test('lodTier: fine inside 700 m, coarse beyond 800 m, unchanged in between', ()
   assert.equal(lodTier(750, 'fine'), 'fine'); assert.equal(lodTier(750, 'coarse'), 'coarse');
 });
 
+// #2203: a finite cull (the light profile's treeCull) hides a tile past it, with a 50 m hysteresis so it never
+// flickers; omitting cull (full profile) behaves exactly as before.
+test('lodTier: a finite cull goes gone above it, stays gone until 50 m back inside', () => {
+  assert.equal(lodTier(1001, 'coarse', 1000), 'gone');
+  assert.equal(lodTier(999, 'gone', 1000), 'gone', 'hysteresis: still gone just under the cull');
+  assert.equal(lodTier(949, 'gone', 1000), 'coarse', 'back inside past the hysteresis band');
+  assert.equal(lodTier(500, 'gone', 1000), 'fine', 'well inside: fine as usual');
+  assert.equal(lodTier(1001, 'coarse'), 'coarse', 'no cull given (full profile): unchanged');
+  assert.equal(lodTier(1e9, 'fine'), 'coarse', 'no cull given: unchanged even very far away');
+});
+
 test('every species has a bump and a heightFactor, the cone has no bump', () => {
   for (const s of SPECIES) { const S = SPECIES_SHAPE[s]; assert.ok(S.bump >= 0 && S.bump <= 0.3, s); assert.ok(S.heightFactor > 0.5 && S.heightFactor <= 1, s); }
   assert.equal(SPECIES_SHAPE.spruce.bump, 0); assert.equal(SPECIES_SHAPE.fruit.heightFactor, 0.62);

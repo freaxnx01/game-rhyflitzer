@@ -1,6 +1,7 @@
 /* worlds.js (#167): generated worlds (region editor phase 2) -- the id, the host, strict file checks, loading, zip in and out.
    Pure: no DOM; fetch and storage are passed in. Everything here treats world files as untrusted input. */
 import { readZip, writeZip } from './zip.js';
+import { decodeMmh2 } from './mmh2.js';
 
 export const LIMITS = { 'world.json': 16e6, 'terrain.mmh': 16e6, 'meta.json': 65536, 'LICENSE-ODbL.txt': 65536 };
 export const MAX_ZIP = 32e6;
@@ -24,13 +25,20 @@ function ownBuffer(buf) {
 
 export function parseMmh(buf) {
   const ab = ownBuffer(buf), dv = new DataView(ab);
-  need(ab.byteLength >= 8 && String.fromCharCode(...new Uint8Array(ab, 0, 4)) === 'MMH1', 'bad-terrain');
+  const magic = ab.byteLength >= 4 && String.fromCharCode(...new Uint8Array(ab, 0, 4));
+  need(magic === 'MMH1' || magic === 'MMH2', 'bad-terrain');
   const n = dv.getUint32(4, true);
   need(n >= 2 && n <= 4096 && (8 + n) % 4 === 0 && 8 + n <= ab.byteLength, 'bad-terrain');
   let hdr;
   try { hdr = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, n))); } catch (e) { throw new WorldError('bad-terrain'); }
   need(hdr && intIn(hdr.w, 2, 4096) && intIn(hdr.h, 2, 4096) && fin(hdr.step) && hdr.step > 0 && fin(hdr.x0) && fin(hdr.z0), 'bad-terrain');
-  need(ab.byteLength === 8 + n + hdr.w * hdr.h * 4, 'bad-terrain');
+  const bytesPerCell = magic === 'MMH1' ? 4 : 2;
+  need(ab.byteLength === 8 + n + hdr.w * hdr.h * bytesPerCell, 'bad-terrain');
+  if (magic === 'MMH2') {
+    const { hdr: hdr2, data } = decodeMmh2(new Uint8Array(ab));
+    const sources = Array.isArray(hdr2.sources) ? hdr2.sources.filter((s) => str(s, 200)) : [];
+    return { hdr: { ...hdr2, sources }, data, buf: ab };
+  }
   const sources = Array.isArray(hdr.sources) ? hdr.sources.filter((s) => str(s, 200)) : [];
   return { hdr: { ...hdr, sources }, data: new Float32Array(ab, 8 + n, hdr.w * hdr.h), buf: ab };
 }
@@ -100,7 +108,7 @@ export function worldIdFromQuery(search) {
 }
 export function worldSearch(search, id) {
   const p = new URLSearchParams(search);
-  p.delete('region'); p.delete('world'); p.delete('jt'); p.set('world', id);
+  p.delete('region'); p.delete('world'); p.delete('jt'); p.delete('my'); p.set('world', id);   // #1313 / #1340: the targets and the own house belong to the world they were picked in
   return `?${p}`;
 }
 

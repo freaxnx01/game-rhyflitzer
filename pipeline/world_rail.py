@@ -1,7 +1,19 @@
-"""Railway: track polylines for the ribbon, and the bridge pieces (#76) the prototype lifts onto rail decks."""
+"""Railway: track polylines for the ribbon (including construction lines in use, #1421), and the bridge
+pieces (#76) the prototype lifts onto rail decks."""
 from __future__ import annotations
 
 import shapely
+
+
+def is_track(tags) -> bool:
+    """A running line. `railway=construction` counts when it is a main/branch line or tagged `construction=rail`:
+    OSM tags the Hochrheinbahn that way while DB electrifies it (#1421)."""
+    kind = tags.get("railway")
+    if kind == "rail":
+        return True
+    if kind != "construction":
+        return False
+    return tags.get("construction") == "rail" or tags.get("usage") in ("main", "branch")
 
 
 def is_bridge(tags) -> bool:
@@ -28,7 +40,7 @@ def _clipped(line, clip):
 def build(ways, clip):
     rail, decks = [], {}
     for w in ways:
-        if w.tags.get("railway") != "rail":
+        if not is_track(w.tags):
             continue
         part = _clipped(w.line, clip)
         if part is None:

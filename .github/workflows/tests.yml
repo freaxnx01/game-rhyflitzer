@@ -37,7 +37,8 @@ permissions:           # pull-requests/issues write: the Visual-tests PR comment
 
 concurrency:
   # #1566: a dispatch on one pool does not cancel a dispatch of the same branch on the other pool
-  group: tests-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.pool != 'any' && format('-{0}', inputs.pool) || '' }}
+  # #2222: a dispatch that names tests gets its own group, so two batches do not cancel each other
+  group: tests-${{ github.event_name == 'schedule' && 'nightly' || github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.pool != 'any' && format('-{0}', inputs.pool) || '' }}${{ github.event_name == 'workflow_dispatch' && inputs.tests != '' && format('-run{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
@@ -139,10 +140,11 @@ jobs:
       # #369: the homelab GPU runners take runs from this repo's own branches only. A fork PR never reaches them: it
       # stays on ubuntu-latest. The runners keep nothing between jobs and can't reach the LAN (mydocker-compose,
       # services/gh-runner-gpu); agent-workflow#548 records why this public repo may use them for tests.
-      # #1566: that holds for the Linux pool only. The Windows runners are persistent (nothing is cleaned between jobs) and sit
-      # on a personal PC in the LAN, and a PR's code is untrusted, so a pull_request takes the ephemeral Linux runners only.
-      # The nightly runs main's own code (a person chose it), so like a manual workflow_dispatch it uses Linux and Windows and gets
-      # the faster Windows shards (2026-12-10: the 18 tests that were flaky on Windows were green on Windows in two runs, one failed on Linux).
+      # #1566: the Windows runners are persistent (nothing is cleaned between jobs) and sit on a personal PC in the LAN. A
+      # same-repo PR is pushed by the maintainer or the maintainer's own pipeline only (a fork PR never gets here, see above),
+      # so since 2026-12-19 it uses Linux and Windows like the nightly and a manual workflow_dispatch: the Linux pool alone was
+      # the bottleneck, and gpu-cirrus shares its host with the dev box and the local GPU browser. Faster Windows shards too
+      # (2026-12-10: the 18 tests that were flaky on Windows were green on Windows in two runs, one failed on Linux).
       - name: Pick the runners
         id: runner
         env:
@@ -160,8 +162,7 @@ jobs:
           if [ "$gpu" != true ]; then labels='["ubuntu-latest"]'
           elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = linux ]; then labels='["self-hosted","gpu-browser","Linux"]'
           elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = windows ]; then labels='["self-hosted","gpu-windows"]'   # #1566: one pool, to compare
-          elif [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ]; then labels='["self-hosted","gpu-browser"]'   # #1566: Linux and Windows share gpu-browser
-          else labels='["self-hosted","gpu-browser","Linux"]'; fi   # #1566: PR code is untrusted
+          else labels='["self-hosted","gpu-browser"]'; fi   # #1566: Linux and Windows share gpu-browser (nightly, dispatch, same-repo PR)
           echo "gpu=$gpu" >> "$GITHUB_OUTPUT"; echo "labels=$labels" >> "$GITHUB_OUTPUT"; echo "browser tests on $labels"
 
       - name: Shard planner tests
@@ -173,6 +174,7 @@ jobs:
         id: split
         env:
           GPU: ${{ steps.runner.outputs.gpu }}
+          TESTS: ${{ inputs.tests }}
         run: |
           target=0
           if [ "$GPU" = true ]; then MAX_SHARDS=$MAX_SHARDS_GPU; target=$SHARD_TARGET_MIN; fi
@@ -181,7 +183,9 @@ jobs:
             python -m pytest --collect-only -q $(cat "$RUNNER_TEMP/selected.txt") | grep '::' > ids.txt || true
           fi
           count=$(grep -c . ids.txt || true)
-          shards=$(python tests/shard_plan.py count ids.txt --max "$MAX_SHARDS" --target-min "$target" --min-tests "$TESTS_PER_SHARD")
+          min_tests=$TESTS_PER_SHARD
+          [ -n "$TESTS" ] && min_tests=1   # #2222: named tests are few and slow, the time target decides
+          shards=$(python tests/shard_plan.py count ids.txt --max "$MAX_SHARDS" --target-min "$target" --min-tests "$min_tests")
           if [ "$shards" -gt 0 ]; then python tests/shard_plan.py split ids.txt "$shards" shards --summary "$GITHUB_STEP_SUMMARY"; fi
           echo "count=$count" >> "$GITHUB_OUTPUT"
           echo "shards=$(python -c "import json, sys; print(json.dumps(list(range(int(sys.argv[1])))))" "$shards")" >> "$GITHUB_OUTPUT"
@@ -201,11 +205,15 @@ jobs:
     if: needs.plan.outputs.count != '0'
     runs-on: ${{ fromJSON(needs.plan.outputs.runner) }}
     # #746: a full run (nightly or dispatched with all) is ~1040 tests in 12 shards of ~20 min each (25 on the slower runner),
-    # taken by the GPU runners (Linux and Windows; a pull_request: Linux only) in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
+    # taken by the GPU runners (Linux and Windows) in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
     # #1486: under host load a PR shard ran 30 min three times in a row (all tests green), so PRs get 45 min headroom
-    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all) && 150 || 45 }}
+    # #2222: a dispatch with named tests gets the full-run limit, its slow tests do not fit 45 min
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all || inputs.tests != '') && 150 || 45 }}
     env:
       GPU: ${{ needs.plan.outputs.gpu }}
+      # No SwiftShader (AGENT-NOTES): tests/conftest.py blocks a local software Chromium unless this is 1 -- only the hosted
+      # path (fork PRs, hosted=true) accepts it on purpose
+      PW_ALLOW_SOFTWARE_GL: ${{ needs.plan.outputs.gpu != 'true' && '1' || '' }}
     defaults:
       run:
         shell: bash   # #1566: the Windows GPU runner has Git Bash too (its install script installs Git for Windows), so one script serves both OSes
@@ -287,6 +295,12 @@ jobs:
           RUNNER_TEMP="$RUNNER_TEMP" bash "$RUNNER_TEMP/gpu-chrome.sh"
           echo "PW_CDP_ENDPOINT=http://127.0.0.1:9222" >> "$GITHUB_ENV"   # the tests' GPU-browser hook (#324)
           echo "PW_CDP_RESTART=RUNNER_TEMP='$RUNNER_TEMP' bash '$RUNNER_TEMP/gpu-chrome.sh'" >> "$GITHUB_ENV"
+
+      # No SwiftShader: a Chromium that lost its render node still answers CDP, so check the renderer before the tests
+      # (scripts/gpu_browser_check.py: exit 0 gpu, 1 software, 2 unreachable)
+      - name: Check the browser renders on the GPU
+        if: env.GPU == 'true'
+        run: python scripts/gpu_browser_check.py
 
       - name: Browser tests
         env:

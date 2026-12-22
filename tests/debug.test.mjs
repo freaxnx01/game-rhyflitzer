@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, heightLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName } from '../debug.js';
+import { debugAtStart, debugFromQuery, gameToLv95, lv95ToWgs84, debugPosition, heightText, yearText, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, osmUrl, googleMapsUrl, streetViewUrl, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from '../debug.js';
 import { translate } from '../strings.js';
 
 const ORIGIN = { lat: 47.5506, lon: 7.9671, E: 2639781.3458206826, N: 1266787.080520644, crs: 'EPSG:2056' };   // data/world_hochrhein.json
@@ -35,10 +35,32 @@ test('heightText: eaves, measured ridge, source; osm when unmeasured', () => {
   assert.equal(heightText({ h: 12 }), '12.0 m osm');
 });
 
+test('yearText: GWR year, year range, period text, empty without data', () => {
+  assert.equal(yearText({ gy: 1967 }), '1967');
+  assert.equal(yearText({ gy: 1905, gyMax: 1967 }), '1905-1967');
+  assert.equal(yearText({ gp: 'vor 1919' }), 'vor 1919');
+  assert.equal(yearText({ h: 5 }), '');
+});
+
+test('heightText: GWR year appended after the source', () => {
+  assert.equal(heightText({ h: 12.3, rh: 4.1, hsrc: 'dsm', gy: 1967 }), '12.3 m +4.1 dsm · 1967');
+  assert.equal(heightText({ h: 9, gp: 'vor 1919' }), '9.0 m osm · vor 1919');
+  assert.equal(heightText({ h: 6, gy: 1905, gyMax: 1967 }), '6.0 m osm · 1905-1967');
+});
+
 test('heightLabels: one per building at the rect centre, roof-top height, id kept', () => {
   const B = [{ id: 7, h: 20, rh: 1.5, hsrc: 'dsm', roof: 'flat', rect: [10, 20, 60, 22, 0] }, { id: 8, h: 6, roof: 'gable', rect: [1, 2, 12, 8, 0] }];
   assert.deepEqual(heightLabels(B), [{ t: '20.0 m +1.5 dsm', x: 10, z: 20, top: 21.5, id: 7 }, { t: '6.0 m osm', x: 1, z: 2, top: 6 + 0.4 * 8, id: 8 }]);
   assert.deepEqual(heightLabels([]), []);
+});
+
+test('eraLabels: in 1952 the labels of modern buildings drop out, today all stay', () => {
+  const items = [{ id: 1, t: 'a' }, { id: 2, t: 'b' }, { id: 3, t: 'c' }];
+  const modern = new Set([2, 3]);
+  assert.deepEqual(eraLabels(items, modern, true), [{ id: 1, t: 'a' }]);
+  assert.equal(eraLabels(items, modern, false), items);
+  assert.deepEqual(eraLabels(items, new Set(), true), items);
+  assert.deepEqual(eraLabels([], modern, true), []);
 });
 
 test('positionLines: game x/z/y and heading, then LV95 and WGS84; LV95 — without an origin', () => {
@@ -102,8 +124,8 @@ test('lineLabelKey: one label key per panel line, by prefix; null for anything e
   const p = { x: 1234.54, z: -253.26, E: 2641015.9, N: 1267040.3, lat: 47.552843, lon: 7.983451 };
   const lines = [...positionLines(p, 312.44, 86.6), ...buildingLines({ id: 171822634, t: '22.8 m +1.2 dsm' }), sizeLine({ l: 4.66, w: 2.18, h: 1.55 }), ...mapLines(9440, 4392),
     fpsLine(59.6, 16.78), gpuLine({ render: { calls: 470, triangles: 2940000 }, memory: { geometries: 812, textures: 41 } }), ...memLine({ usedJSHeapSize: 894 * 2 ** 20, jsHeapSizeLimit: 4096 * 2 ** 20 }),
-    screenLine(1280, 720, 2, 1.5), deviceLine(8, 'Apple GPU')];
-  assert.deepEqual(lines.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabWgs84', 'dbgLabBldg', 'dbgLabSize', 'dbgLabMap', 'dbgLabFps', 'dbgLabGpu', 'dbgLabMem', 'dbgLabScreen', 'dbgLabDevice']);
+    screenLine(1280, 720, 2, 1.5), deviceLine(8, 'Apple GPU'), gfxLine('light', 'crash', 4, 1), loadLine(43217), buildLine('0.48.2', null)];
+  assert.deepEqual(lines.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabWgs84', 'dbgLabBldg', 'dbgLabSize', 'dbgLabMap', 'dbgLabFps', 'dbgLabGpu', 'dbgLabMem', 'dbgLabScreen', 'dbgLabDevice', 'dbgLabGfx', 'dbgLabLoad', 'dbgLabBuild']);
   const bare = [...positionLines({ x: 1, z: 2, E: null, N: null, lat: null, lon: null }, 0, 0), ...buildingLines(undefined)];
   assert.deepEqual(bare.map(lineLabelKey), ['dbgLabCar', 'dbgLabLv95', 'dbgLabBldg']);
   for (const other of ['', 'xyz', 'LV9', 'something else', 'building 1']) assert.equal(lineLabelKey(other), null, other);
@@ -187,6 +209,29 @@ test('deviceLine: CPU cores and GPU name, n/a when unknown, long names cut', () 
   const line = deviceLine(4, long);
   assert.equal(line, `device 4 cores · ${long.slice(0, 59)}…`);
 });
+// #2146: the active graphics profile, its reason, device RAM (unknown where the browser reports none) and pixel ratio
+test('gfxLine: profile, reason, RAM and pixel ratio; RAM unknown where the browser reports none', () => {
+  assert.equal(gfxLine('light', 'crash', 4, 1), 'gfx: light (crash) · RAM ≈ 4 GB · px 1');
+  assert.equal(gfxLine('full', 'default', undefined, 2), 'gfx: full (default) · RAM unknown · px 2');
+});
+// the world's load time since the page was opened, so a tablet run needs no stopwatch
+test('loadLine: seconds with one decimal, a dash while the world is still loading', () => {
+  assert.equal(loadLine(43217), 'load 43.2 s');
+  assert.equal(loadLine(980), 'load 1.0 s');
+  assert.equal(loadLine(null), 'load –');
+});
+test('loadLine: the four slowest stages follow the total, slowest first, in seconds', () => {
+  const stages = { start: 2100, map: 400, terrain: 3800, ground: 9120, markings: 1600, paint: 31040 };
+  assert.equal(loadLine(70200, stages), 'load 70.2 s · paint 31.0 · ground 9.1 · terrain 3.8 · start 2.1');
+  assert.equal(loadLine(980, {}), 'load 1.0 s');
+});
+// #2200 B3: on light the far houses build after the menu; their finish time after it, so a tablet run needs no stopwatch there either
+test('loadLine: the far houses follow the total as +seconds after the menu, a dots while they still build', () => {
+  assert.equal(loadLine(48800, { ground: 9700 }, 72300), 'load 48.8 s · far +23.5 · ground 9.7');
+  assert.equal(loadLine(48800, { ground: 9700 }, null), 'load 48.8 s · far … · ground 9.7');
+  assert.equal(loadLine(48800, { ground: 9700 }), 'load 48.8 s · ground 9.7');
+  assert.equal(loadLine(null, {}, null), 'load –');
+});
 test('glRendererName: unmasked name first, then RENDERER, null when nothing usable', () => {
   const ext = { UNMASKED_RENDERER_WEBGL: 0x9246 };
   const gl = (extension, values) => ({ RENDERER: 0x1F01, getExtension: n => n === 'WEBGL_debug_renderer_info' ? extension : null, getParameter: p => values[p] });
@@ -200,4 +245,22 @@ test('glRendererName: unmasked name first, then RENDERER, null when nothing usab
 test('dbgFoldBtn_bothLanguages_translated', () => {
   assert.equal(translate('en', 'dbgFoldBtn'), 'Show or hide the debug values');
   assert.equal(translate('de', 'dbgFoldBtn'), 'Debug-Werte ein- oder ausblenden');
+});
+
+// the panel remembers the player's last choice (Settings switch, Ctrl+D / F3); ?debug / ?debug=0 still win for one load
+test('debugAtStart: the query wins, otherwise the remembered choice', () => {
+  assert.equal(debugAtStart('', '1'), true);
+  assert.equal(debugAtStart('', '0'), false);
+  assert.equal(debugAtStart('', null), false);
+  assert.equal(debugAtStart('?debug', '0'), true);
+  assert.equal(debugAtStart('?debug=0', '1'), false);
+  assert.equal(debugAtStart('?gfx=light', '1'), true);
+});
+
+// which deploy is running: the version and the time Pages served version.js from (its Last-Modified), in local time
+test('buildLine: version and deploy time in local time, a dash while unknown', () => {
+  const at = new Date(2026, 11, 19, 18, 10, 24);
+  assert.equal(buildLine('0.48.2', at.toUTCString()), 'build v0.48.2 · 2026-12-19 18:10');
+  assert.equal(buildLine('0.48.2', null), 'build v0.48.2 · –');
+  assert.equal(buildLine('0.48.2', 'not a date'), 'build v0.48.2 · –');
 });

@@ -1,7 +1,7 @@
 // #581: the Seilbahn Sisslerfeld -- its route over the Rhine, the rope's sag and the ride. Pure module, no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CABLECAR, ropeLength, ropeAt, canBoard, boardRide, rideStep, scenicCabin, sheaveAt } from '../cablecar.js';
+import { CABLECAR, ropeLength, ropeAt, canBoard, boardRide, rideStep, scenicCabin, sheaveAt, valleySheaveAt } from '../cablecar.js';
 
 const waiting = () => ({ phase: 'waiting', t: 0 });
 
@@ -132,6 +132,62 @@ test('sheaveAt: the top wheel sits on the line at the top support and both rope 
     const ex = end.x - Math.sin(a) * off, ez = end.z + Math.cos(a) * off;
     assert.ok(Math.abs(Math.hypot(ex - s.x, ez - s.z) - s.r) < 1e-6, `rope end ${off} is off the rim`);
   }
+});
+
+// #1730: the valley wheel is the top one's twin, and the scenery cabins travel round both instead of jumping
+const A = Math.atan2(CABLECAR.top.z - CABLECAR.valley.z, CABLECAR.top.x - CABLECAR.valley.x);
+const R = CABLECAR.rope.gauge / 2;
+
+test('valleySheaveAt: the valley wheel sits on the line at the valley support and both rope starts lie on its rim', () => {
+  const s = valleySheaveAt(), start = ropeAt(0);
+  assert.deepEqual([s.x, s.y, s.z, s.r], [CABLECAR.valley.x, CABLECAR.valley.y, CABLECAR.valley.z, R]);
+  for (const off of [R, -R]) {
+    const ex = start.x - Math.sin(A) * off, ez = start.z + Math.cos(A) * off;
+    assert.ok(Math.abs(Math.hypot(ex - s.x, ez - s.z) - s.r) < 1e-6, `rope start ${off} is off the rim`);
+  }
+});
+
+test('scenicCabin: a cabin never jumps, it goes round both wheels', () => {
+  const dt = 0.05, step = CABLECAR.speed * dt;
+  let prev = scenicCabin(0, -50), roundTop = 0, roundValley = 0;
+  for (let time = -50 + dt; time < 400; time += dt) {   // several whole loops, across the wrap
+    const q = scenicCabin(0, time);
+    const d = Math.hypot(q.x - prev.x, q.y - prev.y, q.z - prev.z);
+    assert.ok(d < step * 2, `jump of ${d.toFixed(2)} m at t=${time.toFixed(2)}`);
+    if (Math.abs(Math.hypot(q.x - CABLECAR.top.x, q.z - CABLECAR.top.z) - R) < 1e-6 && q.y === CABLECAR.top.y) roundTop++;
+    if (Math.abs(Math.hypot(q.x - CABLECAR.valley.x, q.z - CABLECAR.valley.z) - R) < 1e-6 && q.y === CABLECAR.valley.y) roundValley++;
+    prev = q;
+  }
+  assert.ok(roundTop > 10 && roundValley > 10, { roundTop, roundValley });
+});
+
+test('scenicCabin: the turns pass beyond the rope ends, north at the top and south in the valley', () => {
+  const fwd = (q, s) => (q.x - s.x) * Math.cos(A) + (q.z - s.z) * Math.sin(A);   // metres along the line past s
+  let top = -Infinity, valley = Infinity;
+  for (let time = 0; time < 300; time += 0.05) {
+    const q = scenicCabin(0, time);
+    top = Math.max(top, fwd(q, CABLECAR.top));
+    valley = Math.min(valley, fwd(q, CABLECAR.valley));
+  }
+  assert.ok(Math.abs(top - R) < 0.05, `top turn reaches ${top}`);
+  assert.ok(Math.abs(valley + R) < 0.05, `valley turn reaches ${valley}`);
+});
+
+test('scenicCabin: heading is the line on the up rope, reversed on the down rope', () => {
+  const apart = (t, u) => Math.abs(Math.atan2(Math.sin(t - u), Math.cos(t - u)));   // the turn from heading u to t
+  const L = ropeLength(), P = 2 * L + 2 * Math.PI * R, at = (s) => scenicCabin(0, s / CABLECAR.speed);
+  assert.ok(apart(at(L / 2).th, A) < 1e-9);                                 // up rope, mid-way
+  assert.ok(apart(at(L + Math.PI * R + L / 2).th, A + Math.PI) < 1e-9);      // down rope, mid-way
+  assert.ok(apart(at(L + Math.PI * R / 2).th, A + Math.PI / 2) < 1e-9);      // half-way round the top wheel
+  assert.ok(P > 2 * L);
+});
+
+test('the cabin glass is clear and drawn after the river (#1957, #2110)', () => {
+  const g = CABLECAR.glass;
+  assert.equal(g.colour, 0xdcebf2);
+  assert.equal(g.opacity, 0.12);
+  assert.ok(g.opacity > 0.05 && g.opacity <= 0.15);   // clearly transparent, still a pane
+  assert.ok(g.order > 2);                              // the water draws at 0, its current at 2 (game.js roleMesh)
 });
 
 test('every mast keeps CABLECAR.clear.forest from the riparian forest and stands on its landward side', () => {

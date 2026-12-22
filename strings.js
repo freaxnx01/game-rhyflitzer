@@ -55,9 +55,10 @@ const en = {
   terrainMeasured: (own, w, h, step, sources) => `Terrain: measured${own ? ' (your file)' : ''} · ${w}×${h} at ${step} m · ${sources}`,
   terrainSaving: 'Saving terrain, rebuilding the world…',
   terrainCouldNotLoad: (message) => `Could not load: ${message}`,
-  errNotMmh: 'Not a Map Madness heightmap (MMH1)',
+  errNotMmh: 'Not a Map Madness heightmap (MMH1/MMH2)',
   errNoStorage: 'This browser blocks storage, so the terrain cannot be kept',
   blurbHand: 'Layout traced from OpenStreetMap by hand. Timer starts when you move.',
+  sourcesLink: 'Sources',   // #2071: the credits under the menu buttons, folded to this one line
   blurbOsm: 'Roads, the Rhine, houses and landmarks from OpenStreetMap, terrain from swisstopo. Timer starts when you move.',
   worldOsm: (roads, buildings, sources) => `World: OpenStreetMap · ${roads} roads · ${buildings} buildings · ${sources}`,
   worldHand: 'World: traced by hand (no data/world_hochrhein.json)',
@@ -145,6 +146,19 @@ const en = {
   camPathCleared: 'Camera path cleared',
   camPathBad: 'That is not a camera path file',
   camPathRegion: (r) => `This camera path was set in ${r}`,
+  // ---- #2074 video studio ----
+  studioBtn: 'Video studio',
+  studioTitle: 'Video studio',
+  studioRecord: 'Record',
+  studioPreview: 'Preview',
+  studioBack: 'Back',
+  studioStop: 'Stop',
+  studioHint: 'Esc: back · C · B switch the camera while a scene plays',
+  studioNone: 'No scenes found',
+  studioBusy: 'The video studio cannot start here',
+  studioBadScript: (m) => `Scene error: ${m}`,
+  studioDone: 'Scene finished',
+  studioFailed: (m) => `Scene stopped: ${m}`,
   camera: (view) => `Camera: ${view}`,
   camChase: 'Chase',
   camNear: 'Chase near',
@@ -219,11 +233,11 @@ const en = {
   tutStepNitro: (how) => `Hold ${how} for nitro, one second`,
   tutStepJump: (how) => `Press ${how}, type “Plattform” and pick Plattform Sisslerfeld`,
   tutStepGetOut: (how) => `Get out with ${how}`,
-  tutStepClimb: (how) => `Walk with ${how} through the door and up the stair onto the deck, or press E at the door to jump up`,   // #701
+  tutStepClimb: (how) => `Walk with ${how} through the door and up the stair onto the deck, or press {E} at the door to jump up`,   // #701
   tutStepClimbTouch: (how) => `Walk with ${how} through the door and up the stair onto the deck, or tap the button at the door to jump up`,
   tutStepPhoto: (how) => `Face the DSM chimney (follow the arrow) and take a photo with ${how}`,
   tutStepGetIn: (how) => `Walk back to your car and get in with ${how}`,
-  tutStepDown: (how) => `Walk with ${how} to the stair (follow the arrow) and down, or press E at the stair to jump down. To look around: click and move the mouse`,
+  tutStepDown: (how) => `Walk with ${how} to the stair (follow the arrow) and down, or press {E} at the stair to jump down. To look around: click and move the mouse`,
   tutStepDownTouch: (how) => `Walk with ${how} to the stair (follow the arrow) and down, or tap the button at the stair to jump down. To look around: swipe across the picture`,
   tutStairTarget: 'Stair down',
   tutNeedCar: (how) => `Get back in the car first: ${how}`,
@@ -239,6 +253,11 @@ const en = {
   tutResultTitle: 'Tutorial done',
   tutResultNext: 'Next: Viewpoints or Cruise',
   tutPause: 'End tutorial',
+  /* #1969 „Zeitreise": the one main-menu item for both time trips */
+  timeTravel: 'Time travel',
+  era1952: '1952',
+  futureShort: 'Future',
+  eraIntro: 'Free driving through Sisseln as it was in 1952. Ctrl+Y or Esc → Main menu brings you back to today.',
   /* #582 „Sisslerfeld morgen": the guided tour of the Sisslerfeld of tomorrow */
   future: 'Sisslerfeld tomorrow',
   modeFuture: (r) => `Sisslerfeld tomorrow · ${r}`,
@@ -249,13 +268,19 @@ const en = {
   // #1686: one board at each planned Rhine crossing -- the plan it comes from, and that the position is only approximate
   crossingBoardA: 'Rhine bridge Sisseln · planned, cantonal structure plan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · position approximate',
   crossingBoardB: 'Rhine crossing Stein–Bad Säckingen · buses, bikes and pedestrians only · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · planned, position approximate',
+  infoAdvent: 'Have a lovely Advent season',   // #2126: the Advent page of the Sisseln info boards
   tourStationsLabel: 'stations',
   tourDriveTo: (n, of) => `Follow the yellow arrow to station ${n} of ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'The Südspange is finished: the new road opens up the Sisslerfeld and takes the lorries out of the villages.',
   tourHintBachem: 'Bachem is building a new plant here, production from 2030. The halls are an illustration; there are no plans yet.',
+  tourHintSisseln: 'A road bridge over the Rhine to Germany is planned here, reserved in the cantonal structure plan. Further west, a crossing between Stein and Bad Säckingen is planned for buses, bikes and pedestrians only. Both positions are approximate.',   // #1752
   tourHintSeilbahn: (getOut, board) => `Get out with ${getOut}, walk to the cabin and press ${board} to ride across the Rhine.`,   // #581, #1682
+  tourToCar: (getIn) => `You are across the Rhine. Follow the yellow arrow to your car on the Murger Weg and get in with ${getIn}.`,   // #2195
+  tourHintDrueben: 'You are across the Rhine. Walk to your car on the Murger Weg, drive east and then south over the new bridge back to Sisseln.',   // #2112
+  tourHintCabin: 'Click once, then move the mouse to look around. Esc pauses.',   // #2302
+  tourHintCabinTouch: 'Swipe to look around.',   // #2302
   tourBoardTouch: 'the button at the cabin',   // #1682: the touch layout names the cabin button, not the E key
   tourEndCableCar: 'The cable car over the Rhine was studied in 2023 and dropped in 2026. Here it runs anyway.',   // #581: after tourEndText
   cablePrompt: 'E · Ride the cable car',   // #581
@@ -295,7 +320,6 @@ const en = {
   hintOff: 'no more hints',
   hintCloseAria: 'Close hint',
   holzToast: `Holzbrücke!<br>${small('Pedestrians only. Allegedly.')}`,
-  fishes: 'Sleep with the fishes!',
   underwaterHint: 'Drive up to the bank, or press R for the road.',
   hideoutFound: `Hideout found!<br>${small('The Eiffel Tower. In a hill. Of course.')}`,
   hideoutNoSky: 'No sky down here – drive out first',
@@ -305,7 +329,7 @@ const en = {
   newCar: 'New car!',
   heliLanded: 'Landed',
   heliNoRoad: 'No road below to land on',
-  footOut: 'On foot · Z gets back in · click to look with the mouse',
+  footOut: 'On foot · {Z} gets back in · click to look with the mouse',   // #2311: {Z} is drawn as a key cap (capsInline)
   footIn: 'Back in the car',
   footHover: 'Hovering · Space up, Shift down',
   footWalk: 'Walking',
@@ -333,17 +357,26 @@ const en = {
   depotPrompt: (n) => `E: get in — ${n}`,   // #553
   // #1430: the Super Cub at Flugplatz Schupfart
   planePrompt: 'E: get into the plane',
-  planeIn: 'W opens the throttle, Space lifts her off from 65 km/h',
+  planeIn: 'Space opens the throttle, ↓ lifts her off from 65 km/h',
+  airfieldName: 'Schupfart airfield',   // #2267: the map label on the airfield grounds
+  jumpCub: 'Super Cub (ready for take-off)',   // J: straight into the Cub on the runway
+  jumpVenom: 'Venom (ready for take-off)',
   // #1946: the Venom J-1648 on its display mount -- the jet
   jetPrompt: 'E: fly the Venom',
-  jetIn: 'W opens the throttle, Space lifts her off from 140 km/h, N lights the afterburner',
+  jetIn: 'Space opens the throttle, ↓ lifts her off from 140 km/h, N lights the afterburner',
   planeGround: 'Land and stop first',
   planeLanded: 'Landed!',
   planeHard: 'Hard landing!',
   planeCrash: 'Crash landing! Back to the hangar',
   planeStall: 'Stall! Nose down, more throttle',
+  planeLoop: 'Looping!',
   planeEdge: 'End of the map: turning back',
-  planeAlt: (agl, pct) => `↑ ${agl} m · throttle ${pct} %`,
+  // #2133: the flight cells' labels -- the green cockpit HUD draws only numbers and the universal tags G, VS, R, THR
+  planeLblHdg: 'HDG',
+  planeLblAgl: 'AGL',
+  planeLblVs: 'VS',
+  planeLblG: 'G',
+  planeLblThr: 'throttle',
   depotIn: (n) => `Now driving: ${n}`,   // #553
   // ---- the PostAuto timetable (#801) ----
   ttPrompt: 'E: timetable',
@@ -362,6 +395,7 @@ const en = {
   enterableSoon: 'soon',
   keyEnter: 'on foot, at a glowing door: enter',
   keyTrain: 'in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view (Shift: backwards), R back to the station, A · D turn on the turntable',
+  keyPlane: 'in the plane (E at Schupfart): ↓ · S nose up, ↑ · W nose down, ← → · A D tilt and the bank stays (opposite key tilts back, held at full bank rolls), Q · E rudder, Space more throttle, Alt less throttle (at idle: brake), N nitro, R back to the stand, E get out',   // #1955 #2164 #2134
   keyLeave: 'inside a building: straight out, in front of the entrance',
   keyHop: 'Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door',   // #701
   keyTimetable: "at a PostAuto stop's board: the timetable (on foot or in the car)",   // #801
@@ -403,6 +437,11 @@ const en = {
   dbgLabMem: 'memory',
   dbgLabScreen: 'screen',
   dbgLabDevice: 'device',
+  dbgLabGfx: 'graphics',
+  dbgLabLoad: 'load',
+  dbgLabBuild: 'build',
+  dbgLabGap: 'road edge',
+  dbgGroundGrid: 'Ground grid',
   dbgLegendBtn: 'Explain the debug values',
   dbgFoldBtn: 'Show or hide the debug values',
   dbgJumpLabel: 'Hideout',
@@ -444,7 +483,7 @@ const en = {
   dbgPaBack: 'Back to car',
   dbgPaGone: 'Postauto left the map',
   paThanks: 'Thank you!',   // #800
-  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br><b>frame</b> frames per second and mean frame time over the last second<br><b>GPU</b> draw calls and triangles in the last frame, geometries and textures held on the GPU<br><b>memory</b> JavaScript heap used / limit in MB (Chrome, Edge only; n/a elsewhere)<br><b>screen</b> window size in CSS pixels, the device pixel ratio and the ratio the game renders at<br><b>device</b> CPU cores and the graphics chip as the browser reports it<br>Click the panel to copy all lines.',
+  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br><b>frame</b> frames per second and mean frame time over the last second<br><b>GPU</b> draw calls and triangles in the last frame, geometries and textures held on the GPU<br><b>memory</b> JavaScript heap used / limit in MB (Chrome, Edge only; n/a elsewhere)<br><b>screen</b> window size in CSS pixels, the device pixel ratio and the ratio the game renders at<br><b>device</b> CPU cores and the graphics chip as the browser reports it<br><b>graphics</b> the active profile (light or full) and why, the device’s RAM as the browser reports it (unknown where it does not, e.g. Safari), and the render pixel ratio<br><b>load</b> seconds from opening the page until the world was built, then its four slowest steps<br><b>build</b> the game version and when it was deployed, in local time<br><b>road edge</b> (with Ground grid on) how far the road edges within 40 m stand over the ground beside them, in metres: at the edge nearest the car, the mean and the highest; the posts show it in colour: green up to 10 cm, yellow up to 30 cm, red higher, blue where the ground is over the road<br>Click the panel to copy all lines.',
   boundsOn: 'Gemeinde boundaries on',
   boundsOff: 'Gemeinde boundaries off',
   boundsNoData: 'Gemeinde boundaries: no data',
@@ -484,7 +523,7 @@ const en = {
   barClimb: 'climb',
   barSink: 'sink',
   barLand: 'land',
-  barThrottle: 'throttle', barBank: 'turn', barPullUp: 'nose up', barPushDown: 'nose down',   // #1430
+  barThrottleUp: 'more throttle', barThrottleDown: 'less throttle', barBank: 'turn', barPullUp: 'nose up', barPushDown: 'nose down',   // #1955
   barSteam: 'steam',
   barBrake: 'brake',
   keyWebsite: 'Verein website ↗',   // #914
@@ -568,6 +607,7 @@ const en = {
   creditMini: '3D model „Mr Bean Car FBX" by Sxi.Sai (Sketchfab), CC BY 4.0; rescaled, recoloured, sticker removed',
   creditBus: '3D model „Mercedes+CITARO+II+RATP" by moussasy.sy715 (Sketchfab), CC BY 4.0; repainted, logos and lettering removed, wheels simplified',
   creditModelT: '3D model „Ford Model T Downloadable" by Libau Media (robinmikart, Sketchfab), CC BY 4.0; rescaled, new materials, tail lamp added',
+  creditDuck: '3D model „Citroen 2cv" by 3DDomino (Sketchfab), CC BY 4.0; rescaled, badge removed, simplified, new materials',
   creditEnterprise: '3D model „Enterprise D 2 8 Simple Bake Export" by HaughtyGrayAlien (Sketchfab), CC BY 4.0; decimated and compressed',
   creditDs9: '3D model „Deep Space Nine - Star Trek" by rossrobotics (Sketchfab), CC BY 4.0; simplified, half scale',
   creditDefiant: '3D model „U.S.S. Defiant" by Feltman_Langer (Sketchfab), CC BY 4.0; simplified, half scale',
@@ -595,6 +635,7 @@ const en = {
   creditCoupe: '3D model „2012 BMW 1M" by OUTPISTON (Sketchfab), CC BY-NC-SA 4.0; rescaled, new materials, badges removed',
   creditHyper: '3D model „Free Bugatti Chiron" by ALIEEEN (Sketchfab), CC BY 4.0; rescaled, simplified, new materials, badge removed',
   creditMclaren: '3D model „McLaren P1" by hartwelkisaka (Sketchfab), CC BY 4.0; rescaled, simplified, new materials, number plate removed',
+  creditWedge: '3D model „1989 Lamborghini Countach" by SINNIK (Sketchfab), CC BY 4.0; rescaled, simplified, new materials with a paintable body, the badge and lettering removed',
   creditBulldog: '3D model „Chevrolet Caprice Classic Sedan" by popit228fm (Sketchfab), CC BY 4.0; rescaled, new materials and our own flame livery, push bar and tail lamps added, badges and number plate removed',
   creditWobbler: '3D model „Reliant-regal-supervan" by 3DDomino (Sketchfab), CC BY 4.0; rescaled, simplified, new materials with a paintable body, the badge removed',
   creditMixer: '3D model „Magirus D serie mixer truck" by Randonavt (Sketchfab), CC BY 4.0; rescaled, simplified, plain materials beside the cab and drum livery, the drum turning, number plates removed',
@@ -602,8 +643,13 @@ const en = {
   creditHarvester: '3D model „Harvester Near Completion" by webbsketches (Sketchfab), CC BY 4.0; rescaled, simplified, plain materials with a paintable body, the reel turning, an emblem removed',
   creditBlaze: '3D model „Low Poly Fire Truck" by jg-3d (Sketchfab), CC BY 4.0; new materials, the front number plate removed, the blue lights split to flash in turn',
   creditEstate: '3D model „2009 Skoda Octavia Combi" by tonielpro520 (Sketchfab), CC BY 4.0; rescaled, simplified, plain materials with a paintable body, the badges removed',
+  creditTourer: '3D model „Aston Martin DB5" by AngryBearr (Sketchfab), CC BY 4.0; rescaled, simplified, plain materials with a paintable body, the badges, lettering and number plates removed',
+  creditPony: '3D model „1965 Ford Mustang Convertible" by kristian123 (Sketchfab), CC BY 4.0; rescaled, simplified, plain materials with a paintable body, badges and plate removed',
+  creditBoxer: '3D model „2006 Subaru Impreza WRX STI" by iammoney45 (Sketchfab), CC BY 4.0; rescaled, wheels split, plain materials, glass and lamp materials, the rear wing and the bonnet scoop rebuilt',
   creditDelorean: '3D model „DeLorean DMC 12 (Animated)" by JEX-D (Sketchfab), CC BY 4.0; rescaled, new plain materials with the body in brushed steel, the number plate and the lettering removed, the doors and the wheels in their own nodes',
   creditTanker: '3D model „MAN TGX 2010 V8 – High-Detail Semi-Truck" by DevPoly3D (Sketchfab), CC BY 4.0; only the cab and wheels used, rescaled, simplified, plain materials, badges and lettering removed, chassis, tank and drawbar trailer added',
+  creditEtype: '3D model „1962 Jaguar XKE Coupe" by tonielpro520 (Sketchfab), CC BY 4.0; rescaled, simplified, plain materials with a paintable body, the lettering and the badge removed, the wheels in their own nodes',
+  creditRumble: '3D model „Ford Model A downloadable" by Libau Media (robinmikart, Sketchfab), CC BY 4.0; rescaled, the sedan roof cut off to a roadster, deck and folded top added, plain materials with a paintable body, badge and plate removed',
   aboutMusic: 'Music',
   creditMusicCoolRider: '„Cool Rider" by Emmraan (Pixabay), Pixabay Content License',
   creditMusicNeonAfterglow: '„Neon Afterglow" by MemoryArcade (Pixabay), Pixabay Content License',
@@ -638,6 +684,14 @@ const en = {
   setHintsReset: 'Reset seen hints',
   setHintsResetCap: 'every hint comes once more',
   setHintsResetDone: 'done — every hint comes back',
+  setDebug: 'Debug panel',
+  /* #2146: the light graphics profile for tablets and older devices */
+  setGfx: 'Graphics',
+  setGfxFull: 'full',
+  setGfxLight: 'light',
+  setGfxCap: 'light: for tablets and older devices · applies after a reload',
+  setGfxReload: 'Reload now',
+  gfxCrashHint: 'The last load did not finish. Graphics are now set to light – change it in Settings.',
   setAudio: 'Audio',
   setSound: 'Sound',
   setSoundCap: 'engine, horn, crashes …',
@@ -686,6 +740,7 @@ const en = {
   aboutLinkInspired: 'Inspiration', aboutInspired: 'Midtown Madness (Wikipedia)',
   aboutLinkPress: 'In the press', aboutPress: '“Mit dem Rhyflitzer wird das Fricktal zur Spielwelt”, NFZ, 19 Nov 2026',
   aboutLinkYoutube: 'Videos', aboutYoutube: 'freax.games on YouTube',
+  aboutLinkFaq: 'Questions', aboutFaq: 'FAQ for players, press and schools',
   aboutModels: '3D models',
   aboutCredits: 'Credits',
   aboutData: 'Data',
@@ -699,6 +754,7 @@ const en = {
   aboutMapillary: 'Facade tile of old farmhouses: Hauptstrasse 20, Sisseln, photo by ramap on Mapillary (2019), CC BY-SA 4.0',
   aboutCopernicus: 'Horizon (Black Forest, Jura): produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved',
   aboutTimetable: 'Postauto timetable: opentransportdata.swiss',
+  aboutOpenMeteo: 'Schupfart windsock: weather data by Open-Meteo.com, CC BY 4.0 — fetched straight from your browser, so your IP reaches Open-Meteo',
   horizonSource: 'Horizon: Copernicus DEM GLO-30',
   aboutLibs: 'Libraries',
   aboutEditorLibs: 'in the region editor:',
@@ -802,6 +858,8 @@ const en = {
   paintFlamingo: 'Flamingo',
   paintRacing: 'Racing blue',
   paintSilver: 'Silver metallic',
+  paintBirch: 'Silver birch',
+  paintBrg: 'British racing green',
   paintPlum: 'Plum',
   paintRhine: 'Rhine blue',
   paintIce: 'Ice',
@@ -810,6 +868,7 @@ const en = {
   paintCharcoal: 'Charcoal',
   garageLabel: (n) => `Garage · ${n} ${n === 1 ? 'vehicle' : 'vehicles'}`,
   galleryShow: 'All vehicles',
+  newLabel: 'NEW',
   powerClass: (c) => `Class ${c}`,   // #493: computed from top speed and acceleration
   galleryTypes: 'Vehicle type',
   type_all: 'All', type_everyday: 'Everyday', type_sport: 'Sport', type_utility: 'Utility', type_screen: 'Film & TV',
@@ -837,6 +896,9 @@ const en = {
   veh_modelt_name: 'Tin Lizzie',
   veh_modelt_class: 'Vintage car',
   veh_modelt_desc: 'Black, brass radiator, two gears and 72 km/h with the wind in your face. Brakes are more of a suggestion.',
+  veh_duck_name: 'Tin Snail',
+  veh_duck_class: 'Economy car',
+  veh_duck_desc: 'Grey, a canvas roof and 65 km/h. Leans into every bend like a sailing boat.',
   veh_rally_name: 'Rhy Rally',
   veh_rally_class: 'Rally car',
   veh_rally_desc: 'Number 8 in light blue, navy and red. Short gears, quick steering, and the handbrake swings the tail round any hairpin.',
@@ -858,6 +920,9 @@ const en = {
   veh_mclaren_name: 'Rhy Papaya',
   veh_mclaren_class: 'Hypercar',
   veh_mclaren_desc: 'Papaya orange and light: a twin-turbo V8 with an electric boost behind the seats, 280 km/h, and more grip than anything else here. The corner car. Any colour you like.',
+  veh_wedge_name: 'Rhy Wedge',
+  veh_wedge_class: 'Supercar',
+  veh_wedge_desc: 'Flat, angular and red from the factory: a V12 behind the seats, 290 km/h, five gears with a slow gated shifter, pop-up lamps under flat covers and the lowest roof here. The tail steps out long before the grip runs out. Any colour you like.',
   veh_bulldog_name: 'Rhy Bulldog',
   veh_bulldog_class: 'Derby sedan',
   veh_bulldog_desc: 'A big eighties sedan built for the demolition derby: push bar on the nose, flames on black, number 77. Heavy and stiffened, it takes the least damage of all and shoves the others aside, but it is slow to turn.',
@@ -879,13 +944,29 @@ const en = {
   veh_estate_name: 'Rhy Estate',
   veh_estate_class: 'Family estate',
   veh_estate_desc: 'The family estate of about 2011: a diesel that clatters along, room for the whole family and the dog, 207 km/h on the motorway. Silver metallic from the factory, or any colour you like. Bus stops? It drives straight past.',
+  veh_tourer_name: 'Rhy Tourer',
+  veh_tourer_class: 'Grand tourer',
+  veh_tourer_desc: 'The 1964 grand tourer: a smooth straight six under a long bonnet, five gears and 233 km/h, walnut on the dash. Silver birch from the factory, or any colour you like. Right-hand drive.',
+  veh_pony_name: 'Rhy Pony',
+  veh_pony_class: 'Convertible',
+  veh_pony_desc: 'A yellow 1960s convertible with the roof down: a lazy V8 up front, bench seats, wind in your hair. 185 km/h flat out, four gears, drum brakes that want a steady foot. Sunflower yellow from the factory, or any colour you like.',
+  veh_boxer_name: 'Rhy Boxer',
+  veh_boxer_class: 'Rally saloon',
+  veh_boxer_desc: 'A blue rally saloon on gold wheels with a tall rear wing. All-wheel drive that sticks to the road, a boxer engine that rumbles, six gears and 250 km/h. The handbrake turns it, it does not throw the tail out.',
   veh_knight_name: 'Rhy Knight',
   veh_knight_class: 'Sports coupé',
   veh_knight_desc: 'A black eighties sports coupé with a long nose and a red scanner light that sweeps back and forth all the time. A burbling V8, 220 km/h, and with the turbo boost (nitro) 330.',
+  veh_etype_name: 'Rhy Cat',
+  veh_etype_class: 'Classic sports car',
+  veh_etype_desc: 'The British sports car of the sixties: a straight six under the long bonnet, four gears and 240 km/h, the round headlamps under glass covers. British racing green from the factory, or any colour you like.',
+  veh_rumble_name: 'Rhy Rumble',
+  veh_rumble_class: 'Vintage roadster',
+  veh_rumble_desc: 'The open two-seater of 1930: wind in your hair, a rumble seat in the back, three gears, 105 km/h and an ahooga horn for clearing the road. Rhine blue from the factory, or any colour you like.',
   carselLoading: (name) => `Loading ${name} …`,
   // ---- loading screen (loading.js): one line per build stage, counts as formatted strings when the world file has them ----
   loadTitle: 'Building the world',
   loadStep: (step, of) => `Step ${step} of ${of}`,
+  loadedIn: (s) => `Loaded in ${s} s`,
   load_map: 'Fetching the map from OpenStreetMap …',
   load_terrain: 'Piling up the hills (swisstopo measured every one) …',
   load_ground: 'Filling the Rhine, mowing the meadows …',
@@ -962,6 +1043,7 @@ const en = {
   // ---- delivery mode (#107) ----
   startDelivery: 'Delivery',
   deliveryNeedsWorld: 'Delivery needs the OSM world',
+  stage2Wait: 'The far houses are still being built – Cruise is ready, this unlocks in a moment',
   keyDelivery: 'delivery: pizza to a street address, with the Navi (Delivery on the start screen)',
   modeDelivery: (r) => `Delivery · ${r}`,
   deliveryIntro: 'Five orders from the pizzeria. The Navi leads to the address, the clock runs, and every crash squashes the pizza.',
@@ -1145,9 +1227,10 @@ const de = {
   terrainMeasured: (own, w, h, step, sources) => `Gelände: gemessen${own ? ' (Deine Datei)' : ''} · ${w}×${h} zu ${step} m · ${sources}`,
   terrainSaving: 'Gelände wird gespeichert, die Welt neu aufgebaut…',
   terrainCouldNotLoad: (message) => `Konnte nicht geladen werden: ${message}`,
-  errNotMmh: 'Keine Map-Madness-Höhenkarte (MMH1)',
+  errNotMmh: 'Keine Map-Madness-Höhenkarte (MMH1/MMH2)',
   errNoStorage: 'Dieser Browser blockiert den Speicher, das Gelände kann nicht behalten werden',
   blurbHand: 'Strassennetz von Hand aus OpenStreetMap abgezeichnet. Die Zeit läuft, sobald Du fährst.',
+  sourcesLink: 'Quellen',
   blurbOsm: 'Strassen, Rhein, Häuser und Wahrzeichen aus OpenStreetMap, Gelände von swisstopo. Die Zeit läuft, sobald Du fährst.',
   worldOsm: (roads, buildings, sources) => `Welt: OpenStreetMap · ${roads} Strassen · ${buildings} Gebäude · ${sources}`,
   worldHand: 'Welt: von Hand abgezeichnet (keine data/world_hochrhein.json)',
@@ -1233,6 +1316,19 @@ const de = {
   camPathCleared: 'Kamerafahrt gelöscht',
   camPathBad: 'Das ist keine Kamerafahrt-Datei',
   camPathRegion: (r) => `Diese Kamerafahrt wurde in ${r} gesetzt`,
+  // ---- #2074 Videostudio ----
+  studioBtn: 'Videostudio',
+  studioTitle: 'Videostudio',
+  studioRecord: 'Aufnehmen',
+  studioPreview: 'Vorschau',
+  studioBack: 'Zurück',
+  studioStop: 'Stopp',
+  studioHint: 'Esc: zurück · C · B wechseln die Kamera, während eine Szene läuft',
+  studioNone: 'Keine Szenen gefunden',
+  studioBusy: 'Das Videostudio kann hier nicht starten',
+  studioBadScript: (m) => `Fehler in der Szene: ${m}`,
+  studioDone: 'Szene fertig',
+  studioFailed: (m) => `Szene abgebrochen: ${m}`,
   camera: (view) => `Kamera: ${view}`,
   camChase: 'Verfolger',
   camNear: 'Verfolger nah',
@@ -1307,11 +1403,11 @@ const de = {
   tutStepNitro: (how) => `Halte ${how} gedrückt für Nitro, eine Sekunde lang`,
   tutStepJump: (how) => `Drück ${how}, tipp „Plattform“ und wähl Plattform Sisslerfeld`,
   tutStepGetOut: (how) => `Steig aus mit ${how}`,
-  tutStepClimb: (how) => `Geh mit ${how} durch die Tür und die Treppe hoch auf die Plattform, oder drück E an der Tür, um hinaufzuspringen`,   // #701
+  tutStepClimb: (how) => `Geh mit ${how} durch die Tür und die Treppe hoch auf die Plattform, oder drück {E} an der Tür, um hinaufzuspringen`,   // #701
   tutStepClimbTouch: (how) => `Geh mit ${how} durch die Tür und die Treppe hoch auf die Plattform, oder tipp an der Tür auf die Taste, um hinaufzuspringen`,
   tutStepPhoto: (how) => `Schau zum DSM-Kamin (folge dem Pfeil) und mach ein Foto mit ${how}`,
   tutStepGetIn: (how) => `Geh zurück zu Deinem Auto und steig ein mit ${how}`,
-  tutStepDown: (how) => `Geh mit ${how} zur Treppe (folge dem Pfeil) und hinunter, oder drück E an der Treppe, um hinunterzuspringen. Zum Umschauen: klicken und die Maus bewegen`,
+  tutStepDown: (how) => `Geh mit ${how} zur Treppe (folge dem Pfeil) und hinunter, oder drück {E} an der Treppe, um hinunterzuspringen. Zum Umschauen: klicken und die Maus bewegen`,
   tutStepDownTouch: (how) => `Geh mit ${how} zur Treppe (folge dem Pfeil) und hinunter, oder tipp an der Treppe auf die Taste, um hinunterzuspringen. Zum Umschauen: übers Bild wischen`,
   tutStairTarget: 'Treppe hinunter',
   tutNeedCar: (how) => `Steig zuerst wieder ins Auto: ${how}`,
@@ -1327,6 +1423,11 @@ const de = {
   tutResultTitle: 'Tutorial geschafft',
   tutResultNext: 'Weiter: Aussichtspunkte oder Herumfahren',
   tutPause: 'Tutorial beenden',
+  /* #1969 „Zeitreise": der eine Menüpunkt für beide Zeitreisen */
+  timeTravel: 'Zeitreise',
+  era1952: '1952',
+  futureShort: 'Zukunft',
+  eraIntro: 'Freie Fahrt durch Sisseln wie 1952. Ctrl+Y oder Esc → Menü bringt Dich zurück in die Gegenwart.',
   /* #582 „Sisslerfeld morgen": die geführte Tour durch das Sisslerfeld von morgen */
   future: 'Sisslerfeld morgen',
   modeFuture: (r) => `Sisslerfeld morgen · ${r}`,
@@ -1337,13 +1438,19 @@ const de = {
   // #1686
   crossingBoardA: 'Rheinbrücke Sisseln · geplant, kantonaler Richtplan · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · Lage geschätzt',
   crossingBoardB: 'Rheinquerung Stein–Bad Säckingen · nur Bus, Velo und Fussgänger · Zielbild Mobilität, Sachplan Sisslerfeld 2024 · geplant, Lage geschätzt',
+  infoAdvent: 'Wir wünschen eine schöne Adventszeit',   // #2126
   tourStationsLabel: 'Stationen',
   tourDriveTo: (n, of) => `Folge dem gelben Pfeil zur Station ${n} von ${of}`,
   tourTarget: (n, of) => `Station ${n}/${of}`,
   tourStationOk: (n, of) => `Station ${n}/${of}`,
   tourHintSuedspange: 'Die Südspange ist fertig: Die neue Strasse erschliesst das Sisslerfeld und holt die Lastwagen aus den Dörfern.',
   tourHintBachem: 'Bachem baut hier ein neues Werk, Produktion ab 2030. Die Hallen sind eine Illustration, Pläne gibt es noch keine.',
+  tourHintSisseln: 'Hier ist eine Strassenbrücke über den Rhein nach Deutschland geplant, gesichert im kantonalen Richtplan. Weiter westlich ist zwischen Stein und Bad Säckingen eine Querung nur für Bus, Velo und Fussgänger geplant. Beide Lagen sind geschätzt.',   // #1752
   tourHintSeilbahn: (getOut, board) => `Steig aus mit ${getOut}, geh zur Kabine und drück ${board}, um über den Rhein zu fahren.`,   // #581, #1682
+  tourToCar: (getIn) => `Geschafft, Du bist über dem Rhein. Folge dem gelben Pfeil zu Deinem Auto auf dem Murger Weg und steig mit ${getIn} ein.`,   // #2195
+  tourHintDrueben: 'Geschafft, Du bist über dem Rhein. Geh zu Deinem Auto auf dem Murger Weg, fahr ostwärts und dann südwärts über die neue Brücke zurück nach Sisseln.',   // #2112
+  tourHintCabin: 'Klick einmal, dann schau mit der Maus umher. Esc pausiert.',   // #2302
+  tourHintCabinTouch: 'Wisch, um Dich umzuschauen.',   // #2302
   tourBoardTouch: 'die Taste an der Kabine',   // #1682: das Touch-Layout nennt die Kabine-Taste, nicht die E-Taste
   tourEndCableCar: 'Die Seilbahn über den Rhein wurde 2023 geprüft und 2026 verworfen. Hier fährt sie trotzdem.',   // #581
   cablePrompt: 'E · Seilbahn fahren',   // #581
@@ -1383,7 +1490,6 @@ const de = {
   hintOff: 'keine Hinweise mehr',
   hintCloseAria: 'Hinweis schliessen',
   holzToast: `Holzbrücke!<br>${small('Nur für Fussgänger. Angeblich.')}`,
-  fishes: 'Grüss mir die Fische!',
   underwaterHint: 'Fahr ans Ufer hoch, oder drück R für die Strasse.',
   hideoutFound: `Versteck gefunden!<br>${small('Der Eiffelturm. In einem Hügel. Natürlich.')}`,
   hideoutNoSky: 'Hier unten gibt es keinen Himmel – fahr zuerst raus',
@@ -1393,7 +1499,7 @@ const de = {
   newCar: 'Neues Auto!',
   heliLanded: 'Gelandet',
   heliNoRoad: 'Keine Strasse unten zum Landen',
-  footOut: 'Zu Fuss · Z steigt wieder ein · klicken, um mit der Maus zu schauen',
+  footOut: 'Zu Fuss · {Z} steigt wieder ein · klicken, um mit der Maus zu schauen',   // #2311: {Z} is drawn as a key cap (capsInline)
   footIn: 'Wieder im Auto',
   footHover: 'Schweben · Leertaste hoch, Shift runter',
   footWalk: 'Gehen',
@@ -1421,17 +1527,26 @@ const de = {
   depotPrompt: (n) => `E: Einsteigen — ${n}`,   // #553
   // #1430: die Super Cub auf dem Flugplatz Schupfart
   planePrompt: 'E: ins Flugzeug steigen',
-  planeIn: 'W gibt Gas, mit der Leertaste hebt sie ab 65 km/h ab',
+  planeIn: 'Leertaste gibt Gas, mit ↓ hebt sie ab 65 km/h ab',
+  airfieldName: 'Flugplatz Schupfart',   // #2267: das Karten-Label auf dem Flugplatzgelände
+  jumpCub: 'Super Cub (startbereit)',   // J: direkt in die Cub auf der Piste
+  jumpVenom: 'Venom (startbereit)',
   // #1946: die Venom J-1648 auf ihrem Denkmalsockel -- der Jet
   jetPrompt: 'E: in die Venom steigen',
-  jetIn: 'W gibt Schub, Leertaste hebt ab 140 km/h ab, N zündet den Nachbrenner',
+  jetIn: 'Leertaste gibt Schub, ↓ hebt ab 140 km/h ab, N zündet den Nachbrenner',
   planeGround: 'Erst landen und anhalten',
   planeLanded: 'Gelandet!',
   planeHard: 'Harte Landung!',
   planeCrash: 'Bruchlandung! Zurück zum Hangar',
   planeStall: 'Strömungsabriss! Nase runter, mehr Gas',
+  planeLoop: 'Looping!',
   planeEdge: 'Ende der Karte: Du kehrst um',
-  planeAlt: (agl, pct) => `↑ ${agl} m · Gas ${pct} %`,
+  // #2133: die Beschriftungen der Flugwerte-Zellen -- das grüne Cockpit-HUD zeichnet nur Zahlen und die universellen Kürzel G, VS, R, THR
+  planeLblHdg: 'Kurs',
+  planeLblAgl: 'ü. Grund',
+  planeLblVs: 'Steigen',
+  planeLblG: 'G',
+  planeLblThr: 'Gas',
   depotIn: (n) => `Jetzt am Steuer: ${n}`,   // #553
   // ---- der Postauto-Fahrplan (#801) ----
   ttPrompt: 'E: Fahrplan',
@@ -1450,6 +1565,7 @@ const de = {
   enterableSoon: 'bald',
   keyEnter: 'zu Fuss, an einer leuchtenden Tür: betreten',
   keyTrain: 'in der Dampflok (Z am Bahnhof Sisseln): W Dampf, N Nitro, S bremsen / rückwärts, Q · E nächste Weiche links · rechts, H pfeifen, C Ansicht (Shift: rückwärts), R zurück zum Bahnhof, A · D wenden auf der Drehscheibe',
+  keyPlane: 'im Flugzeug (E in Schupfart): ↓ · S Nase hoch, ↑ · W Nase runter, ← → · A D kippen und Neigung bleibt (Gegenrichtung kippt zurück, voll gehalten rollt), Q · E Seitenruder, Leertaste Gas geben, Alt Gas weg (im Leerlauf: bremsen), N Nitro, R zurück zum Stand, E aussteigen',   // #1955 #2164 #2134
   keyLeave: 'in einem Gebäude: direkt hinaus, vor den Eingang',
   keyHop: 'Plattform Sisslerfeld: an der Tür hinauf aufs Deck, auf dem Deck an der Treppe hinunter zur Tür',   // #701
   keyTimetable: 'an der Postauto-Haltestellentafel: der Fahrplan (zu Fuss oder im Auto)',   // #801
@@ -1490,6 +1606,11 @@ const de = {
   dbgLabMem: 'Speicher',
   dbgLabScreen: 'Bildschirm',
   dbgLabDevice: 'Gerät',
+  dbgLabGfx: 'Grafik',
+  dbgLabLoad: 'Laden',
+  dbgLabBuild: 'Build',
+  dbgLabGap: 'Fahrbahnrand',
+  dbgGroundGrid: 'Bodengitter',
   dbgLegendBtn: 'Debug-Werte erklären',
   dbgFoldBtn: 'Debug-Werte ein- oder ausblenden',
   dbgJumpLabel: 'Höhle',
@@ -1531,7 +1652,7 @@ const de = {
   dbgPaBack: 'Zurück zum Auto',
   dbgPaGone: 'Das Postauto hat die Karte verlassen',
   paThanks: 'Vielen Dank!',   // #800
-  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br><b>Bild</b> Bilder pro Sekunde und mittlere Bildzeit über die letzte Sekunde<br><b>GPU</b> Draw-Calls und Dreiecke im letzten Bild, Geometrien und Texturen auf der GPU<br><b>Speicher</b> belegter / maximaler JavaScript-Heap in MB (nur Chrome und Edge, sonst n/a)<br><b>Bildschirm</b> Fenstergrösse in CSS-Pixeln, der Geräte-Pixelratio und der Pixelratio, mit dem das Spiel rendert<br><b>Gerät</b> CPU-Kerne und der Grafikchip, wie der Browser ihn meldet<br>Ein Klick aufs Panel kopiert alle Zeilen.',
+  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br><b>Bild</b> Bilder pro Sekunde und mittlere Bildzeit über die letzte Sekunde<br><b>GPU</b> Draw-Calls und Dreiecke im letzten Bild, Geometrien und Texturen auf der GPU<br><b>Speicher</b> belegter / maximaler JavaScript-Heap in MB (nur Chrome und Edge, sonst n/a)<br><b>Bildschirm</b> Fenstergrösse in CSS-Pixeln, der Geräte-Pixelratio und der Pixelratio, mit dem das Spiel rendert<br><b>Gerät</b> CPU-Kerne und der Grafikchip, wie der Browser ihn meldet<br><b>Grafik</b> das aktive Profil (leicht oder voll) und weshalb, der Arbeitsspeicher, wie der Browser ihn meldet (unbekannt, wo er das nicht tut, z. B. Safari), und der Render-Pixelratio<br><b>Laden</b> Sekunden vom Öffnen der Seite, bis die Welt gebaut war, danach die vier langsamsten Schritte<br><b>Build</b> die Spielversion und wann sie veröffentlicht wurde, in Ortszeit<br><b>Fahrbahnrand</b> (bei eingeschaltetem Bodengitter) wie hoch die Fahrbahnränder im Umkreis von 40 m über dem Boden daneben stehen, in Metern: am Rand beim Auto, im Mittel und am höchsten; die Pfosten zeigen es farbig: grün bis 10 cm, gelb bis 30 cm, rot darüber, blau wo der Boden über der Fahrbahn liegt<br>Ein Klick aufs Panel kopiert alle Zeilen.',
   boundsOn: 'Gemeindegrenzen an',
   boundsOff: 'Gemeindegrenzen aus',
   boundsNoData: 'Gemeindegrenzen: keine Daten',
@@ -1570,7 +1691,7 @@ const de = {
   barClimb: 'steigen',
   barSink: 'sinken',
   barLand: 'landen',
-  barThrottle: 'Gas', barBank: 'kurven', barPullUp: 'Nase hoch', barPushDown: 'Nase runter',   // #1430
+  barThrottleUp: 'Gas geben', barThrottleDown: 'Gas weg', barBank: 'kurven', barPullUp: 'Nase hoch', barPushDown: 'Nase runter',   // #1955
   barSteam: 'Dampf',
   barBrake: 'bremsen',
   keyWebsite: 'Verein-Website ↗',   // #914
@@ -1654,6 +1775,7 @@ const de = {
   creditMini: '3D-Modell „Mr Bean Car FBX" von Sxi.Sai (Sketchfab), CC BY 4.0; neu skaliert, umgefärbt, Aufkleber entfernt',
   creditBus: '3D-Modell „Mercedes+CITARO+II+RATP" von moussasy.sy715 (Sketchfab), CC BY 4.0; umlackiert, Logos und Schriftzüge entfernt, Räder vereinfacht',
   creditModelT: '3D-Modell „Ford Model T Downloadable" von Libau Media (robinmikart, Sketchfab), CC BY 4.0; neu skaliert, neue Materialien, Rücklicht ergänzt',
+  creditDuck: '3D-Modell „Citroen 2cv" von 3DDomino (Sketchfab), CC BY 4.0; neu skaliert, Emblem entfernt, vereinfacht, neue Materialien',
   creditEnterprise: '3D-Modell „Enterprise D 2 8 Simple Bake Export" von HaughtyGrayAlien (Sketchfab), CC BY 4.0; vereinfacht und komprimiert',
   creditDs9: '3D-Modell „Deep Space Nine - Star Trek" von rossrobotics (Sketchfab), CC BY 4.0; vereinfacht, halber Massstab',
   creditDefiant: '3D-Modell „U.S.S. Defiant" von Feltman_Langer (Sketchfab), CC BY 4.0; vereinfacht, halber Massstab',
@@ -1681,6 +1803,7 @@ const de = {
   creditCoupe: '3D-Modell „2012 BMW 1M" von OUTPISTON (Sketchfab), CC BY-NC-SA 4.0; neu skaliert, neue Materialien, Embleme entfernt',
   creditHyper: '3D-Modell „Free Bugatti Chiron" von ALIEEEN (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, neue Materialien, Emblem entfernt',
   creditMclaren: '3D-Modell „McLaren P1" von hartwelkisaka (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, neue Materialien, Nummernschild entfernt',
+  creditWedge: '3D-Modell „1989 Lamborghini Countach" von SINNIK (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, neue Materialien mit lackierbarer Karosserie, das Emblem und die Beschriftung entfernt',
   creditBulldog: '3D-Modell „Chevrolet Caprice Classic Sedan" von popit228fm (Sketchfab), CC BY 4.0; neu skaliert, neue Materialien und eigene Flammen-Lackierung, Rammbügel und Rücklichter ergänzt, Embleme und Nummernschild entfernt',
   creditWobbler: '3D-Modell „Reliant-regal-supervan" von 3DDomino (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, neue Materialien mit lackierbarer Karosserie, Emblem entfernt',
   creditMixer: '3D-Modell „Magirus D serie mixer truck" von Randonavt (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, schlichte Materialien neben der Lackierung von Kabine und Trommel, die Trommel dreht sich, Nummernschilder entfernt',
@@ -1688,8 +1811,13 @@ const de = {
   creditHarvester: '3D-Modell „Harvester Near Completion" von webbsketches (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, schlichte Materialien mit lackierbarer Karosserie, die Haspel dreht sich, ein Emblem entfernt',
   creditBlaze: '3D-Modell „Low Poly Fire Truck" von jg-3d (Sketchfab), CC BY 4.0; neue Materialien, vorderes Nummernschild entfernt, die Blaulichter aufgeteilt, damit sie abwechselnd blitzen',
   creditEstate: '3D-Modell „2009 Skoda Octavia Combi" von tonielpro520 (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, schlichte Materialien mit lackierbarer Karosserie, Embleme entfernt',
+  creditTourer: '3D-Modell „Aston Martin DB5" von AngryBearr (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, schlichte Materialien mit lackierbarer Karosserie, Embleme, Schriftzüge und Nummernschilder entfernt',
+  creditPony: '3D-Modell „1965 Ford Mustang Convertible" von kristian123 (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, schlichte Materialien mit lackierbarer Karosserie, Embleme und Nummernschild entfernt',
+  creditBoxer: '3D-Modell „2006 Subaru Impreza WRX STI" von iammoney45 (Sketchfab), CC BY 4.0; neu skaliert, Räder getrennt, schlichte Materialien, Glas- und Lampenmaterial, Heckflügel und Lufthutze neu aufgebaut',
   creditDelorean: '3D-Modell „DeLorean DMC 12 (Animated)" von JEX-D (Sketchfab), CC BY 4.0; neu skaliert, neue schlichte Materialien mit der Karosserie in gebürstetem Stahl, Nummernschild und Schriftzüge entfernt, Türen und Räder als eigene Knoten',
   creditTanker: '3D-Modell „MAN TGX 2010 V8 – High-Detail Semi-Truck" von DevPoly3D (Sketchfab), CC BY 4.0; nur Kabine und Räder verwendet, neu skaliert, vereinfacht, schlichte Materialien, Embleme und Schriftzüge entfernt, Fahrgestell, Tank und Deichselanhänger ergänzt',
+  creditEtype: '3D-Modell „1962 Jaguar XKE Coupe" von tonielpro520 (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, schlichte Materialien mit lackierbarer Karosserie, Schriftzüge und Emblem entfernt, die Räder als eigene Knoten',
+  creditRumble: '3D-Modell „Ford Model A downloadable" von Libau Media (robinmikart, Sketchfab), CC BY 4.0; neu skaliert, das Dach der Limousine zu einem Roadster gekürzt, Heckdeck und zusammengeklapptes Verdeck ergänzt, schlichte Materialien mit lackierbarer Karosserie, Emblem und Nummernschild entfernt',
   aboutMusic: 'Musik',
   creditMusicCoolRider: '„Cool Rider" von Emmraan (Pixabay), Pixabay Content License',
   creditMusicNeonAfterglow: '„Neon Afterglow" von MemoryArcade (Pixabay), Pixabay Content License',
@@ -1724,6 +1852,14 @@ const de = {
   setHintsReset: 'Gesehene Hinweise zurücksetzen',
   setHintsResetCap: 'alle Hinweise kommen nochmals',
   setHintsResetDone: 'erledigt — alle Hinweise kommen wieder',
+  setDebug: 'Debug-Anzeige',
+  /* #2146: die leichte Grafik für Tablets und ältere Geräte */
+  setGfx: 'Grafik',
+  setGfxFull: 'voll',
+  setGfxLight: 'leicht',
+  setGfxCap: 'leicht: für Tablets und ältere Geräte · gilt nach dem Neuladen',
+  setGfxReload: 'Jetzt neu laden',
+  gfxCrashHint: 'Das letzte Laden ist abgebrochen. Die Grafik steht jetzt auf «leicht» – umstellen unter Einstellungen.',
   setAudio: 'Audio',
   setSound: 'Ton',
   setSoundCap: 'Motor, Hupe, Crashs …',
@@ -1772,6 +1908,7 @@ const de = {
   aboutLinkInspired: 'Inspiration', aboutInspired: 'Midtown Madness (Wikipedia)',
   aboutLinkPress: 'In der Zeitung', aboutPress: '«Mit dem Rhyflitzer wird das Fricktal zur Spielwelt», NFZ, 19.11.2026',
   aboutLinkYoutube: 'Videos', aboutYoutube: 'freax.games auf YouTube',
+  aboutLinkFaq: 'Fragen', aboutFaq: 'FAQ für Spielende, Presse und Schulen',
   aboutModels: '3D-Modelle',
   aboutCredits: 'Credits',
   aboutData: 'Daten',
@@ -1785,6 +1922,7 @@ const de = {
   aboutMapillary: 'Fassadenkachel der alten Bauernhäuser: Hauptstrasse 20, Sisseln, Foto von ramap auf Mapillary (2019), CC BY-SA 4.0',
   aboutCopernicus: 'Horizont (Schwarzwald, Jura): produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved',
   aboutTimetable: 'Postauto-Fahrplan: opentransportdata.swiss',
+  aboutOpenMeteo: 'Windsack Schupfart: Wetterdaten von Open-Meteo.com, CC BY 4.0 — direkt aus deinem Browser abgerufen, deine IP erreicht also Open-Meteo',
   horizonSource: 'Horizont: Copernicus DEM GLO-30',
   aboutLibs: 'Bibliotheken',
   aboutEditorLibs: 'im Region-Editor:',
@@ -1886,6 +2024,8 @@ const de = {
   paintFlamingo: 'Flamingo',
   paintRacing: 'Rennblau',
   paintSilver: 'Silbermetallic',
+  paintBirch: 'Silberbirke',
+  paintBrg: 'British Racing Green',
   paintPlum: 'Pflaume',
   paintRhine: 'Rheinblau',
   paintIce: 'Eis',
@@ -1894,6 +2034,7 @@ const de = {
   paintCharcoal: 'Anthrazit',
   garageLabel: (n) => `Garage · ${n} ${n === 1 ? 'Fahrzeug' : 'Fahrzeuge'}`,
   galleryShow: 'Alle Fahrzeuge',
+  newLabel: 'NEU',
   powerClass: (c) => `Klasse ${c}`,
   galleryTypes: 'Fahrzeugtyp',
   type_all: 'Alle', type_everyday: 'Alltag', type_sport: 'Sport', type_utility: 'Nutzfahrzeuge', type_screen: 'Film & TV',
@@ -1921,6 +2062,9 @@ const de = {
   veh_modelt_name: 'Blechliesel',
   veh_modelt_class: 'Oldtimer',
   veh_modelt_desc: 'Schwarz, Messingkühler, zwei Gänge und 72 km/h mit Fahrtwind im Gesicht. Die Bremsen sind eher eine Empfehlung.',
+  veh_duck_name: 'Ente',
+  veh_duck_class: 'Kleinwagen',
+  veh_duck_desc: 'Grau, ein Stoffdach und 65 km/h. Legt sich in jede Kurve wie ein Segelboot.',
   veh_rally_name: 'Rhy-Rallye',
   veh_rally_class: 'Rallyeauto',
   veh_rally_desc: 'Startnummer 8 in Hellblau, Marine und Rot. Kurze Gänge, flinke Lenkung, und die Handbremse wirft das Heck um jede Haarnadel.',
@@ -1942,6 +2086,9 @@ const de = {
   veh_mclaren_name: 'Rhy Papaya',
   veh_mclaren_class: 'Hypercar',
   veh_mclaren_desc: 'Papaya-Orange und leicht: ein Biturbo-V8 mit Elektro-Schub hinter den Sitzen, 280 km/h und mehr Grip als jedes andere Auto hier. Der Kurvenkönig. In jeder Farbe, die Du willst.',
+  veh_wedge_name: 'Rhy Wedge',
+  veh_wedge_class: 'Supersportwagen',
+  veh_wedge_desc: 'Flach, kantig und ab Werk rot: ein V12 hinter den Sitzen, 290 km/h, fünf Gänge mit träger Kulissenschaltung, Klappscheinwerfer unter flachen Deckeln und das niedrigste Dach im Spiel. Das Heck bricht aus, lange bevor der Grip alle ist. In jeder Farbe, die Du willst.',
   veh_bulldog_name: 'Rhy Bulldog',
   veh_bulldog_class: 'Derby-Limousine',
   veh_bulldog_desc: 'Eine grosse Achtziger-Limousine, gebaut für das Demolition Derby: Rammbügel vorne, Flammen auf Schwarz, Startnummer 77. Schwer und verstärkt, steckt er am meisten ein und schiebt die anderen beiseite, lenkt aber träge.',
@@ -1963,13 +2110,29 @@ const de = {
   veh_estate_name: 'Rhy Kombi',
   veh_estate_class: 'Familienkombi',
   veh_estate_desc: 'Der Familienkombi von etwa 2011: ein Diesel, der gemütlich nagelt, Platz für die ganze Familie samt Hund, 207 km/h auf der Autobahn. Ab Werk silbermetallic oder in jeder Farbe, die Du willst. Bushaltestellen? Da fährt er glatt vorbei.',
+  veh_tourer_name: 'Rhy Tourer',
+  veh_tourer_class: 'Gran Turismo',
+  veh_tourer_desc: 'Der Gran Turismo von 1964: ein glatter Reihensechser unter langer Motorhaube, fünf Gänge und 233 km/h, Nussbaum am Armaturenbrett. Ab Werk in Silberbirke oder in jeder Farbe, die Du willst. Rechtslenker.',
+  veh_pony_name: 'Rhy Pony',
+  veh_pony_class: 'Cabriolet',
+  veh_pony_desc: 'Ein gelbes Cabrio der Sechziger mit offenem Verdeck: ein gemütlicher V8 vorn, Sitzbank, Wind in den Haaren. 185 km/h, vier Gänge, Trommelbremsen, die einen ruhigen Fuss wollen. Ab Werk sonnengelb oder in jeder Farbe, die Du willst.',
+  veh_boxer_name: 'Rhy Boxer',
+  veh_boxer_class: 'Rallye-Limousine',
+  veh_boxer_desc: 'Eine blaue Rallye-Limousine auf goldenen Felgen mit hohem Heckflügel. Allradantrieb, der an der Strasse klebt, ein Boxermotor, der grummelt, sechs Gänge und 250 km/h. Die Handbremse dreht ihn, das Heck wirft sie nicht heraus.',
   veh_knight_name: 'Rhy Knight',
   veh_knight_class: 'Sportcoupé',
   veh_knight_desc: 'Ein schwarzes Sportcoupé aus den Achtzigern mit langer Schnauze und einem roten Lauflicht, das ständig hin und her läuft. Ein blubbernder V8, 220 km/h, mit dem Turbo-Boost (Nitro) 330.',
+  veh_etype_name: 'Rhy Katz',
+  veh_etype_class: 'Klassischer Sportwagen',
+  veh_etype_desc: 'Der britische Sportwagen der Sechziger: ein Reihensechser unter der langen Motorhaube, vier Gänge und 240 km/h, die runden Scheinwerfer hinter Glasklappen. Ab Werk in British Racing Green oder in jeder Farbe, die Du willst.',
+  veh_rumble_name: 'Rhy Rumble',
+  veh_rumble_class: 'Oldtimer-Roadster',
+  veh_rumble_desc: 'Der offene Zweisitzer von 1930: Wind in den Haaren, ein Rumble-Sitz im Rücken, drei Gänge, 105 km/h und eine Ahooga-Hupe, die den Weg freimacht. Ab Werk Rheinblau oder in jeder Farbe, die Du willst.',
   carselLoading: (name) => `${name} wird geladen …`,
   // ---- Ladebildschirm (loading.js) ----
   loadTitle: 'Die Welt wird gebaut',
   loadStep: (step, of) => `Schritt ${step} von ${of}`,
+  loadedIn: (s) => `Geladen in ${s} s`,
   load_map: 'Karte bei OpenStreetMap abholen …',
   load_terrain: 'Hügel aufschütten (swisstopo hat jeden nachgemessen) …',
   load_ground: 'Rhein einfüllen, Wiesen mähen …',
@@ -2045,6 +2208,7 @@ const de = {
   // ---- Ausliefern (#107) ----
   startDelivery: 'Ausliefern',
   deliveryNeedsWorld: 'Ausliefern braucht die OSM-Welt',
+  stage2Wait: 'Die fernen Häuser werden noch gebaut – Cruise geht schon, das hier gleich',
   keyDelivery: 'Ausliefern: Pizza zu einer Adresse, mit Navi (Ausliefern im Startbildschirm)',
   modeDelivery: (r) => `Ausliefern · ${r}`,
   deliveryIntro: 'Fünf Bestellungen ab der Pizzeria. Das Navi führt zur Adresse, die Zeit läuft, und jeder Crash drückt die Pizza platt.',

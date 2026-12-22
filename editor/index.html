@@ -32,6 +32,20 @@
       <h2 data-i18n="ready"></h2><p id="rname" class="name"></p>
       <a id="drivebtn" class="btn primary" href="#" data-i18n="drive"></a>
       <label class="share"><span data-i18n="share"></span><span class="row"><input id="sharein" type="text" readonly><button id="copybtn" class="btn small" type="button" data-i18n="copy"></button></span></label>
+      <div id="myhouse" class="myhouse">
+        <h3 data-i18n="myHouse"></h3><p class="hint" data-i18n="myHouseHint"></p>
+        <button id="mhload" class="btn small" type="button" data-i18n="myHousePick"></button>
+        <p id="mhmsg" class="hint" role="status" hidden></p><p id="mhname" class="name" hidden></p>
+        <div id="mhrows" hidden>
+          <label class="mhrow"><input id="mh-facade-on" type="checkbox"><span data-i18n="mhFacade"></span><input id="mh-facade" type="color" value="#efe4cf" data-i18n-aria="mhFacade"></label>
+          <label class="mhrow"><input id="mh-shutters-on" type="checkbox"><span data-i18n="mhShutters"></span><input id="mh-shutters" type="color" value="#5a6b4a" data-i18n-aria="mhShutters"></label>
+          <label class="mhrow"><input id="mh-frames-on" type="checkbox"><span data-i18n="mhFrames"></span><input id="mh-frames" type="color" value="#ffffff" data-i18n-aria="mhFrames"></label>
+          <label class="mhrow"><input id="mh-garage-on" type="checkbox"><span data-i18n="mhGarage"></span><input id="mh-garage" type="color" value="#8a8f96" data-i18n-aria="mhGarage"></label>
+          <label class="mhfile"><span data-i18n="mhPhoto"></span><input id="mhphoto" type="file" accept="image/*"></label>
+          <canvas id="mhcanvas" hidden></canvas>
+          <button id="mhclear" class="btn small" type="button" data-i18n="mhClear"></button>
+        </div>
+      </div>
       <a id="dlbtn" class="btn small" href="#" role="button" data-i18n="download"></a><p id="dlmsg" class="err" hidden></p>
       <p id="rwarn" class="warn" hidden data-i18n="freeDriving"></p>
       <button id="newbtn" class="btn small" type="button" data-i18n="newFrame"></button>

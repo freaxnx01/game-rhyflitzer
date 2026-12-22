@@ -38,6 +38,16 @@ def hit(page, kind, kmh, lane=2):
     return t
 
 
+def settle(page, resting=1, max_secs=20):
+    """#1140: wait for the end state (the props lie still) instead of a fixed sim time, which a slow runner can outlast."""
+    last = None
+    for _ in range(max_secs):
+        last = page.evaluate("() => window.__mm.knockSim(1)")
+        if last["resting"] >= resting:
+            return last
+    raise AssertionError(f"props not at rest after {max_secs} sim s: {last}")
+
+
 @needs_world
 def test_crash_yard_is_listed_and_every_kind_can_be_knocked_over_and_set_up_again(server):
     with sync_playwright() as p:
@@ -152,9 +162,11 @@ def test_yard_has_a_concrete_ground_and_a_lying_prop_is_shoved_not_driven_throug
         assert g and g["cells"] >= 100 and 0.02 <= g["lift"] <= 0.08 and g["length"] == 110 and g["width"] == 44
         jump_to_yard(page)
 
-        # knock a bench over and let it settle (#428)
+        # knock a bench over, park the car where it ended up (#1140: a coasting car lets the live loop shove the
+        # lying bench awake between two evaluates), and wait until it lies still (#428)
         hit(page, "bench", 30)
-        page.evaluate("() => window.__mm.knockSim(12)")
+        page.evaluate("() => { const c = window.__mm.car(); window.__mm.place(c.x, c.z); }")
+        settle(page)
         lying = [q for q in page.evaluate("() => window.__mm.knockProps('bench')") if q["yard"] and q["hit"]][0]
         assert page.evaluate("() => window.__mm.knock().resting") == 1
         count = page.evaluate("() => window.__mm.knock().count")
@@ -162,7 +174,7 @@ def test_yard_has_a_concrete_ground_and_a_lying_prop_is_shoved_not_driven_throug
 
         # drive into it from 4 m away: the car does not pass through, the prop moves along, and nothing is knocked again
         car = page.evaluate("([x, z]) => { const r = window.__mm.sim(x - 4, z, 0, 6, 0.6, [], null, true); window.__mm.place(r.x, r.z); return r; }", [before["x"], before["z"]])   # park the car so the live loop does not keep driving
-        page.evaluate("() => window.__mm.knockSim(4)")
+        settle(page)
         after = [q for q in page.evaluate("() => window.__mm.knockProps('bench')") if q["yard"] and q["hit"]][0]["at"]
         assert after["x"] > before["x"] + 0.3, "shoved along the car's direction"
         assert car["x"] < after["x"] + 0.2, "the car did not drive past the lying prop"

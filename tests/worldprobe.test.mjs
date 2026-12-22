@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { probeGrid, probeYs, probeValue, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestLabel, digestKey } from '../worldprobe.js';
+import { probeGrid, probeYs, probeValue, probeRow, bridgeRef, positionSums, arraySum, digestEntry, digestLabel, digestKey, digestAdd, digestOf } from '../worldprobe.js';
 
 test('probeGrid: n x n cell centres over the terrain grid, row by row', () => {
   const pts = probeGrid({ x0: -100, z0: 20, GW: 400, GD: 200 }, 2);
@@ -75,6 +75,21 @@ test('digestKey: the label path below the scene and the how-many-th object on th
   assert.equal(digestKey(seen, { type: 'Sprite', name: '', parent: scene }), 'Sprite:#0');
   assert.equal(digestKey(seen, { type: 'Sprite', name: '', parent: scene }), 'Sprite:#1');
   assert.equal(digestKey(seen, body), 'Group:car/Mesh:body#1');
+});
+
+test('digestAdd/digestOf: two position sums fold into one digestEntry, added before the milli rounding (#2338)', () => {
+  const acc = digestAdd(digestAdd(null, 3, [1.0004, 2, 3]), 2, [0.0004, 1, 1]);
+  assert.deepEqual(digestOf(acc), digestEntry(5, [1.0008, 3, 4]));
+});
+
+test('digestAdd/digestOf: an instance sum is folded the same way as the position sums', () => {
+  const acc = digestAdd(digestAdd(null, 2, [1, 2, 3], 5), 2, [1, 2, 3], 7);
+  assert.deepEqual(digestOf(acc), digestEntry(4, [2, 4, 6], 12));
+});
+
+test('digestAdd/digestOf: a single add equals digestEntry(n, s, i) directly', () => {
+  assert.deepEqual(digestOf(digestAdd(null, 5, [1, 2, 3])), digestEntry(5, [1, 2, 3]));
+  assert.deepEqual(digestOf(digestAdd(null, 5, [1, 2, 3], 9)), digestEntry(5, [1, 2, 3], 9));
 });
 
 test('digestKey: an object added earlier on another path does not renumber the rest (#1836: glTF cars arrive at any time)', () => {

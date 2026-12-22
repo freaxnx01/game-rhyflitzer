@@ -89,6 +89,29 @@ def test_make_tiles_bay_sizes(tmp_path):
     assert {k: v.size for k, v in out.items()} == {"industrial_1.png": (256, 256), "industrial_1@2x.png": (512, 512)}
 
 
+def test_phase_ShareOfHeight_RollsRowsUp():
+    t = np.arange(384 * 2 * 3, dtype=np.uint8).reshape(384, 2, 3)
+    out = FT.phase(t, 80 / 384)
+    assert out.shape == t.shape and out.dtype == t.dtype
+    assert np.array_equal(out[0], t[80])
+    assert np.array_equal(out[-80], t[0])
+
+
+def test_phase_ZeroShare_Unchanged():
+    t = np.random.default_rng(1).integers(0, 255, (192, 4, 3), dtype=np.uint8)
+    assert np.array_equal(FT.phase(t, 0), t)
+
+
+def test_makeTiles_VPhase_StoreyModuleRolled(tmp_path):
+    photo = tmp_path / "p.jpg"
+    photo.write_bytes(_png_bytes(checkerboard(QUAD, 128, 192, 32, 48)))
+    entry = {"type": "t", "variant": 1, "photo": "p.jpg", "quad": QUAD}
+    plain = FT.make_tiles(entry, tmp_path)
+    rolled = FT.make_tiles({**entry, "v_phase": 0.25}, tmp_path)
+    a, b = np.asarray(plain["t_1.png"]), np.asarray(rolled["t_1.png"])
+    assert np.array_equal(b, np.roll(a, -48, axis=0))
+
+
 def test_main_emptyManifest_writesNothing(tmp_path):
     photos, manifest, out = tmp_path / "photos", tmp_path / "m.json", tmp_path / "out"
     photos.mkdir()

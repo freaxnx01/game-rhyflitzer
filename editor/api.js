@@ -3,6 +3,7 @@
 import { formatBbox } from './geo.js';
 import { WORLD_HOST, isWorldId } from '../worlds.js';
 import { encodeTargets } from '../jumptargets.js';
+import { encodeMyHouse } from '../myhouse.js';   // #1340
 
 export { isWorldId };
 export const API_BASE = WORLD_HOST;
@@ -22,8 +23,10 @@ export const metaUrl = (id) => fileUrl(id, 'meta.json');   // {name, race} for t
 export const previewUrl = (rect) => `${API_BASE}/api/preview?bbox=${formatBbox(rect)}`;
 // #1313: editor-defined jump targets ride along as jt=, only when there are some
 const jtQuery = (targets) => (targets.length ? `&jt=${encodeURIComponent(encodeTargets(targets))}` : '');
-export const shareUrl = (id, targets = []) => `${GAME_URL}?world=${checkId(id)}${jtQuery(targets)}`;
-export const driveUrl = (id, targets = []) => `../?world=${checkId(id)}${jtQuery(targets)}`;
+// #1340: and the player's own house as my=, only when it has a colour; it never goes to the build service
+const myQuery = (house) => { const enc = encodeMyHouse(house); return enc ? `&my=${encodeURIComponent(enc)}` : ''; };
+export const shareUrl = (id, targets = [], house = null) => `${GAME_URL}?world=${checkId(id)}${jtQuery(targets)}${myQuery(house)}`;
+export const driveUrl = (id, targets = [], house = null) => `../?world=${checkId(id)}${jtQuery(targets)}${myQuery(house)}`;
 
 export function identifyUrl([E, N], year) {
   const u = new URL('https://api3.geo.admin.ch/rest/services/api/MapServer/identify');

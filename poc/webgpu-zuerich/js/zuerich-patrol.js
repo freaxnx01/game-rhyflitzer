@@ -5,7 +5,8 @@
 import { patrolRoute, PATROL_RADIUS, maxPatrolRadius } from './zuerich-patrol-route.js';
 import { createPath, pointAt, createAutopilot } from './zuerich-autopilot.js';
 import {
-  createFallWatch, checkCarInGround, stuckFinding, createFindings, createViewpoints, KIND_LABELS, checkCarBody, carChecksApply
+  createFallWatch, checkCarInGround, stuckFinding, createFindings, createViewpoints, KIND_LABELS, checkCarBody, carChecksApply,
+  checkLandmark
 } from './zuerich-patrol-checks.js';
 import { RIDE_HEIGHT } from './zuerich-body.js';
 import { createTileFeed, whenSettled } from './zuerich-patrol-tiles.js';
@@ -53,12 +54,13 @@ function findingHtml(finding) {
  */
 export function createPatrol({
   view, world = view, load = 1500, grid, failedIds = () => [], budgetMs = () => 4, car, panel, houses = () => [], facadeMode = () => 'procedural', say = () => {}, mark = () => {},
-  storage = null, version = ''
+  storage = null, version = '', landmarks = () => []
 }) {
   const bridges = view.bridges;
   const mesh = view.heightAt;
   const feed = createTileFeed({ world, view, houses, facadeMode, radius: SCAN_RADIUS, grid });
   let startToken = 0;
+  const checkedLandmarks = new Set();   // #1941: checkLandmark runs once per model, the first time it reports loaded
   const viewpoints = (target) => createViewpoints(view.roadsNear(target.x, target.z, VIEW_ROADS))(target);
   let run = null;          // { route, path, cumulative, pilot, fall, centre, r }
   let paused = false;
@@ -308,6 +310,11 @@ export function createPatrol({
           scanClock = 0;
           feed.indexRoofs();
           feed.scanner.near(x, z, (entry) => entry.check().forEach(add));
+          for (const landmark of landmarks()) {
+            if (checkedLandmarks.has(landmark.id)) continue;
+            checkedLandmarks.add(landmark.id);
+            checkLandmark(landmark).forEach(add);
+          }
         }
       }
       render();

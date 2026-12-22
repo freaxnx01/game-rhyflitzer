@@ -172,6 +172,62 @@ def test_hidden_buildings_leave_map_plates_and_jumps(server):
     assert page.errors == []
 
 
+BLOCK_RAY = [1860.0, -365.5, 1899.7, -365.5]   # #1961: from west of the Winkelackerstrasse block (OSM 171822637) onto its wall
+SISSELN_EAST = [1872.7, -289.6]                # the playtest spot of #1961: only modern houses within the 60 m label radius
+SISSELN_OLD = [1625.4, -458.6]                 # old houses that still stand in 1952, with modern ones among them
+LABELS_T = 300000                              # the labels follow the car on a debugTick every 250 ms -- a headless renderer
+                                               # stalls for most of a minute while it re-uploads the meshes after a toggle
+
+
+def labels_near(buildings, spot):
+    """the buildings whose height label the game picks at `spot`: the rect centre within the 60 m label radius (pickLabels)."""
+    return {b["id"] for b in buildings if math.hypot(b["rect"][0] - spot[0], b["rect"][1] - spot[1]) <= 60}
+
+
+def place_at(page, spot):
+    page.evaluate("([x, z]) => window.__mm.place(x, z)", spot)
+
+
+def wait_for_labels(page, expected):
+    """block until the shown height labels are exactly `expected` -- a timeout here is the failed assertion."""
+    page.wait_for_function("(ids) => { const shown = window.__mm.debug().heights.map(l => l.id);"
+                           " return shown.length === ids.length && shown.every(id => ids.includes(id)); }",
+                           arg=sorted(expected), timeout=LABELS_T)
+
+
+@needs_world
+def test_1952_hides_the_winkelacker_block_and_the_labels_of_gone_buildings(server):
+    """#1961: a post-war block the GWR register dates before 1919, and the height labels of the houses hidden around it."""
+    buildings = json.loads(WORLD.read_text(encoding="utf-8"))["buildings"]
+    modern = {b["id"] for b in buildings if b.get("modern")}
+    east, old = labels_near(buildings, SISSELN_EAST), labels_near(buildings, SISSELN_OLD)
+    assert 171822637 in modern, "the world file does not flag the Winkelackerstrasse block as modern"
+    assert east and east <= modern, sorted(east - modern)   # at the playtest spot every house within the radius is gone in 1952
+    assert old - modern, "the second spot has no old houses: the labels that must stay would be untested"
+    role = f"() => window.__mm.wallRoleAt({', '.join(str(v) for v in BLOCK_RAY)})"
+    with sync_playwright() as p:
+        b, page = open_game(p, server, "?debug")
+        role0 = page.evaluate(role)
+        place_at(page, SISSELN_EAST)
+        wait_for_labels(page, east)
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        role1 = page.evaluate(role)
+        place_at(page, SISSELN_EAST)
+        wait_for_labels(page, set())            # every label went with its house
+        place_at(page, SISSELN_OLD)
+        wait_for_labels(page, old - modern)     # the houses still standing keep theirs
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => !window.__mm.era().on", timeout=60000)
+        place_at(page, SISSELN_EAST)
+        wait_for_labels(page, east)             # and in today's view they are all back
+        role2 = page.evaluate(role)
+        b.close()
+    assert role0 == "hall" and role2 == "hall", (role0, role2)   # the block stands today, before and after the layer
+    assert role1 is None, role1                                  # and is gone in 1952
+    assert page.errors == []
+
+
 @needs_world
 def test_about_names_the_gwr(server):
     with sync_playwright() as p:
@@ -695,3 +751,57 @@ def test_tutorial_start_switches_1952_off(server):
     assert not era["on"] and era["visible"], era
     assert step == "drive", step
     assert page.errors == []
+
+
+# #1969: the Time travel group in the main menu, and 1952 = Sisseln only
+@needs_world
+def test_menu_1952_starts_in_sisseln_and_menu_returns_today(server):
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_context(viewport={"width": 1280, "height": 720}, locale="en-US").new_page()
+        page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html")
+        page.wait_for_function(READY, timeout=240000)
+        page.wait_for_function("() => !document.querySelector('#erabtn').disabled", timeout=180000)
+        page.click("#erabtn")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        on = page.evaluate(ERA); mode = page.evaluate("() => document.body.classList.contains('cruise')")
+        page.keyboard.press("Escape"); page.click("#pausemenu")
+        page.wait_for_function("() => !window.__mm.era().on", timeout=60000)
+        b.close()
+    assert on["on"] and on["village"] and on["outside"] > 4000 and mode, on
+
+
+@needs_world
+def test_1952_hides_buildings_and_landmarks_outside_sisseln(server):
+    """The LANDI-Turm (Eiken) and the Münster (Bad Säckingen) go; a 1952 house in Sisseln and Bahnhof Sisseln stay."""
+    spots = {"landi": (1832.7, 627.7), "muenster": (-1331.0, -172.7), "kapelle": (1744.18, -424.69), "bahnhof": (1940.5, 539.0)}
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        today = {k: page.evaluate(f"() => window.__mm.solidAt({x}, {z})") for k, (x, z) in spots.items()}
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        past = {k: page.evaluate(f"() => window.__mm.solidAt({x}, {z})") for k, (x, z) in spots.items()}
+        errors = page.errors
+        b.close()
+    assert all(v["any"] and v["on"] for v in today.values()), today
+    assert not past["landi"]["on"] and not past["muenster"]["on"], past
+    assert past["kapelle"]["on"] and past["bahnhof"]["on"], past
+    assert errors == []
+
+
+def test_a_world_without_an_era_hides_the_time_travel_group(server):
+    """#1969: Ehrendingen has neither 1952 nor the future tour, so the whole group goes."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_context(viewport={"width": 1280, "height": 720}, locale="en-US").new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html?region=ehrendingen")
+        page.wait_for_function(READY, timeout=240000)
+        shown = page.evaluate("""() => Object.fromEntries(['timegroup', 'erabtn', 'futurebtn'].map(id => [id, !document.getElementById(id).hidden]))""")
+        errors = page.errors
+        b.close()
+    assert shown == {"timegroup": False, "erabtn": False, "futurebtn": False}, shown
+    assert errors == []

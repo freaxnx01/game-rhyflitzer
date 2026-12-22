@@ -76,6 +76,9 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 .fs-toggle { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 18px; line-height: 1; padding: 6px 10px; }
 .fs-toggle:hover { border-color: #8fd8e8; }
 .fs-toggle[hidden] { display: none; }
+/* #2162: the Street View button opens the panorama at the car's position in one named tab */
+.streetview-btn { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 13px; line-height: 1; padding: 6px 10px; white-space: nowrap; }
+.streetview-btn:hover { border-color: #8fd8e8; }
 .hud-bottom-center { bottom: 34px; left: 50%; transform: translateX(-50%); }
 .hud-bottom-right { bottom: 34px; right: 12px; }
 .hud-bottom-left { bottom: 34px; left: 12px; }
@@ -105,9 +108,13 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
   border: 2px solid var(--edge);
   border-radius: 12px;
   box-shadow: 0 8px 40px rgba(0, 0, 0, 0.55);
+  cursor: grab;
+  touch-action: none;
 }
 /* #1531: the held-Tab map fills the screen */
 .map-big.full { border: 0; border-radius: 0; box-shadow: none; }
+/* #1987: dragging pans the zoomed map */
+.map-big.dragging { cursor: grabbing; }
 /* #1493: the debug window (F3 / Ctrl+D), top right below the state panel; it takes clicks (copy, map links) */
 .debug {
   position: fixed;

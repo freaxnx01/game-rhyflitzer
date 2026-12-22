@@ -2,21 +2,26 @@
 // the rule that decides what the future state shows, and the imagined Bachem halls. Pure: no DOM, no three.js, so
 // node --test imports it. World metres, x east, z south; th is the heading the car faces, forward = (cos th, sin th).
 
-export const FUTURE_TOUR = { cpRadius: 8 };   // as the tutorial's TUT.cpRadius: a station counts on arrival
+export const FUTURE_TOUR = { cpRadius: 8, hintCps: 15, hintPadS: 2, hintMinS: 8, hintMaxS: 30 };   // as the tutorial's TUT.cpRadius: a station counts on arrival; #2109: tourHintSeconds turns these into a station's hint duration
 
-// The tour drives west along the finished Südspange: in at its K295 end, the opening scene on the long straight
-// before the DSM works, then on to the Bachem plot. Positions read off the Südspange's own polyline in
+// The tour starts at the Smile-Kreisel (#1750), drives ≈ 615 m south on the Laufenburgerstrasse to the Südspange's
+// K295 end (1528.2 / 409.2), then west along the finished Südspange: the opening scene on the long straight before
+// the DSM works, then on to the Bachem plot. Positions read off the Südspange's own polyline in
 // data/world_hochrhein.json (way -42001, added by the pipeline for #42; the sign anchors in pipeline/anchors.json
 // mark its ends today: suedspangeBaustelleOst 1513.2/430.2 at the K295, suedspangeFahrverbotOst 518/480 at section 3).
 export const TOUR_DEFS = {
   hochrhein: {
-    start: { x: 1510.8, z: 424.0, th: 2.437 },                                        // on the K295 leg, facing southwest down the road
+    start: { x: 1265.4, z: -121.2, th: 1.246 },                                       // #1750: on the Smile-Kreisel's south exit (Laufenburgerstrasse), facing south towards the Südspange
     stations: [
       { id: 'suedspange', x: 1230.0, z: 573.5, hint: 'tourHintSuedspange' },          // on the straight between the K295 junction and the DSM works
       { id: 'bachem', x: 820.0, z: 503.1, hint: 'tourHintBachem' },                   // on the Südspange's west leg, the Bachem plot to the south
       // #581: on the field road south of the cable car's valley station (cablecar.js CABLECAR.valley, 41 m north of here);
-      // reaching it only shows the hint -- the tour ends when the player's cabin arrives on the German bank
-      { id: 'seilbahn', x: 1046.3, z: -141.2, hint: 'tourHintSeilbahn', endsOnArrival: true },
+      // #2112: the ride's arrival continues the tour -- the car is parked on the Murger Weg (OSM way 108784140), 30 m
+      // south of the top station, and the player walks to it
+      { id: 'seilbahn', x: 1046.3, z: -141.2, hint: 'tourHintSeilbahn', awaitsRide: true, afterRide: { x: 1046.0, z: -696.0, th: -0.0895 } },
+      // #1752/#2112: last stop, reached by driving the bridge north to south -- on the south approach of the planned
+      // Rhine bridge Sisseln (rheinquerung.js CROSSINGS[0]), past its board, the deck behind
+      { id: 'sisseln', x: 1356.0, z: -226.0, hint: 'tourHintSisseln' },
     ],
   },
 };
@@ -25,12 +30,24 @@ export function tourFor(region) {
   return region.generated ? null : TOUR_DEFS[region.id] || null;
 }
 
-// #581: is the tour over? `reached` is the index of the station just reached, `arrived` whether the ride that station
-// leads to has arrived. Only the last station can end it -- on its checkpoint, or on the ride's arrival if it says so.
-export function tourDone(def, reached, arrived) {
-  const last = def.stations.length - 1;
-  if (reached !== last) return false;
-  return !def.stations[last].endsOnArrival || !!arrived;
+// #2112: only the last station ends the tour (on its checkpoint).
+export function tourDone(def, reached) { return reached === def.stations.length - 1; }
+
+// #2112: the station just reached (`reached` is its index, as in tourDone; -1 = none yet) is a ride whose arrival has not come yet
+export function tourAwaitsRide(def, reached, rideDone) {
+  return !!def.stations[reached]?.awaitsRide && !rideDone;
+}
+
+// #1751: the line the tour hint shows on the way to the next station: the just-reached station's own hint while its
+// time lasts (`reached` is its index, `hintLeft` the seconds of it still to show), then the drive-to line (-1).
+export function tourLegHint(reached, hintLeft) {
+  return reached > 0 && hintLeft > 0 ? reached - 1 : -1;
+}
+
+// #2109: how long a station's text shows: reading time of the rendered text, clamped.
+export function tourHintSeconds(text) {
+  const t = FUTURE_TOUR.hintPadS + [...String(text)].length / FUTURE_TOUR.hintCps;
+  return Math.min(FUTURE_TOUR.hintMaxS, Math.max(FUTURE_TOUR.hintMinS, t));
 }
 
 // What the future state shows: an entry tagged future-only appears only while the switch is on, a present-only one

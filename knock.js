@@ -30,6 +30,11 @@ export const KNOCK_SOUNDS = [...new Set(Object.values(KINDS).map((k) => k.sound)
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// #2203: what a knock names a prop by on the wire -- its index in the unthinned per-kind list (set as p.n when the
+// light profile drops some of that kind), so a light peer's thinned list still agrees with a full peer's. A prop
+// with no n (full profile, or a prop kind that is never thinned) keeps today's behaviour: the list index i.
+export function propWire(p, i) { return typeof p.n === 'number' ? p.n : i; }
+
 // what a hit at this speed (m/s) does to this kind: 'fly' | 'bend' | null (not hit: too slow, or a lamp below the bend speed)
 export function knockAction(kind, speed, mass = 1) {
   const k = KINDS[kind];
@@ -254,6 +259,11 @@ export function soundPlan(sound, level, rng = Math.random) {
       ev.push(...bell(0, 330, 0.4 * v, 0.7), noiseEv(0, 0.07, 0.35 * v, 'highpass', 2500, 0.7), noiseEv(0.15, 0.6, 0.3 * v, 'bandpass', 2600, 0.6));
       break;
     }
+    case 'tear': {      // #1958: the opening ribbon rips -- a quick run of fabric ticks, then the two halves flap down
+      for (let i = 0; i < 9; i++) ev.push(noiseEv(i * 0.022, 0.03, (0.32 + i * 0.02) * v, 'bandpass', 2400 + rng() * 1600, 3));
+      ev.push(noiseEv(0.2, 0.35, 0.22 * v, 'lowpass', 900, 0.6), noiseEv(0.42, 0.25, 0.12 * v, 'lowpass', 700, 0.6));
+      break;
+    }
     default:
   }
   return ev;
@@ -300,9 +310,9 @@ export function createKnock(deps) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(0, 0, 0), axis = new THREE.Vector3(), upV = new THREE.Vector3(0, 1, 0), piv = [0, 0, 0];
   const state = { count: 0, started: 0 };
   const all = [];   // every knockable prop: { kind, i, p, grid index }
-  for (const kind of KNOCKABLE) { const g = groups[kind]; if (g) g.list.forEach((p, i) => all.push({ kind, i, p, g, hit: null, off: 0 })); }
+  for (const kind of KNOCKABLE) { const g = groups[kind]; if (g) g.list.forEach((p, i) => all.push({ kind, i, wire: propWire(p, i), p, g, hit: null, off: 0 })); }
   const grid = propGrid(all.map(a => a.p)), nearBuf = [], active = [];   // active: the knocked props (flying, lying, bending)
-  const byKind = {}; for (const a of all) (byKind[a.kind] ||= [])[a.i] = a;   // #1191: kind -> its props by list index, what a remote knock names
+  const byKind = {}; for (const a of all) (byKind[a.kind] ||= [])[a.wire] = a;   // #1191/#2203: kind -> its props by wire index, what a remote knock names
   const hiddenM = new THREE.Matrix4().compose(zero, q.identity(), zero);
   const setM = (a, mat) => { a.g.mesh.setMatrixAt(a.i, mat); a.g.mesh.instanceMatrix.addUpdateRange(a.i * 16, 16); a.g.mesh.instanceMatrix.needsUpdate = true; };
   const standM = (a) => { q.setFromAxisAngle(upV, -a.p.rot); pos.set(a.p.x, terrainH(a.p.x, a.p.z), a.p.z); return m4.compose(pos, q, one); };
@@ -376,7 +386,7 @@ export function createKnock(deps) {
     a.remote = false; topple(a, action, c);
     state.count++; state.started++;
     play(sound, lvl); if (a.kind === 'hydrant') hiss(fountains[fountains.length - 1].left);
-    knocked?.(sound, lvl, { k: a.kind, i: a.i, a: Math.atan2(c.vz, c.vx) });
+    knocked?.(sound, lvl, { k: a.kind, i: a.wire, a: Math.atan2(c.vz, c.vx) });
     onCount(state.count);
     return KINDS[a.kind].slow;
   }

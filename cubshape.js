@@ -105,18 +105,20 @@ export const COCKPIT = {
 export const GAUGE = { sweep: 270, vMax: 200, altPerTurn: 1000, rpmIdle: 600, rpmRange: 2000, rpmMax: 3000 };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // a dial's needle angle for a fraction of its scale: degrees clockwise from 12 o'clock, the sweep centred on 12 o'clock
-const sweep = (frac) => -GAUGE.sweep / 2 + GAUGE.sweep * clamp(frac, 0, 1);
+const sweep = (frac, scale) => -scale.sweep / 2 + scale.sweep * clamp(frac, 0, 1);
 // the compass bearing of a heading, as game.js's bearing(): 0 north, 90 east
 const bearing = (th) => ((Math.atan2(Math.cos(th), -Math.sin(th)) * 180 / Math.PI) + 360) % 360;
 
 // the four needle angles in degrees clockwise from 12 o'clock, from the live plane state (v in m/s, altitude in m,
 // throttle 0..1, th in rad with 0 = east). The compass needle points north on a fixed card, so it reads -bearing.
-export function gaugeAngles({ v, altitude, throttle, th }) {
+// #2132: `scale` is the dial table the aircraft reads them off -- the Cub's own GAUGE unless a caller brings another
+// (the jet's JET_GAUGE, jetcockpit.js, whose airspeed runs to 1000 km/h and whose rpm dial is a throttle percentage).
+export function gaugeAngles({ v, altitude, throttle, th }, scale = GAUGE) {
   const m = Number.isFinite(altitude) ? altitude : 0;
   return {
-    airspeed: sweep(v * 3.6 / GAUGE.vMax),
-    altitude: 360 * (((m % GAUGE.altPerTurn) + GAUGE.altPerTurn) % GAUGE.altPerTurn) / GAUGE.altPerTurn,
-    rpm: sweep((GAUGE.rpmIdle + GAUGE.rpmRange * clamp(throttle, 0, 1)) / GAUGE.rpmMax),
+    airspeed: sweep(v * 3.6 / scale.vMax, scale),
+    altitude: 360 * (((m % scale.altPerTurn) + scale.altPerTurn) % scale.altPerTurn) / scale.altPerTurn,
+    rpm: sweep((scale.rpmIdle + scale.rpmRange * clamp(throttle, 0, 1)) / scale.rpmMax, scale),
     compass: -bearing(th) || 0,
   };
 }
