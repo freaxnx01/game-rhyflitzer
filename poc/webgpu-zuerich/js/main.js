@@ -530,17 +530,20 @@ async function initApp() {
   // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
   // switch and the note follow. #2472: the state is remembered (localStorage zh-grid) and the road-edge posts follow it.
   // resetCar and __poc.reset leave the drawn state alone; the reset's zh- key wipe means a fresh load starts off.
-  // #2472: the posts on the road edges -- one instanced mesh, rebuilt as the car moves, hidden while the grid is off.
-  const posts = createRoadGapPosts({ scene });
   let gridOn = false;
   function setMetreGrid(on, { silent = false } = {}) {
     gridOn = Boolean(on);
     cityUniforms.uMetreGrid.value = gridOn ? 1 : 0;
     debug.setGrid(gridOn);
-    saveGrid(window.localStorage, gridOn);
+    // the remembered state is written only on a real toggle: the silent startup application must not create the key,
+    // or the shared page's reset (which wipes the zh- keys and holds a reset page to the fresh load's fingerprint)
+    // would flag every reset as a leak and reload (tests/poc_shared_page.py, storageKeys)
+    if (!silent) saveGrid(window.localStorage, gridOn);
     if (!silent) showSpotLabel(gridStrings(currentLang())[gridOn ? 'on' : 'off']);
   }
   setMetreGrid(loadGrid(window.localStorage), { silent: true });   // remembered from the last visit, no label at load
+  // #2472: the posts on the road edges -- one instanced mesh, rebuilt as the car moves, hidden while the grid is off
+  const posts = createRoadGapPosts({ scene });
   const gridHint = document.getElementById('hint-grid');
   const gridLabel = document.getElementById('debug-grid-label');
   function applyGridStrings() {
@@ -975,8 +978,9 @@ async function initApp() {
     /** #2418: the debug metre grid -- K or the debug window's switch; remembered across a reload, off at a fresh visit. */
     get grid() { return gridOn; },
     set grid(on) { setMetreGrid(on); },
-    /** #2472: the grid's road-edge posts -- shown, how many are drawn, their stats and the distinct colours they wear. */
-    roadGap: {
+    /** #2472: the grid's road-edge posts -- shown, how many are drawn, their stats and the distinct colours they wear.
+     * Named roadEdgeGap: `roadGap()` (above) is how far the car is from the nearest drivable road, R's target. */
+    roadEdgeGap: {
       get shown() { return posts.shown; },
       get count() { return posts.count; },
       stats: () => posts.stats(),
