@@ -18,8 +18,16 @@ memory cap so a runaway cannot take the machine down:
 """
 from __future__ import annotations
 
+import argparse
+import json
 import math
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlencode
 
+import shapely
 from scipy.spatial import cKDTree
 
 # m: a Baumkataster point this close to an inventory point donates its crown (and its genus when the
@@ -136,3 +144,201 @@ def join_trees(inventar: list, kataster: list, origin: dict) -> list:
         records.append([round(x, 1), round(z, 1), round(tree["height"], 1), round(tree["crown"], 1),
                         tree_class(tree["genus"]), 1 if tree["surveyed"] else 0])
     return records
+
+
+# ---------------------------------------------------------------- drops, tiling, output
+
+BUILDING_MARGIN = 1.0   # m: a tree this close to a building outline (or inside it) is dropped
+
+
+def _ring(thing) -> list | None:
+    """The thing's ring as [(x, z), ...], or None when there is no usable one."""
+    ring = thing.get("ring") if isinstance(thing, dict) else None
+    if not isinstance(ring, list) or len(ring) < 3:
+        return None
+    try:
+        return [(float(p[0]), float(p[1])) for p in ring]
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _blocked(records: list, geoms: list, predicate) -> list:
+    """The records with none of `geoms` meeting it (predicate(geom, shapely point))."""
+    if not geoms:
+        return list(records)
+    index = shapely.STRtree(geoms)
+    out = []
+    for record in records:
+        point = shapely.Point(record[0], record[1])
+        if not any(predicate(geoms[i], point) for i in index.query(point)):
+            out.append(record)
+    return out
+
+
+def drop_blocked(records: list, roads: list, buildings: list, forests: list) -> list:
+    """`records` without the trees the city cannot have drawn there: on a ground road ribbon (layer 0,
+    no bridge, no tunnel, `w/2` around the centre line), within BUILDING_MARGIN of a building outline
+    (inside counts) and inside a forest ring (the forest scatter already fills it). A tree on a bridge
+    road or a tunnel road stays, and one further than the margin from every wall."""
+    ribbons = []
+    for road in roads:
+        if road.get("bridge") or road.get("tunnel") or (road.get("layer") or 0) != 0:
+            continue
+        pts = road.get("pts") or []
+        if len(pts) < 2:
+            continue
+        ribbons.append(shapely.LineString([(float(p[0]), float(p[1])) for p in pts]).buffer((road.get("w") or 4) / 2))
+    houses = [shapely.Polygon(ring).buffer(BUILDING_MARGIN) for ring in map(_ring, buildings) if ring]
+    woods = [shapely.Polygon(ring) for ring in map(_ring, forests) if ring]
+    kept = _blocked(records, ribbons, shapely.intersects)
+    kept = _blocked(kept, houses, shapely.intersects)
+    return _blocked(kept, woods, shapely.contains)
+
+
+def _fnv(text: str) -> int:
+    """FNV-1a (32 bit) of a string: the hash order of a tile's trees."""
+    h = 0x811C9DC5
+    for byte in text.encode("utf-8"):
+        h = ((h ^ byte) * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+def tile_rows(records: list, tile: dict) -> dict:
+    """The records bucketed into the grid's half-open tiles, `{"i_j": rows}` for every tile that holds
+    any. Rows are `[x, z, height, crown, kind]`; the surveyed trees come first, then the TLM-derived,
+    each group in FNV-1a order of "x,z" — so any prefix is an even, stable thinning and the same input
+    always gives the same file. Records outside the grid fall out."""
+    buckets: dict[str, list] = {}
+    for record in records:
+        i = math.floor((record[0] - tile["x0"]) / tile["size"])
+        j = math.floor((record[1] - tile["z0"]) / tile["size"])
+        if 0 <= i < tile["cols"] and 0 <= j < tile["rows"]:
+            buckets.setdefault(f"{i}_{j}", []).append(record)
+    order = lambda r: (0 if r[5] else 1, _fnv(f"{r[0]},{r[1]}"))
+    return {tile_id: [record[:5] for record in sorted(bucket, key=order)]
+            for tile_id, bucket in buckets.items()}
+
+
+def _load_features(path: Path) -> list:
+    return json.loads(path.read_text(encoding="utf-8")).get("features") or []
+
+
+def log(msg) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- the WFS and the bake
+
+WFS = "https://ogd.stadt-zuerich.ch/wfs"
+INVENTAR_TYPENAME = "ms:bauminventar"                   # geo_bauminventar
+KATASTER_TYPENAME = "ms:baumkataster_baumstandorte"     # geo_baumkataster
+INVENTAR_FILE = "bauminventar.geojson"
+KATASTER_FILE = "baumkataster.geojson"
+SOURCES = (
+    "Stadt Zürich Open Data, Bauminventar (geo_bauminventar), CC0",
+    "Stadt Zürich Open Data, Baumkataster (geo_baumkataster), CC0",
+)
+# LV95 bbox of the PoC frame (data/meta.json -> bbox.lv95)
+FRAME = (2679000, 1243500, 2687500, 1250000)
+PAGE = 10000    # features asked per WFS page
+
+
+def wfs_url(typename: str, hits: bool = False, start: int = 0, count: int = PAGE) -> str:
+    """A GetFeature URL for the frame in EPSG:2056, one page of `count` features (or just the count)."""
+    q = {"SERVICE": "WFS", "VERSION": "1.1.0", "REQUEST": "GetFeature", "TYPENAME": typename,
+         "outputFormat": "GeoJSON", "srsName": "EPSG:2056",
+         "BBOX": "%s,%s,%s,%s,urn:ogc:def:crs:EPSG::2056" % FRAME}
+    if hits:
+        q["RESULTTYPE"] = "hits"
+    else:
+        q["MAXFEATURES"] = str(count)
+        q["STARTINDEX"] = str(start)
+    return WFS + "?" + urlencode(q, safe=":,")
+
+
+def _hit_count(session, typename: str) -> int | None:
+    """How many features the layer holds in the frame, or None when the WFS does not answer it."""
+    try:
+        r = session.get(wfs_url(typename, hits=True), timeout=300)
+        r.raise_for_status()
+        found = re.search(r'numberOfFeatures="(\d+)"', r.text)
+        return int(found.group(1)) if found else None
+    except Exception as error:      # noqa: BLE001 - a layer without a count is still fetched page by page
+        log(f"trees: no hit count for {typename} ({error}); paging until a short page")
+        return None
+
+
+def fetch_layer(session, typename: str, out: Path, count: int = PAGE) -> int:
+    """One WFS layer of the frame, paged, written as the GeoJSON `out`; skipped when it exists."""
+    if out.exists():
+        n = len(_load_features(out))
+        log(f"trees: {out} exists ({n} features), not fetching")
+        return n
+    total = _hit_count(session, typename)
+    feats, start = [], 0
+    while True:
+        r = session.get(wfs_url(typename, start=start, count=count), timeout=300)
+        r.raise_for_status()
+        page = r.json().get("features") or []
+        feats += page
+        log(f"trees: {typename} page at {start}: {len(page)} features")
+        if not page or (total is None and len(page) < count) or (total is not None and len(feats) >= total):
+            break
+        start += len(page)
+    if total is not None and len(feats) != total:
+        log(f"trees: WARNING {typename} gave {len(feats)} of {total} features")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".part")
+    tmp.write_text(json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False), encoding="utf-8")
+    tmp.rename(out)
+    log(f"trees: wrote {len(feats)} features to {out}")
+    return len(feats)
+
+
+def fetch_layers(build: Path) -> None:
+    import requests
+
+    with requests.Session() as session:
+        fetch_layer(session, INVENTAR_TYPENAME, build / INVENTAR_FILE)
+        fetch_layer(session, KATASTER_TYPENAME, build / KATASTER_FILE)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--fetch", action="store_true",
+                        help="download both WFS layers of the frame into --build first (skipped for files that exist)")
+    parser.add_argument("--build", required=True, type=Path, help="the dir with the two WFS GeoJSON files")
+    parser.add_argument("--data", required=True, type=Path,
+                        help="the PoC's data dir (meta.json, index.json, tiles/); trees/ is written next to them")
+    args = parser.parse_args(argv)
+
+    if args.fetch:
+        fetch_layers(args.build)
+    inventar = _load_features(args.build / INVENTAR_FILE)
+    kataster = _load_features(args.build / KATASTER_FILE)
+    meta = json.loads((args.data / "meta.json").read_text(encoding="utf-8"))
+    index = json.loads((args.data / "index.json").read_text(encoding="utf-8"))
+    roads, buildings, forests = [], [], []
+    for path in sorted((args.data / "tiles").glob("*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        roads += doc.get("roads") or []
+        buildings += doc.get("buildings") or []
+        forests += doc.get("forests") or []
+
+    records = join_trees(inventar, kataster, meta["origin"])
+    kept = drop_blocked(records, roads, buildings, forests)
+    rows_by_tile = tile_rows(kept, index["tile"])
+
+    out = args.data / "trees"
+    out.mkdir(parents=True, exist_ok=True)
+    for tile_id, rows in sorted(rows_by_tile.items()):
+        (out / f"{tile_id}.json").write_text(
+            json.dumps({"format": "TRE1", "trees": rows}, indent=1) + "\n", encoding="utf-8")
+    fetched = datetime.fromtimestamp((args.build / INVENTAR_FILE).stat().st_mtime).astimezone().isoformat(timespec="seconds")
+    counts = {"inventar": len(inventar), "kataster": len(kataster), "trees": len(kept),
+              "dropped": len(records) - len(kept), "tiles": len(rows_by_tile)}
+    (out / "meta.json").write_text(
+        json.dumps({"format": "TRE1", "sources": list(SOURCES), "fetched": fetched, "counts": counts}, indent=1) + "\n",
+        encoding="utf-8")
+    log(f"trees: {len(kept)} of {len(records)} trees -> {len(rows_by_tile)} sidecars in {out}")
+    return 0
