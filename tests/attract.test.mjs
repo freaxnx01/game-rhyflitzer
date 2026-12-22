@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround, shotAt, slipSmokeRate } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field', 'venom-valley', 'landscape-views'];
+const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field', 'venom-valley', 'landscape-views', 'landmarks-sisseln', 'landmarks-industrie', 'landmarks-stein'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -72,6 +72,24 @@ test('ATTRACT_SCENES_LandscapeViews_ModernFifteenSecondsNoVehicle', () => {
   const modern = ATTRACT_SCENES.filter((s) => s.layer === 'modern');
   assert.ok(modern.includes(scene), 'it plays in the modern group');
   for (const id of ['harvester-field', 'venom-valley']) assert.ok(modern.findIndex((s) => s.id === id) < modern.indexOf(scene), `${id} plays before it`);
+});
+
+// #2429: the landmark scenes -- camera-only glides around the buildings we modelled ourselves, one orbit per
+// building, hard cut to hard cut; no vehicle, no hook, the modern layer (the Stein churches, the LANDI-Turm and
+// the Wasserturm are gone in 1952).
+test('ATTRACT_SCENES_LandmarkScenes_NoVehicleModernWithTheirSeconds', () => {
+  const wanted = [['landmarks-sisseln', 9], ['landmarks-industrie', 13.5], ['landmarks-stein', 14.5]];
+  const at = wanted.map(([id]) => ATTRACT_SCENES.findIndex((s) => s.id === id));
+  for (const [i, [id, seconds]] of wanted.entries()) {
+    assert.ok(at[i] !== -1, `no ${id} scene`);
+    const scene = ATTRACT_SCENES[at[i]];
+    assert.deepEqual({ vehicle: scene.vehicle, layer: scene.layer, seconds: scene.seconds },
+                     { vehicle: 'none', layer: 'modern', seconds }, id);
+    assert.equal(scene.hook, undefined, `${id} asks for no hook`);
+  }
+  // the three play one after another, in this order, behind the scenes that landed before them (#2399, #2440)
+  assert.deepEqual(ATTRACT_SCENES.slice(at[0], at[0] + 3).map((s) => s.id), wanted.map(([id]) => id), 'one block, in this order');
+  assert.ok(at[0] > ATTRACT_SCENES.findIndex((s) => s.id === 'harvester-field'), 'the block sits behind harvester-field');
 });
 
 test('attractOrder_ModernFutureThen1952_ThreeLayerChangesPerLoop', () => {
