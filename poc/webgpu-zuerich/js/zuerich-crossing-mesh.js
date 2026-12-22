@@ -157,11 +157,23 @@ function trianglePlane(ribbon, t) {
 
 const MIN_PIECE = 1e-4;   // m²: slivers of a bar along a triangle's edge are left out
 
-// One piece of a bar: a convex polygon on the plane of the triangle it was cut to, the mark lift over it, as a fan facing up.
-function addPiece(out, piece, plane) {
+// One piece of a bar: a convex polygon on the plane of the triangle it was cut to, `lift` over it, as a fan facing up.
+function addPiece(out, piece, plane, lift = MARK_LIFT) {
   const base = out.positions.length / 3;
-  for (const [x, z] of piece) out.positions.push(x, plane(x, z) + MARK_LIFT, z);
+  for (const [x, z] of piece) out.positions.push(x, plane(x, z) + lift, z);
   for (let k = 1; k < piece.length - 1; k++) out.indices.push(base, base + k, base + k + 1);
+}
+
+/**
+ * #2412: whether any ribbon triangle in the cell of (x, z) contains the point, at whatever height -- the drawn road is
+ * there or it is not (a deck overhead counts: the street under it is drawn too). The tram mesh asks it of a quad's
+ * centre to tell a street it cannot lay onto from open ground. `cells` is what ribbonCellSteps sorted.
+ */
+export function ribbonHasTriangleAt(ribbon, cells, x, z) {
+  for (const t of cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+    if (triangleHeight(ribbon, t, x, z) !== null) return true;
+  }
+  return false;
 }
 
 /**
@@ -170,8 +182,10 @@ function addPiece(out, piece, plane) {
  * triangle's plane, so it lies exactly MARK_LIFT over the road everywhere and nowhere past the road's edge. A piece whose
  * middle lies under a higher reachable triangle (the street under the deck running over its bank) is hidden there and
  * left out. Returns the vertices added. #2378: exported for the bike-lane lines, which are laid the same way.
+ * #2412: the trailing `lift` moves the bar up (the tram rails lie 0.06 m, 2 cm over the paint); the default is the
+ * markings' own.
  */
-export function addBarOnRibbon(out, corners, ribbon, cells, street, onGround) {
+export function addBarOnRibbon(out, corners, ribbon, cells, street, onGround, lift = MARK_LIFT) {
   const before = out.positions.length;
   for (const t of trianglesUnder(cells, corners)) {
     const piece = clipToTriangle(corners, ribbon, t);
@@ -183,7 +197,7 @@ export function addBarOnRibbon(out, corners, ribbon, cells, street, onGround) {
     const reach = Math.max(street, onGround(mx, mz));   // a street climbing across the crossing reaches its own uphill side
     if (!bridgeAccepts(own, reach)) continue;
     if (ribbonTopAt(ribbon, cells, mx, mz, reach) > own + MARK_LIFT) continue;
-    addPiece(out, piece, plane);
+    addPiece(out, piece, plane, lift);
   }
   return (out.positions.length - before) / 3;
 }

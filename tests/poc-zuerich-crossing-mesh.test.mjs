@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrossingIndex } from '../poc/webgpu-zuerich/js/zuerich-crossing-marks.js';
-import { crossingTileSteps, ribbonCellSteps, addBarOnRibbon, CELL, ROAD_LIFT, MARK_LIFT } from '../poc/webgpu-zuerich/js/zuerich-crossing-mesh.js';
+import { crossingTileSteps, ribbonCellSteps, addBarOnRibbon, ribbonHasTriangleAt, CELL, ROAD_LIFT, MARK_LIFT } from '../poc/webgpu-zuerich/js/zuerich-crossing-mesh.js';
 import { CROSSING_PAINT, MARKING_COLOURS, crossingPaintResponse, greenPerRedLimit } from '../poc/webgpu-zuerich/js/zuerich-marking-colours.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
@@ -276,4 +276,38 @@ test('ribbonCellSteps_exported_zebraCountUnchanged', () => {
   for (const [x, y, z] of vertices({ geometry: { getAttribute: () => ({ array: surface.positions }) } })) {
     assert.ok(Math.abs(y - (3.25 + MARK_LIFT)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}`);
   }
+});
+
+// #2412: the ribbon laying takes the lift it puts the bar at: the tram rails lie 0.06 m over the plane, 2 cm over the
+// paint, so a rail crossing a zebra never z-fights with it. Without the parameter the lift stays MARK_LIFT, so the
+// zebras and the bike-lane lines are unchanged.
+test('addBarOnRibbon_liftParameter_laysThePieceThatHigh', () => {
+  const ribbon = sheet(3.25);
+  const wanted = new Set();
+  for (let i = 1; i <= 3; i++) for (let j = 0; j <= 2; j++) wanted.add(`${i},${j}`);
+  const cells = finish(ribbonCellSteps(ribbon, wanted));
+  const onGround = (x, z) => groundAt(x, z) + ROAD_LIFT;
+  const bar = [[8.5, 2.25], [8.5, 2.75], [11.5, 2.75], [11.5, 2.25]];
+  for (const [lift, expected] of [[0.06, 0.06], [undefined, MARK_LIFT]]) {
+    const surface = { positions: [], indices: [] };
+    assert.equal(addBarOnRibbon(surface, bar, ribbon, cells, onGround(10, 5), onGround, lift), 4);
+    for (const [x, y, z] of vertices({ geometry: { getAttribute: () => ({ array: surface.positions }) } })) {
+      assert.ok(Math.abs(y - (3.25 + expected)) < 1e-6, `a corner at (${x}, ${z}) lies at ${y}, not ${expected} m over the plane`);
+    }
+  }
+});
+
+// #2412: whether the drawn road lies under a point at all, whatever its height -- the tram mesh asks it of a quad's
+// centre to tell the street's own surface (a deck overhead counts: the street under it is drawn) from open ground.
+test('ribbonHasTriangleAt_inside_outside_overADeck', () => {
+  const street = sheet(3.25, { x0: 0, x1: 20, z0: 0, z1: 10 });
+  const wanted = new Set();
+  for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) wanted.add(`${i},${j}`);
+  const cells = finish(ribbonCellSteps(street, wanted));
+  assert.equal(ribbonHasTriangleAt(street, cells, 10, 5), true, 'inside the sheet');
+  assert.equal(ribbonHasTriangleAt(street, cells, 10, 11), false, 'outside its edge, in a wanted cell without triangles');
+  assert.equal(ribbonHasTriangleAt(street, cells, 25, 5), false, 'outside every cell');
+  const under = layered(sheet(3.1, { x0: 0, x1: 20, z0: 0, z1: 10 }), sheet(8.1, { x0: 0, x1: 20, z0: 0, z1: 10 }));
+  const deckCells = finish(ribbonCellSteps(under, wanted));
+  assert.equal(ribbonHasTriangleAt(under, deckCells, 10, 5), true, 'on the street under the deck');
 });
