@@ -295,6 +295,9 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 #overlay.touring .slot:has(#result:not([hidden])){opacity:1;pointer-events:auto}
 #overlay.touring .bar{background:linear-gradient(rgba(102,112,126,.42),rgba(35,39,47,.3));box-shadow:none;border-top-color:rgba(158,167,179,.6)}
 #overlay.touring .foot{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+/* #2399: during the tour's cockpit shot the menu chrome ghosts to 15 % so the green HUD reads over the picture
+   without the logo or the buttons colliding with it -- opacity, not visibility, so the buttons stay clickable */
+#overlay.cockpit .start{opacity:.15;transition:opacity .25s}
 @media (prefers-reduced-motion:reduce){#overlay.touring .slot{transition:none}}
 @media (prefers-reduced-motion:reduce){#attractstills img.ken{animation:none;transform:scale(1.04)}}
 #sticker{position:absolute;right:10%;bottom:30%;max-width:260px;padding:12px 18px;transform:rotate(-7deg);background:var(--sun);border:5px solid var(--charcoal);box-shadow:8px 8px 0 var(--charcoal);color:var(--charcoal);font-size:20px;font-weight:800;font-style:italic;line-height:1.05;text-transform:uppercase;text-align:center}#sticker[hidden]{display:none}

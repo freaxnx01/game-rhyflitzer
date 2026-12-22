@@ -7,6 +7,8 @@ from urllib.parse import urlparse
 import pytest
 from playwright.sync_api import sync_playwright
 
+from test_venom_hud import GREEN_PIXELS   # #2399: samples the green pixels on #jethud, the HUD's #46ff8c filter
+
 ROOT = Path(__file__).parents[1]
 
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
@@ -498,6 +500,60 @@ def test_venom_scene_loops_rocks_and_clears_the_ground(server):
     assert abs(samples[3]["rot"][0]) < 0.05, f"level again at 7.4 s: {samples[3]}"
     assert abs(samples[0]["rot"][0]) < 0.05
     assert clearance >= 10, f"the camera or the jet is {clearance:.1f} m above the ground at its lowest"
+    assert errors == []
+
+
+def test_venom_valley_cuts_to_the_cockpit_with_the_hud(server):
+    """#2399: the valley pass -- the roadside fly-by, the hard cut into the cockpit with the green HUD over a menu
+    ghosted to 15 %, the cut back out to the chase; a race started mid-cockpit-shot leaves no cabin, no HUD and a
+    normal menu. Each sampled second is drawn and read inside the one evaluate, so the running frame clock cannot
+    flip the shot between the two; only the green pixels need a painted frame, read while the scene's own clock is
+    in the shot."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "venom-valley")
+
+        def shot_at(t):
+            return page.evaluate(f"""() => {{
+                window.__mm.attractDraw({t});
+                const a = window.__mm.attract(), hud = a.hud;
+                return {{ cockpit: a.cockpit, drawn: window.__mm.jetHud().drawn, cabin: a.drawnCabin,
+                         cls: document.getElementById('overlay').classList.contains('cockpit'),
+                         hud: hud ? {{ speed: hud.speed, hdg: hud.hdg, thr: hud.thr, vs: hud.vs }} : null }};
+            }}""")
+
+        s15, s4, s6, s85 = (shot_at(t) for t in (1.5, 4, 6, 8.5))
+        clearance = page.evaluate("""() => {
+            let worstJet = Infinity, worstCam = Infinity;
+            for (let t = 0; t <= 10; t += 0.25) {
+                const s = window.__mm.attractDraw(t);
+                worstJet = Math.min(worstJet, s.pos[1] - window.__mm.terrainAt(s.pos[0], s.pos[2]));
+                worstCam = Math.min(worstCam, s.cam[1] - window.__mm.terrainAt(s.cam[0], s.cam[2]));
+            }
+            return { jet: worstJet, cam: worstCam };
+        }""")
+
+        page.wait_for_function("() => window.__mm.attract().cockpit === true", timeout=180000)   # the scene's own clock reaches the cockpit shot
+        green = page.evaluate(GREEN_PIXELS)
+        page.evaluate("() => { window.__mm.attractDraw(5); document.getElementById('cruisebtn').click(); }")   # a race started mid-cockpit-shot, in the one JS task
+        page.wait_for_timeout(500)
+        after = page.evaluate("""() => ({ on: window.__mm.attract().on, drawn: window.__mm.jetHud().drawn,
+                                          cabin: window.__mm.attract().drawnCabin, vehicles: window.__mm.attract().vehicles,
+                                          cls: document.getElementById('overlay').classList.contains('cockpit') })""")
+        b.close()
+
+    assert not s15["cockpit"] and not s15["drawn"] and s15["cabin"] is False and not s15["cls"], f"shot 1 is the fly-by, no HUD: {s15}"
+    for shot, name in ((s4, "t = 4"), (s6, "t = 6")):
+        assert shot["cockpit"] and shot["drawn"] and shot["cls"], f"the cockpit shot at {name}: {shot}"
+        assert shot["cabin"] is True, f"the drawn cabin is on at {name}: {shot}"
+        assert 190 <= shot["hud"]["speed"] <= 250, f"the HUD reads the tour jet's own speed at {name}: {shot['hud']}"
+    assert abs(s4["hud"]["hdg"] - s6["hud"]["hdg"]) > 30, f"the heading tape moves through the bend: {s4['hud']} vs {s6['hud']}"
+    assert not s85["cockpit"] and not s85["drawn"] and not s85["cls"], f"the chase after the cut back has no HUD: {s85}"
+    assert clearance["jet"] >= 20, f"the jet dips to {clearance['jet']:.1f} m over the terrain"
+    assert clearance["cam"] >= 1, f"the camera dips to {clearance['cam']:.1f} m over the terrain"
+    assert green > 50, f"the green HUD paints the canvas: {green} sampled pixels"
+    assert after == {"on": False, "drawn": False, "cabin": None, "vehicles": 0, "cls": False}, f"the stopped tour leaves no cabin, no HUD and a normal menu: {after}"
     assert errors == []
 
 

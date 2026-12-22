@@ -48,3 +48,19 @@ export function formatG(g, lang, navLang) {
 export function formatSigned(n) {
   return n > 0 ? `+${n}` : String(n);
 }
+
+// #2399: the tour jet's own HUD values, read off its scripted path instead of a stepped flight state:
+// sample(t) -> { x, y, z, yaw } (poseAlong on the shot's track, yaw in radians, game convention). Central
+// differences at t ± h give the velocity and the acceleration; the g is the same |a + g| / g as loadFactor
+// above, clamped the same way. The pose and v (m/s) ride along for the dials and the altitude cells.
+export function tourFlightValues(sample, t, h = 0.1) {
+  const at = sample(t), before = sample(t - h), after = sample(t + h);
+  const vel = { x: (after.x - before.x) / (2 * h), y: (after.y - before.y) / (2 * h), z: (after.z - before.z) / (2 * h) };
+  const acc = { x: (after.x - 2 * at.x + before.x) / (h * h), y: (after.y - 2 * at.y + before.y) / (h * h), z: (after.z - 2 * at.z + before.z) / (h * h) };
+  const v = Math.hypot(vel.x, vel.y, vel.z);
+  return {
+    x: at.x, y: at.y, z: at.z, yaw: at.yaw,
+    v, speed: v * 3.6, vs: verticalSpeed(vel.y), hdg: headingDeg(at.yaw),
+    g: Math.max(-5, Math.min(12, Math.hypot(acc.x, acc.y + 9.81, acc.z) / 9.81)),
+  };
+}
