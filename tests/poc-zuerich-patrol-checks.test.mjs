@@ -16,8 +16,9 @@ import {
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
   carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp,
-  checkHouseInTube
+  checkHouseInTube, checkCuttingEnd
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { buildCuttings, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
@@ -961,4 +962,80 @@ test('checkLamp_fixtureSlice_hundredsOfLampsStandOnARoad_idsAreUnique', () => {
   const findings = spots.map((spot) => checkLamp(spot, view.roadsNear(spot.x, spot.z, 12))).filter(Boolean);
   assert.ok(findings.length > 500, findings.length);
   assert.equal(new Set(findings.map((f) => f.id)).size, findings.length, 'every lamp id is unique');
+});
+
+// ---- #2404: the cutting ends ----
+// A road beside a trench: the wall line (5.5 m off the centre line, z > 0) stands on the trench floor (|z| <= 6), the
+// bank on the +z side is 7 m where the trench runs (x in [from, to]) and flat ground beside it -- so one cutting, on
+// side 1, whose ends are FREE (the road runs on past both, on flat ground). A tunnel stub from `stub` drops the
+// samples past it, so the run's end-side end stops dead against it.
+const CUT_ROAD = { id: 91, cls: 'residential', w: 8, pts: [[0, 0], [200, 0]] };
+const stepTrench = (from, to) => (x, z) => (z <= 6 || x < from || x > to ? 0 : 7);
+const STUB_TUNNEL = { at: (x) => (x >= 74 ? { floor: 0 } : null), portals: [] };
+const cuttingsOver = (heightAt, lists = {}) => buildCuttings({ roads: [CUT_ROAD], buildings: [], heightAt, ...lists });
+const cutTrench = (lists = {}) => cuttingsOver(stepTrench(44, 74), lists).find((c) => c.side === 1);
+
+test('checkCuttingEnd_plainFreeEnd_flagsTheStep', () => {
+  // a plain free end: the bench steps out of the ground within one sample of the mouth (the smoothing leaves 4.2 m of
+  // the 7 m bank on the first inner sample, 2.1 m per m) -- a finding, wherever the end is kept plain on purpose
+  const cutting = cutTrench({ runInSkip: ['91:1:0'] });
+  const finding = checkCuttingEnd(cutting, 0, stepTrench(44, 74));
+  assert.ok(finding, 'the plain free end steps out of the ground');
+  assert.equal(finding.kind, 'cuttingEnd');
+  assert.ok(finding.value > 1 && finding.value < 3, `slope ${finding.value}`);
+  assert.equal(finding.id, 'cuttingEnd:44.0,0.0');
+  assert.match(finding.text, /Stufe/);
+  assert.equal(THRESHOLDS.cuttingEnd, 1.0);
+});
+
+test('checkCuttingEnd_fadedFreeEnd_isNull', () => {
+  // the same end faded over the cutting's 32 m (D = 12): no step over 1:1 -- null. Red until the run-in applies to
+  // every free end (Task 2): until then the end bakes plain and the check flags it.
+  const cutting = cutTrench();
+  assert.equal(checkCuttingEnd(cutting, 0, stepTrench(44, 74)), null, 'a faded free end does not step');
+  assert.equal(checkCuttingEnd(cutting, 1, stepTrench(44, 74)), null, 'nor the other one');
+});
+
+test('checkCuttingEnd_deadEnd_isNull', () => {
+  // a tunnel stub past the end: the end stops dead against it (the bake keeps its samples plain), the check skips it
+  const cutting = cutTrench({ tunnels: STUB_TUNNEL });
+  assert.equal(checkCuttingEnd(cutting, 1, stepTrench(44, 74)), null, 'a dead end meets something by design');
+});
+
+test('checkCuttingEnd_handMadeCuttingWithoutFreeFlags_fallsBackToTheGroundTest', () => {
+  // a cutting without the baked free flags (an older bake, a hand-made index): the end top standing on the ground
+  // reads as free (the bake sets the end top to the ground), one that stands over it does not
+  const free = { id: '1:1:0', road: 1, hw: 4, side: 1, pts: [[0, 0, 0, 0], [2, 0, 0, 7], [4, 0, 0, 7], [6, 0, 0, 0]] };
+  assert.ok(checkCuttingEnd(free, 0, () => 0), 'the end top on the ground reads as free');
+  const standing = { ...free, pts: [[0, 0, 0, 4], [2, 0, 0, 7], [4, 0, 0, 7], [6, 0, 0, 4]] };
+  assert.equal(checkCuttingEnd(standing, 0, () => 3), null, 'the end top standing over the ground is no free end');
+});
+
+test('kindLabels_cuttingEnd_isTheLastKind', () => {
+  assert.equal(KIND_LABELS.cuttingEnd, 'Einschnitt endet mit Stufe');
+  const kinds = Object.keys(KIND_LABELS);
+  assert.equal(kinds[kinds.length - 1], 'cuttingEnd');
+  assert.deepEqual(kinds.slice(kinds.indexOf('tunnelRoad'), kinds.indexOf('tunnelRoad') + 2), ['tunnelRoad', 'lamp']);
+});
+
+test('scanEntriesSteps_cuttingsStage_yieldsTwoEntriesPerCutting', () => {
+  const cuttings = cuttingsOver(stepTrench(44, 74));
+  const view = { ...handMadeView([]), cuttings: createCuttingIndex(cuttings) };
+  const tile = { box: { x0: 30, x1: 70, z0: -30, z1: 30 }, data: { buildings: [], roads: [], rail: { tracks: [] } } };
+  const steps = scanEntriesSteps(tile, view, [], () => 'procedural', 5);
+  const log = [];
+  let step = steps.next();
+  while (!step.done) {
+    log.push(step.value);
+    step = steps.next();
+  }
+  const entries = step.value;
+  assert.ok(log.some(({ stage }) => stage === 'cuttings'), `stages: ${JSON.stringify(log.map((l) => l.stage))}`);
+  const ends = entries.filter((e) => Math.abs(e.z) < 1e-6 && (Math.abs(e.x - 44) < 1e-6 || Math.abs(e.x - 74) < 1e-6));
+  assert.equal(ends.length, 2, `the two ends of the cutting, at ${JSON.stringify(ends.map((e) => [e.x, e.z]))}`);
+  for (const end of ends) assert.equal(end.check().length, 1, 'each end entry carries one check');
+  assert.ok(ends.every((e) => e.check().every((f) => !f || f.kind === 'cuttingEnd')), 'the check is checkCuttingEnd');
+  // a view without cuttings (viewFromSlice of a slice without them) yields no cuttings entries
+  const none = scanEntriesForTile(tile, handMadeView([]), []);
+  assert.ok(none.every((e) => Math.abs(e.z) > 1e-6 || (Math.abs(e.x - 44) > 1e-6 && Math.abs(e.x - 74) > 1e-6)));
 });
