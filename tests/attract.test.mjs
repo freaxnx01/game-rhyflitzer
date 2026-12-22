@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround, shotAt, slipSmokeRate } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field', 'venom-valley'];
+const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field', 'venom-valley', 'landscape-views'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -54,11 +54,24 @@ test('ATTRACT_SCENES_VenomValley_ModernTenSecondsAfterHarvester', () => {
   assert.ok(scene, 'no venom-valley scene');
   assert.deepEqual([scene.vehicle, scene.layer, scene.seconds], ['venom', 'modern', 10]);
   assert.equal(scene.hook, undefined);
-  assert.equal(ATTRACT_SCENES.indexOf(scene), ATTRACT_SCENES.length - 1, 'appended at the end of the list');   // A4: after harvester-field, not next to venom-action
-  assert.equal(ATTRACT_SCENES[ATTRACT_SCENES.length - 2].id, 'harvester-field');
+  assert.equal(ATTRACT_SCENES[ATTRACT_SCENES.indexOf(scene) - 1].id, 'harvester-field');   // A4: after harvester-field, not next to venom-action
   assert.ok(ATTRACT_SCENES.findIndex((s) => s.id === 'venom-action') < ATTRACT_SCENES.indexOf(scene), 'after venom-action');
-  assert.equal(attractOrder(ATTRACT_SCENES).filter((s) => s.layer === 'modern').at(-1).id, 'venom-valley', 'it plays last in the modern group, before the loop changes layers');
   assert.ok(!ATTRACT_ON_ROAD.has('venom'), 'the jet keeps its authored pose, it is not snapped to the road');
+});
+
+// #2440: the landscape scene -- the country the tour drives through, seen from three points, no vehicle at all
+test('ATTRACT_SCENES_LandscapeViews_ModernFifteenSecondsNoVehicle', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'landscape-views');
+  assert.ok(scene, 'no landscape-views scene');
+  assert.equal(scene.vehicle, 'none');   // #2440: the landscape is the subject, no vehicle
+  assert.equal(scene.layer, 'modern');
+  assert.equal(scene.seconds, 15);
+  assert.equal(scene.hook, undefined);
+  // A9: appended at the end of the modern block, so the known scenes play before it; whatever a parallel issue
+  // appends behind it stays behind it, so only the group membership holds then.
+  const modern = ATTRACT_SCENES.filter((s) => s.layer === 'modern');
+  assert.ok(modern.includes(scene), 'it plays in the modern group');
+  for (const id of ['harvester-field', 'venom-valley']) assert.ok(modern.findIndex((s) => s.id === id) < modern.indexOf(scene), `${id} plays before it`);
 });
 
 test('attractOrder_ModernFutureThen1952_ThreeLayerChangesPerLoop', () => {
@@ -379,9 +392,10 @@ test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
   for (const scene of ATTRACT_SCENES) {
     const entry = TRACKS.scenes[scene.id];
     if (entry.shots) {
-      // #2393: a shot's own track lasts the shot's own seconds -- the hard cuts are the scene's, the motion is the shot's
+      // #2393: a shot's own track lasts the shot's own seconds -- the hard cuts are the scene's, the motion is the shot's.
+      // #2440: a shot without a vehicle (the drone views) is measured by its camera path instead.
       for (const [i, shot] of entry.shots.entries()) {
-        const track = buildTrack(parseCamPath(shot.vehicle).path);
+        const track = buildTrack(parseCamPath(shot.vehicle ?? shot.camera).path);
         assert.ok(Math.abs(track.duration - shot.seconds) <= 0.01, `${scene.id} shot ${i + 1}: ${track.duration} s, the shot lasts ${shot.seconds} s`);
       }
       continue;
