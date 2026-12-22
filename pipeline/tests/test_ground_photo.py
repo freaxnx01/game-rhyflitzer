@@ -122,6 +122,20 @@ def test_MaterialMap_SpeckleRemoved_PriorKept():
     assert out[15, 15] == G.NONE                                               # buildings stay NONE
 
 
+def test_MaterialMap_RoofBetweenTwoBuildings_RoofsDoNotVote():
+    # A one-texel courtyard between two roofs the photo rule reads as gravel: six of the nine texels of the
+    # courtyard's majority window are roof, so a roof that votes takes the courtyard with it.
+    prior = np.full((G.MAP_PX, G.MAP_PX), G.NONE, np.uint8)                    # OSM is silent: the photo decides
+    photo = np.zeros((G.MAP_PX, G.MAP_PX), np.uint8)                           # asphalt on the ground
+    buildings = np.zeros((G.MAP_PX, G.MAP_PX), bool)
+    buildings[100:104, 100:200] = True
+    buildings[105:109, 100:200] = True
+    photo[buildings] = 3                                                       # the warm roofs read as gravel
+    out = G.material_map(prior, photo, buildings)
+    assert out[104, 150] == 0                                                  # the courtyard stays asphalt
+    assert out[102, 150] == G.NONE and out[106, 150] == G.NONE                 # the roofs themselves are NONE
+
+
 def test_Agreement_CountsOnlyPriorPixels():
     prior = np.full((4, 4), G.NONE, np.uint8)
     prior[0, :], prior[1, :] = 0, 4

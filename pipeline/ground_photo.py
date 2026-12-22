@@ -180,10 +180,15 @@ def material_map(prior: np.ndarray, photo: np.ndarray, buildings) -> np.ndarray:
     """The shipped material map: the OSM prior where it has one, the photo rule elsewhere, speckles filtered away.
 
     Buildings stay NONE -- nothing of the ground is visible under a roof, and the page has its own facades there.
+    They are set NONE before the majority filter runs, not after: what the photo rule makes of a roof says nothing
+    about the ground, so it must not vote on the texels around it either (a courtyard between two roofs the photo
+    reads as gravel would come out gravel, outvoted by texels that are not ground at all).
     """
+    buildings = np.asarray(buildings, bool)
     out = np.where(prior == NONE, photo, prior).astype(np.uint8)
+    out[buildings] = NONE
     out = _majority(out)
-    out[np.asarray(buildings, bool)] = NONE
+    out[buildings] = NONE
     return out
 
 
@@ -201,7 +206,12 @@ def agreement(prior: np.ndarray, photo: np.ndarray) -> dict:
 
 
 def _majority(ids: np.ndarray) -> np.ndarray:
-    """The material ids again, every texel set to the id most of its MAJORITY px window carries."""
+    """The material ids again, every texel set to the id most of its MAJORITY px window carries.
+
+    A NONE texel carries no material id, so it is in none of the shares and casts no vote; the window's ground
+    texels decide on their own. Which id a window of nothing but NONE comes out as does not matter -- its texels
+    are buildings and `material_map` sets them back to NONE.
+    """
     shares = np.stack([ndimage.uniform_filter((ids == sf).astype(np.float32), MAJORITY, mode="nearest")
                        for sf in range(len(MATERIALS))])
     return np.argmax(shares, axis=0).astype(np.uint8)

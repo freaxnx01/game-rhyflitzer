@@ -4,8 +4,9 @@
 One pass per tile: `aerial.read_years` fetches every SWISSIMAGE survey year of the tile box (grown by MARGIN) at
 0.2 m, `ground_photo` turns the 2x reduced stack into a ground colour map (`tiles/<id>.gc.webp`) and a ground
 material map (`tiles/<id>.gm.png`), and the frame gets one coarse colour map (`data/ground-coarse.webp`) plus a
-report. A tile whose maps are already there is skipped, so a stopped run resumes where it left off; a tile the
-reader has no complete year for is left out and the run carries on. #1630's roof sampler hooks in here later.
+report. The report is written after every tile and a tile is skipped once its maps *and* its report row are there,
+so a stopped run resumes where it left off without losing the acceptance numbers of what it already baked; a tile
+the reader has no complete year for is left out and the run carries on. #1630's roof sampler hooks in here later.
 
     python pipeline/aerial_bake.py tiles --tiles poc/webgpu-zuerich/data/tiles \
         --meta poc/webgpu-zuerich/data/meta.json --index poc/webgpu-zuerich/data/index.json \
@@ -168,20 +169,21 @@ def _bake_tiles(args) -> int:
     hrefs = aerial.hrefs_by_year(meta["bbox"]["lonlat"])
     rows = _load_json(args.report, {"tiles": {}})["tiles"]
 
-    ids = args.ids or sorted(index["tiles"])
+    ids = sorted(index["tiles"]) if args.ids is None else args.ids
     for number, id_ in enumerate(ids, start=1):
         tag = f"[{number}/{len(ids)}] {id_}"
         i, j = (int(part) for part in id_.split("_"))
         box = tile_box(i, j, grid)
         maps = [args.tiles / f"{id_}.gc.webp", args.tiles / f"{id_}.gm.png"]
-        if all(path.exists() for path in maps) and not args.force:
-            print(f"{tag}: maps are there, skipped", file=sys.stderr)
+        if all(path.exists() for path in maps) and rows.get(id_, {}).get("years") and not args.force:
+            print(f"{tag}: maps and report row are there, skipped", file=sys.stderr)
             index["tiles"][id_]["gnd"] = 1
             continue
         tile = json.loads((args.tiles / f"{id_}.json").read_text(encoding="utf-8"))
         print(f"{tag}: reading the survey years", file=sys.stderr)
         rows[id_] = row = bake_tile(tile, box, origin, squares_under(hrefs, lv95_box(box, origin)), areas,
                                     args.tiles, read=aerial.read_years)
+        _write_report(args.report, rows)
         if not row["years"]:
             print(f"{tag}: no complete survey year, no maps written", file=sys.stderr)
             continue
@@ -193,6 +195,14 @@ def _bake_tiles(args) -> int:
     return 0
 
 
+def _write_report(path: Path, rows: dict) -> dict:
+    """The report as it stands, written after every tile: a run that is killed mid-loop keeps the rows it has."""
+    totals = _frame_totals(rows)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write_json(path, {"tiles": rows, "frame": totals})
+    return totals
+
+
 def _write_frame(args, index: dict, meta: dict, rows: dict) -> None:
     """What the run leaves beside the tile maps: the coarse map, the index and meta keys, and the report."""
     index["ground"] = {"px": MAP_PX, "materials": list(MATERIALS)}
@@ -202,9 +212,7 @@ def _write_frame(args, index: dict, meta: dict, rows: dict) -> None:
         _write_json(args.meta, meta)
     _write_map(args.tiles.parent / "ground-coarse.webp", coarse_map(args.tiles, index["tile"]), "WEBP",
                QUALITY=QUALITY)
-    totals = _frame_totals(rows)
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    _write_json(args.report, {"tiles": rows, "frame": totals})
+    totals = _write_report(args.report, rows)
     print(f"{totals['tiles']} tiles baked, {totals['usable']:.0%} of the ground in the light, "
           f"{totals['agreement']:.0%} photo/OSM agreement -> {args.report}", file=sys.stderr)
 

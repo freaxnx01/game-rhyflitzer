@@ -1,6 +1,7 @@
 import json
 
 import numpy as np
+import pytest
 import rasterio
 
 import aerial_bake as B
@@ -89,6 +90,45 @@ def test_Main_SkipsFinishedTiles_UnlessForce(tmp_path, monkeypatch):
     assert len(read.calls) == 2                                    # both tiles are done, nothing is read again
     assert _run(data, monkeypatch, read, "--force") == 0
     assert len(read.calls) == 4
+
+
+def test_Main_KilledMidLoop_ReportKeepsTheFinishedTiles(tmp_path, monkeypatch):
+    data = _frame(tmp_path)
+    read = _fake_read()
+
+    def killed(box, hrefs, res):
+        if read.calls:                                             # the second tile is where the run dies
+            raise KeyboardInterrupt
+        return read(box, hrefs, res)
+
+    with pytest.raises(KeyboardInterrupt):
+        _run(data, monkeypatch, killed)
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert report["tiles"]["0_0"]["years"] == ["2019", "2022", "2025"]
+    assert report["frame"]["tiles"] == 1 and "1_0" not in report["tiles"]
+
+
+def test_Main_MapsWithoutAReportRow_TileIsBakedAgain(tmp_path, monkeypatch):
+    data = _frame(tmp_path)
+    assert _run(data, monkeypatch, _fake_read()) == 0
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    del report["tiles"]["1_0"]                                      # as a run killed before writing the row leaves it
+    (tmp_path / "report.json").write_text(json.dumps(report), encoding="utf-8")
+
+    read = _fake_read()
+    assert _run(data, monkeypatch, read) == 0
+    assert len(read.calls) == 1                                    # only the tile without a row is read again
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert report["tiles"]["1_0"]["years"] == ["2019", "2022", "2025"]
+    assert report["frame"]["tiles"] == 2                            # both tiles are in the acceptance numbers again
+
+
+def test_Main_IdsWithoutAnyId_BakesNothing(tmp_path, monkeypatch):
+    data = _frame(tmp_path)
+    read = _fake_read()
+    assert _run(data, monkeypatch, read, "--ids") == 0
+    assert read.calls == []
+    assert not (data / "tiles" / "0_0.gc.webp").exists()
 
 
 def test_Main_NoYearForATile_TileSkipped_RunCompletes(tmp_path, monkeypatch):
