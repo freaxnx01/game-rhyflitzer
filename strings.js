@@ -31,7 +31,6 @@ const en = {
   /* #346 Sunset Steel start screen: the tags, the edition plate, the sticker and the slot entries */
   edition: (n) => `${n} Edition`,
   worldBtn: (n) => `World: ${n} ▸`,
-  carTag: (n) => `Car: ${n}`,
   huntIntro: 'Five presents hide somewhere in the world, somewhere new every time. Follow the arrow, find them all, beat your time.',
   stickerEhrendingen: 'Wanderweg is for hikers. We checked. Still drifting.',
   /* #346 Worlds dialog */
@@ -1214,7 +1213,6 @@ const de = {
   /* #346 Sunset Steel start screen */
   edition: (n) => `${n}-Edition`,
   worldBtn: (n) => `Welt: ${n} ▸`,
-  carTag: (n) => `Auto: ${n}`,
   huntIntro: 'Fünf Geschenke verstecken sich irgendwo in der Welt, jedes Mal woanders. Folge dem Pfeil, finde alle, schlag Deine Zeit.',
   stickerEhrendingen: 'Der Wanderweg ist für Wanderer. Wissen wir. Wir driften trotzdem drauf.',
   /* #346 Welten-Dialog */

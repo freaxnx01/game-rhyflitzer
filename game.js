@@ -7791,8 +7791,8 @@ function renderAlbum() {
   }
   $('result').append(box);
 }
-// the tags, the edition plate and the sticker name the loaded world, so they follow the language and the chosen car
-function renderStartScreen() { showLoadTime(); $('edition').textContent = editionText(REGION, tr); $('worldbtn').textContent = tr('worldBtn', REGION.name); $('cartagname').textContent = tr('carTag', vehicleText(tr, CHOICE.id, 'name')); const sticker = REGION.id === 'ehrendingen' ? 'stickerEhrendingen' : null;   /* the Hochrhein line is the Holzbrücke toast now, in the game instead of the menu */ $('sticker').hidden = !sticker; $('sticker').textContent = sticker ? tr(sticker) : ''; reserveSlotHeight(); for (const [btn, mode] of Object.entries(MODE_BTN)) { const el = $(btn); if (showsNew('m', mode, NEW_MODES[mode])) el.dataset.new = tr('newLabel'); else delete el.dataset.new; } }   /* #2051: the NEW chip on the mode buttons; rerenderAll re-runs this on a language switch */
+// the edition plate and the sticker name the loaded world, so they follow the language
+function renderStartScreen() { showLoadTime(); $('edition').textContent = editionText(REGION, tr); $('worldbtn').textContent = tr('worldBtn', REGION.name); const sticker = REGION.id === 'ehrendingen' ? 'stickerEhrendingen' : null;   /* the Hochrhein line is the Holzbrücke toast now, in the game instead of the menu */ $('sticker').hidden = !sticker; $('sticker').textContent = sticker ? tr(sticker) : ''; reserveSlotHeight(); for (const [btn, mode] of Object.entries(MODE_BTN)) { const el = $(btn); if (showsNew('m', mode, NEW_MODES[mode])) el.dataset.new = tr('newLabel'); else delete el.dataset.new; } }   /* #2051: the NEW chip on the mode buttons; rerenderAll re-runs this on a language switch */
 const firstModeButton = () => Object.keys(MODE_BTN).map($).find(b => !b.hidden);   // RACELESS hides two of the four, never all
 const startModeButton = () => { const id = Object.keys(MODE_BTN).find(k => MODE_BTN[k] === START_MODE); return id && !$(id).hidden ? $(id) : firstModeButton(); };
 // #1071: on a short phone screen the menu is taller than the viewport and the sticky bar covers the text slot. At scrollTop 0
@@ -7987,7 +7987,6 @@ function renderContact() {
 }
 renderContact();
 $('aboutversion').textContent = `v${window.GAME_VERSION}`;
-$('subversion').textContent = `v${window.GAME_VERSION.split('.').slice(0, 2).join('.')}`;   // start-screen tag: major.minor from version.js, never a literal
 const aboutTabs = () => [...document.querySelectorAll('#about [role=tab]')];
 // #564: show tab i (aria-selected, roving tabindex, only its panel visible); focus = move the keyboard focus onto it
 function selectAboutTab(i, focus) { ABOUT.tab = i; aboutTabs().forEach((t, j) => { t.setAttribute('aria-selected', String(j === i)); t.tabIndex = j === i ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = j !== i; }); $('aboutpanels').scrollTop = 0; if (focus) aboutTabs()[i].focus(); }

@@ -146,14 +146,14 @@ def test_phone_layout_and_screenshots(server, tmp_path):
                      barInside: bar.bottom <= innerHeight + 1, noHScroll: document.documentElement.scrollWidth <= innerWidth,
                      sticker: getComputedStyle(document.getElementById('sticker')).display, focus: document.activeElement.id || document.activeElement.tagName.toLowerCase(),
                      sticky: getComputedStyle(document.querySelector('#overlay .bar')).position }; }""")
-        page.screenshot(path=str(tmp_path / "start-390x844.png"))
+        page.screenshot(path=str(tmp_path / "start-390x844.png"), timeout=T)
         b.close()
         b2, page2, errors2 = boot(p, server)
-        page2.screenshot(path=str(tmp_path / "start-1280x720.png"))
+        page2.screenshot(path=str(tmp_path / "start-1280x720.png"), timeout=T)
         desk = page2.evaluate("""() => { const bar = document.querySelector('#overlay .bar').getBoundingClientRect(), logo = document.querySelector('#overlay h1').getBoundingClientRect();
             return { barInside: bar.bottom <= innerHeight + 1, logoInside: logo.left >= 0 && logo.right <= innerWidth, noHScroll: document.documentElement.scrollWidth <= innerWidth,
                      sticker: getComputedStyle(document.getElementById('sticker')).display,
-                     edition: document.getElementById('edition').textContent, car: document.getElementById('cartagname').textContent }; }""")
+                     edition: document.getElementById('edition').textContent, car: !!document.getElementById('cartag'), sub: !!document.querySelector('#overlay .start .sub') }; }""")
         b2.close()
     print("screenshots:", tmp_path)
     assert got["sameRow"] and got["below"] and got["worldFull"], got
@@ -163,7 +163,7 @@ def test_phone_layout_and_screenshots(server, tmp_path):
     assert desk["barInside"] and desk["logoInside"] and desk["noHScroll"], desk
     assert desk["sticker"] == "none", desk         # the Hochrhein joke moved from the menu sticker to the Holzbrücke toast
     assert desk["edition"] == "Hochrhein Edition", desk
-    assert desk["car"].startswith("Car: "), desk
+    assert desk["car"] is False and desk["sub"] is False, desk   # #2492: the subtitle tag and the car tag are gone
     assert errors == [] and errors2 == []
 
 

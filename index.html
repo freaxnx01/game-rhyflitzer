@@ -242,9 +242,6 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 .btn.small:focus-within,label.btn:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 /* #346 start screen: tags, logo + edition plate, the one text slot, the sticker, the steel bar and the footer */
 .start{min-height:100%;display:flex;flex-direction:column;color:var(--cream)}
-.tags{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:24px 32px 0}
-.start .sub,.tag{padding:6px 14px;background:rgba(20,23,29,.75);border:2px solid #4a515e;font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l)}
-.tag i{display:inline-block;width:10px;height:10px;margin-right:8px;background:var(--sun);box-shadow:0 0 8px var(--sun);vertical-align:1px}
 .logo{display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 16px 0;text-align:center}
 .start h1{margin:0;font-family:Bungee,sans-serif;font-weight:400;font-size:clamp(56px,11vw,150px);line-height:.9;letter-spacing:-2px;color:var(--sun);transform:skewX(-9deg);-webkit-text-stroke:3px var(--charcoal);text-shadow:4px 4px 0 var(--signal),8px 8px 0 var(--burnt),12px 12px 0 #6b2400,16px 16px 0 var(--charcoal),0 0 60px rgba(255,122,26,.55)}
 .edition{display:flex;align-items:center;gap:14px}
@@ -428,7 +425,6 @@ body:has(#about:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,
 body:has(#settings:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
 body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])) #tc>:not(#toast),body:has(#about:not([hidden])) #tc>:not(#toast),body:has(#settings:not([hidden])) #tc>:not(#toast){display:none}
 @media (max-width:600px){
-  .tags{padding:10px 12px 0}.start .sub,.tag{font-size:11px;padding:4px 8px;letter-spacing:1px}
   .logo{padding:14px 12px 0;gap:8px}.start h1{font-size:48px;letter-spacing:-1px;text-shadow:3px 3px 0 var(--signal),6px 6px 0 var(--burnt),9px 9px 0 var(--charcoal)}
   .edition i{width:28px}.edition span{font-size:15px;padding:4px 10px}
   .mid{padding:12px 12px 10px}.slot{padding:8px 10px}.slot p{font-size:15px}#sticker{display:none}
@@ -925,10 +921,6 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
   <div id="attractstills" aria-hidden="true"><img alt=""><img alt=""></div>
   <div id="attractdip" aria-hidden="true"></div>
   <div class="start">
-    <div class="tags">
-      <div class="sub">Map Madness · <span id="subversion"></span></div>
-      <div id="cartag" class="tag" aria-hidden="true"><i></i><span id="cartagname"></span></div>
-    </div>
     <div class="logo">
       <h1>Rhyflitzer</h1>
       <div class="edition"><i></i><span id="edition"></span><i></i></div>
