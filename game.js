@@ -10313,7 +10313,9 @@ window.__mm.borderPick = borderPick; window.__mm.borderInfo = () => ({ open: BOR
 // Open, the world is frozen like the timetable: keys released, every game key swallowed, Esc / Schliessen / a
 // backdrop click closes. One app today, "Infotafel", writes onto both boards at once -- more can join later (#810, #745).
 const INFOPC = { open: false, app: null, startMenu: false, color: LED_COLORS[0].hex };
+// the registry the desktop's apps come from; the Start menu and the icon offer them by id and title
 const INFO_APPS = [{ id: 'infotafel', titleKey: 'icApp' }];
+const infoApp = (id) => INFO_APPS.find((a) => a.id === id) ?? null;
 function openInfoComputer() {
   if (!INFOBOARDS || INFOPC.open) return;
   releaseFootLock(); for (const k in keys) keys[k] = false;
@@ -10337,11 +10339,12 @@ function infoPcKey(e) {
 }
 // the desktop's texts, the app pane and the Start menu -- run on open and on a language switch
 function renderInfoPc() {
+  const app = infoApp(INFOPC.app);
   $('icstart').textContent = tr('icTitle');
   $('icstartbtn').textContent = tr('icStart');
-  $('icappname').textContent = tr('icApp');
-  $('icmenuapp').textContent = tr('icApp');
-  $('icapptitle').textContent = tr('icApp');
+  $('icappname').textContent = tr(INFO_APPS[0].titleKey);
+  $('icmenuapp').textContent = tr(INFO_APPS[0].titleKey);
+  $('icapptitle').textContent = app ? tr(app.titleKey) : '';
   $('iccolorlbl').textContent = tr('icColor');
   $('icmenuclose').textContent = tr('icClose');
   for (let i = 0; i < 3; i++) $('icline' + i + 'lbl').textContent = tr('icLine', i + 1);
@@ -10350,8 +10353,8 @@ function renderInfoPc() {
   $('ic-close').textContent = tr('icClose');
   renderInfoColours();
   $('icstartmenu').hidden = !INFOPC.startMenu;
-  $('icpane').hidden = INFOPC.app !== 'infotafel';
-  $('icicon').hidden = INFOPC.app === 'infotafel';
+  $('icpane').hidden = !app;
+  $('icicon').hidden = !!app;
 }
 // the four LED colour radios, with the current selection kept across re-renders
 function renderInfoColours() {
@@ -10367,7 +10370,7 @@ function renderInfoColours() {
 }
 // opens the app: the inputs show what is on the boards now, so a second visit edits the same text
 function infoPcOpenApp(id) {
-  if (id !== 'infotafel') return;
+  if (!infoApp(id)) return;
   INFOPC.app = id; INFOPC.startMenu = false;
   const custom = INFOBOARDS.custom;
   for (let i = 0; i < 3; i++) $('icline' + i).value = custom?.lines[i] ?? '';
