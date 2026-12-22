@@ -2,7 +2,7 @@
 // browser-only), so the look is asserted here on the numbers and the triangle soup; planemesh.js only turns them into geometry.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAINT, SECTIONS, STRIPE, FIN, WING, TAILPLANE, sectionAt, stripeAt, loftFuselage, splitLoft, HULL_SPLIT, CUB_EYE, COCKPIT, wingStruts, ROOF, ROOF_LIFT, GAUGE, gaugeAngles, FLAME } from '../cubshape.js';
+import { PAINT, SECTIONS, STRIPE, FIN, WING, TAILPLANE, sectionAt, stripeAt, loftFuselage, splitLoft, HULL_SPLIT, CUB_EYE, COCKPIT, wingStruts, ROOF, ROOF_LIFT, GAUGE, gaugeAngles, FLAME, dialTicks } from '../cubshape.js';
 import { PLANE, CUB } from '../plane.js';
 
 const channels = (hex) => [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255];
@@ -259,4 +259,11 @@ test('FLAME_nitroExhaust_sitsOutboardUnderTheCabinAndTrailsAft', () => {
   assert.ok(FLAME.y > sectionAt(FLAME.x).y0 && FLAME.y < stripeAt(FLAME.x).lo, 'under the cabin, over the belly line');
   assert.ok(FLAME.x + FLAME.len / 2 < 2 && FLAME.x - FLAME.len / 2 > -4.8, 'the cone stays between the cowling face and the tail post');
   assert.ok(FLAME.z < CUB.span / 2 && FLAME.y < Math.max(...FIN.map(p => p[1])), 'inside the model box');
+});
+
+test('dialTicks leaves 6 o\'clock off the swept dials only', () => {
+  assert.deepEqual(dialTicks('airspeed'), [0, 1, 2, 3, 5, 6, 7], 'the airspeed needle never points down');
+  assert.deepEqual(dialTicks('rpm'), [0, 1, 2, 3, 5, 6, 7], 'nor does the rpm / throttle needle');
+  assert.deepEqual(dialTicks('altitude'), [0, 1, 2, 3, 4, 5, 6, 7], 'the altimeter goes full circle');
+  assert.deepEqual(dialTicks('compass'), [0, 1, 2, 3, 4, 5, 6, 7], 'the compass goes full circle');
 });

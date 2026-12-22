@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CUB, RUNWAY, runwayFrame, STRIP, laneShades } from './plane.js';
-import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, FLAME, loftFuselage, splitLoft, wingStruts } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT; #1866: COCKPIT_PAINT; #1867: FLAME; #1952: splitLoft
+import { PAINT, FIN, WING, TAILPLANE, COCKPIT, COCKPIT_PAINT, FLAME, loftFuselage, splitLoft, wingStruts, dialTicks } from './cubshape.js';   // #1629: the shape numbers, pure and node-tested; #1676: COCKPIT; #1866: COCKPIT_PAINT; #1867: FLAME; #1952: splitLoft
 
 const HUB_Y = 1.28;   // the propeller shaft's height in the model frame (the cowling's middle)
 const TAIL_HUB_Y = CUB.mainY - CUB.tailY + CUB.tailR;   // in the level frame the tailwheel's contact sits mainY - tailY above the main wheels'
@@ -141,10 +141,11 @@ export function deck({ x0, x1, y0, top, w }) {
   g.computeVertexNormals();
   return g;
 }
-// #1866: one gauge's static parts -- the metal bezel, the dark face a hair in front of it and eight white ticks round the rim
+// #1866: one gauge's static parts -- the metal bezel, the dark face a hair in front of it and the white ticks round the rim
+// (eight, or seven on a swept dial: dialTicks)
 export function gaugeFace(g) {
   const ticks = [];
-  for (let k = 0; k < 8; k++) {
+  for (const k of dialTicks(g.k)) {
     const t = box(-0.002, 0.002, 0.052, 0.064, 0.004);
     t.rotateX(k * Math.PI / 4); t.translate(g.x - 0.005, g.y, g.z);
     ticks.push(painted(t, COCKPIT_PAINT.tick));
