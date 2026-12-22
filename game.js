@@ -6,6 +6,7 @@ import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, gridItems, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
 import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, fpsLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from './debug.js';
 import { edgeGaps, gapStats, gridSegments, stiltSegments, gapLine } from './groundgap.js';
+import { splitTiles } from './tiles.js';
 import { fogReach, sphereBeyond } from './fogcull.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
@@ -2654,6 +2655,29 @@ function raycastPositions(raycaster, hits) { const full = this.geometry; this.ge
 function freeCpuCopy(m) {
   const g = m.geometry; m.userData.pick = pickGeometry(g); if (!m.userData.noRay) m.raycast = raycastPositions;
   for (const [name, a] of Object.entries(g.attributes)) if (name !== 'position') { CPU_GEO.builtOther += a.array.byteLength; a.onUpload(dropArray); }
+  if (GFX.tiles && (g.index ? g.index.count : g.attributes.position.count) / 3 >= TILE_MIN) tileRoleMesh(m);
+}
+// #2200 (fps on the Tab A8): light splits a whole-map role mesh (the ground alone is 1.4 M triangles) into TILE_SIZE m tiles
+// (tiles.js), drawn as its children, so the frustum and the fog cull (fogcull.js) skip what is out of sight. The role mesh
+// keeps everything the game reads -- raycasts through its pick geometry, the digests, the visible flag and the material the
+// tiles follow -- but is never drawn: three culls a mesh by its own boundingSphere when it has one, and raycasts read the
+// geometry's. Built before the first upload, while normal/uv/colour are still on the CPU; the role mesh's copies are then
+// dropped at once, as its upload would have.
+const TILE_SIZE = 512, TILE_MIN = 50000, NEVER_DRAWN = new THREE.Sphere(new THREE.Vector3(0, -1e7, 0), 0), TILE_STATS = { roles: 0, tiles: 0 };
+function tileRoleMesh(m) {
+  const g = m.geometry, others = Object.entries(g.attributes).filter(([name]) => name !== 'position'), attrs = {};
+  for (const [name, a] of others) attrs[name] = { array: a.array, itemSize: a.itemSize };
+  for (const t of splitTiles({ position: g.attributes.position.array, index: g.index ? g.index.array : null, attrs }, TILE_SIZE)) {
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(t.position, 3).onUpload(dropArray));
+    for (const [name, a] of others) tg.setAttribute(name, new THREE.BufferAttribute(t.attrs[name], a.itemSize, a.normalized).onUpload(dropArray));
+    if (t.index) tg.setIndex(new THREE.BufferAttribute(t.index, 1).onUpload(dropArray));
+    computeBounds(tg);
+    const tile = new THREE.Mesh(tg); Object.defineProperty(tile, 'material', { get: () => m.material, set() {} });
+    tile.raycast = () => {}; tile.userData.tileOf = m; tile.receiveShadow = m.receiveShadow; tile.castShadow = m.castShadow; tile.renderOrder = m.renderOrder;
+    m.add(tile); TILE_STATS.tiles++;
+  }
+  m.boundingSphere = NEVER_DRAWN; TILE_STATS.roles++;
+  for (const [, a] of others) a.array = null;
 }
 // #1065: a role is drawn indexed when that is smaller (terrain and junction discs share ~5 corners per vertex), with
 // normal/colour as normalized bytes in 4 components (Metal wants 4-byte strides). uv and position stay Float32.
@@ -6895,7 +6919,7 @@ function digestKeys() {
   POSTAUTO.group.traverse((o) => traffic.add(o)); ATTRACT.group?.traverse((o) => traffic.add(o));   /* #2071: the menu tour's vehicles come and go like traffic */
   for (const ms of MESH_SETS) for (const set of [ms[1], ms[2]]) for (const r in set) roleLayer.set(set[r], ms);
   scene.traverse((o) => {
-    if (traffic.has(o) || keys.has(o) || !(o.geometry && o.geometry.attributes && o.geometry.attributes.position)) return;
+    if (traffic.has(o) || keys.has(o) || o.userData.tileOf || !(o.geometry && o.geometry.attributes && o.geometry.attributes.position)) return;   // #2200: a light tile draws its role mesh's own triangles
     const ms = roleLayer.get(o);
     if (!ms) { keys.set(o, digestKey(seen, o)); return; }
     for (const [r] of [...ROLE_ORDER.get(ms[0])].sort((a, b) => a[1] - b[1])) { const pair = [ms[1][r], ms[2][r]].filter(Boolean); if (!pair.length) continue; const k = digestKey(seen, pair[0]); for (const m of pair) keys.set(m, k); }
@@ -11043,6 +11067,7 @@ debugSection(() => GGRID.stats ? [gapLine(GGRID.stats)] : []);
 function setGroundGrid(on) { GGRID.on = !!on; $('debuggrid').setAttribute('aria-pressed', String(GGRID.on)); if (!GGRID.on) hideGroundGrid(); DEBUG.t = 0; try { localStorage.setItem(GGRID_STORE, GGRID.on ? '1' : '0'); } catch (e) { /* private mode: not remembered */ } }
 $('debuggrid').setAttribute('aria-pressed', String(GGRID.on));
 $('debuggrid').addEventListener('click', e => { e.stopPropagation(); setGroundGrid(!GGRID.on); e.currentTarget.blur(); });
+window.__mm.tiles = () => ({ on: !!GFX.tiles, ...TILE_STATS });   // #2200
 window.__mm.fogCull = () => ({ on: !!GFX.fogCull, hidden: FOGCULL.hidden.size, reach: FOGCULL.reach });   // #2200
 window.__mm.groundGrid = () => ({ on: GGRID.on, shown: GGRID.posts.visible, stats: GGRID.stats, edges: GGRID.posts.visible ? GGRID.edges.length : 0, segments: GGRID.grid.visible ? GGRID.grid.geometry.attributes.position.count / 2 : 0 });
 window.__mm.setGroundGrid = setGroundGrid;
