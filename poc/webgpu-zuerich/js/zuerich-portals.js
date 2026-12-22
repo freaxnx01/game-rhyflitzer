@@ -238,9 +238,11 @@ const OPEN_OVER = 0.5;   // m the closing wall of an open portal stands over the
 const NO_SHAPE = Object.freeze({ face: null, front: null, ring: null, wings: null, sill: null, batter: null });
 
 // #2123: an open portal's mouth carries the same batter a hill portal's cutting does, around its closing wall -- baked like the
-// hill portals' (the page's gradeTile reads portal.batter ?? []); a buried mouth is under the street and gets none.
-function openShape(frame, openings, heightAt, lattice) {
-  return { ...NO_SHAPE, batter: lattice ? batterOfMouth({ ...frame, openings }, heightAt, lattice) : null };
+// hill portals' (the page's gradeTile reads portal.batter ?? []); a buried mouth is under the street and gets none. A rail mouth's
+// batter clears the corridor in front of it (#2502): its points that straddle the mouth line are dropped, or the tracks bury
+// themselves in the ground the interpolated cells lift.
+function openShape(frame, openings, heightAt, lattice, kind) {
+  return { ...NO_SHAPE, batter: lattice ? batterOfMouth({ ...frame, openings }, heightAt, lattice, kind === 'rail') : null };
 }
 
 // The height from which the ground over a mouth has closed it: a road tube keeps the ground over it from KEEP.road m over its
@@ -292,7 +294,7 @@ function portalOf(id, group, heightAt, lattice) {
   const face = kind === 'rail' || buried ? null : faceAt(frame, group, lats, crown, heightAt);
   const cls = classOf(kind, buried, face);
   const { shape, groundAt } = cls === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt, lattice)
-    : { shape: cls === 'open' ? openShape(frame, openings, heightAt, lattice) : NO_SHAPE, groundAt: heightAt };
+    : { shape: cls === 'open' ? openShape(frame, openings, heightAt, lattice, kind) : NO_SHAPE, groundAt: heightAt };
   const ends = group.map((mouth, k) => ({ tunnel: mouth.tube.tunnel.id, end: mouth.end, lat: round2(lateral[k]),
     floor: round2(mouth.floor), s: shape.face === null ? 0 : faceArc(mouth.tube, mouth.end, frame, shape.face) }));
   return {
