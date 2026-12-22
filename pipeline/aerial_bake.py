@@ -170,37 +170,43 @@ def _bake_tiles(args) -> int:
 
     ids = args.ids or sorted(index["tiles"])
     for number, id_ in enumerate(ids, start=1):
+        tag = f"[{number}/{len(ids)}] {id_}"
         i, j = (int(part) for part in id_.split("_"))
         box = tile_box(i, j, grid)
         maps = [args.tiles / f"{id_}.gc.webp", args.tiles / f"{id_}.gm.png"]
         if all(path.exists() for path in maps) and not args.force:
-            print(f"[{number}/{len(ids)}] {id_}: maps are there, skipped", file=sys.stderr)
+            print(f"{tag}: maps are there, skipped", file=sys.stderr)
             index["tiles"][id_]["gnd"] = 1
             continue
         tile = json.loads((args.tiles / f"{id_}.json").read_text(encoding="utf-8"))
-        print(f"[{number}/{len(ids)}] {id_}: reading the survey years", file=sys.stderr)
-        row = bake_tile(tile, box, origin, squares_under(hrefs, lv95_box(box, origin)), areas, args.tiles,
-                        read=aerial.read_years)
-        rows[id_] = row
+        print(f"{tag}: reading the survey years", file=sys.stderr)
+        rows[id_] = row = bake_tile(tile, box, origin, squares_under(hrefs, lv95_box(box, origin)), areas,
+                                    args.tiles, read=aerial.read_years)
         if not row["years"]:
-            print(f"[{number}/{len(ids)}] {id_}: no complete survey year, no maps written", file=sys.stderr)
+            print(f"{tag}: no complete survey year, no maps written", file=sys.stderr)
             continue
         index["tiles"][id_]["gnd"] = 1
-        print(f"[{number}/{len(ids)}] {id_}: {len(row['years'])} years, {row['usable']:.0%} of the ground in the "
-              f"light, {row['agreement']:.0%} photo/OSM agreement", file=sys.stderr)
+        print(f"{tag}: {len(row['years'])} years, {row['usable']:.0%} of the ground in the light, "
+              f"{row['agreement']:.0%} photo/OSM agreement", file=sys.stderr)
 
+    _write_frame(args, index, meta, rows)
+    return 0
+
+
+def _write_frame(args, index: dict, meta: dict, rows: dict) -> None:
+    """What the run leaves beside the tile maps: the coarse map, the index and meta keys, and the report."""
     index["ground"] = {"px": MAP_PX, "materials": list(MATERIALS)}
     _write_json(args.index, index)
     if SOURCE_LINE not in meta["sources"]:
         meta["sources"].append(SOURCE_LINE)
         _write_json(args.meta, meta)
-    _write_map(args.tiles.parent / "ground-coarse.webp", coarse_map(args.tiles, grid), "WEBP", QUALITY=QUALITY)
+    _write_map(args.tiles.parent / "ground-coarse.webp", coarse_map(args.tiles, index["tile"]), "WEBP",
+               QUALITY=QUALITY)
     totals = _frame_totals(rows)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     _write_json(args.report, {"tiles": rows, "frame": totals})
     print(f"{totals['tiles']} tiles baked, {totals['usable']:.0%} of the ground in the light, "
           f"{totals['agreement']:.0%} photo/OSM agreement -> {args.report}", file=sys.stderr)
-    return 0
 
 
 def main(argv=None) -> int:
