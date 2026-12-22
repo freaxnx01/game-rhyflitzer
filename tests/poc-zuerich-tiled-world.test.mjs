@@ -343,6 +343,20 @@ test('crossings_answeredByTheView_emptyWithoutTheParameter', () => {
   assert.deepEqual(tiledWith(['1_1']).crossings.inBox(box), [], 'without the parameter nothing is drawn');
 });
 
+// #1900: the tile's street-tree sidecar rows (fetchTile's third file) reach the tile record's data
+test('addTileSteps_treeRows_reachRecordDataStreetTrees', () => {
+  const rows = [[1.5, -2.5, 12.3, 7.1, 0], [2.5, -3.5, 9.1, 5.0, 1]];
+  const view = tiledWith([]);
+  const steps = view.addTileSteps('1_1', { ...out.tiles.get('1_1'), trees: rows });
+  let step;
+  do step = steps.next(); while (!step.done);
+  assert.deepEqual(view.tile('1_1').data.streetTrees, rows);
+});
+
+test('addTileSteps_withoutTreeRows_streetTreesIsEmpty', () => {
+  assert.deepEqual(tiledWith(['1_1']).tile('1_1').data.streetTrees, []);
+});
+
 test('groundAt_withoutCuttings_isTheChainAsItWas', () => {
   const view = tiledWith(ALL_IDS);
   const random = seeded(1989);
