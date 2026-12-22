@@ -21,6 +21,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-22 13:39` Auf dem **Handy** schliesst ein Tipp **neben das Pausenmenü** das Menü und das Spiel läuft weiter, wie mit **Weiter**.
+  - en: On a **phone**, a tap **beside the pause menu** closes it and the game carries on, like **Resume**.
 - `2026-12-22 11:49` Die **Sprüche** beim Fliegen kommen nur noch **einmal pro Flug**: „Sprich mit mir, Goose!“ meldet sich nicht mehr bei jedem Nachbrenner, und der Startspruch kommt erst nach der nächsten Landung wieder.
   - en: The **sayings** while flying now come only **once per flight**: "Talk to me, Goose!" no longer pipes up on every afterburner, and the take-off saying waits for the next landing.
 - `2026-12-22 11:11` Im **Intro** kommt eine Szene, deren Modell beim ersten Mal noch geladen hat, gleich als **nächste Szene**, sobald es da ist. Bisher wartete sie eine ganze Runde, so kam das **Coupé** oft erst nach etwa 2 Minuten.
