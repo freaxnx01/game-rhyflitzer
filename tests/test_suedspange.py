@@ -140,3 +140,22 @@ def test_real_route_names_ground_and_underpass(server):
     assert through["x"] < 1150 and through["speed"] > 5 and not through["bridge"], through
     assert grass["done"] > 0 and grass["bad"] == 0, grass
     assert sorted(s["kind"] for s in signs) == ["baustelle", "baustelle", "fahrverbot", "fahrverbot"], signs
+
+
+@needs_suedspange
+def test_grass_probe_reads_the_time_layer(server):
+    """#1253: the Südspange is a modern road, drawn in the time layer. The probe finds it whatever layer is shown: the
+    main menu's tour can switch to 1952 while a test probes."""
+    with sync_playwright() as p:
+        br, page = open_page(p, server)
+        page.wait_for_function("() => window.__mm.sim && window.__mm.era && window.__mm.grassOverRoad", timeout=240000)
+        page.click("#startbtn", timeout=180000)
+        today = page.evaluate("() => window.__mm.grassOverRoad(100, 'Südspange')")
+        page.keyboard.press("Control+y")
+        page.wait_for_function("() => window.__mm.era().on", timeout=60000)
+        past = page.evaluate("() => window.__mm.grassOverRoad(100, 'Südspange')")
+        errors = page.errors
+        br.close()
+    assert errors == [], errors
+    assert today["done"] >= 60 and today["bad"] == 0, today   # measured 66 of 66 on 2026-12-22, grass 3.5 cm or more below
+    assert past["done"] == today["done"] and past["bad"] == 0, past
