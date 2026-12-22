@@ -861,6 +861,7 @@ const BAKED_KEY = BAKED ? BAKED.header.key : null;
 BAKED = null;
 window.__mm.fineBake = FINE ? FINE.stats : null;   // #2200: { baked, live } fine cells, null when the fine bake was not used
 window.__mm.openCarSel = openCarSel;   // #2492 test hook: the start screen lost its Choose-car button, tests open the picker this way
+window.__mm.renderTiles = () => renderTiles();   // #2492 test hook: a test marks the sub-row buttons locked, then asks the tiles to follow
 window.__mm.terrainPatches = () => {
   const cutKeys = [...CUT_CELLS.keys()].sort(), fitKeys = [...FIT_CELLS.keys()].sort();
   const sampleOf = (keys, map) => keys.filter((_, i) => i % 50 === 0).map((k) => Array.from(map.get(k)));
@@ -7806,6 +7807,7 @@ function setOpenGroup(name) {
 }
 // a tile click opens its sub-row alone; the open tile's click closes it (a disabled tile never fires the click)
 for (const [group, tileId] of Object.entries(TILE_BTN)) $(tileId).onclick = () => setOpenGroup(toggleGroup(OPEN_GROUP, group));
+if (window.__MENU_FLAT) setOpenGroup(null);   // the test hook shows every sub-row from the first frame, touch included
 // Esc closes the open sub-row and puts the focus back on its tile; the start screen owns Esc while its overlay is up
 function startMenuKey(e) {
   if ($('overlay').hidden || OPEN_GROUP === null || window.__MENU_FLAT || e.code !== 'Escape') return false;

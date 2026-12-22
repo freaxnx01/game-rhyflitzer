@@ -81,6 +81,23 @@ def test_mode_buttons_future_and_era_labelled_until_started(server):
     assert not errors, errors
 
 
+def test_a_new_child_gives_its_tile_a_chip(server):
+    """#2492: a group tile shows a NEW chip while any visible child carries one. The hand-traced layout hides Time travel
+    (its trips need the OSM world), so the wiring is checked on Challenges: mark a child NEW, let the tiles follow."""
+    with sync_playwright() as p:
+        b, page, errors = open_at(p, server, "2026-12-20T12:00:00")
+        page.wait_for_function("() => !document.querySelector('#startbtn').disabled", timeout=T)
+        chip = "() => document.querySelector('#challengesbtn').dataset.new || null"
+        none = page.evaluate(chip)
+        page.evaluate("() => { document.querySelector('#blitzbtn').dataset.new = 'NEW'; window.__mm.renderTiles(); }")
+        marked = page.evaluate(chip)
+        page.evaluate("() => { document.querySelector('#blitzbtn').hidden = true; window.__mm.renderTiles(); }")
+        hidden_child = page.evaluate(chip)
+        b.close()
+    assert (none, marked, hidden_child) == (None, "NEW", None), (none, marked, hidden_child)
+    assert not errors, errors
+
+
 def test_blocked_storage_shows_no_label(server):
     def block(page):
         # unreadable just for the label's own key: the store read must fail closed (no label, no uncaught error),

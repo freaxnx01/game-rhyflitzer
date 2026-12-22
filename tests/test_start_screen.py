@@ -9,14 +9,21 @@ from conftest import start_ready
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 READY = start_ready()
 T = 240000
-BAR = ["cruisebtn", "startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "erabtn", "futurebtn", "deliverybtn", "carbtn", "mpbtn"]   # #107 Delivery before Choose car; #1969 the two time trips share the #timegroup after the tutorial
-SECONDARY = ["worldbtn", "stylebtn2", "aboutbtn", "settingsbtn", "musicbtn", "reloadbtn"]   # #735 Music, #842 Settings between About and Music, #1076 Reload (hidden on the website)
+TILES = ["cruisebtn", "challengesbtn", "timebtn", "mpbtn"]   # #2492: Drive, Challenges, Time travel, With friends
+LINKS = ["tutorialbtn", "aboutbtn", "settingsbtn"]   # the text-link row under the tiles
+CHALLENGES = ["startbtn", "blitzbtn", "huntbtn", "viewbtn", "deliverybtn"]
+TIME = ["erabtn", "futurebtn"]
+ALL_BUTTONS = TILES + CHALLENGES + TIME   # every button that lights the hover text slot (#2070)
 
 
-def boot(p, server, viewport=(1280, 720), touch=False, query="", locale="en-US"):
+def boot(p, server, viewport=(1280, 720), touch=False, query="", locale="en-US", flat=False):
+    """flat=False shows the real menu (sub-rows closed until a tile opens one); flat=True keeps the conftest hook's
+    open sub-rows (window.__MENU_FLAT, tests/menu_flat.py) for the tests that click a mode button directly."""
     b = p.chromium.launch(args=ARGS)
     ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, has_touch=touch, locale=locale)
     page = ctx.new_page()
+    if not flat:
+        page.add_init_script("window.__MENU_FLAT = false;")   # a page script runs after the context's, so it wins
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
@@ -29,32 +36,143 @@ def ids(page, sel):
     return page.evaluate(f"() => [...document.querySelectorAll('{sel}')].map(e => e.id)")
 
 
-def test_bar_order_focus_order_and_enter_starts(server):
-    """The steel bar is 7 + the time travel pair + 2 buttons in wireframe order (#107 added Delivery; #1969 the pair sits in #timegroup), Tab walks it, Enter on the focused button starts."""
+def test_tiles_order_focus_order_and_enter_starts(server):
+    """#2492: four tiles in wireframe order, then the text-link row; Tab walks them, Enter on a sub-row mode starts it."""
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
-        bar = ids(page, "#overlay .bar .row:not(.secondary) > button")
-        secondary = ids(page, "#overlay .bar .row.secondary > button")
+        tiles = ids(page, "#overlay .tiles > button")
+        links = ids(page, "#overlay .links > button")
         first = page.evaluate("() => document.activeElement.id")
         order = []
-        for _ in range(10):
+        for _ in range(6):
             page.keyboard.press("Tab")
             order.append(page.evaluate("() => document.activeElement.id"))
+        page.click("#challengesbtn")
         page.focus("#startbtn")
         page.keyboard.press("Enter")
         page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
         b.close()
-    assert bar == BAR, bar
-    assert secondary == SECONDARY, secondary
+    assert tiles == TILES, tiles
+    assert links == LINKS, links
     assert first == "cruisebtn"
-    assert order == ["startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "erabtn", "futurebtn", "deliverybtn", "carbtn", "mpbtn"], order
+    assert order == ["challengesbtn", "timebtn", "mpbtn", "tutorialbtn", "aboutbtn", "settingsbtn"], order
+    assert errors == []
+
+
+def sub_state(page):
+    return page.evaluate("""() => ({ challenges: !document.getElementById('sub-challenges').hidden, time: !document.getElementById('sub-time').hidden,
+        cExp: document.getElementById('challengesbtn').getAttribute('aria-expanded'), tExp: document.getElementById('timebtn').getAttribute('aria-expanded') })""")
+
+
+def test_tiles_open_and_close_their_sub_rows(server):
+    """One sub-row open at a time, aria-expanded follows, a second click on the open tile closes it."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        closed = sub_state(page)
+        page.click("#challengesbtn")
+        challenges = sub_state(page)
+        page.click("#timebtn")
+        time = sub_state(page)
+        page.click("#timebtn")
+        again = sub_state(page)
+        b.close()
+    assert closed == {"challenges": False, "time": False, "cExp": "false", "tExp": "false"}, closed
+    assert challenges == {"challenges": True, "time": False, "cExp": "true", "tExp": "false"}, challenges
+    assert time == {"challenges": False, "time": True, "cExp": "false", "tExp": "true"}, time
+    assert again == closed, again
+    assert errors == []
+
+
+def test_escape_closes_the_open_sub_row_and_refocuses_the_tile(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.click("#challengesbtn")
+        page.focus("#blitzbtn")
+        page.keyboard.press("Escape")
+        got = page.evaluate("() => ({ focus: document.activeElement.id, open: !document.getElementById('sub-challenges').hidden })")
+        b.close()
+    assert got == {"focus": "challengesbtn", "open": False}, got
+    assert errors == []
+
+
+def test_start_mode_in_subrow_opens_it_and_focuses_it(server):
+    """?mode=blitz: Blitz lives in Challenges, so that sub-row opens and the button takes the focus, as before the tiles."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, query="?mode=blitz")
+        got = page.evaluate("() => ({ focus: document.activeElement.id, open: !document.getElementById('sub-challenges').hidden, other: !document.getElementById('sub-time').hidden })")
+        b.close()
+    assert got == {"focus": "blitzbtn", "open": True, "other": False}, got
+    assert errors == []
+
+
+def test_locked_tile_is_disabled_with_tooltip(server):
+    """A tile whose visible children are all disabled is disabled itself, shows the first child's tooltip and never opens;
+    one enabled child makes it usable again. The logic is in menugroups.test.mjs, this is the wiring."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.evaluate("() => document.activeElement.blur()")
+        page.click("#timebtn")   # the preselected mode's sub-row is open at boot; swap to Time travel so Challenges is closed
+        page.evaluate("""() => { for (const id of ['startbtn', 'blitzbtn', 'huntbtn', 'viewbtn', 'deliverybtn']) { const el = document.getElementById(id); el.disabled = true; el.title = 'Wait for the world'; }
+            window.__mm.renderTiles(); }""")
+        locked = page.evaluate("() => ({ disabled: document.getElementById('challengesbtn').disabled, title: document.getElementById('challengesbtn').title, cruise: document.getElementById('cruisebtn').disabled })")
+        page.click("#challengesbtn", force=True)
+        opened = sub_state(page)["challenges"]
+        page.evaluate("() => { document.getElementById('blitzbtn').disabled = false; window.__mm.renderTiles(); }")
+        freed = page.evaluate("() => document.getElementById('challengesbtn').disabled")
+        b.close()
+    assert locked == {"disabled": True, "title": "Wait for the world", "cruise": False}, locked
+    assert opened is False, "a disabled tile must not open its sub-row"
+    assert freed is False
+    assert errors == []
+
+
+def test_first_visit_glows_first_steps(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, query="?firstvisit=1")
+        got = page.evaluate("() => ({ focus: document.activeElement.id, glow: document.getElementById('tutorialbtn').classList.contains('first'), text: document.getElementById('tutorialbtn').textContent })")
+        b.close()
+    assert got == {"focus": "tutorialbtn", "glow": True, "text": "First steps"}, got
+    assert errors == []
+
+
+def test_attribution_link_opens_about_on_sources(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        visible = page.is_visible("#credit")
+        page.click("#credit")
+        got = page.evaluate("() => ({ about: !document.getElementById('about').hidden, sources: document.getElementById('abouttab-sources').getAttribute('aria-selected') })")
+        b.close()
+    assert visible and got == {"about": True, "sources": "true"}, got
+    assert errors == []
+
+
+def test_edition_plate_opens_worlds(server):
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        label = page.get_attribute("#editionbtn", "aria-label")
+        page.click("#editionbtn")
+        page.wait_for_function("() => !document.querySelector('#worlds').hidden", timeout=T)
+        b.close()
+    assert label == "Choose world", label
+    assert errors == []
+
+
+def test_removed_controls_are_gone(server):
+    gone = ["carbtn", "worldbtn", "ytbtn", "stylebtn2", "musicbtn", "reloadbtn", "sources", "timegroup", "cartag", "subversion"]
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        found = page.evaluate("(gone) => gone.filter(i => document.getElementById(i))", gone)
+        blurb = page.evaluate("() => getComputedStyle(document.getElementById('blurb')).position")
+        b.close()
+    assert found == [], found
+    assert blurb == "absolute", blurb   # sr-only: in the DOM for the tests and screen readers, not on screen
     assert errors == []
 
 
 def test_mode_text_follows_focus_and_remembers_the_last_mode(server):
     """One slot, three modes: hover and focus swap the text, blur reverts to the focused or last played mode."""
     with sync_playwright() as p:
-        b, page, errors = boot(p, server, query="?mode=trial")   # #551: a trial stays the default here
+        b, page, errors = boot(p, server, query="?mode=trial", flat=True)   # #551: a trial stays the default here
         trial = page.text_content("#ovtext")
         page.hover("#blitzbtn")
         blitz = page.text_content("#ovtext")
@@ -62,8 +180,8 @@ def test_mode_text_follows_focus_and_remembers_the_last_mode(server):
         back = page.text_content("#ovtext")
         page.focus("#huntbtn")
         hunt = page.text_content("#ovtext")
-        page.focus("#carbtn")
-        after_car = page.text_content("#ovtext")
+        page.focus("#mpbtn")
+        after_friends = page.text_content("#ovtext")
         live = page.get_attribute("#ovtext", "aria-live")
         page.click("#blitzbtn", no_wait_after=True)
         page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
@@ -77,7 +195,7 @@ def test_mode_text_follows_focus_and_remembers_the_last_mode(server):
     assert "90 seconds" in blitz, blitz
     assert back == trial
     assert "presents" in hunt, hunt
-    assert "No clock" in after_car                  # 4 CAR has no mode text of its own, so the slot falls back to the last played mode -- nothing stored, so cruise (#551)
+    assert "room code" in after_friends, after_friends   # #2492: the With friends tile carries its own one-line text
     assert live == "polite"
     assert stored == "blitz"
     assert default["mode"] == "blitz" and "90 seconds" in default["text"], default
@@ -87,7 +205,7 @@ def test_mode_text_follows_focus_and_remembers_the_last_mode(server):
 def test_result_view_sits_in_the_slot_and_start_reads_again(server):
     """After a race the result renders inside the slot, the played mode's button reads Again, the HUD stays hidden."""
     with sync_playwright() as p:
-        b, page, errors = boot(p, server)
+        b, page, errors = boot(p, server, flat=True)
         page.click("#startbtn")
         page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
         page.evaluate("() => window.__mm.finishNow()")
@@ -104,10 +222,10 @@ def test_result_view_sits_in_the_slot_and_start_reads_again(server):
 
 
 def test_worlds_dialog_selects_then_drives_and_esc_returns_focus(server):
-    """Rows select (no reload), arrows move the selection, Esc goes back to #worldbtn, DRIVE HERE reloads."""
+    """Rows select (no reload), arrows move the selection, Esc goes back to the Edition plate, DRIVE HERE reloads."""
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
-        page.click("#worldbtn")
+        page.click("#editionbtn")
         page.wait_for_function("() => !document.querySelector('#worlds').hidden", timeout=T)
         opened = page.evaluate("""() => ({ dialog: !document.querySelector('#worlds').hidden, overlay: document.querySelector('#overlay').hidden,
             role: document.querySelector('#worlds').getAttribute('role'), modal: document.querySelector('#worlds').getAttribute('aria-modal'),
@@ -120,7 +238,7 @@ def test_worlds_dialog_selects_then_drives_and_esc_returns_focus(server):
             name: document.querySelector('#wpname').textContent, url: location.search })""")
         page.keyboard.press("Escape")
         closed = page.evaluate("() => ({ dialog: document.querySelector('#worlds').hidden, overlay: document.querySelector('#overlay').hidden, focus: document.activeElement.id })")
-        page.click("#worldbtn")
+        page.click("#editionbtn")
         page.wait_for_function("() => !document.querySelector('#worlds').hidden", timeout=T)
         page.click("#region-ehrendingen")
         page.click("#drivebtn", no_wait_after=True)
@@ -131,18 +249,20 @@ def test_worlds_dialog_selects_then_drives_and_esc_returns_focus(server):
     assert moved["sel"] == {"kind": "region", "id": "ehrendingen"}, moved
     assert moved["pressed"] == ["false", "true"], moved
     assert moved["name"] == "Ehrendingen" and moved["url"] == "", moved   # selecting never reloads
-    assert closed == {"dialog": True, "overlay": False, "focus": "worldbtn"}, closed
+    assert closed == {"dialog": True, "overlay": False, "focus": "editionbtn"}, closed
     assert errors == []
 
 
 def test_phone_layout_and_screenshots(server, tmp_path):
-    """390x844 coarse pointer: 2x2 primary grid, WORLD + YouTube fill one row, sticky bar, no sticker, nothing focused.
-    Hochrhein shows no sticker on the desktop either: its line is the Holzbrücke toast in the game now."""
+    """390x844 coarse pointer: the four tiles form a 2x2 grid, the sub-row wraps above it, no horizontal scroll, sticky bar, no sticker,
+    nothing focused. Hochrhein shows no sticker on the desktop either: its line is the Holzbrücke toast in the game now."""
     with sync_playwright() as p:
         b, page, errors = boot(p, server, viewport=(390, 844), touch=True)
+        page.tap("#challengesbtn")
         got = page.evaluate("""() => { const r = (i) => document.getElementById(i).getBoundingClientRect();
-            const s = r('startbtn'), bl = r('blitzbtn'), h = r('huntbtn'), w = r('worldbtn'), yt = r('ytbtn'), bar = document.querySelector('#overlay .bar').getBoundingClientRect();
-            return { sameRow: Math.abs(s.top - bl.top) < 2, below: h.top > s.bottom - 1, worldFull: Math.abs(w.top - yt.top) < 2 && w.width + yt.width > innerWidth * 0.8,
+            const c = r('cruisebtn'), ch = r('challengesbtn'), t = r('timebtn'), m = r('mpbtn'), sub = r('sub-challenges'), bar = document.querySelector('#overlay .bar').getBoundingClientRect();
+            return { rowOne: Math.abs(c.top - ch.top) < 6,   /* the open tile sits pressed, a few px lower */
+                      rowTwo: Math.abs(t.top - m.top) < 6, twoRows: t.top > c.bottom - 1, subAbove: sub.bottom <= c.top + 1,
                      barInside: bar.bottom <= innerHeight + 1, noHScroll: document.documentElement.scrollWidth <= innerWidth,
                      sticker: getComputedStyle(document.getElementById('sticker')).display, focus: document.activeElement.id || document.activeElement.tagName.toLowerCase(),
                      sticky: getComputedStyle(document.querySelector('#overlay .bar')).position }; }""")
@@ -156,10 +276,10 @@ def test_phone_layout_and_screenshots(server, tmp_path):
                      edition: document.getElementById('edition').textContent, car: !!document.getElementById('cartag'), sub: !!document.querySelector('#overlay .start .sub') }; }""")
         b2.close()
     print("screenshots:", tmp_path)
-    assert got["sameRow"] and got["below"] and got["worldFull"], got
+    assert got["rowOne"] and got["rowTwo"] and got["twoRows"] and got["subAbove"], got
     assert got["barInside"] and got["noHScroll"] and got["sticky"] == "sticky", got
     assert got["sticker"] == "none", got
-    assert got["focus"] == "body", got            # touch: nothing focused, the slot shows the last mode
+    assert got["focus"] == "challengesbtn", got   # touch focuses nothing by itself; the tap on the tile did
     assert desk["barInside"] and desk["logoInside"] and desk["noHScroll"], desk
     assert desk["sticker"] == "none", desk         # the Hochrhein joke moved from the menu sticker to the Holzbrücke toast
     assert desk["edition"] == "Hochrhein Edition", desk
@@ -198,34 +318,10 @@ def test_phone_menu_opens_scrolled_to_the_end_so_the_slot_shows_above_the_bar(se
             bar = document.querySelector('#overlay .bar').getBoundingClientRect();
             return { scrollable: o.scrollHeight > o.clientHeight, gap: o.scrollHeight - o.clientHeight - o.scrollTop, textBottom: text.bottom, barTop: bar.top }; }""")
         b.close()
-    assert got["scrollable"], got                  # the screen is short enough to need the fix
-    assert got["gap"] <= 1, got                    # scrolled to the end
+    # #2492: the four-tile menu fits a 664 px phone without scrolling (scrollable stays allowed on shorter screens)
+    assert got["gap"] <= 1, got                    # scrolled to the end, or nothing to scroll
     assert got["textBottom"] <= got["barTop"] + 1, got   # the mode text is not hidden behind the bar
     assert errors == []
-
-
-def test_youtube_link_sits_in_the_bar_without_making_the_phone_bar_taller(server):
-    """The freax.games YouTube channel is one tap from the start menu (the NFZ article names only rhyflitzer.ch). On a phone it
-    shares the World row, so the sticky bar keeps its height and #1071's scrolled-to-the-end menu still shows the slot."""
-    probe = """() => { const a = document.getElementById('ytbtn'), r = a.getBoundingClientRect(), w = document.getElementById('worldbtn').getBoundingClientRect(),
-        s = document.querySelector('#overlay .bar .row.secondary').getBoundingClientRect(), t = document.getElementById('ovtext').getBoundingClientRect(),
-        bar = document.querySelector('#overlay .bar').getBoundingClientRect();
-        return { inBar: !!a.closest('#overlay .bar .row.secondary'), href: a.href, target: a.target, rel: a.rel, title: a.title, w: r.width, h: r.height,
-            sameRowAsWorld: Math.abs(r.top - w.top) < 1, secH: s.height, textBottom: t.bottom, barTop: bar.top, right: r.right, vw: innerWidth }; }"""
-    with sync_playwright() as p:
-        b, page, errors = boot(p, server)
-        desk = page.evaluate(probe)
-        b.close()
-        b, page, errors2 = boot(p, server, viewport=(390, 664), touch=True)
-        phone = page.evaluate(probe)
-        b.close()
-    assert desk["inBar"] and desk["href"] == "https://www.youtube.com/@freax-games", desk
-    assert desk["target"] == "_blank" and "noopener" in desk["rel"] and desk["title"], desk
-    assert desk["w"] > 0 and desk["h"] > 0, desk
-    assert phone["sameRowAsWorld"] and phone["right"] <= phone["vw"], phone
-    assert phone["secH"] <= 88, phone                     # two rows, as before the link
-    assert phone["textBottom"] <= phone["barTop"] + 1, phone
-    assert errors == [] and errors2 == []
 
 
 @pytest.mark.parametrize("locale", ["en-US", "de-CH"])
@@ -249,34 +345,13 @@ def test_menu_bar_stays_under_the_loading_intro(server, locale):
             const inBar = (x, y) => !!document.elementFromPoint(x, y)?.closest('#overlay .bar');
             const centre = sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
             return {
+                tiles: inBar(...centre('#cruisebtn')),
                 era: inBar(...centre('#erabtn')),
                 future: inBar(...centre('#futurebtn')),
-                music: inBar(...centre('#musicbtn .sw-track')),
             };
         }""")
         b.close()
-    assert got == {"era": False, "future": False, "music": False}, got
-    assert errors == []
-
-
-@pytest.mark.parametrize("locale", ["en-US", "de-CH"])
-def test_timegroup_pair_shares_the_first_rows_baseline(server, locale):
-    """#2261: the ZEITREISE/Time travel label above #timegroup used to grow the pair taller than the other first-row
-    buttons, so the row's shared cross size grew with it and 1952/Future hung ~20px below HERUMFAHREN and friends.
-    #2288 then dropped the visible label outright, so there is nothing left to float above the pair and push it down;
-    1952 and Future's bottom edge still matches the row's other buttons, and the group keeps an accessible name."""
-    with sync_playwright() as p:
-        b, page, errors = boot(p, server, viewport=(1920, 1080), locale=locale)
-        got = page.evaluate("""() => {
-            const cruise = document.getElementById('cruisebtn').getBoundingClientRect().bottom;
-            const pair = [...document.querySelectorAll('#timegroup .btn')].map(el => el.getBoundingClientRect().bottom);
-            return { cruise, pair, timelblGone: document.getElementById('timelbl') === null, ariaLabel: document.getElementById('timegroup').getAttribute('aria-label') };
-        }""")
-        b.close()
-    assert all(abs(bottom - got["cruise"]) < 1 for bottom in got["pair"]), got
-    assert got["timelblGone"], got                  # #2288: the visible label is gone
-    expected = "Zeitreise" if locale == "de-CH" else "Time travel"
-    assert got["ariaLabel"] == expected, got        # ...but screen readers still get an accessible name
+    assert got == {"tiles": False, "era": False, "future": False}, got
     assert errors == []
 
 
@@ -287,9 +362,9 @@ def test_hover_text_slot_keeps_its_height(server, locale, viewport):
     moved across it. The slot now reserves the height of its tallest text (current language, current slot width), so
     hovering or focusing any bar button leaves #ovtext's height and the bar's top edge unchanged."""
     with sync_playwright() as p:
-        b, page, errors = boot(p, server, viewport=viewport, locale=locale)
+        b, page, errors = boot(p, server, viewport=viewport, locale=locale, flat=True)
         heights, bar_tops = [], []
-        for btn_id in BAR:
+        for btn_id in ALL_BUTTONS:
             if page.is_hidden(f"#{btn_id}"):
                 continue
             page.hover(f"#{btn_id}")

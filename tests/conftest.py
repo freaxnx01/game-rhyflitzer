@@ -12,6 +12,7 @@ import context_loss
 import fixture_server
 import gpu_browser
 import hermetic_api
+import menu_flat
 import mute_audio
 import visual_runs
 
@@ -57,8 +58,8 @@ def _install_gpu_hook(config):
 
 def _install_api_hook():
     API_HOOK["new_context"], API_HOOK["new_page"] = Browser.new_context, Browser.new_page
-    Browser.new_context = hermetic_api.hermetic_new_context(Browser.new_context)
-    Browser.new_page = hermetic_api.hermetic_new_page(Browser.new_page)
+    Browser.new_context = menu_flat.flat_new_context(hermetic_api.hermetic_new_context(Browser.new_context))   # #2492: the start menu's sub-rows stay open for every test
+    Browser.new_page = menu_flat.flat_new_page(hermetic_api.hermetic_new_page(Browser.new_page))
 
 
 def _remove_api_hook():
