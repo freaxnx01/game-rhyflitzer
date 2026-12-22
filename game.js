@@ -82,7 +82,7 @@ import { buildWheel, setWheelAngle, ferrisTriangles, setWheelLights, buildFirewo
 import { RIDE as RIDE_CFG, toWheel, fromWheel, rideIdle, rideBegin, rideStep, rideAngle, rideFeet, rideAction, lowestGondola, gondolaPose, eyeShift, clockOffset } from './ferrisride.js';   // #516
 import { SPOKE, spokeFrame, spokeAt, belowLevelAt, ringColliders, ringCeilingAt, ringSpawn, spokeSigns, RING, EXIT, spokeColour, darkAlphaAt, bandAlphaAt, spokeDarkAt, ringNumberSign, RING2_STYLE } from './underground.js';
 import { translate } from './strings.js';
-import { pickSaying, sayingDue, SAYING_RULES } from './sayings.js';   // #2139: take-off/departure sayings
+import { pickSaying, sayingDue, sayingOpen, SAYING_RULES } from './sayings.js';   // #2139: take-off/departure sayings
 import { altitudeAsl, formatAltitude } from './altitude.js';   // #539: y plus the terrain's base, m ü. M.
 import { esc } from './escape.js';
 import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose, parkedCarOf, DEFAULT_CHOICE } from './carselect.js';
@@ -5212,6 +5212,13 @@ function openTouchMenu() {
 document.getElementById('tMenu').addEventListener('click', () => { if (document.getElementById('tMenuList').hidden) openTouchMenu(); else closeTouchMenu(); });
 document.getElementById('tMenuList').addEventListener('click', (e) => { const b = e.target.closest('button[data-cmd]'); if (!b) return; closeTouchMenu(); pressKey(b.dataset.cmd); });
 let touchSig = '';   // #880: the phone controls are rewritten only when what they show changes, not 60 times a second
+// #1091: the ▲ / ▼ buttons mean per context what the key bar names there -- jump on foot, climb / sink in the heli,
+// steam / brake in the loco, and the car's (and the plane's, #1430) gas / brake pair otherwise
+function touchLabels(ctx, onFoot) {
+  if (ctx === 'heli') return { g: 'barClimb', b: 'barSink' };
+  if (ctx === 'train') return { g: 'barSteam', b: 'barBrake' };
+  return { g: onFoot ? 'barJumpUp' : 'accelerate', b: 'brake' };
+}
 function stepTouch(ctx, act) {
   const ride = cableAboard();
   const sig = `${ctx}|${act}|${FOOT.on}|${ride}|${window.GG_LANG}`;
@@ -5219,7 +5226,9 @@ function stepTouch(ctx, act) {
   touchSig = sig;
   $('touch').dataset.ctx = ride ? 'cable' : ctx;   // #1478: aboard the cabin, the ride set -- look by dragging, pause on #pausebtn
   $('tE').hidden = !act; if (act) $('tE').textContent = tr(contextLabel(act));
-  $('tG').textContent = FOOT.on ? '⤒' : '▲'; $('tG').setAttribute('aria-label', tr(FOOT.on ? 'barJumpUp' : 'accelerate'));
+  const label = touchLabels(ride ? 'car' : ctx, FOOT.on);
+  $('tG').textContent = FOOT.on ? '⤒' : '▲'; $('tG').setAttribute('aria-label', tr(label.g));
+  $('tB').setAttribute('aria-label', tr(label.b));
 }
 window.__mm.touch = () => { stepTouch(controlContext(), contextAction()); return { ...touch, ctx: $('touch').dataset.ctx }; };   // steps first, like __mm.keybar: a headless renderer draws under 1 fps
 function toggleStyle() { applyStyle(styleKey === 'original' ? 'smooth' : 'original'); }
@@ -6227,7 +6236,7 @@ function finishTurn() {
 }
 function stepTrainMode(dt) {
   if (TRAIN.turn) { stepTurn(dt); const c = chuffEmit(TRAIN.acc, 0, dt); TRAIN.acc = c.acc; for (let i = 0; i < c.n; i++) emitTrainPuff(); return; }   // #496: W/S do nothing while turning
-  const vBefore = TRAIN.st.v, r = stepTrain(TRAIN.st, trainInput(keys), TRAIN.graph, dt, TRAIN_CFG, trainObstacles()), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
+  const vBefore = TRAIN.st.v, r = stepTrain(TRAIN.st, trainInput(keys, touch), TRAIN.graph, dt, TRAIN_CFG, trainObstacles()), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
   if (Math.abs(vBefore) < 0.5 && Math.abs(r.state.v) >= 0.5) say('locoDeparture');   // #2139: the speed crossing 0.5 m/s upward from rest
   if (r.state.edge !== TRAIN.st.edge) TRAIN.trail = [...(TRAIN.trail || []), r.state.edge].slice(-8);   // the last edges driven, for the tests
   for (const ev of r.events) {
@@ -7400,19 +7409,22 @@ function gameToastShown() { const t = $('toast'); return t.classList.contains('s
 function radioShow(text) { $('toast').classList.remove('big'); $('toast').classList.add('radio'); $('toast').textContent = text; showToast(RADIO_SHOW_S); }   // #735: no HUD widget of its own; any later toast replaces it
 window.__mm.toast = () => ({ text: $('toast').textContent, shown: $('toast').classList.contains('show'), left: toastT });
 const SAYING_LAST = {};   // occasion -> { at, index }
+const FLIGHT_SAID = new Set();   // the perFlight occasions said since the stand or the last touchdown
 // #2139: shows one saying of the occasion as a toast; true when it showed one, so `say(x) || toast(tr(old))` falls back
 function say(occasion) {
   const rules = SAYING_RULES[occasion], last = SAYING_LAST[occasion];
   if (!rules || (rules.solo && (NET.session || STUDIO.run))) return false;
   const now = performance.now();
-  if (!sayingDue(rules, last ? last.at : null, now)) return false;
+  if (!sayingOpen(occasion, rules, FLIGHT_SAID) || !sayingDue(rules, last ? last.at : null, now)) return false;
   const pick = pickSaying(occasion, window.GG_LANG, Math.random, last ? last.index : -1);
   if (!pick) return false;
   SAYING_LAST[occasion] = { at: now, index: pick.index };
+  if (rules.perFlight) FLIGHT_SAID.add(occasion);
   toast(pick.text, TOAST_S.event);
   return true;
 }
 window.__mm.say = say;
+window.__mm.sayCooldownsReset = () => { for (const k in SAYING_LAST) delete SAYING_LAST[k]; };   // test hook: the cooldowns only, the flight's said set stays
 function fadeToast(dt) { if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); } }   // also while paused (review of #90)
 // #167: a generated world without a race has no checkpoints to drive: the surprise hunt is its only run
 const RACELESS = !!REGION.generated && !REGION.race;
@@ -9738,7 +9750,7 @@ function planeStartPose() {
   if (PLANE.kind === 'cub') return endPose(RUNWAY, end);
   return WIND.cur?.speed > 0 ? endPose(RUNWAY, end, JET_INSET) : flyer().stand;
 }
-function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
+function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; FLIGHT_SAID.clear(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
 function boardPlane(kind = 'cub') {
@@ -9800,6 +9812,7 @@ function stepPlaneMode(dt) {
     if (PLANE.last === 'hard') toast(tr('planeHard'));   // #2139: the Cub's good landing says something, the Venom keeps the old toast
     else if (PLANE.kind === 'cub') say('cubLanding') || toast(tr('planeLanded'));
     else toast(tr('planeLanded'));
+    FLIGHT_SAID.clear();   // a touchdown ends the flight: the next lift-off may say its sayings again
   }
   const airBefore = PLANE.airT;
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;

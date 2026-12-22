@@ -13,10 +13,14 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-22 12:41` Die **Einschnitte** enden überall sanft im Boden statt mit einer Stufe: die Bank hinter der Mauer hebt sich an jedem freien Ende über 12 m aus dem Boden, auch auf kurzen Stücken, die über ihre halbe Länge ansteigen. Enden an **Tunnel**, Haus oder Seitenstrasse bleiben wie sie waren, und die **Patrouille** meldet eine Stufe steiler als 1:1.
+  - en: The **cuttings** everywhere now end fading into the ground instead of with a step: the bench behind the wall rises over 12 m at every free end, on short pieces too, which fade over half their length. Ends against a **tunnel**, a house or a side street stay as they were, and the **patrol** reports a step steeper than 1:1.
 - `2026-12-21 17:54` Die **Fussgängerstreifen** sind im **Sonnenlicht** jetzt kräftig gelb statt blass buttergelb, und im Schatten bleiben sie gelb statt grünlich.
   - en: The **pedestrian crossings** are now a strong yellow in **sunlight** instead of a pale butter yellow, and in the shade they stay yellow instead of turning greenish.
 - `2026-12-21 15:27` Die **Fussgängerstreifen** sind jetzt **gelb** wie in der Schweiz, und sie liegen auf der gezeichneten Fahrbahn: am Brückenkopf der **Rudolf-Brun-Brücke** auf dem Deck statt unsichtbar darunter, an Kreuzungen ganz statt zerstückelt.
   - en: The **pedestrian crossings** are now **yellow**, as in Switzerland, and they lie on the drawn carriageway: at the **Rudolf-Brun-Brücke** bridgehead on the deck instead of hidden under it, at junctions whole instead of cut up.
+- `2026-12-21 00:37` An der **Milchbuck-Rampe** ist die **Kante** vor dem Einschnitt des linken Portals jetzt eine glatte **Böschung**, und zwischen den beiden Portalen liegt das Gelände geschlossen an, ohne Stufen und Splitter; auch die Stützmauer der Strasse steigt an ihrem Ende sanft aus dem Boden statt auf einen Sprung.
+  - en: At the **Milchbuck ramp** the **crest** in front of the left portal's cutting is now a smooth **bank**, and the ground between the two portals lies closed, without steps or shards; the retaining wall of the street also rises gently out of the ground at its end instead of jumping up.
 - `2026-12-21 00:04` Das **verglaste Bürohaus am Milchbuck** steht nicht mehr auf der **falschen Seite der Tunnelröhre** in der Luft: Über der Röhre ruht jeder Wandfuss auf deren **Oberkante**, daneben wieder auf dem **Gelände** — der **dunkle Spalt** unter der Wand ist weg.
   - en: The **glazed office building at Milchbuck** no longer floats on the **far side of the tunnel tube**: over the tube every wall foot rests on its **drawn top**, beside it on the **terrain** again — the **dark gap** under the wall is gone.
 - `2026-12-15 19:23` Tiefliegende Strassen wie die **Tunnelstrasse** laufen jetzt zwischen **Stützmauern**, oben ist das Gelände eben; das Auto fährt nicht mehr die Böschung hinauf, und Laternen stehen nicht mehr am Hang.

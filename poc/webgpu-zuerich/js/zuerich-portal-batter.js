@@ -4,7 +4,14 @@
 // 1.3 m within one metre). Here the grid points around each wing are filled up to a batter no steeper than BATTER.slope from the
 // higher ground around them: baked into data/portals.json per hill portal (`batter`, the grid points it raises) by
 // tools/portals.mjs, and written into a tile's heights when it is loaded (gradeTile), so the drawn ground, the car's ground and
-// the wing walls' coping all read the same graded heights. Pure: no three.js, no DOM.
+// the wing walls' coping all read the same graded heights. #2123: the batter holds in front of the cutting too (BATTER.apron),
+// where the crest towards the street used to fray into pieces, and around the mouth of an open portal (batterOfMouth), whose
+// closing wall used to stand against the raw hillside. Pure: no three.js, no DOM.
+// zuerich-portals.js reads batterOf/batterOfMouth/gradedHeightAt back from here and itself cycles with zuerich-tunnels.js,
+// so the three modules stand in one import cycle; every call across it happens inside a function body, never while a module
+// is loading, so the cycle resolves.
+
+import { PORTAL, toWorld, toLocal } from './zuerich-portals.js';
 
 export const BATTER = Object.freeze({
   // m per m between two grid points: a 4 m triangle over such points rises at most slope * sqrt(2) = 0.99 m per m in any direction
@@ -12,7 +19,9 @@ export const BATTER = Object.freeze({
   // m either side of a wing's line, and past its ends, the ground is held to that slope: every 4 m triangle that reaches the ground
   // one metre beside a wing (up to 5.7 m across) has all its corners inside
   core: 7,
-  fade: 3,      // m over which the graded ground fades back into the ground as it is
+  fade: 7,      // m over which the graded ground fades back into the ground as it is (#2123: wide enough that the blend itself stays under 1:1)
+  apron: 12,    // m in front of the cutting's front edge the ground is held to that slope too (#2123, the crest towards the street)
+  mouth: 28,    // m into the hill an open portal's mouth batter reaches (#2123: the road's cutting runs beside the mouth far past core)
   reach: 20     // m around a grid point the higher ground it is filled up from is looked for
 });
 
@@ -28,16 +37,41 @@ function offsetFrom(a, b, x, z) {
   return { across, past: Math.max(0, -along, along - length) };
 }
 
-// 1 within BATTER.core of the line, fading to 0 over BATTER.fade.
-const fadeAt = (distance) => Math.max(0, Math.min(1, (BATTER.core + BATTER.fade - distance) / BATTER.fade));
+// 1 within `reach` m, fading to 0 over BATTER.fade.
+const fadeFrom = (distance, reach) => Math.max(0, Math.min(1, (reach + BATTER.fade - distance) / BATTER.fade));
 
-// How much of the batter a point takes: the most either wing gives it.
+// 1 within BATTER.core of the line, fading to 0 over BATTER.fade.
+const fadeAt = (distance) => fadeFrom(distance, BATTER.core);
+
+// How much of the batter a point takes: the most the two wings and the front apron give it.
 function weightAt(ring, x, z) {
+  return Math.max(wingsWeightAt(ring, x, z), apronAt(ring, x, z));
+}
+
+// The two wings' share of it, without the apron.
+function wingsWeightAt(ring, x, z) {
   const [faceLeft, faceRight, frontRight, frontLeft] = ring;
-  return Math.max(...[[faceLeft, frontLeft], [faceRight, frontRight]].map(([a, b]) => {
-    const { across, past } = offsetFrom(a, b, x, z);
-    return fadeAt(across) * fadeAt(past);
-  }));
+  return Math.max(wingAt(faceLeft, frontLeft, x, z), wingAt(faceRight, frontRight, x, z));
+}
+
+// 1 within BATTER.core of a wing's line, fading over BATTER.fade past its ends.
+function wingAt(a, b, x, z) {
+  const { across, past } = offsetFrom(a, b, x, z);
+  return fadeAt(across) * fadeAt(past);
+}
+
+// 1 within BATTER.apron m in front of the front edge line, fading over BATTER.fade, held across the wings' width plus BATTER.core
+// past their ends (#2123: the crest a cutting leaves where the ground falls towards the street gets the same batter the wings
+// have). Only out from the line: inside the cutting the ground is the cut's own.
+function apronAt(ring, x, z) {
+  const [faceLeft, faceRight, frontRight, frontLeft] = ring;
+  const [mx, mz] = [(faceLeft[0] + faceRight[0]) / 2, (faceLeft[1] + faceRight[1]) / 2];
+  const [fx, fz] = [(frontLeft[0] + frontRight[0]) / 2, (frontLeft[1] + frontRight[1]) / 2];
+  const out = Math.hypot(fx - mx, fz - mz) || 1;
+  const inFront = ((x - fx) * (fx - mx) + (z - fz) * (fz - mz)) / out;
+  if (inFront < 0) return 0;
+  const { past } = offsetFrom(frontLeft, frontRight, x, z);
+  return fadeFrom(inFront, BATTER.apron) * fadeAt(past);
 }
 
 // The ground at grid point (x, z) filled up to BATTER.slope from the higher ground within BATTER.reach: the highest of the grid
@@ -59,10 +93,11 @@ function filledAt(heightAt, lattice, x, z) {
 /**
  * The grid points of the `lattice` ({ x0, z0, step }: the frame's 4 m height grid) around the wings of a cutting `ring` (face left,
  * face right, front right, front left) that the batter raises, as `[x, z, y]` with y the graded height in cm. `heightAt` is the
- * ground as it is. A point that it would raise by less than half a centimetre is left out.
+ * ground as it is; `weightOf` is how much of the batter a point takes (the wings and the apron by default). A point that it would
+ * raise by less than half a centimetre is left out.
  */
-export function batterOf(ring, heightAt, lattice) {
-  const grow = BATTER.core + BATTER.fade;
+export function batterOf(ring, heightAt, lattice, weightOf = weightAt) {
+  const grow = Math.max(BATTER.core, BATTER.apron) + BATTER.fade;   // the apron reaches past the front edge
   const xs = ring.map((p) => p[0]);
   const zs = ring.map((p) => p[1]);
   const cell = (value, origin) => Math.floor((value - origin) / lattice.step);
@@ -70,7 +105,7 @@ export function batterOf(ring, heightAt, lattice) {
   for (let j = cell(Math.min(...zs) - grow, lattice.z0); j <= cell(Math.max(...zs) + grow, lattice.z0) + 1; j++) {
     for (let i = cell(Math.min(...xs) - grow, lattice.x0); i <= cell(Math.max(...xs) + grow, lattice.x0) + 1; i++) {
       const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
-      const weight = weightAt(ring, x, z);
+      const weight = weightOf(ring, x, z);
       const ground = heightAt(x, z);
       if (weight === 0 || !Number.isFinite(ground)) continue;
       const graded = round2(ground + (filledAt(heightAt, lattice, x, z) - ground) * weight);
@@ -78,6 +113,26 @@ export function batterOf(ring, heightAt, lattice) {
     }
   }
   return points;
+}
+
+/**
+ * The batter around an open portal's mouth (#2123): its closing wall's ground, graded like a hill portal's cutting. The strip
+ * runs from the mouth line (`openings` plus PORTAL.close each side) BATTER.mouth m into the hill -- the road's own cutting runs
+ * beside the mouth far past core (the Wasserwerkstrasse leaving the Milchbuck mouth 44) -- so the ground beside the wall holds to
+ * the same slope the wings do. Never in front of the mouth line: there the road or the rail runs, and a batter filled from the
+ * hill behind buried it under a bank (review of PR#2387: rail portal 4, 12, 19 ... up to 5.8 m).
+ * `portal` is the portal's frame and openings ({ origin, out, openings }); as batterOf, over the `lattice` heights `heightAt`.
+ */
+export function batterOfMouth(portal, heightAt, lattice) {
+  const from = portal.openings[0][0] - PORTAL.close;
+  const to = portal.openings[portal.openings.length - 1][1] + PORTAL.close;
+  const behindTheMouth = (ring, x, z) => (toLocal(portal, x, z).d < 0 ? 0 : wingsWeightAt(ring, x, z));
+  return batterOf([
+    toWorld(portal, BATTER.mouth, from),
+    toWorld(portal, BATTER.mouth, to),
+    toWorld(portal, 0, to),
+    toWorld(portal, 0, from)
+  ], heightAt, lattice, behindTheMouth);
 }
 
 /**

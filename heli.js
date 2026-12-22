@@ -15,14 +15,15 @@ export const HELI = { takeoffAgl: 120, clearance: 3, maxAgl: 400, top: 40, topNi
 const held = (keys, codes) => codes.some(c => keys[c]);
 const axis = (plus, minus) => (plus ? 1 : 0) - (minus ? 1 : 0);
 
-// keys: KeyboardEvent.code → bool (the game's keys object); touch: the on-screen buttons { l, r, g, b, h }. N (nitro, #99) counts as forward, like gas for the car
+// keys: KeyboardEvent.code → bool (the game's keys object); touch: the game's touch object { x, y } stick, g ▲ climb, b ▼ sink, h -- a missing field counts as 0 (#1091).
+// N (nitro, #99) counts as forward, like gas for the car; stick and keys add up on each axis, clamped to [-1, 1]
 // #762: Q slides left, E slides right -- the nose stays
 export function heliInput(keys, touch) {
   const nitro = held(keys, ['KeyN']) ? 1 : 0;
   return {
-    fwd: axis(held(keys, ['KeyW', 'ArrowUp']) || touch.g || nitro, held(keys, ['KeyS', 'ArrowDown']) || touch.b),
-    yaw: axis(held(keys, ['KeyD', 'ArrowRight']) || touch.r, held(keys, ['KeyA', 'ArrowLeft']) || touch.l),
-    lift: axis(held(keys, ['Space']), held(keys, ['ShiftLeft', 'ShiftRight'])),
+    fwd: clamp(axis(held(keys, ['KeyW', 'ArrowUp']) || nitro, held(keys, ['KeyS', 'ArrowDown'])) + (touch.y || 0), -1, 1),
+    yaw: clamp(axis(held(keys, ['KeyD', 'ArrowRight']), held(keys, ['KeyA', 'ArrowLeft'])) + (touch.x || 0), -1, 1),
+    lift: clamp(axis(held(keys, ['Space']), held(keys, ['ShiftLeft', 'ShiftRight'])) + (touch.g || 0) - (touch.b || 0), -1, 1),
     nitro,
     side: axis(held(keys, ['KeyE']), held(keys, ['KeyQ'])),
   };

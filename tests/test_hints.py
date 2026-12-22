@@ -82,7 +82,8 @@ def test_no_more_hints_switches_them_off(server):
     assert errors == []
 
 
-def test_phone_skips_heli_says_tap_and_covers_no_button(server):
+def test_phone_shows_the_heli_card_says_tap_and_covers_no_button(server):
+    """#1091: the heli flies on touch again, so its card is the first on a phone too; a tap presses F."""
     with sync_playwright() as p:
         b, page, errors = cruise(p, server, touch=True)
         h = first_card(page)
@@ -91,7 +92,7 @@ def test_phone_skips_heli_says_tap_and_covers_no_button(server):
             .map(s => [s, document.querySelector(s)]).filter(([, e]) => e && getComputedStyle(e).display !== 'none' && e.offsetWidth)
             .map(([s, e]) => { const r = e.getBoundingClientRect(); return [s, [r.left, r.top, r.right, r.bottom]]; }))""")
         b.close()
-    assert h["card"] == "jumpTo" and cap == "Tap", (h, cap)
+    assert h["card"] == "heli" and cap == "Tap", (h, cap)
     c = boxes.pop("#hintcard")
     for k, o in boxes.items():
         assert c[2] <= o[0] or o[2] <= c[0] or c[3] <= o[1] or o[3] <= c[1], (k, c, o)

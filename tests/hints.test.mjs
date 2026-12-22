@@ -18,7 +18,7 @@ const after = (id, how, st = {}) => hintStoreAfter(st, H(id), how)[id];
 test('HINTS_OrderTextsTouch', () => {
   eq(HINTS.find(h => h.kind === 'time').id, 'heli');
   for (const h of HINTS) for (const k of [h.text, h.touchText].filter(Boolean)) for (const l of ['en', 'de']) assert.notEqual(translate(l, k), k);
-  assert.deepEqual(HINTS.filter(h => h.touch).map(h => h.id).sort(), ['advent', 'autopilot', 'bodenacker', 'camera', 'crash', 'depot', 'foot', 'freight', 'holz', 'jumpTo', 'modes', 'ostriches', 'photo', 'plattform', 'pontoon', 'postauto', 'radio', 'wink']);   // #1422: the Advent tree
+  assert.deepEqual(HINTS.filter(h => h.touch).map(h => h.id).sort(), ['advent', 'autopilot', 'bodenacker', 'camera', 'crash', 'depot', 'foot', 'freight', 'heli', 'holz', 'jumpTo', 'loco', 'modes', 'ostriches', 'photo', 'plattform', 'pontoon', 'postauto', 'radio', 'wink']);   // #1422: the Advent tree; #1091: heli and loco fly and drive on touch again
   for (const [id, a] of [['jumpTo', 'jump'], ['camera', 'camera'], ['autopilot', 'autopilot'], ['photo', 'photo'], ['nitro', 'nitro'], ['fullMap', 'fullMap']])
     eq(H(id).touch, !!entriesFor('car').find(e => e.action === a).touch, id);
 });
@@ -50,7 +50,8 @@ test('pickHint_PaceTouchRegionEventsHideout', () => {
   eq(pick({}, busy), null); eq(pick({ near: ['crash'] }, busy), 'crash');
   eq(pick({}, ripe({ sinceLast: HINT_CFG.paceS })), 'heli');
   eq(pick({}, ripe({ cruiseS: HINT_CFG.firstS - 1 })), null);
-  eq(pick({ coarse: true, near: ['loco'] }), 'jumpTo');
+  eq(pick({ coarse: true, near: ['loco'] }), 'loco');              // #1091: the loco hint shows on touch again, a tap presses Z
+  eq(pick({ coarse: true, near: ['ferris'], hideoutFound: true }), 'heli');   // the Ferris wheel has no touch route: skipped on coarse, the next hint shows
   eq(pick({ region: 'ehrendingen', near: ['crash'] }, now), null); eq(pick({ region: 'ehrendingen' }), 'heli');
   eq(pick({}, hintEvent(ripe(), 'footOut')), 'foot');
   eq(pick({ near: ['ferris'] }, now), null); eq(pick({ near: ['ferris'], hideoutFound: true }, now), 'ferris');

@@ -14,6 +14,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-22 12:29` Neben beiden **Infotafeln** in Sisseln steht eine graue Box: Mit <kbd>E</kbd> (am Tablet: der Knopf **Computer**) öffnet sich der **SisselnOS**-Desktop mit der App **Infotafel** — drei kurze Zeilen in vier LED-Farben, und **Senden** stellt den Text sofort auf beide Tafeln, bis er mit **Tafel zurücksetzen** oder einem Neuladen wieder verschwindet.
   - en: A grey **box** stands beside both **info boards** in Sisseln: <kbd>E</kbd> (on a tablet: the **Computer** button) opens the **SisselnOS** desktop with its **Infotafel** app — three short lines in four LED colours, and **Send** puts the text onto both boards at once, until **Reset the board** or a reload clears it.
+- `2026-12-22 11:59` Am **Handy** fliegst Du jetzt den **Helikopter** (Stick fliegen und drehen, ▲ steigen, ▼ sinken) und fährst die **Dampflok** (▲ Dampf, ▼ bremsen und rückwärts).
+  - en: On a phone you can now fly the **helicopter** (stick to fly and turn, ▲ climb, ▼ sink) and drive the **steam loco** (▲ steam, ▼ brake and reverse).
 - `2026-12-21 19:23` Im **Debug-Panel** zeigt der neue Knopf **Bodengitter**, wo der Boden unter den Fahrbahnrändern liegt: ein Drahtgitter auf dem Boden im Umkreis von 40 m und an jedem Fahrbahnrand ein farbiger Pfosten (grün bis 10 cm Abstand, gelb bis 30 cm, rot darüber), dazu die Zeile **Fahrbahnrand** mit dem Abstand beim Auto, im Mittel und am höchsten.
   - en: In the **debug panel** the new **Ground grid** button shows where the ground lies under the road edges: a wire lattice on the ground within 40 m and a coloured post at every road edge (green up to 10 cm gap, yellow up to 30 cm, red beyond), plus a **road edge** line with the gap at the car, the mean and the highest.
 - `2026-12-21 16:43` Im **Venom-Cockpit** zeigt ein grünes **HUD** die Flugwerte: laufende Bänder für Geschwindigkeit, Höhe (m ü. M.) und Kurs, dazu **g-Kraft**, Steigrate und Gas als grüne Zahlen — und kein Wert steht doppelt. Ausserhalb des Cockpits und in der Super Cub verteilen sich die **Flugwerte** in kleinen Zellen am Bildrand: Kurs und Wind oben mittig, Höhe über Grund und Steigrate links, g-Kraft und Gas rechts.
@@ -21,6 +23,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-22 11:49` Die **Sprüche** beim Fliegen kommen nur noch **einmal pro Flug**: „Sprich mit mir, Goose!“ meldet sich nicht mehr bei jedem Nachbrenner, und der Startspruch kommt erst nach der nächsten Landung wieder.
+  - en: The **sayings** while flying now come only **once per flight**: "Talk to me, Goose!" no longer pipes up on every afterburner, and the take-off saying waits for the next landing.
 - `2026-12-22 11:11` Im **Intro** kommt eine Szene, deren Modell beim ersten Mal noch geladen hat, gleich als **nächste Szene**, sobald es da ist. Bisher wartete sie eine ganze Runde, so kam das **Coupé** oft erst nach etwa 2 Minuten.
   - en: An **Intro** scene whose model was still loading the first time now comes **next** as soon as it is in, instead of waiting a whole loop, so the **coupé** no longer turns up only after about 2 minutes.
 - `2026-12-21 21:29` Jeder Eintrag im **☰ Touch-Menü** hat ein kleines **Icon** vor dem Text (Hupe 📯, Kamera 🎥, Landen 🛬, Reset ↺ …) in einer festen Spalte, und die Liste sieht frischer aus: etwas Abstand zwischen den Zeilen, ein dezenter Zeilenhintergrund und ein Druckeffekt. Lässt sich auf dem Tablet schneller überblicken.
