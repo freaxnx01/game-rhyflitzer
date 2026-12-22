@@ -101,6 +101,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-22 10:33` Auf dem **Handy** passt der Knopf **‹ Zurück** in den Einstellungen, bei „Über Rhyflitzer“ und bei den Welten auf den Bildschirm: Er bleibt einzeilig und rutscht unter den Titel, statt umzubrechen und rechts abgeschnitten zu werden.
+  - en: On a **phone**, the **‹ Back** button in Settings, About and Worlds fits the screen: it stays on one line and drops below the title instead of wrapping and being cut off at the right edge.
 - `2026-12-22 09:47` Im **Intro** bleibt das Menü bei der **Abblende** zwischen zwei Szenen ganz sichtbar: Nur die Szene dahinter wird schwarz. Bisher verschwanden die Buttons kurz, und nur der **Musik-Schalter** blieb stehen.
   - en: In the **Intro**, the menu stays fully visible during the **dip to black** between two scenes: only the scene behind it goes dark. The buttons used to vanish for a moment while only the **music switch** stayed.
 - `2026-12-21 20:23` Das grüne **HUD** im Venom-Cockpit passt jetzt auch bei **Bildschirmskalierung** (z. B. 125 %) aufs Bild: Die Mitte sitzt über dem Visier, das Höhenband rechts ist nicht mehr abgeschnitten. Beim **Blick nach hinten** (<kbd>B</kbd>) und beim Umschauen mit der Maus ist das HUD ausgeblendet.
