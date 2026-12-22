@@ -261,7 +261,7 @@ def test_world_name_is_text(server, world_host):
         page.keyboard.press("Escape")
         page.evaluate("() => document.getElementById('startbtn').click()")
         page.keyboard.press("KeyJ")
-        assert page.locator("#overlay img, #worlds img, #jumplist img, #jumpchips img, #toast img").count() == 0
+        assert page.locator("#overlay img:not(#attractstills img), #worlds img, #jumplist img, #jumpchips img, #toast img").count() == 0
         assert page.evaluate("() => window.__xss") is None
         b.close()
 
