@@ -676,17 +676,30 @@ const handMadeView = (roads) => ({
   tunnels: null
 });
 
-test('scanEntries_lampsStage_crossingRoadOnAHandMadeTile_givesTheExpectedFinding', () => {
+test('scanEntries_lampsStage_crossingRoadOnAHandMadeTile_placesNoLampOnTheCrossing', () => {
+  // #2057: the lamp that #1870 caught here -- its own road's spot at (30, 4.7) stood on the crossing's centre line --
+  // is not placed any more, so the scan has no lamp finding to make.
   const own = { id: 101, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]] };
   const crossing = { id: 102, cls: 'secondary', w: 8, pts: [[30, -50], [30, 50]] };
   const roads = [own, crossing];
   const tile = { box: { x0: -10, x1: 110, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] } } };
   const entries = scanEntriesForTile(tile, handMadeView(roads), []);
   const findings = entries.flatMap((entry) => entry.check()).filter(Boolean);
+  assert.deepEqual(findings.filter((f) => f.kind === 'lamp'), [], 'the spot on the crossing is not placed');
+});
+
+// #2057 A3: a deck lamp is placed whatever runs under it, so the scan still catches one standing over a ground road
+// (the fixture's residue: the Sihlstrasse deck lamp over a service road).
+test('scanEntries_lampsStage_deckLampOverAGroundRoad_isStillCaught', () => {
+  const deck = { id: 103, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]], bridge: true };
+  const under = { id: 104, cls: 'secondary', w: 20, pts: [[0, 4], [60, 4]] };   // half-width 10, the deck spots 0.7 m off its line
+  const roads = [deck, under];
+  const tile = { box: { x0: -10, x1: 70, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] } } };
+  const entries = scanEntriesForTile(tile, handMadeView(roads), []);
+  const findings = entries.flatMap((entry) => entry.check()).filter(Boolean);
   const lamp = findings.find((f) => f.kind === 'lamp');
   assert.ok(lamp, JSON.stringify(findings));
-  assert.ok(Math.abs(lamp.value - 4) < 1e-9, lamp.value);
-  assert.equal(findings.filter((f) => f.kind === 'lamp').length, 1, 'only the lamp over the crossing road is flagged');
+  assert.ok(Math.abs(lamp.value - 9.3) < 1e-9, lamp.value);
 });
 
 test('scanEntries_lampsStage_tileWithOnlyABridgeRoad_givesNoLampFinding', () => {
@@ -949,27 +962,46 @@ test('checkLamp_noRoadsNear_isClean', () => {
   assert.equal(checkLamp({ x: 50, z: 0 }, []), null);
 });
 
-// #2057: the depth rule shared by checkLamp and lampSpots (lampDepth, zuerich-geom.js) -- pure geometry, so the
-// placement and the patrol cannot drift apart. Same members in the set as the patrol's old private one.
-test('lampDepth_spotInsideA6mRoad_isHalfWidthMinusDistance', () => {
-  const worst = lampDepth({ x: 50, z: 2.5 }, [straightRoad({ w: 6 })]);
-  assert.ok(worst && Math.abs(worst.depth - 0.5) < 1e-9, JSON.stringify(worst));
-  assert.ok(worst.road && worst.road.cls === 'residential', 'the blocking road travels with the depth');
+// #2057: lampSpots drops a spot whose foot stands on another road's ribbon (checkLamp's rule, lampDepth), keeping every
+// other spot as it was. The own road runs from x=20 so its walk puts a spot exactly at (50, 4.7) -- where the crossing
+// road's centre line runs -- and nowhere else does a spot of either road reach the other's ribbon.
+const crossingRoads = () => {
+  const own = straightRoad({ pts: [[20, 0], [110, 0]] });                       // spots at x = 20, 50, 80, 110
+  const crossing = { id: 2, cls: 'secondary', w: 8, pts: [[50, -50], [50, 50]] };   // spots at (44.8, -50..40)
+  return [own, crossing];
+};
+const spotKey = (spot) => `${spot.x.toFixed(3)},${spot.z.toFixed(3)}`;
+
+test('lampSpots_crossingRoad_dropsOnlyTheSpotOnItsRibbon', () => {
+  const [own, crossing] = crossingRoads();
+  const unfiltered = [...lampSpots([own]), ...lampSpots([crossing])];   // one road alone: nothing to drop
+  assert.ok(unfiltered.some((s) => spotKey(s) === '50.000,4.700'), 'the walk puts a spot at (50, 4.7)');
+  const withNear = lampSpots([own, crossing], 30, () => [own, crossing]);
+  assert.ok(!withNear.some((s) => spotKey(s) === '50.000,4.700'), 'the spot on the crossing road is not placed');
+  assert.deepEqual(withNear.map(spotKey), unfiltered.filter((s) => spotKey(s) !== '50.000,4.700').map(spotKey),
+    'every other spot is unchanged, in the same order');
+  assert.deepEqual(lampSpots([own, crossing]).map(spotKey), withNear.map(spotKey),
+    'without the third argument the roads passed are the blockers');
+  assert.deepEqual(lampSpots([own, crossing], 30, () => []).map(spotKey), unfiltered.map(spotKey),
+    'no roads near: every spot is kept');
 });
 
-test('lampDepth_footwayAndBridgeRoad_giveNoDepth', () => {
-  const footway = { id: 3, cls: 'footway', w: 4, pts: [[0, 0], [100, 0]] };
-  const bridge = { id: 7, cls: 'secondary', w: 8, pts: [[0, 0], [100, 0]], bridge: true };
-  assert.equal(lampDepth({ x: 50, z: 0 }, [footway, bridge]), null);
-  assert.equal(UNDRIVABLE.has('footway'), true);
-  assert.equal(LAMP_ON_ROAD, 0.3);
+test('lampSpots_aSingleRoad_isUnchanged', () => {
+  // the default blockers are the roads passed: alone, a road's own spots never stand on its ribbon, so today's
+  // behaviour is kept (the two-road case above drops; this one must not)
+  const alone = lampSpots([straightRoad()]);
+  assert.deepEqual(alone.map(spotKey), ['0.000,4.700', '30.000,4.700', '60.000,4.700', '90.000,4.700']);
+  assert.deepEqual(lampSpots([straightRoad()], 30, () => []).map(spotKey), alone.map(spotKey), 'no blockers: no drop');
 });
 
-test('lampDepth_twoOverlappingRoads_theDeeperOneWins', () => {
-  const shallow = { id: 5, cls: 'residential', w: 6, pts: [[0, 0], [100, 0]] };     // half 3 m, 2 m away: depth 1 m
-  const deep = { id: 6, cls: 'residential', w: 10, pts: [[0, 1], [100, 1]] };       // half 5 m, 1 m away: depth 4 m
-  const worst = lampDepth({ x: 50, z: 2 }, [shallow, deep]);
-  assert.ok(worst && Math.abs(worst.depth - 4) < 1e-9 && worst.road === deep, JSON.stringify(worst));
+// #2057 A3: a lamp whose own road is a bridge stands on the deck, so a ground road running under it is no blocker.
+test('lampSpots_bridgeDeckLamp_overAGroundRoadUnderIt_isKept', () => {
+  const deck = { id: 103, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]], bridge: true };
+  const under = { id: 104, cls: 'secondary', w: 20, pts: [[0, 4], [60, 4]] };   // reaches 9.3 m deep under the deck spots
+  const kept = lampSpots([deck, under], 30, () => [deck, under]);
+  assert.deepEqual(kept.map(spotKey).sort(),
+    ['0.000,15.200', '0.000,4.700', '30.000,15.200', '30.000,4.700', '60.000,15.200', '60.000,4.700'],
+    'the deck lamps stand on the deck; the ground road keeps its own clear spots');
 });
 
 test('thresholds_lamp_namesTheIssue', () => {
@@ -978,12 +1010,17 @@ test('thresholds_lamp_namesTheIssue', () => {
   assert.deepEqual(Object.keys(KIND_LABELS).slice(Object.keys(KIND_LABELS).indexOf('tunnelRoad'), Object.keys(KIND_LABELS).indexOf('tunnelRoad') + 2), ['tunnelRoad', 'lamp']);
 });
 
-test('checkLamp_fixtureSlice_hundredsOfLampsStandOnARoad_idsAreUnique', () => {
-  // #1870 spec: 747 lamps measured over this fixture at the 0.3 m threshold
+test('checkLamp_fixtureSlice_afterTheDropOnlyTheSihlstrasseDeckLampRemains', () => {
+  // #1870 measured 747 lamps on a road over this fixture; #2057 drops them at placement (lampSpots, lampDepth). One
+  // remains, by design (A3): the Sihlstrasse deck lamp (source road 526016618, bridge: true) stands 2 m deep on the
+  // service road below the deck -- a lamp on a deck is never dropped, and checkLamp still flags it. More of them in
+  // the real world is a separate issue.
   const view = viewFromSlice(slice, terrain, bridges);
   const spots = lampSpots(lampRoads(slice.roads, bridges), LAMP_SPACING);
   const findings = spots.map((spot) => checkLamp(spot, view.roadsNear(spot.x, spot.z, 12))).filter(Boolean);
-  assert.ok(findings.length > 500, findings.length);
+  assert.ok(spots.length > 2500, `${spots.length} spots`);
+  assert.equal(findings.length, 1, JSON.stringify(findings));
+  assert.match(findings[0].id, /^lamp:-683\.[0-9],-86\.[0-9]$/, 'the Sihlstrasse deck lamp over the service road');
   assert.equal(new Set(findings.map((f) => f.id)).size, findings.length, 'every lamp id is unique');
 });
 
