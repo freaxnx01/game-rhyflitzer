@@ -25,6 +25,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-22 15:08` Beim **Laden** stecken die **Intro-Bilder** (Helikopter, Zug, Ente, Postauto, Seilbahn) nicht mehr hinter dem Ladefenster: Alle Motive sind neu aufgenommen und liegen im unteren Bilddrittel.
+  - en: While **loading**, the **Intro pictures** (helicopter, train, Deux Chevaux, Postauto, cable car) are no longer hidden behind the load box: all subjects are re-shot and sit in the lower third.
 - `2026-12-22 14:25` Der Spruch **«Die Brücke ist für Fussgänger. Wissen wir. Wir fahren trotzdem drüber.»** steht nicht mehr als Sticker im Hauptmenü, sondern erscheint im Spiel, wenn Du über die **Holzbrücke** fährst.
   - en: The line **"The bridge is for pedestrians. We know. We drive over it anyway."** left the main menu sticker and now shows in the game when you drive over the **Holzbrücke**.
 - `2026-12-22 14:06` Auf **schwachen Geräten** (Grafik «leicht») läuft das Spiel **flüssiger**: Was ganz im Nebel liegt, wird nicht mehr gezeichnet. An der Hauptstrasse Sisseln sind das rund zwei Drittel der Zeichenaufrufe; sichtbar ändert sich nichts.
