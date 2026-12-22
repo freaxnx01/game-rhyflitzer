@@ -44,13 +44,20 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCAL_GPU_CHECKS = "PW_GPU_LOCAL_CHECKS"
 LOCAL_GPU_CHECKS_REASON = f"hardware-bound check: runs only with {LOCAL_GPU_CHECKS}=1 (local GPU browser), not on CI runners"
 local_gpu_checks_only = pytest.mark.skipif(os.environ.get(LOCAL_GPU_CHECKS) != "1", reason=LOCAL_GPU_CHECKS_REASON)
+# #2510: a runner whose browser composites WebGPU (the Windows runners' headless shell) runs the WebGPU path, but not the
+# hardware-bound numbers above (fps, look baselines): those stay with the local GPU browser
+WEBGPU_CHECKS = "PW_WEBGPU_CHECKS"
+
+
+def webgpu_path_enabled():
+    return os.environ.get(LOCAL_GPU_CHECKS) == "1" or os.environ.get(WEBGPU_CHECKS) == "1"
 
 
 def skip_webgpu_without_gpu_browser():
     if not os.environ.get("PW_CDP_ENDPOINT"):
         pytest.skip("the WebGPU path needs the GPU browser (set PW_CDP_ENDPOINT)")
-    if os.environ.get(LOCAL_GPU_CHECKS) != "1":
-        pytest.skip(f"the WebGPU path is a {LOCAL_GPU_CHECKS_REASON}")
+    if not webgpu_path_enabled():
+        pytest.skip(f"the WebGPU path runs only with {LOCAL_GPU_CHECKS}=1 or {WEBGPU_CHECKS}=1 (a browser that composites WebGPU)")
 
 
 def fresh_page(test):
