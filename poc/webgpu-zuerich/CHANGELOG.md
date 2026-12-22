@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-22 20:46` Die **Tunnelmünder des Schienenverkehrs** sind wieder offen: Die **Böschung** an der Abschlusswand hob den Boden durch die Interpolation der 4-m-Zellen auch **vor** der Mundlinie, bis zu 5 m hoch, und begrub die **Gleise** — beim **Riesbachtunnel** endete das Gleis rund 5 m zu früh. Die Punkte am Mund fallen für Eisenbahnmünder weg, das Gleis läuft wieder in den Tunnel.
+  - en: The **rail tunnel mouths** are open again: the **bank** at the closing wall lifted the ground through the interpolation of the 4 m cells **in front of** the mouth line too, up to 5 m high, and buried the **tracks** — at the **Riesbachtunnel** the track ended about 5 m early. The points at the mouth are dropped for rail portals, and the track runs into the tunnel again.
 - `2026-12-22 12:41` Die **Einschnitte** enden überall sanft im Boden statt mit einer Stufe: die Bank hinter der Mauer hebt sich an jedem freien Ende über 12 m aus dem Boden, auch auf kurzen Stücken, die über ihre halbe Länge ansteigen. Enden an **Tunnel**, Haus oder Seitenstrasse bleiben wie sie waren, und die **Patrouille** meldet eine Stufe steiler als 1:1.
   - en: The **cuttings** everywhere now end fading into the ground instead of with a step: the bench behind the wall rises over 12 m at every free end, on short pieces too, which fade over half their length. Ends against a **tunnel**, a house or a side street stay as they were, and the **patrol** reports a step steeper than 1:1.
 - `2026-12-21 17:54` Die **Fussgängerstreifen** sind im **Sonnenlicht** jetzt kräftig gelb statt blass buttergelb, und im Schatten bleiben sie gelb statt grünlich.
