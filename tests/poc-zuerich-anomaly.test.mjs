@@ -80,16 +80,24 @@ test('buildReport_withoutOrigin_nullCoordinates', () => {
 
 test('serviceUrl_queryStoredDefault', () => {
   const fallback = 'https://anomaly.home.freaxnx01.ch';
-  // the query wins over the stored value, the stored value over the default
-  assert.equal(serviceUrl('?reportservice=https%3A%2F%2Fa.example', 'https://b.example'), 'https://a.example');
-  assert.equal(serviceUrl('', 'https://b.example'), 'https://b.example');
+  // the query wins over the stored value, the stored value over the default -- but only on the receiver's host
+  assert.equal(serviceUrl('?reportservice=https%3A%2F%2Fanomaly.home.freaxnx01.ch%3A8443', fallback),
+    'https://anomaly.home.freaxnx01.ch:8443');
+  assert.equal(serviceUrl('', fallback), fallback);
   assert.equal(serviceUrl('', null), fallback);
-  assert.equal(serviceUrl('', null, 'https://f.example'), 'https://f.example');
+  assert.equal(serviceUrl('', null, 'https://f.example'), 'https://f.example');   // the fallback is code, not input
+  // another host -- query or stored -- is ignored: a crafted link must not collect the report or the stored bearer token
+  assert.equal(serviceUrl('?reportservice=https%3A%2F%2Fevil.example', fallback), fallback);
+  assert.equal(serviceUrl('?reportservice=https%3A%2F%2Fevil.example', null), fallback);
+  assert.equal(serviceUrl('', 'https://evil.example'), fallback);
+  assert.equal(serviceUrl('?reportservice=https%3A%2F%2Fanomaly.home.freaxnx01.ch.evil.example', null), fallback);   // a suffix, not the host
+  assert.equal(serviceUrl('?reportservice=https%3A%2F%2Fanomaly.home.freaxnx01.ch%40evil.example', null), fallback);   // userinfo, not the host
   // javascript:, plain http off localhost and garbage are ignored -- the stored value answers instead
   assert.equal(serviceUrl('?reportservice=javascript:alert(1)', null), fallback);
   assert.equal(serviceUrl('?reportservice=http://evil.example', null), fallback);
+  assert.equal(serviceUrl('?reportservice=http://anomaly.home.freaxnx01.ch', null), fallback);   // http only on localhost
   assert.equal(serviceUrl('?reportservice=%3F%3Fgarbage', null), fallback);
-  assert.equal(serviceUrl('?reportservice=javascript:alert(1)', 'https://b.example'), 'https://b.example');
+  assert.equal(serviceUrl('?reportservice=javascript:alert(1)', fallback), fallback);
   // http on localhost is fine (a dev receiver on this machine)
   assert.equal(serviceUrl('?reportservice=http://localhost:8788', null), 'http://localhost:8788');
   assert.equal(serviceUrl('', 'http://127.0.0.1:8788'), 'http://127.0.0.1:8788');

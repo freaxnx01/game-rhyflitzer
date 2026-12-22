@@ -36,8 +36,9 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
   (#1537). `__poc.state().recording`, `.recordMime`, `.recordingsSaved`; `__poc.record(true|false)`.
 - `X` reports an anomaly (#2419): the canvas snapshot and a JSON fact sheet (position in world metres, LV95 and WGS84,
   heading, camera, time of day, weather, tile, versions and user agent) go to the report service in the homelab, default
-  `https://anomaly.home.freaxnx01.ch` — `?reportservice=<url>` overrides it for this and later loads (https, or http on
-  localhost; `javascript:` and other plain-http URLs are ignored) and is kept in `localStorage`. The label answers
+  `https://anomaly.home.freaxnx01.ch` — `?reportservice=<url>` overrides it for this and later loads (https on the
+  receiver's host, any port, or http on localhost; every other URL — another host, `javascript:`, plain http — is
+  ignored, so a link cannot aim the report or the stored token elsewhere) and is kept in `localStorage`. The label answers
   `Anomalie gemeldet: anomalie-zuerich-YYYYMMDD-HHMMSS`. When the service asks for a token (401), the page prompts for it
   once and keeps it in `localStorage` — never in the repo, the URL or the page source. Outside the LAN (network error,
   timeout, 5xx, a second 401) the same press downloads the pair `<stem>.png` and `<stem>.json` instead, and the label says

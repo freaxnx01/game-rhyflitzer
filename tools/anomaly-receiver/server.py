@@ -18,6 +18,7 @@ Configuration (env): ``ANOMALY_STORAGE`` (default ``/data``), ``ANOMALY_TOKEN`` 
 import base64
 import binascii
 import contextlib
+import hmac
 import json
 import math
 import os
@@ -115,10 +116,11 @@ def origin_allowed(origin):
 
 
 def check_token(header, expected):
-    """Whether the Authorization header passes: open when no token is configured, else `Bearer <token>`."""
+    """Whether the Authorization header passes: open when no token is configured, else `Bearer <token>`, compared
+    constant-time (the receiver is dev-only and LAN-only, but the check costs nothing to keep side-channel free)."""
     if not expected:
         return True
-    return header == f"Bearer {expected}"
+    return hmac.compare_digest((header or "").encode("utf-8"), f"Bearer {expected}".encode("utf-8"))
 
 
 def write_atomic(path, data):
@@ -184,6 +186,8 @@ class AnomalyHandler(BaseHTTPRequestHandler):
         stem = envelope["stem"]
         storage = Path(storage_dir())
         png_path, json_path = storage / f"{stem}.png", storage / f"{stem}.json"
+        # dev-only, LAN-only: this check-then-write is not atomic against a same-stem race -- claim the stem with an
+        # exclusive create before the writes if the tool's trust boundary ever widens
         if png_path.exists() or json_path.exists():
             return self._json(409, {"error": "stem already stored"})
         write_atomic(json_path, json.dumps(envelope["report"], ensure_ascii=False, indent=2).encode("utf-8"))

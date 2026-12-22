@@ -8,6 +8,7 @@ import { TIME_ORDER } from './poc-look.js';
 export const REPORT_KIND = 'zuerich-anomaly';
 export const REPORT_SCHEMA = 1;
 export const DEFAULT_SERVICE = 'https://anomaly.home.freaxnx01.ch';
+const SERVICE_HOST = new URL(DEFAULT_SERVICE).hostname;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -39,16 +40,17 @@ export function poseFromSearch(search) {
 
 /**
  * The report service's base URL: the `?reportservice=` query beats the stored value, the stored value the fallback. Only
- * https is accepted, plus http on localhost / 127.0.0.1 (a dev receiver on this machine); `javascript:` and other values
- * are ignored.
+ * https on the receiver's host (any port) and http on localhost / 127.0.0.1 (a dev receiver on this machine) are accepted,
+ * so a crafted link cannot point the report -- and the stored bearer token -- at another host; `javascript:`, other
+ * schemes and other hosts are ignored. The fallback is code, not input.
  */
 export function serviceUrl(search, stored, fallback = DEFAULT_SERVICE) {
   const queried = new URLSearchParams(search).get('reportservice');
-  for (const candidate of [queried, stored, fallback]) {
+  for (const candidate of [queried, stored]) {
     if (!candidate) continue;
     try {
       const url = new URL(candidate);
-      if (url.protocol === 'https:') return candidate;
+      if (url.protocol === 'https:' && url.hostname === SERVICE_HOST) return candidate;
       if (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) return candidate;
     } catch {   // not a URL: ignored
     }

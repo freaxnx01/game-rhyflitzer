@@ -627,7 +627,6 @@ async function initApp() {
       },
       base: location.origin + location.pathname
     });
-    renderPipeline.render();   // the canvas is only readable in the task that drew it -- draw it once more, here
     sendAnomaly(renderer.domElement, stem, report, {
       url: reportService(),
       token: storedValue(TOKEN_STORAGE_KEY),
