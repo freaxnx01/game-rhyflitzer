@@ -29,6 +29,7 @@ import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
 import { isGridKey, gridStrings } from './zuerich-metre-grid.js';
+import { loadGrid, saveGrid, createRoadGapPosts } from './zuerich-road-gap.js';
 import { streetViewTarget, isStreetViewKey, streetViewStrings, currentLang } from './zuerich-streetview.js';
 import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
@@ -525,14 +526,19 @@ async function initApp() {
   });
   // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
   // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
-  // switch and the note follow. Default off at every load; resetCar and __poc.reset leave it alone.
+  // switch and the note follow. #2472: the state is remembered (localStorage zh-grid) and the road-edge posts follow it.
+  // resetCar and __poc.reset leave the drawn state alone; the reset's zh- key wipe means a fresh load starts off.
+  // #2472: the posts on the road edges -- one instanced mesh, rebuilt as the car moves, hidden while the grid is off.
+  const posts = createRoadGapPosts({ scene });
   let gridOn = false;
-  function setMetreGrid(on) {
+  function setMetreGrid(on, { silent = false } = {}) {
     gridOn = Boolean(on);
     cityUniforms.uMetreGrid.value = gridOn ? 1 : 0;
     debug.setGrid(gridOn);
-    showSpotLabel(gridStrings(currentLang())[gridOn ? 'on' : 'off']);
+    saveGrid(window.localStorage, gridOn);
+    if (!silent) showSpotLabel(gridStrings(currentLang())[gridOn ? 'on' : 'off']);
   }
+  setMetreGrid(loadGrid(window.localStorage), { silent: true });   // remembered from the last visit, no label at load
   const gridHint = document.getElementById('hint-grid');
   const gridLabel = document.getElementById('debug-grid-label');
   function applyGridStrings() {
@@ -964,9 +970,16 @@ async function initApp() {
     },
     /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */
     record: (on) => (on ? recorder.start() : recorder.stop()),
-    /** #2418: the debug metre grid -- K or the debug window's switch; starts off at every load. */
+    /** #2418: the debug metre grid -- K or the debug window's switch; remembered across a reload, off at a fresh visit. */
     get grid() { return gridOn; },
     set grid(on) { setMetreGrid(on); },
+    /** #2472: the grid's road-edge posts -- shown, how many are drawn, their stats and the distinct colours they wear. */
+    roadGap: {
+      get shown() { return posts.shown; },
+      get count() { return posts.count; },
+      stats: () => posts.stats(),
+      colours: () => posts.colours()
+    },
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
@@ -1105,6 +1118,8 @@ async function initApp() {
     streamer.update(focusAhead(flight.on ? flight.eye : car.root.position, focusVelocity(dt)));
     streamer.tick(buildBudget.budgetMs());
     debug.tick(now);
+    if (gridOn) posts.update(car.root.position.x, car.root.position.z, view);
+    else posts.hide();
     sound.update(dt);
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     lampLights.update(elapsed, car.root.position, lampSpots);

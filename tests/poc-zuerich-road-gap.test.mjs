@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GAP_OK, GAP_WARN, gapColor, gapStats, gapLine, roadEdgeSamples, stiltTransforms
+  GAP_OK, GAP_WARN, gapColor, gapStats, gapLine, roadEdgeSamples, stiltTransforms,
+  loadGrid, saveGrid, createRoadGapPosts
 } from '../poc/webgpu-zuerich/js/zuerich-road-gap.js';
 
 test('gapColor_byGap_blueWhenTheGroundStandsOverTheRoad', () => {
@@ -129,4 +130,125 @@ test('stiltTransforms_colorMatchesGap', () => {
   assert.deepEqual([...colors], [
     ...gapColor(0.05), ...gapColor(0.2), ...gapColor(0.5), ...gapColor(-0.2)
   ].map(Math.fround));
+});
+
+// a localStorage stand-in: `throws` one blocks storage entirely (private mode, full quota)
+function fakeStorage(throws = false) {
+  const map = new Map();
+  return {
+    getItem: (key) => { if (throws) throw new Error('blocked'); return map.get(key) ?? null; },
+    setItem: (key, value) => { if (throws) throw new Error('blocked'); map.set(key, value); }
+  };
+}
+
+test('gridStore_roundTrip', () => {
+  assert.equal(loadGrid(fakeStorage()), false, 'absent means off');
+  assert.equal(loadGrid(fakeStorage(true)), false, 'a blocked storage means off');
+  const store = fakeStorage();
+  saveGrid(store, true);
+  assert.equal(store.getItem('zh-grid'), '1');
+  assert.equal(loadGrid(store), true);
+  saveGrid(store, false);
+  assert.equal(store.getItem('zh-grid'), '0');
+  assert.equal(loadGrid(store), false);
+  assert.doesNotThrow(() => saveGrid(fakeStorage(true), true), 'a blocked storage must not break the toggle');
+});
+
+// the fake lib createRoadGapPosts draws with: a unit box, an instanced mesh that takes per-instance matrices and colours
+class FakeBox {
+  constructor() { this.translated = null; }
+  translate(x, y, z) { this.translated = [x, y, z]; return this; }
+}
+class FakeInstancedMesh {
+  constructor(geometry, material, count) {
+    this.geometry = geometry;
+    this.material = material;
+    this.count = count;
+    this.instanceMatrix = { array: new Float32Array(count * 16), needsUpdate: false };
+    this.visible = true;
+    this.frustumCulled = true;
+    this.renderOrder = 0;
+  }
+  setMatrixAt(index, matrix) { this.instanceMatrix.array.set(matrix.elements, index * 16); }
+  setColorAt(index, colour) {
+    (this.instanceColor ??= { array: new Float32Array(this.count * 3), needsUpdate: false });
+    this.instanceColor.array.set([colour.r, colour.g, colour.b], index * 3);
+  }
+}
+class FakeMatrix4 {
+  fromArray(array, offset) { this.elements = array.subarray(offset, offset + 16); return this; }
+}
+class FakeColor {
+  fromArray(array, offset) { [this.r, this.g, this.b] = [array[offset], array[offset + 1], array[offset + 2]]; return this; }
+}
+const fakeScene = () => {
+  const added = [];
+  return { added, add: (mesh) => added.push(mesh) };
+};
+const gapLib = { THREE: { BoxGeometry: FakeBox, MeshBasicMaterial: function () {}, InstancedMesh: FakeInstancedMesh, Matrix4: FakeMatrix4, Color: FakeColor } };
+// one post per sample of the 20 m road: a view that answers the road and a flat ground
+const gapView = (calls = { n: 0 }) => ({
+  calls,
+  roadsNear: () => { calls.n++; return [ROAD]; },
+  heightAt: () => 0
+});
+
+test('roadGapPosts_update_drawsOnePostPerSample', () => {
+  const scene = fakeScene();
+  const posts = createRoadGapPosts({ scene, lib: gapLib });
+  assert.equal(posts.shown, false, 'hidden until the grid asks for them');
+  posts.update(10, 0, gapView());
+  const [mesh] = scene.added;
+  assert.equal(posts.shown, true);
+  assert.equal(posts.count, 22);
+  assert.equal(mesh.count, 22);
+  assert.equal(mesh.visible, true);
+  assert.equal(mesh.frustumCulled, false, 'the instance box would cull wrongly');
+  assert.ok(mesh.renderOrder > 0, 'drawn over the scene');
+  assert.equal(mesh.geometry.translated?.[1], 0.5, 'the unit box spans y 0..1');
+  assert.equal(mesh.instanceMatrix.needsUpdate, true);
+  assert.equal(mesh.instanceColor.needsUpdate, true);
+  // every drawn post is 0.06 m over flat ground: green
+  assert.deepEqual([...mesh.instanceColor.array].slice(0, 6), [...gapColor(0.06), ...gapColor(0.06)].map(Math.fround));
+  const stats = posts.stats();
+  assert.equal(stats.n, 22);
+  assert.ok(Math.abs(stats.near - 0.06) < 1e-9);
+});
+
+test('roadGapPosts_rebuildOnlyAfterEightMetres', () => {
+  const posts = createRoadGapPosts({ scene: fakeScene(), lib: gapLib });
+  const view = gapView();
+  posts.update(10, 0, view);
+  assert.equal(view.calls.n, 1);
+  posts.update(12, 0, view);   // 2 m: no rebuild
+  assert.equal(view.calls.n, 1);
+  posts.update(17.99, 0, view);   // still under 8 m since the build at 10
+  assert.equal(view.calls.n, 1);
+  posts.update(18.01, 0, view);   // 8.01 m: rebuilt
+  assert.equal(view.calls.n, 2);
+});
+
+test('roadGapPosts_hideAndReturn', () => {
+  const posts = createRoadGapPosts({ scene: fakeScene(), lib: gapLib });
+  posts.update(10, 0, gapView());
+  posts.hide();
+  assert.equal(posts.shown, false);
+  assert.equal(posts.count, 0);
+  const view = gapView();
+  posts.update(10, 0, view);   // hidden posts rebuild even though the car did not move
+  assert.equal(posts.shown, true);
+  assert.equal(posts.count, 22);
+  assert.equal(view.calls.n, 1);
+  const stats = posts.stats();
+  assert.equal(stats.n, 22);
+  for (const key of ['mean', 'max', 'near']) assert.ok(Math.abs(stats[key] - 0.06) < 1e-9, `${key} ${stats[key]}`);
+});
+
+test('roadGapPosts_noRoads_countZeroAndStatsEmpty', () => {
+  const posts = createRoadGapPosts({ scene: fakeScene(), lib: gapLib });
+  posts.update(10, 0, { roadsNear: () => [], heightAt: () => 0 });
+  assert.equal(posts.shown, true);
+  assert.equal(posts.count, 0);
+  assert.deepEqual(posts.stats(), { n: 0, mean: null, max: null, near: null });
+  assert.deepEqual(posts.colours(), []);
 });

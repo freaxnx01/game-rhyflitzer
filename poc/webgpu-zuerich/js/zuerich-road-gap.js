@@ -4,6 +4,7 @@
 // createRoadGapPosts and main.js. Thresholds and colours are taken over from #2422 unchanged (A1).
 import { roadRibbon } from './zuerich-geom.js';
 import { ROAD_LIFT } from './zuerich-crossing-mesh.js';
+import { threeLib } from './zuerich-tile-fade.js';
 
 export const GAP_OK = 0.1, GAP_WARN = 0.3;   // m: up to 10 cm the edge sits on the ground, up to 30 cm it is a step, beyond it floats
 
@@ -98,4 +99,93 @@ export function stiltTransforms(edges, rise = 0.3) {
     colors.set(gapColor(e.gap), i * 3);
   });
   return { matrices, colors };
+}
+
+// the metre grid's remembered state ('1' on, '0' off), localStorage key zh-grid: read once at load, written on every toggle
+const GRID_STORE_KEY = 'zh-grid';
+
+/** Whether the grid was on at the last visit: absent or unreadable storage means off (a private tab is allowed to forget). */
+export function loadGrid(storage) {
+  try {
+    return storage.getItem(GRID_STORE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Remembers the grid state; a full or blocked storage must not break the toggle. */
+export function saveGrid(storage, on) {
+  try {
+    storage.setItem(GRID_STORE_KEY, on ? '1' : '0');
+  } catch { /* the toggle works without being remembered */}
+}
+
+// m from the car a road-edge sample still gets a post
+const EDGE_RADIUS = 40;
+// m of roads asked from the view: the samples come from within EDGE_RADIUS, a longer road can still reach into it
+const ROADS_REACH = 60;
+// m the car must move before the posts are rebuilt -- the built ring reaches 40 m out, so the car stays well inside it
+const REBUILD_METRES = 8;
+// the posts draw over the scene, from a plain material: a high render order, never culled on the instance box's bounds
+const POST_RENDER_ORDER = 9;
+
+/**
+ * #2472: the posts on the road edges -- one THREE.InstancedMesh (a unit box that spans y 0..1, one draw call, per-instance
+ * colours) in `scene`, rebuilt from `view.roadsNear`/`view.heightAt` as the car moves, hidden while the grid is off.
+ * `update(x, z, view)` draws them around (x, z); `stats()` the readout's numbers; `colours()` the distinct colours drawn.
+ */
+export function createRoadGapPosts({ scene, lib = threeLib }) {
+  const { THREE } = lib;
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  geometry.translate(0, 0.5, 0);   // y spans 0..1: scale by the post's height, translate to its foot
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial(), POST_CAP);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = POST_RENDER_ORDER;
+  mesh.visible = false;
+  scene.add(mesh);
+  const matrix = new THREE.Matrix4();
+  const colour = new THREE.Color();
+  let edges = [];
+  let at = null;
+
+  function build(x, z, view) {
+    edges = roadEdgeSamples(view.roadsNear(x, z, ROADS_REACH), x, z, EDGE_RADIUS, view.heightAt);
+    const { matrices, colors } = stiltTransforms(edges);
+    for (let i = 0; i < edges.length; i++) {
+      mesh.setMatrixAt(i, matrix.fromArray(matrices, i * 16));
+      mesh.setColorAt(i, colour.fromArray(colors, i * 3));
+    }
+    mesh.count = edges.length;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    at = { x, z };
+    mesh.visible = true;
+  }
+
+  return {
+    update(x, z, view) {
+      if (mesh.visible && at && Math.hypot(x - at.x, z - at.z) < REBUILD_METRES) return;
+      build(x, z, view);
+    },
+    hide() {
+      mesh.visible = false;
+    },
+    get shown() {
+      return mesh.visible;
+    },
+    get count() {
+      return mesh.visible ? mesh.count : 0;
+    },
+    stats: () => gapStats(edges, at?.x ?? 0, at?.z ?? 0),
+    /** The distinct colours of the posts drawn, [r, g, b] each, to 3 decimals (Float32 rounding). */
+    colours() {
+      if (!mesh.instanceColor) return [];
+      const out = new Map();
+      for (let i = 0; i < mesh.count; i++) {
+        const rgb = [0, 1, 2].map((k) => Math.round(mesh.instanceColor.array[i * 3 + k] * 1000) / 1000);
+        out.set(rgb.join(','), rgb);
+      }
+      return [...out.values()];
+    }
+  };
 }
