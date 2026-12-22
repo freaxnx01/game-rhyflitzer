@@ -130,3 +130,54 @@ export function attractStep(state, dt, ctx) {
 // a tour vehicle out of its scene (#2253): only a borrowed one (the parked helicopter) comes back, and only while the
 // player flies it. Always a real boolean -- three.js skips a node only when visible === false, an undefined one is drawn.
 export const parkedTourVisible = (borrowed, flyOn) => borrowed === true && flyOn === true;
+
+// ---------- the Intro take-over (#2499) ----------
+// A double-click (mouse) or double-tap (touch) on the free picture band of the menu starts Cruise right where the tour
+// is. The rule per tour vehicle: the player vehicle it maps to -- a car id for the drivable scenes, the Ente through the
+// 1952 layer ('era', so the layer follows, A6), a plane kind in flight, the helicopter, or on foot at the camera for the
+// scenes without a drivable vehicle (train, cable car, Plattform orbit, landscape, landmarks). The car ids are
+// ATTRACT_CARS in game.js; the node test pins the two tables together.
+export const TAKEOVER = { car: ['car', 'hatchback'], sportscar: ['car', 'etype'], coupe: ['car', 'coupe'], boxer: ['car', 'boxer'],
+  tanker: ['car', 'tanker'], harvester: ['car', 'harvester'], postauto: ['car', 'bus'], duck: ['era'], planes: ['plane', 'cub'],
+  venom: ['plane', 'venom'], heli: ['heli'], train: ['foot'], cablecar: ['foot'], none: ['foot'] };
+
+// the gesture window: two clicks within this many seconds and this many pixels. A touch thumb needs more room than the
+// map's 300 ms / 30 px (game.js), and dblclick alone does not fire on iOS (A14).
+export const TAKEOVER_TAP = { seconds: 0.35, radius: 40 };
+
+// scene -> { kind, id? }: what the player takes over with. Throws on a tour vehicle without a rule, so a new scene
+// fails its node test until it says what the player gets (A2).
+export function takeoverFor(scene) {
+  const rule = TAKEOVER[scene?.vehicle];
+  if (!rule) throw new Error(`no take-over rule for the tour vehicle '${scene?.vehicle}' (${scene?.id ?? 'unknown scene'})`);
+  const [kind, id] = rule;
+  return id === undefined ? { kind } : { kind, id };
+}
+
+// when a tap takes over: during the scene ('play' and the 'out' fade) from the pose as drawn ('now'); in the dip between
+// two scenes from the placed scene's first pose ('first'), else the tap is ignored (A13).
+export function takeoverPhase(phase, placed) {
+  if (phase === 'play' || phase === 'out') return 'now';
+  return phase === 'dip' && placed ? 'first' : null;
+}
+
+// the gesture's own counter, fed by one click listener: tap = { t (s), x, y, free }. A tap on the menu chrome (not free)
+// never fires and breaks the gesture; a free tap fires on a second free one within TAKEOVER_TAP, and the counter resets
+// after firing -- the second tap of the gesture is its last.
+export function tapStep(prev, tap) {
+  if (!tap.free) return { prev: null, fired: false };
+  const close = !!prev && tap.t - prev.t <= TAKEOVER_TAP.seconds
+    && Math.hypot(tap.x - prev.x, tap.y - prev.y) <= TAKEOVER_TAP.radius;
+  return { prev: close ? null : { t: tap.t, x: tap.x, y: tap.y }, fired: close };
+}
+
+// the tour's momentary speed at second t: the distance of two samples dt apart over dt. At the track's end the forward
+// difference is 0 (the samples clamp), so it falls back to the backward difference -- a scene taken over in its last
+// moments still reports the speed it was moving at (A10). Reduced motion is the caller's rule (speed 0).
+export function speedAt(sample, t, dt = 0.1) {
+  const a = sample(t), b = sample(t + dt);
+  const forward = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+  if (forward > 0) return forward / dt;
+  const before = sample(t - dt);
+  return Math.hypot(a.x - before.x, a.y - before.y, a.z - before.z) / dt;
+}
