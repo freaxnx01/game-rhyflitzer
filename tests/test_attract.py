@@ -621,7 +621,7 @@ def test_subpanel_stops_and_restarts_tour(server):
         loaded(page)
         go(page, "duck-1952")
         page.wait_for_function("() => window.__mm.gltfVehicle('coupe').state === 'ready'", timeout=120000)   # #2393: the tour now restarts at the coupé scene, whose model has to be in
-        page.click("#carbtn")
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => !window.__mm.attract().on", timeout=20000)
         inside = page.evaluate("""() => ({ attract: window.__mm.attract(), era: window.__mm.era().on,
           future: window.__mm.future().on })""")
@@ -649,8 +649,7 @@ def test_dip_stays_behind_the_whole_menu(server):
           const top = (sel) => { const el = document.querySelector(sel), r = el.getBoundingClientRect();
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             return hit === el || el.contains(hit) || `${hit?.id || hit?.tagName} at ${[r.left, r.top, r.width, r.height].map(Math.round)}`; };
-          return { logo: top('.logo h1'), cruise: top('#cruisebtn'), music: top('#musicbtn [data-i18n=setMusic]'),
-                   track: top('#musicbtn .sw-track'), settings: top('#settingsbtn') };
+          return { logo: top('.logo h1'), cruise: top('#cruisebtn'), settings: top('#settingsbtn') };
         }""")
         b.close()
     assert all(v is True for v in on_top.values()), f"drawn under the dip: {on_top}"

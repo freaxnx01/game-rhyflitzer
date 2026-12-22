@@ -26,7 +26,7 @@ def boot(p, server, host, status, body):
 
 def open_worlds(page):
     """#346: the Worlds row moved into the Worlds dialog behind the start screen's World button."""
-    page.click("#worldbtn")
+    page.click("#editionbtn")
     page.wait_for_function("() => !document.querySelector('#worlds').hidden", timeout=T)
 
 

@@ -41,7 +41,7 @@ def press(page, sel, timeout=240000):
 
 def open_worlds(page):
     """#346: the region rows moved into the Worlds dialog behind the start screen's World button."""
-    press(page, "#worldbtn")
+    press(page, "#editionbtn")
     page.wait_for_function("() => !document.querySelector('#worlds').hidden", polling=250, timeout=30000)
 
 
@@ -113,12 +113,12 @@ def test_start_screen_buttons_are_not_covered_by_the_game_nav(server):
     """The fixed #game-nav footer must not sit on the start screen's own buttons (or hide the language toggle)."""
     with sync_playwright() as p:
         b, page = boot(p, server)
-        got = page.evaluate("""() => ['#worldbtn', '#stylebtn2', '#gg-lang-toggle'].map(sel => {
+        got = page.evaluate("""() => ['#editionbtn', '#gg-lang-toggle'].map(sel => {
             const el = document.querySelector(sel), r = el.getBoundingClientRect();
             return [sel, document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el];
         })""")
         b.close()
-    assert got == [["#worldbtn", True], ["#stylebtn2", True], ["#gg-lang-toggle", True]]
+    assert got == [["#editionbtn", True], ["#gg-lang-toggle", True]]
 
 
 def test_press_waits_for_a_hidden_button(server):

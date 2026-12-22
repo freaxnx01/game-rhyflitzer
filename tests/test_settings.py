@@ -107,7 +107,7 @@ def test_music_row_is_the_menu_music_on_the_start_screen(server):
         page.click("#settingsbtn")
         caption = page.inner_text("#setmusiccap")
         page.click("#setmusic")                                      # the Music switch is the menu music here (D3, key 5's rule)
-        off = page.evaluate("() => ({ btn: document.getElementById('musicbtn').getAttribute('aria-checked'), music: window.__mm.radio().menuOn, sw: document.getElementById('setmusic').getAttribute('aria-checked') })")
+        off = page.evaluate("() => ({ music: window.__mm.radio().menuOn, sw: document.getElementById('setmusic').getAttribute('aria-checked') })")
         page.keyboard.press("Escape")
         page.keyboard.press("Digit5")                                # with the dialog closed, 5 flips the same switch
         page.click("#settingsbtn")

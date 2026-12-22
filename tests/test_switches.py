@@ -35,42 +35,40 @@ def check_names(switches):
         assert s["name"] and s["name"].lower() not in STATE_WORDS, s
 
 
-def test_start_screen_switch_says_neither_on_nor_off(server):
+def test_start_screen_has_no_switch_any_more(server):
+    """#2492: the Music switch left the start screen for Settings; the menu itself carries no on/off switch."""
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
         start = page.evaluate(AUDIT)
         b.close()
-    assert [s["id"] for s in start] == ["musicbtn"], start
-    check_names(start)
+    assert start == [], start
     assert errors == []
 
 
-def test_musicbtn_space_toggles_and_keeps_focus(server):
+def test_setmusic_space_toggles_and_keeps_focus(server):
+    """#2492: the Music switch lives in Settings now; Space on it toggles it and keeps the focus."""
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
-        before = page.get_attribute("#musicbtn", "aria-checked")
-        page.focus("#musicbtn")
+        page.click("#settingsbtn")
+        before = page.get_attribute("#setmusic", "aria-checked")
+        page.focus("#setmusic")
         page.keyboard.press("Space")
-        page.wait_for_function("(v) => document.getElementById('musicbtn').getAttribute('aria-checked') !== v", arg=before, timeout=T)
+        page.wait_for_function("(v) => document.getElementById('setmusic').getAttribute('aria-checked') !== v", arg=before, timeout=T)
         kept = page.evaluate("() => document.activeElement.id")
-        mid = page.get_attribute("#musicbtn", "aria-checked")
-        page.click("#musicbtn")
-        page.wait_for_function("(v) => document.getElementById('musicbtn').getAttribute('aria-checked') !== v", arg=mid, timeout=T)
-        lost = page.evaluate("() => document.activeElement.id")
         b.close()
-    assert kept == "musicbtn", kept
-    assert lost != "musicbtn", lost
+    assert kept == "setmusic", kept
     assert errors == []
 
 
-def test_musicbtn_label_follows_the_language(server):
+def test_setmusic_label_follows_the_language(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
-        before = page.get_attribute("#musicbtn", "aria-checked")
-        en = page.inner_text("#musicbtn")
+        page.click("#settingsbtn")
+        before = page.get_attribute("#setmusic", "aria-checked")
+        en = page.inner_text("#setmusiclabel")
         page.evaluate("() => ggSetLang('de')")
-        de = page.inner_text("#musicbtn")
-        after = page.get_attribute("#musicbtn", "aria-checked")
+        de = page.inner_text("#setmusiclabel")
+        after = page.get_attribute("#setmusic", "aria-checked")
         b.close()
     assert (en.strip(), de.strip()) == ("Music", "Musik"), (en, de)
     assert before == after
@@ -80,13 +78,14 @@ def test_musicbtn_label_follows_the_language(server):
 def test_track_colour_on_hover_and_reduced_motion(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
-        if page.get_attribute("#musicbtn", "aria-checked") != "true":
-            page.click("#musicbtn")
-            page.wait_for_function("() => document.getElementById('musicbtn').getAttribute('aria-checked') === 'true'", timeout=T)
-        page.hover("#musicbtn")
-        colour = page.evaluate("() => getComputedStyle(document.querySelector('#musicbtn .sw-track')).backgroundColor")
+        page.click("#settingsbtn")
+        if page.get_attribute("#setmusic", "aria-checked") != "true":
+            page.click("#setmusic")
+            page.wait_for_function("() => document.getElementById('setmusic').getAttribute('aria-checked') === 'true'", timeout=T)
+        page.hover("#setmusic")
+        colour = page.evaluate("() => getComputedStyle(document.querySelector('#setmusic .sw-track')).backgroundColor")
         page.emulate_media(reduced_motion="reduce")
-        motion = page.evaluate("() => getComputedStyle(document.querySelector('#musicbtn .sw-knob')).transitionDuration")
+        motion = page.evaluate("() => getComputedStyle(document.querySelector('#setmusic .sw-knob')).transitionDuration")
         b.close()
     assert colour == "rgb(127, 224, 160)", colour
     assert motion == "0s", motion

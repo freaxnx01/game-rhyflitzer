@@ -55,7 +55,7 @@ def test_keyboard_hint_shows_on_phone_and_stays_dismissed(server):
         hint = page.locator("#kbhint")
         assert hint.is_visible()
         assert "keyboard" in hint.inner_text()
-        buttons = page.evaluate("""() => [...document.querySelectorAll('#overlay .bar .row:not(.secondary) button')]
+        buttons = page.evaluate("""() => [...document.querySelectorAll('#overlay .tiles button')]
             .filter(el => !el.hidden).map(el => { const r = el.getBoundingClientRect();
             return [el.id, r.width > 0, r.top >= 0, r.bottom <= innerHeight]; })""")
         with_hint = content_box(page, "#cruisebtn")
