@@ -728,6 +728,24 @@ test('lampSpots_fixtureTiles_withRoadsNearBlockers_leaveOnlyTheDeckLamp', () => 
   assert.equal(pickLampLights(allSpots, 0, 0).length, 16);
 });
 
+// #2057: the drop asks roadsNear once per spot, so it must stay cheap enough for a build step (the roads stage runs it
+// inside one step): on the busiest fixture tile, after a warm-up call, generously under 5 ms.
+test('lampSpots_busiestFixtureTile_runsUnder5ms', () => {
+  const tiled = tiledWorld(ALL_FIXTURE_IDS);
+  const spotsOf = (tile) => lampSpots(lampRoads(tile.data.roads, tiled.bridges), LAMP_SPACING, (x, z) => tiled.roadsNear(x, z, 12));
+  let busiest = null;
+  for (const id of ALL_FIXTURE_IDS) {
+    const tile = tiled.tile(id);
+    const count = spotsOf(tile).length;   // the warm-up, one per tile
+    if (!busiest || count > busiest.count) busiest = { tile, count };
+  }
+  const t0 = performance.now();
+  spotsOf(busiest.tile);
+  const ms = performance.now() - t0;
+  assert.ok(ms < 5, `busiest tile ${busiest.tile.id}: ${busiest.count} spots took ${ms.toFixed(2)} ms`);
+  console.log(`lampSpots on ${busiest.tile.id} (${busiest.count} spots): ${ms.toFixed(2)} ms`);
+});
+
 test('scanEntries_lampsStage_tileWithOnlyABridgeRoad_givesNoLampFinding', () => {
   const bridgeRoad = { id: 103, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]], bridge: true };
   const roads = [bridgeRoad];

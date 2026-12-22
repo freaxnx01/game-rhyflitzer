@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-22 20:49` In Zürich steht keine **Strassenlaterne** mehr mitten auf einer **Fahrbahn**: An Kreuzungen und Nebenstrassen wird ein Laternenplatz, auf dem der Fuss innerhalb der gezeichneten Strasse läge, gar nicht erst gesetzt — nach denselben 0,3 m, die die Patrouille misst, und auch über Kachelränder hinweg. Eine Laterne auf einem **Brückendeck** bleibt, wie die Patrouille es duldet.
+  - en: In Zürich no more **street lamp** stands in the middle of a **carriageway**: at junctions and side streets, a lamp spot whose foot would lie inside the drawn road is not placed at all — by the same 0.3 m the patrol measures, and across tile edges too. A lamp on a **bridge deck** stays, as the patrol tolerates.
 - `2026-12-22 12:41` Die **Einschnitte** enden überall sanft im Boden statt mit einer Stufe: die Bank hinter der Mauer hebt sich an jedem freien Ende über 12 m aus dem Boden, auch auf kurzen Stücken, die über ihre halbe Länge ansteigen. Enden an **Tunnel**, Haus oder Seitenstrasse bleiben wie sie waren, und die **Patrouille** meldet eine Stufe steiler als 1:1.
   - en: The **cuttings** everywhere now end fading into the ground instead of with a step: the bench behind the wall rises over 12 m at every free end, on short pieces too, which fade over half their length. Ends against a **tunnel**, a house or a side street stay as they were, and the **patrol** reports a step steeper than 1:1.
 - `2026-12-21 17:54` Die **Fussgängerstreifen** sind im **Sonnenlicht** jetzt kräftig gelb statt blass buttergelb, und im Schatten bleiben sie gelb statt grünlich.
