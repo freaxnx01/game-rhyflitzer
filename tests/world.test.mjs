@@ -2117,6 +2117,31 @@ test('#1152 roadFitAt: a deep cut keeps the band at the profile and banks back s
   assert.ok(Math.abs(roadFitAt(cands(f), 50, f.outer - 1e-9, 40, mg)) < 1e-6);
 });
 
+// a road climbing 10 % around a right-angle bend: (0,0) -> (20,0) -> (20,40)
+const BEND_ROAD = { pts: [[0, 0], [20, 0], [20, 40]], w: 6, zp: Array.from({ length: 16 }, (_, k) => k * 0.4), zpFrom: 0, zpLen: 60 };
+
+test('roadFitAt_PointBesideALaterSegment_FitsToTheNearestSegmentNotALowerOneAroundTheBend', () => {
+  const m = 12, mg = fitMargin(4), f = fitRoad(BEND_ROAD, () => m, mg);
+  // (21, 6) is 1 m off the second leg (station 26) and 6 m from the bend vertex (station 20, 0.6 m lower)
+  assert.equal(roadFitAt(cands(f), 21, 6, m, mg), roadFitAt([{ f, i: 1 }], 21, 6, m, mg));
+  const first = fitRoad({ ...BEND_ROAD, pts: BEND_ROAD.pts.slice(0, 2), zp: BEND_ROAD.zp.slice(0, 6), zpLen: 20 }, () => m, mg);   // the first leg alone
+  assert.ok(roadFitAt(cands(f), 21, 6, m, mg) > roadFitAt(cands(first), 21, 6, m, mg) + 0.5);
+});
+
+test('roadFitAt_PointOutsideTheBend_StillFitted', () => {
+  const m = 12, mg = fitMargin(4), f = fitRoad(BEND_ROAD, () => m, mg);
+  // both legs' nearest point is the bend vertex itself
+  assert.equal(roadFitAt(cands(f), 23, -3, m, mg), roadFitAt([{ f, i: 0 }], 23, -3, m, mg));
+  assert.ok(roadFitAt(cands(f), 23, -3, m, mg) < 0);
+});
+
+test('roadFitAt_HairpinWithBothLegsInReach_LowerLegWins', () => {
+  const m = 12, mg = fitMargin(4), road = { pts: [[0, 0], [50, 0], [50, 8], [0, 8]], w: 6, zp: Array.from({ length: 28 }, (_, k) => Math.min(k * 4, 108) * 0.05), zpFrom: 0, zpLen: 108 };
+  const f = fitRoad(road, () => m, mg), lower = roadFitAt([{ f, i: 0 }], 25, 4, m, mg), upper = roadFitAt([{ f, i: 2 }], 25, 4, m, mg);
+  assert.ok(lower < upper);
+  assert.equal(roadFitAt(cands(f), 25, 4, m, mg), lower);
+});
+
 test('#1152 yieldWeight: 0 in and next to a yield cell, ramps to 1', () => {
   const G = { x0: 0, z0: 0, dx: 16, dz: 16, nx: 100, nz: 100 }, cells = new Set(['10,10']);
   assert.equal(yieldWeight(cells, G, 168, 168), 0);
