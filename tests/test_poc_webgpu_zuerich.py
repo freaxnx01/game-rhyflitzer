@@ -585,6 +585,22 @@ def test_dry_roads_have_no_standing_water_at_golden_hour(poc_page):
     assert errors == []
 
 
+@fresh_page
+def test_at_link_restores_pose_and_look(poc_page):
+    """#2419: ?at=<x>,<z>,<th> puts the car at that pose with its heading, and &time / &wet go with it -- the repro link
+    every anomaly report carries."""
+    errors = watch_console_errors(poc_page)
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&at=100,200,1.5&time=midnight&wet=1")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
+    state = poc_page.evaluate("window.__poc.state()")
+    position = state["position"]
+    assert abs(position["x"] - 100) < 2 and abs(position["z"] - 200) < 2, position
+    assert abs(state["heading"] - 1.5) < 0.1, state["heading"]
+    assert state["time"] == "midnight" and state["wet"] is True
+    assert errors == []
+
+
 @pytest.mark.parametrize("key", ["KeyW", "Space"])
 def test_drive_keys_move_the_car(poc_page, key):
     # Wait for the car to arrive, not for a stretch of wall time: the loop clamps dt to 0.05 s and SwiftShader draws

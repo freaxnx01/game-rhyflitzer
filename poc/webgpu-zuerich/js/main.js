@@ -36,6 +36,7 @@ import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
 import { createPath, createAutopilot, streetPath } from './zuerich-autopilot.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
+import { poseFromSearch } from './zuerich-anomaly.js';
 import { createFlight } from './zuerich-flight.js';
 import { createFullscreenButton } from './zuerich-fullscreen.js';
 import { createPhotoMaterial } from './zuerich-facades.js';
@@ -337,6 +338,16 @@ async function initApp() {
   applyLook();
   const startCameraLabel = car.cameraLabel;
   if (elCamera) elCamera.textContent = startCameraLabel;
+
+  // #2419: ?at=<x>,<z>,<th>&time=<id>&wet=1 -- the repro link every anomaly report carries -- puts the car at that pose with
+  // that look; poseFromSearch hands back null for broken values, so the page then starts as usual
+  const linked = poseFromSearch(location.search);
+  if (linked) {
+    car.setPose(linked);
+    if (linked.time) look.time = linked.time;
+    look.wet = linked.wet;
+    applyLook();
+  }
 
   // PoC Zürich: Shift+F cycles the facades Foto, Abgeleitet (#1504), Prozedural over every loaded buildings layer; a mode without
   // houses among them is skipped
