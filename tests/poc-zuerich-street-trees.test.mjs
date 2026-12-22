@@ -121,6 +121,6 @@ test('dedupeParkTrees_matchesABruteForceReference', () => {
   assert.deepEqual(dedupeParkTrees(trees, rows), trees.filter((tree) => !bruteForce(tree)));
 });
 
-test('streetTreeTier_isFine', () => {
-  assert.equal(STREET_TREE_TIER, 'fine');
+test('streetTreeTier_isCoarse', () => {
+  assert.equal(STREET_TREE_TIER, 'coarse');
 });

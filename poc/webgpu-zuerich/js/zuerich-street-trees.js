@@ -7,8 +7,8 @@ import { makeGrid, gridAdd, gridItems } from '../../../world.js';
 /** At most this many register trees drawn per tile: the sidecar's priority-ordered prefix (a tile can hold more). */
 export const TILE_STREET_TREE_BUDGET = 500;
 
-/** The LOD tier of the street trees' crowns (treegeo.js): 'fine', 'coarse' is the fallback if a tile measures too dear. */
-export const STREET_TREE_TIER = 'fine';
+/** The LOD tier of the street trees' crowns (treegeo.js): 'coarse' (20-triangle crowns) since the GPU measurement of PR#2433: 'fine' cost ~20 ms per frame at the Limmatquai start. */
+export const STREET_TREE_TIER = 'coarse';
 
 /** m: a mapped OSM park tree (osm: true) with a drawn register tree this close gives way (the register wins). */
 export const PARK_DUP_MAPPED = 5;
