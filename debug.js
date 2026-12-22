@@ -1,4 +1,4 @@
-// #39: pure helpers for the debug overlay (Ctrl+D, F3 alias / ?debug) -- no three.js, no DOM. Unit-tested with `node --test tests/*.test.mjs`.
+// #39: pure helpers for the debug overlay (Ctrl+D, F3 alias / ?debug) -- no three.js, no DOM. Unit-tested with `node --test tests/*.test.mjs`. 
 import { roofTop } from './world.js';
 
 const OFF = new Set(['0', 'false', 'off', 'no']);
