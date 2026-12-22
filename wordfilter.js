@@ -3,7 +3,7 @@
 // so node --test can import it. Spec: docs/superpowers/specs/2026-12-22-info-board-computer-design.md
 
 export const MAX_LINES = 3;    // the LED screen's own line budget
-export const MAX_CHARS = 16;   // characters per line, as the app's inputs cap them
+export const MAX_CHARS = 20;   // characters per line, as the app's inputs cap them
 
 // Stems are matched against the normalised start of a word (the whole word or its beginning), never inside it, so
 // short stems do not hit harmless words that merely contain them -- "Klasse" keeps its "ass" (the Scunthorpe

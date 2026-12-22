@@ -76,5 +76,5 @@ test('BLOCKLIST_AboutSixtyStems_NormalisedForms', () => {
   assert.ok(BLOCKLIST.length >= 50 && BLOCKLIST.length <= 80, String(BLOCKLIST.length));
   assert.ok(BLOCKLIST.every((w) => w.length >= 3), 'every stem has at least three letters');
   assert.equal(MAX_LINES, 3);
-  assert.equal(MAX_CHARS, 16);
+  assert.equal(MAX_CHARS, 20);
 });
