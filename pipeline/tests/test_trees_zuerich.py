@@ -93,6 +93,13 @@ def test_joinTrees_ownTreeHeight_isClamped(crown, height) -> None:
     assert (records[0][2], records[0][4]) == (height, 1)
 
 
+def test_joinTrees_severalOwnTreesBesideInventory_allKept() -> None:
+    inventory = [inv(2683375.0, 1247375.0, 20.0)]
+    cadastre = [kat(2683475.0, 1247375.0, 8.0), kat(2683575.0, 1247375.0, 9.0), kat(2683675.0, 1247375.0, 10.0)]
+    records = T.join_trees(inventory, cadastre, ORIGIN)
+    assert len(records) == 4
+
+
 def test_joinTrees_katasterBetweenOneAndTwoMetres_isDropped() -> None:
     # not close enough to donate its crown (1 m), close enough to be the same tree (2 m): neither
     records = T.join_trees([inv(2683375.0, 1247375.0, 20.0)], [kat(2683376.5, 1247375.0, 9.0)], ORIGIN)

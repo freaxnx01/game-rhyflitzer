@@ -116,16 +116,17 @@ def join_trees(inventar: list, kataster: list, origin: dict) -> list:
                       "surveyed": not str(props.get("genauigkeit", "")).startswith(TLM), "donor": None})
 
     near = cKDTree([(tree["e"], tree["n"]) for tree in trees]) if trees else None
+    inventory_count = len(trees)   # the miss answer of the tree is this, however many own trees get appended
     for feature in kataster:
         at = _point(feature)
         crown = _number(_props(feature).get("kronendurchmesser"))
         if at is None or crown is None:
             continue
         genus = _genus(_props(feature).get("baumgattunglat"))
-        # cKDTree.query answers len(trees) for "no point within the bound"; without any inventory tree every
+        # cKDTree.query answers the inventory count for "no point within the bound"; without any inventory tree every
         # kataster point is one of its own
-        distance, index = near.query(at, k=1, distance_upper_bound=OWN_RADIUS) if near else (math.inf, len(trees))
-        if index == len(trees):
+        distance, index = near.query(at, k=1, distance_upper_bound=OWN_RADIUS) if near else (math.inf, inventory_count)
+        if index == inventory_count:
             trees.append({"e": at[0], "n": at[1], "height": _clamp(HEIGHT_OF_CROWN * crown, OWN_HEIGHT_MIN, OWN_HEIGHT_MAX),
                           "crown": crown, "genus": genus, "surveyed": True, "donor": None})
         elif distance <= JOIN_RADIUS and (trees[index]["donor"] is None or distance < trees[index]["donor"][0]):
