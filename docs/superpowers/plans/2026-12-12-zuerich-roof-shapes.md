@@ -1,5 +1,7 @@
 # Zürich roof shapes from swissBUILDINGS3D Implementation Plan
 
+> **Superseded 2026-12-22** by `docs/superpowers/specs/2026-12-22-zuerich-roof-shapes-design.md` (level eaves, straight-skeleton roofs baked into the tiles, mansard). Kept for history; do not implement from this file.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Draw Zürich houses with their real roof shape (gable / hipped / flat, ridge direction, ridge rise) from swissBUILDINGS3D 3.0, joined to the OSM buildings in the pipeline, with a hip-roof builder next to the gable one.
