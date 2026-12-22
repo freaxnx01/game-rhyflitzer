@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-22 18:04` Das **Intro** zeigt neu auch die **Landschaft** selbst: Drei harte Schnitte zu ruhigen Drohnenblicken — vom Jurakamm mit weiter Sicht übers Fricktal, vom Hügel südlich des Sisslerfelds und aus dem **Wiesental** bei Sisseln — zusammen 15 Sekunden.
+  - en: The **Intro** now also shows the **landscape** itself: three hard cuts to calm drone views — from the Jura ridge with a wide view over the Fricktal, from the knoll south of the Sisslerfeld and out of the **meadow valley** by Sisseln — 15 seconds altogether.
 - `2026-12-22 17:20` Das **Intro** hat eine neue Szene: Der **Venom** fliegt tief durchs Tal der **Eikerstrasse** von Schupfart nach Eiken und schneidet dabei für 4 Sekunden ins **Cockpit** mit dem grünen **HUD**, das die eigenen Flugwerte des Jets zeigt.
   - en: The **Intro** has a new scene: the **Venom** flies low through the Eikerstrasse valley from Schupfart to Eiken, and cuts to its **cockpit** with the green HUD.
 - `2026-12-22 15:06` Rhyflitzer ist auf **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) zeigt Neuigkeiten und **Reels** zu Rhyflitzer und den anderen Spielen. Der Link steht im **Pressebereich** und in der **FAQ**.
