@@ -58,12 +58,12 @@ def out_names(scene_id: str, day: datetime.date) -> tuple[str, str]:
     return f"rhyflitzer-intro-film-{day:%Y%m%d}.mp4", f"rhyflitzer-intro-{scene_id}-reel-{day:%Y%m%d}.mp4"
 
 
-def film_filter(n: int, durations: list[float], fade: float, dip: float, size: tuple[int, int] = FILM_SIZE_DEFAULT) -> str:
+def film_filter(n: int, durations: list[float], fade: float, dip: float, size: tuple[int, int] = FILM_SIZE_DEFAULT, fps: int = 60) -> str:
     """ffmpeg filter_complex: n inputs (one per scene part), each faded in/out, concatenated with a dip-long black
     gap between consecutive parts (A5). n=1 fades the one part and concatenates nothing."""
     w, h = size
     faded = [f"[{i}:v]fade=t=in:st=0:d={fade},fade=t=out:st={durations[i] - fade}:d={fade}[v{i}]" for i in range(n)]
-    gaps = [f"color=c=black:s={w}x{h}:d={dip}[gap{i}]" for i in range(n - 1)]
+    gaps = [f"color=c=black:s={w}x{h}:r={fps}:d={dip}[gap{i}]" for i in range(n - 1)]
     labels = []
     for i in range(n):
         labels.append(f"[v{i}]")
@@ -196,11 +196,11 @@ def render_scene(page, scene: dict, fps: int, warmup: float, out: Path, crf: int
     return frames
 
 
-def assemble_film(parts: list[Path], durations: list[float], out: Path, size: tuple[int, int], crf: int) -> int:
+def assemble_film(parts: list[Path], durations: list[float], out: Path, size: tuple[int, int], crf: int, fps: int) -> int:
     cmd = ["ffmpeg", "-y"]
     for part in parts:
         cmd += ["-i", str(part)]
-    cmd += ["-filter_complex", film_filter(len(parts), durations, FADE, DIP, size), "-map", "[outv]",
+    cmd += ["-filter_complex", film_filter(len(parts), durations, FADE, DIP, size, fps), "-map", "[outv]",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", "slow", "-movflags", "+faststart", str(out)]
     result = subprocess.run(cmd)
     if result.returncode != 0:
@@ -224,7 +224,7 @@ def render_film(page, scenes: list[dict], args, out_dir: Path) -> int:
         parts.append(part)
         durations.append(frames / args.fps)
     film_name, _ = out_names(scenes[0]["id"], datetime.date.today())
-    code = assemble_film(parts, durations, out_dir / film_name, args.film_size, args.crf)
+    code = assemble_film(parts, durations, out_dir / film_name, args.film_size, args.crf, args.fps)
     if code == 0 and not args.keep_parts:
         shutil.rmtree(parts_dir, ignore_errors=True)
     return code

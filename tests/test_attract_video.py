@@ -55,6 +55,13 @@ def test_film_filter_has_one_black_gap_per_boundary():
     assert av.film_filter(1, [5.0], 0.6, 0.5).count("color=") == 0
 
 
+def test_film_filter_gap_runs_at_the_capture_fps():
+    # a colour source defaults to 25 fps; concat then drags the whole film to 25 fps (seen on the 10 fps preview)
+    f = av.film_filter(2, [5.0, 7.0], 0.6, 0.5, fps=60)
+    assert "r=60" in f
+    assert f.endswith("[outv]")
+
+
 def test_film_filter_single_part_has_no_gap():
     f = av.film_filter(1, [5.0], 0.6, 0.5)
     assert "color=" not in f
