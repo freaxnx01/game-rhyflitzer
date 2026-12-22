@@ -100,7 +100,8 @@ import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, 
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
 import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindow, cellTime, liveStops, clockText, minutesUntil, stopInReach } from './timetable.js';   // #801
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
-import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, pageIndex, pageLines, boardKey, pageColors, pagesFor, adventWeek, placeBoard } from './infoboard.js';   // #750, #2126
+import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, LED_COLORS, pageIndex, pageLines, boardKey, pageColors, pagesFor, adventWeek, placeBoard } from './infoboard.js';   // #750, #2126, #2129
+import { filterText, cleanLines } from './wordfilter.js';   // #2129: what a child types on the info boards passes here
 import { STELE_TEX, drawSteleFront, drawSteleBack, drawSteleSide, drawAdventPage } from './infoboardart.js';   // #2126
 import { busMarks, markLabel, onCanvas } from './busmarks.js';   // #711
 import { netMapMarks, netMarkLabel } from './netmarks.js';   // #1113
@@ -2575,7 +2576,7 @@ function infoBoardsBuild() {
     if (placed.shift) console.info(`Sisseln info boards: the ${b.id} stele moved ${placed.shift.toFixed(2)} m off the asphalt.`);
     return { id: b.id, x: placed.foot.x, z: placed.foot.z, yaw: placed.yaw, group: g, foot: placed.foot, screenSide: placed.screenSide, screenEnd: placed.screenEnd };
   });
-  INFOBOARDS = { tex, canvas, t: 0, page: 0, key: null, redraws: 0, boards };
+  INFOBOARDS = { tex, canvas, t: 0, page: 0, key: null, redraws: 0, custom: null, boards };   // custom: the page from SisselnOS, in memory only
   drawInfoPage(canvas.getContext('2d'), canvas.width, canvas.height, pageLines(0, new Date()), pageColors(PAGES[0].kind));
   tex.needsUpdate = true;                                            // the welcome page once, so the face is never blank
   console.info(`Sisseln info boards: ${boards.map((b) => `${b.id} at ${b.x.toFixed(1)} / ${b.z.toFixed(1)}`).join(', ')}.`);
@@ -2585,7 +2586,8 @@ function infoBoardsBuild() {
 function stepInfoBoards(dt) {
   if (!INFOBOARDS || ERA.on) return;   // #1240: hidden in 1952, and their page clock pauses with them
   INFOBOARDS.t += dt;
-  const date = new Date(), page = pageIndex(INFOBOARDS.t, date), key = boardKey(page, date);
+  const date = new Date(), custom = INFOBOARDS.custom,
+    page = pageIndex(INFOBOARDS.t, date, custom), key = boardKey(page, date, custom);
   INFOBOARDS.page = page;
   if (key === INFOBOARDS.key) return;
   INFOBOARDS.key = key; INFOBOARDS.redraws++;
@@ -2596,9 +2598,9 @@ function stepInfoBoards(dt) {
 addEventListener('gg-langchange', () => { if (INFOBOARDS) INFOBOARDS.key = null; });
 // #2126: the Advent page is painted by infoboardart.js, every other page is LED text
 function drawPage(g, page, date) {
-  const { width, height } = INFOBOARDS.canvas, kind = pagesFor(date)[page].kind;
+  const custom = INFOBOARDS.custom, { width, height } = INFOBOARDS.canvas, kind = pagesFor(date, custom)[page].kind;
   if (kind === 'advent') drawAdventPage(g, width, height, adventWeek(date), tr('infoAdvent'), pageColors(kind));
-  else drawInfoPage(g, width, height, pageLines(page, date), pageColors(kind));
+  else drawInfoPage(g, width, height, pageLines(page, date, custom), pageColors(kind, custom));
 }
 
 // street-name decals and place-name signs (built as separate meshes)
@@ -5181,7 +5183,7 @@ function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a flo
 // #1093: a key the hint card names counts as acted -- registered before the game's own chain below, so a key that opens
 // a dialog (J, Esc) ends the card first instead of leaving it behind the dialog
 addEventListener('keydown', e => { if (HINT_CARD.hint?.keys.includes(e.code)) endHint('acted'); });
-const keys = {}; addEventListener('keydown', e => { if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (planeAltKey(e, PLANE.on)) e.preventDefault();   /* #1955: Alt is the plane's throttle -- never the browser's menu or an Alt shortcut; before the repeat return, so held keys are covered too */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) { holdAttract(); toggleEra(); } return; }   /* #2071: Ctrl+Y on the menu still shows 1952 behind it -- the tour steps aside first and stays away until the next run, so it never switches the layer back under the player */   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code, PLANE.st.ground); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (planeAltKey(e, PLANE.on)) e.preventDefault(); if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const keys = {}; addEventListener('keydown', e => { if (INFOPC.open) { infoPcKey(e); return; }   /* #2129: SisselnOS swallows the game keys while it is open */ if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (planeAltKey(e, PLANE.on)) e.preventDefault();   /* #1955: Alt is the plane's throttle -- never the browser's menu or an Alt shortcut; before the repeat return, so held keys are covered too */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) { holdAttract(); toggleEra(); } return; }   /* #2071: Ctrl+Y on the menu still shows 1952 behind it -- the tour steps aside first and stays away until the next run, so it never switches the layer back under the player */   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code, PLANE.st.ground); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (planeAltKey(e, PLANE.on)) e.preventDefault(); if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // G (#48): Gemeinde boundaries on/off, in 3D and on the minimap; "no data" in the hand layout or with a world file built before #48
 function toggleBounds() { HUD.bounds = !HUD.bounds; BOUNDS.visible = HUD.bounds; toast(tr(!L || !L.boundaries.length ? 'boundsNoData' : HUD.bounds ? 'boundsOn' : 'boundsOff')); }
 // Y (#397): the national borders on/off, in 3D and on the minimap; "no data" without Gemeinde boundaries
@@ -6078,7 +6080,7 @@ const HINT_CARD = { hint: null, t: 0, sess: newHintSession(), near: [], nearT: 0
 // the card never sits over a dialog, the pause menu, the full map or the start screen; #result rides inside #overlay
 function hintsBlocked() {
   return PAUSE.on || !$('overlay').hidden || R.state === 'ready' || CARSEL.on || SETTINGS.on || WORLDS.on || ABOUT.on
-    || TTV.open || ADV.open || BORDERINFO.open || netOpen() || !$('jump').hidden || !$('help').hidden || !!keys.Tab;   // a held Tab is the full map
+    || TTV.open || ADV.open || INFOPC.open || BORDERINFO.open || netOpen() || !$('jump').hidden || !$('help').hidden || !!keys.Tab;   // a held Tab is the full map
 }
 // where each place hint's spot is -- the player is standing at it now
 const HINT_SPOTS = {
@@ -6642,7 +6644,7 @@ window.__mm.auto = () => ({ on: AUTOP.on, dest: AUTOP.dest ? AUTOP.dest.n : null
 window.__mm.busStops = () => POSTAUTO.stops;   // #712: the laid-out stops, for the test
 window.__mm.stopSignFaces = () => { ERA.group.updateMatrixWorld(true); const n = new THREE.Vector3(); return ERA.group.children.map((g) => ({ x: g.position.x, z: g.position.z, faces: g.children.filter((m) => m.userData.signFace).map((m) => { n.set(0, 0, 1).transformDirection(m.matrixWorld); return { nx: n.x, nz: n.z, side: m.material.side }; }) })).filter((s) => s.faces.length); };   // #795: read-only, the built sign faces, for the test
 window.__mm.speedDisplay = (dt = 0) => { stepSpeedDisplay(dt); return SPEEDSIGN ? { x: SPEEDSIGN.x, z: SPEEDSIGN.z, yaw: SPEEDSIGN.yaw, key: SPEEDSIGN.key, state: SPEEDSIGN.state, redraws: SPEEDSIGN.redraws } : null; };   // #745: steps first (headless draws under 1 fps); dt advances the panel's lag clock
-window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards.map(infoBoardProbe), page: INFOBOARDS.page, pages: pagesFor(new Date()).length, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock; #2126: pages follows the date
+window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards.map(infoBoardProbe), page: INFOBOARDS.page, pages: pagesFor(new Date(), INFOBOARDS.custom).length, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws, custom: INFOBOARDS.custom?.lines ?? null } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock; #2126: pages follows the date; #2129: with the SisselnOS page, when one is set
 // #2126: what a test needs of one stele -- where it really stands, which way its screen hangs, and whether it is on screen at all
 function infoBoardProbe(b) {
   let shown = true; for (let o = b.group; o; o = o.parent) if (!o.visible) shown = false;
@@ -10097,7 +10099,7 @@ const inRun = () => canPause($('overlay').hidden, R.state, NET.race);
 const holdSound = (on) => SFX.hold('menu', on);   // #14: one of several hold reasons -- a hidden tab holds 'tab' and must not release this one
 const PAUSE_ALL = [...new Set([...PAUSE_BUTTONS, ...pauseButtonsFor('tutorial'), ...pauseButtonsFor('future'), 'pauselobby'])];
 const netHostDriving = () => NET.role === 'H' && NET.session;   // #1110: only the host, only while the shared drive runs
-const menuHeld = () => !!NET.session && (PAUSE.on || BORDERINFO.open || TTV.open || ADV.open);   // #1391: the own car brakes under a menu in a session
+const menuHeld = () => !!NET.session && (PAUSE.on || BORDERINFO.open || TTV.open || ADV.open || INFOPC.open);   // #1391: the own car brakes under a menu in a session
 const pauseIds = () => { const ids = withoutRestartInNetRace(pauseButtonsFor(R.mode).filter((id) => (id !== 'pausetimetable' || POSTAUTO.ready) && (id !== 'pausestudio' || !NET.session)), NET.race); return netHostDriving() ? withLobbyButton(ids) : ids; };   // #801: no Timetable button in a region without a timetable   // #534: every button any mode shows
 function openPause() { if (PAUSE.on || !inRun()) return; PAUSE.on = true; setRadioPanel(false); if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; closeHelp(); closeJump(); $('pause').hidden = false; holdSound(true); for (const id of PAUSE_ALL) $(id).hidden = !pauseIds().includes(id); $(PAUSE_BUTTONS[0]).focus(); }
 function closePause() { if (!PAUSE.on) return; if (CARSEL.swap) restoreVehicleSwap(); /* every exit from the pause undoes an open vehicle change (#189) */ PAUSE.on = false; PAUSE.confirm = false; $('pause').hidden = true; $('abandon').hidden = true; document.activeElement?.blur(); holdSound(false); }   // blur: the next Space / Enter is a game key again
@@ -10307,6 +10309,99 @@ function borderInfoKey(e) { if (e.code === 'Space') e.preventDefault(); if (e.co
 $('borderinfox').addEventListener('click', closeBorderInfo);
 $('borderinfo').addEventListener('click', e => { if (e.target === $('borderinfo')) closeBorderInfo(); });   // the backdrop, not the box
 window.__mm.borderPick = borderPick; window.__mm.borderInfo = () => ({ open: BORDERINFO.open, line: BORDERINFO.line });   // test hooks (#396): the line under a pointer position, the popup's state
+// ---------- #2129: SisselnOS -- the computer in the grey box at the Sisseln info boards ----------
+// Open, the world is frozen like the timetable: keys released, every game key swallowed, Esc / Schliessen / a
+// backdrop click closes. One app today, "Infotafel", writes onto both boards at once -- more can join later (#810, #745).
+const INFOPC = { open: false, app: null, startMenu: false, color: LED_COLORS[0].hex };
+const INFO_APPS = [{ id: 'infotafel', titleKey: 'icApp' }];
+function openInfoComputer() {
+  if (!INFOBOARDS || INFOPC.open) return;
+  releaseFootLock(); for (const k in keys) keys[k] = false;
+  INFOPC.open = true; INFOPC.app = null; INFOPC.startMenu = false;
+  renderInfoPc();
+  $('sisselnos').hidden = false;
+  $('icicon').focus();
+}
+function closeInfoComputer() {
+  if (!INFOPC.open) return;
+  INFOPC.open = false; $('sisselnos').hidden = true;
+  document.activeElement?.blur();
+}
+// Esc closes (never on repeat), Tab / Enter / Space stay the browser's (the buttons are native), and whatever is
+// typed into the app's inputs goes to them; every other game key is swallowed while the computer is on
+function infoPcKey(e) {
+  if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) closeInfoComputer(); return; }
+  if (['Tab', 'Enter', 'NumpadEnter', 'Space'].includes(e.code)) return;
+  if (e.target.closest?.('input, textarea, button')) return;
+  e.preventDefault();
+}
+// the desktop's texts, the app pane and the Start menu -- run on open and on a language switch
+function renderInfoPc() {
+  $('icstart').textContent = tr('icTitle');
+  $('icstartbtn').textContent = tr('icStart');
+  $('icappname').textContent = tr('icApp');
+  $('icmenuapp').textContent = tr('icApp');
+  $('icapptitle').textContent = tr('icApp');
+  $('iccolorlbl').textContent = tr('icColor');
+  $('icmenuclose').textContent = tr('icClose');
+  for (let i = 0; i < 3; i++) $('icline' + i + 'lbl').textContent = tr('icLine', i + 1);
+  $('ic-send').textContent = tr('icSend');
+  $('ic-reset').textContent = tr('icReset');
+  $('ic-close').textContent = tr('icClose');
+  renderInfoColours();
+  $('icstartmenu').hidden = !INFOPC.startMenu;
+  $('icpane').hidden = INFOPC.app !== 'infotafel';
+  $('icicon').hidden = INFOPC.app === 'infotafel';
+}
+// the four LED colour radios, with the current selection kept across re-renders
+function renderInfoColours() {
+  const cur = INFOPC.color;
+  $('iccolors').replaceChildren(...LED_COLORS.map((c) => {
+    const label = document.createElement('label'), radio = document.createElement('input'), sw = document.createElement('i');
+    radio.type = 'radio'; radio.name = 'iccolor'; radio.value = c.hex; radio.checked = c.hex === cur; sw.title = c.hex;
+    radio.addEventListener('change', () => { INFOPC.color = c.hex; });
+    sw.style.background = c.hex;
+    label.append(radio, sw);
+    return label;
+  }));
+}
+// opens the app: the inputs show what is on the boards now, so a second visit edits the same text
+function infoPcOpenApp(id) {
+  if (id !== 'infotafel') return;
+  INFOPC.app = id; INFOPC.startMenu = false;
+  const custom = INFOBOARDS.custom;
+  for (let i = 0; i < 3; i++) $('icline' + i).value = custom?.lines[i] ?? '';
+  INFOPC.color = custom?.color ?? LED_COLORS[0].hex;
+  renderInfoPc();
+  $('icline0').focus();
+}
+// Senden: the filtered lines go onto both boards as page 0 of the rotation; an all-empty send resets the boards.
+// The redraw runs at once, so the text is already up behind the dialog on the beamer, not only after Schliessen.
+function infoPcSend() {
+  const lines = cleanLines([$('icline0').value, $('icline1').value, $('icline2').value].map(filterText));
+  if (!lines.length) { infoPcReset(); return; }
+  INFOBOARDS.custom = { lines, color: INFOPC.color };
+  INFOBOARDS.t = 0; INFOBOARDS.key = null;
+  for (let i = 0; i < 3; i++) $('icline' + i).value = lines[i] ?? '';
+  stepInfoBoards(0);
+}
+// Tafel zurücksetzen: the municipal pages again, in memory only -- a reload clears the rest
+function infoPcReset() {
+  INFOBOARDS.custom = null; INFOBOARDS.key = null;
+  for (let i = 0; i < 3; i++) $('icline' + i).value = '';
+  stepInfoBoards(0);
+}
+$('icicon').addEventListener('click', () => infoPcOpenApp('infotafel'));
+$('icmenuapp').addEventListener('click', () => infoPcOpenApp('infotafel'));
+$('icmenuclose').addEventListener('click', closeInfoComputer);
+$('ic-close').addEventListener('click', closeInfoComputer);
+$('ic-send').addEventListener('click', infoPcSend);
+$('ic-reset').addEventListener('click', infoPcReset);
+$('icstartbtn').addEventListener('click', () => { INFOPC.startMenu = !INFOPC.startMenu; renderInfoPc(); $('icstartbtn').focus(); });
+$('sisselnos').addEventListener('click', (e) => { if (e.target === $('sisselnos')) closeInfoComputer(); });   // the backdrop, not the box
+addEventListener('gg-langchange', () => { if (INFOPC.open) renderInfoPc(); });   // the desktop's texts follow the language
+window.__mm.infoComputer = () => ({ open: INFOPC.open, near: !!computerNear(), app: INFOPC.app, text: INFOBOARDS?.custom?.lines ?? null, color: INFOBOARDS?.custom?.color ?? null });   // #2129 test hook
+window.__mm.infoComputerOpen = () => { openInfoComputer(); return window.__mm.infoComputer(); };   // opens it without walking there, for the browser test
 // ---------- #801: the PostAuto timetable -- E at a stop's board, or Timetable in the pause menu ----------
 // Open, the world is frozen like the border popup (maintainer, 2026-11-10); the fleet clock is wall time, so the buses
 // resync on close. Rendered on open and on every click, never on a timer: a periodic re-render would drop the focus.
@@ -11854,7 +11949,7 @@ window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
 function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open || INFOPC.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
