@@ -30,6 +30,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-22 11:00` In der Stadt stehen jetzt die **echten Bäume** aus dem **Baumkataster** von Zürich: an ihrem echten Standort, mit gemessener Höhe und Kronenbreite und der passenden Krone (Nadelbaum oder Laubbaum) — und die grob geschätzten Parkbäume weichen, wo ein registrierter Baum steht.
+  - en: The city now shows its **real trees** from Zürich's **tree register**: at their true positions, with measured height and crown width and the matching crown (conifer or broadleaf) — and the roughly guessed park trees give way where a registered tree stands.
 - `2026-12-21 18:50` Auf den Fahrbahnseiten der **Velostreifen** läuft jetzt eine **gelbe gestrichelte Linie** am Fahrbahnrand mit — 15 cm breit, 3 m Strich auf 3 m Lücke, auf der gezeichneten Fahrbahn, keinen Strich auf Brücken, an Wegenden oder an Fussgängerquerungen.
   - en: The **bike lane** sides of the carriageway now carry a **yellow dashed line** at the road edge — 15 cm wide, a 3 m dash every 6 m, on the drawn carriageway, none on bridges, at way ends or at pedestrian crossings.
 - `2026-12-21 00:06` An den Fussgängerquerungen der Stadt liegen jetzt **Zebrastreifen**: weisse Streifen quer über die Fahrbahn, auf demselben Grund wie die Strasse — auch im Einschnitt —, nicht aber auf Brücken und in Tunneln.
