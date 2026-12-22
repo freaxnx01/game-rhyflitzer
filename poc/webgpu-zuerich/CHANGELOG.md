@@ -30,6 +30,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-22 11:01` Die **Strassenbahn**-Schienen liegen jetzt in der **Fahrbahn**: zwei dunkelgraue **Stahlschienen** meterbreit bündig im Asphalt, auf dem gezeichneten Strassenband, das am Fahrbahnrand endet; ausserhalb der Strasse liegen dieselben Schienen auf dem Boden, auf Brücken und in Depots fehlen sie.
+  - en: The **tram** rails now lie **set into the pavement**: two dark steel **rails** a metre apart, flush with the asphalt on the drawn street ribbon, ending at the road's edge; off the street the same rails lie on the ground, while bridges and depots carry none.
 - `2026-12-21 18:50` Auf den Fahrbahnseiten der **Velostreifen** läuft jetzt eine **gelbe gestrichelte Linie** am Fahrbahnrand mit — 15 cm breit, 3 m Strich auf 3 m Lücke, auf der gezeichneten Fahrbahn, keinen Strich auf Brücken, an Wegenden oder an Fussgängerquerungen.
   - en: The **bike lane** sides of the carriageway now carry a **yellow dashed line** at the road edge — 15 cm wide, a 3 m dash every 6 m, on the drawn carriageway, none on bridges, at way ends or at pedestrian crossings.
 - `2026-12-21 00:06` An den Fussgängerquerungen der Stadt liegen jetzt **Zebrastreifen**: weisse Streifen quer über die Fahrbahn, auf demselben Grund wie die Strasse — auch im Einschnitt —, nicht aber auf Brücken und in Tunneln.
