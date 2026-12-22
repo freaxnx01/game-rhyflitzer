@@ -119,6 +119,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-22 16:08` Im **Cockpit** von Super Cub und Venom fehlt bei **Tacho** und **Drehzahl/Gas** der Strich unten auf 6 Uhr: Dort zeigt der Zeiger nie hin. Höhenmesser und Kompass drehen ganz herum und behalten ihn.
+  - en: In the Super Cub's and the Venom's **cockpit** the **airspeed** and **rpm/throttle** dials lose the tick at 6 o'clock, where their needles never point. The altimeter and the compass turn full circle and keep it.
 - `2026-12-22 14:57` Vom **Smiley-Kreisel** auf die **Sissle-Brücke** fällt die Strasse nicht mehr in eine **Senke**: Die Brücke beginnt auf ihrer gemessenen Höhe, und die kurze Zufahrt läuft gleichmässig vom Kreisel hinunter. Dasselbe gilt für weitere Brücken, deren Ende bis zu 3 m zu tief sass.
   - en: From the **Smile roundabout** onto the **Sissle bridge** the road no longer drops into a **dip**: the bridge starts at its measured height and the short approach runs evenly down from the roundabout. The same goes for other bridges whose end sat up to 3 m too low.
 - `2026-12-22 14:51` Fährst Du **rückwärts**, zeigt das Feld **Gang** neben dem Tacho jetzt **R** statt 1.
