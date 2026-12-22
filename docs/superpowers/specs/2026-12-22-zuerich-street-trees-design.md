@@ -3,7 +3,7 @@
 Zürich PoC (`poc/webgpu-zuerich/`). Place the real trees of the city at their real positions, with their real height, crown
 width and a broadleaf or conifer crown, instead of only OSM park trees and forest scatter.
 
-## Data (measured 2026-12-22, WFS `ogd.stadt-zuerich.ch`, EPSG:2056, both CC0)
+## Data (measured 2026-12-22, WFS `www.ogd.stadt-zuerich.ch`, EPSG:2056, both CC0)
 
 | | Bauminventar (`geo_bauminventar`, layer `bauminventar`) | Baumkataster (`geo_baumkataster`, layer `baumkataster_baumstandorte`) |
 |---|---|---|
