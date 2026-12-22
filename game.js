@@ -7838,7 +7838,7 @@ new MutationObserver(scrollMenuToEnd).observe($('overlay'), { attributes: true, 
 new ResizeObserver(scrollMenuToEnd).observe(document.querySelector('#overlay .start'));   // late text and the loading box change its height; the bar stays pinned either way
 addEventListener('resize', scrollMenuToEnd);
 addEventListener('resize', reserveSlotHeight);
-function focusStart() { if (WORLD_GONE) { $('editionbtn').focus(); return; } const b = startModeButton(), group = groupToOpen(b.id); if (group) setOpenGroup(group); b.focus(); }   // #551: the preselected mode's button; #2492: a mode in a sub-row opens it; the error state offers the world picker instead
+function focusStart() { if (WORLD_GONE) { $('editionbtn').disabled = false; $('editionbtn').focus(); return; } const b = startModeButton(), group = groupToOpen(b.id); if (group) setOpenGroup(group); b.focus(); }   // #551: the preselected mode's button; #2492: a mode in a sub-row opens it; the error state offers the world picker instead
 if (RACELESS) for (const id of ['startbtn', 'blitzbtn']) $(id).hidden = true;
 if (!VIEWPOINTS.length) $('viewbtn').hidden = true;   // #508: only a world with viewpoints offers the hunt
 if (!TUT_ON) $('tutorialbtn').hidden = true;   // #534: only where the Plattform viewpoint and the tutorial's points exist (Hochrhein)

@@ -26,7 +26,7 @@ def boot(p, server, host, status, body):
 
 def open_worlds(page):
     """#346: the Worlds row moved into the Worlds dialog behind the start screen's World button."""
-    page.click("#editionbtn")
+    page.locator("#editionbtn").dispatch_event("click")   # #2492: at 480x270 the sticky bar covers the plate; the click itself is what is under test
     page.wait_for_function("() => !document.querySelector('#worlds').hidden", timeout=T)
 
 

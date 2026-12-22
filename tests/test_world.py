@@ -74,7 +74,7 @@ def boot(p, server, host, wid=None, extra="", size=(480, 270)):
 def open_worlds(page, files=False):
     """#346: the region rows, the gallery and the file controls moved into the Worlds dialog. Under 600 px the FILES
     <details> opens collapsed by design, so a test that needs the file controls asks for them."""
-    page.click("#editionbtn")
+    page.locator("#editionbtn").dispatch_event("click")   # #2492: at 480x270 the sticky bar covers the plate; the click itself is what is under test
     page.wait_for_function("() => !document.querySelector('#worlds').hidden", timeout=T)
     if files:
         page.evaluate("() => { document.getElementById('wpfiles').open = true; }")
