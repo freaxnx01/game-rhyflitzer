@@ -17,6 +17,7 @@ keeps the `posList` lines inside a `bldg:RoofSurface` reads the whole tile in 45
 """
 from __future__ import annotations
 
+import math
 from typing import Iterator, NamedTuple
 
 import numpy as np
@@ -29,6 +30,14 @@ MANSARD_SHARE = 0.3     # share of the pitched area the steep faces must make fo
 RISE = (1.0, 8.0)       # m: the ridge rise is clamped to this
 MIN_PLAN_AREA = 0.02    # m2: a triangle with a smaller plan outline is noise
 MIN_NZ = 0.05           # a face more vertical than this is a wall the data labels as roof
+MIN_COVER = 0.5         # share of the footprint the roof triangles must cover for the building to be listed
+MAX_RING = 40           # vertices: a longer footprint ring is not measured (the bake skips it too)
+EAVES_CONE = 50.0       # degrees: how far a face may slope off an edge's outward normal and still make it eaves
+INSET = 1.0             # m: how far inside an edge the roof over it is sampled
+SHORT_EDGE = 1.5        # m: a shorter edge takes the role of its longer neighbour
+NARROW_EDGE = 2.0       # m: under this only the edge's midpoint is sampled, not 25/50/75 %
+EAVES_LEVEL = 0.2       # percentile of the pitched faces' lowest points that is the eaves level
+RIDGE_LEVEL = 0.95      # percentile of the faces' highest points that is the ridge
 
 
 class RoofFace(NamedTuple):
@@ -97,3 +106,164 @@ def _newell(vertices: np.ndarray) -> tuple[float, float, float]:
     if normal[2] < 0:
         normal = -normal
     return (float(normal[0]), float(normal[1]), float(normal[2]))
+
+
+# ---------------------------------------------------------------- the roof over one building
+#
+# The measurement input is a list of (RoofFace, plan overlap in m2) pairs: every triangle that overlaps the building's
+# footprint ring, weighted by how much of it does. Weights are true (sloped) areas -- the plan overlap divided by nz --
+# so a steep band is not counted by its short shadow, and every percentile is weighted by them.
+
+
+def profile(faces: list[tuple[RoofFace, float]]) -> dict:
+    """The roof's profile: `{"kind": "flat"}`, or the kind with the ridge rise `rr` and the mansard break `rb`, in m
+    above the eaves. Flat when at least FLAT_SHARE of the area tilts under FLAT_TILT; mansard when the steep faces
+    make at least MANSARD_SHARE of the pitched area and other faces lie above them; else pitched."""
+    weights = np.array([overlap / face.nz for face, overlap in faces])
+    tilts = np.array([_tilt(face) for face, _ in faces])
+    if weights[tilts < FLAT_TILT].sum() >= FLAT_SHARE * weights.sum():
+        return {"kind": "flat"}
+
+    pitched, steep = tilts >= FLAT_TILT, tilts >= STEEP_TILT
+    lows = np.array([face.zmin for face, _ in faces])
+    highs = np.array([face.zmax for face, _ in faces])
+    eaves = _percentile(lows[pitched], weights[pitched], EAVES_LEVEL)
+    rise = _clamp(_percentile(highs, weights, RIDGE_LEVEL) - eaves, *RISE)
+    if not _is_mansard(weights, pitched, steep, (lows + highs) / 2):
+        return {"kind": "pitched", "rr": round(rise, 1), "rb": None}
+    brk = _clamp(_percentile(highs[steep], weights[steep], 0.5) - eaves, RISE[0], rise)
+    return {"kind": "mansard", "rr": round(rise, 1), "rb": round(brk, 1)}
+
+
+def _is_mansard(weights, pitched, steep, mids) -> bool:
+    """A mansard profile: the steep faces carry enough of the pitched area, and the faces that are not steep sit above
+    them -- without that second test a plain 58 degree gable would read as the steep stage of a mansard."""
+    if weights[steep].sum() < MANSARD_SHARE * weights[pitched].sum():
+        return False
+    others = ~steep
+    if not others.any():
+        return False
+    return np.average(mids[others], weights=weights[others]) > np.average(mids[steep], weights=weights[steep])
+
+
+def edge_roles(ring: shapely.Polygon, faces: list[tuple[RoofFace, float]]) -> str:
+    """One role per footprint edge in the ring's own order -- edge `i` runs from vertex `i` to vertex `i + 1`:
+    `e` where the roof slopes down to that wall (eaves), `g` where the wall rises to the roof (gable or party wall).
+    This is what puts the ridge of a row house parallel to the street and gives an L-shaped house two ridges."""
+    corners = _ring_corners(ring)
+    normals = _outward_normals(corners, ring.exterior.is_ccw)
+    roles = [_edge_role(corners[i], corners[(i + 1) % len(corners)], normals[i], faces) for i in range(len(corners))]
+    return "".join(_short_edges_follow_neighbours(corners, roles))
+
+
+def roof_record(ring: shapely.Polygon, faces: list[tuple[RoofFace, float]]) -> list | None:
+    """The sidecar record of one building -- `["flat"]`, `[name, rr, roles]` or `[name, rr, roles, rb]` -- or None when
+    the roof over it cannot be measured: the footprint is covered under MIN_COVER, the ring has over MAX_RING vertices,
+    or a pitched roof came out without a single eaves edge."""
+    if len(_ring_corners(ring)) > MAX_RING:
+        return None
+    if sum(overlap for _, overlap in faces) < MIN_COVER * ring.area:
+        return None
+
+    measured = profile(faces)
+    if measured["kind"] == "flat":
+        return ["flat"]
+    roles = edge_roles(ring, faces)
+    if "e" not in roles:
+        return None
+    record = [_name(measured["kind"], roles), measured["rr"], roles]
+    if measured["rb"] is not None:
+        record.append(measured["rb"])
+    return record
+
+
+def _name(kind: str, roles: str) -> str:
+    """The OSM `roof:shape` word for a profile and its edge roles: a gable side makes a gable, all eaves a hip."""
+    if "g" in roles:
+        return "gambrel" if kind == "mansard" else "gable"
+    return "mansard" if kind == "mansard" else "hipped"
+
+
+def _edge_role(start, end, normal, faces) -> str:
+    """The role of one edge: `e` when at least half of the sampled points hit a pitched face sloping down off it."""
+    votes = [_votes_eaves(point, normal, faces) for point in _sample_points(start, end, normal)]
+    hits = [vote for vote in votes if vote is not None]
+    if not hits:
+        return "g"
+    return "e" if 2 * sum(hits) >= len(hits) else "g"
+
+
+def _sample_points(start, end, normal):
+    """The points the roof is read at: 25/50/75 % along the edge and INSET inside it; a narrow edge only its middle."""
+    start, end = np.array(start, float), np.array(end, float)
+    fractions = (0.5,) if np.linalg.norm(end - start) < NARROW_EDGE else (0.25, 0.5, 0.75)
+    return [shapely.Point(start + f * (end - start) - INSET * normal) for f in fractions]
+
+
+def _votes_eaves(point, normal, faces) -> bool | None:
+    """Whether the roof at one point slopes down off the edge -- None when no face covers the point at all."""
+    face = _face_under(point, faces)
+    if face is None:
+        return None
+    if _tilt(face) < FLAT_TILT:
+        return False
+    downslope = np.array([face.nx, face.ny])
+    downslope = downslope / np.linalg.norm(downslope)
+    return float(downslope @ normal) >= math.cos(math.radians(EAVES_CONE))
+
+
+def _face_under(point, faces) -> RoofFace | None:
+    """The face covering the point with the largest plan overlap, so a dormer never outvotes the roof it sits on."""
+    covering = [(overlap, face) for face, overlap in faces if face.poly.covers(point)]
+    if not covering:
+        return None
+    return max(covering, key=lambda pair: pair[0])[1]
+
+
+def _short_edges_follow_neighbours(corners, roles) -> list[str]:
+    """An edge under SHORT_EDGE is too short to sample reliably and takes the role of its longer neighbour."""
+    lengths = [math.dist(corners[i], corners[(i + 1) % len(corners)]) for i in range(len(corners))]
+    out = list(roles)
+    for i, length in enumerate(lengths):
+        if length >= SHORT_EDGE:
+            continue
+        before, after = (i - 1) % len(roles), (i + 1) % len(roles)
+        out[i] = roles[before] if lengths[before] >= lengths[after] else roles[after]
+    return out
+
+
+def _outward_normals(corners, counter_clockwise: bool):
+    """The outward unit normal of every edge: the edge direction turned away from the ring's inside."""
+    normals = []
+    for i, (x, y) in enumerate(corners):
+        end_x, end_y = corners[(i + 1) % len(corners)]
+        dx, dy = end_x - x, end_y - y
+        length = math.hypot(dx, dy)
+        if length == 0:                       # a repeated vertex: any direction, the short-edge rule overrides it
+            normals.append(np.array([1.0, 0.0]))
+            continue
+        normal = np.array([dy, -dx]) if counter_clockwise else np.array([-dy, dx])
+        normals.append(normal / length)
+    return normals
+
+
+def _ring_corners(ring: shapely.Polygon) -> list[tuple[float, float]]:
+    """The ring's vertices in its own order, without the repeated closing one."""
+    return list(ring.exterior.coords)[:-1]
+
+
+def _tilt(face: RoofFace) -> float:
+    """How far the face tilts off horizontal, in degrees."""
+    return math.degrees(math.acos(min(1.0, face.nz)))
+
+
+def _percentile(values, weights, share: float) -> float:
+    """The weighted percentile: the smallest value whose cumulative weight reaches the given share."""
+    order = np.argsort(values)
+    sorted_values, sorted_weights = np.asarray(values)[order], np.asarray(weights)[order]
+    cumulative = np.cumsum(sorted_weights) / sorted_weights.sum()
+    return float(sorted_values[min(int(np.searchsorted(cumulative, share)), len(sorted_values) - 1)])
+
+
+def _clamp(value: float, low: float, high: float) -> float:
+    return max(low, min(high, value))
