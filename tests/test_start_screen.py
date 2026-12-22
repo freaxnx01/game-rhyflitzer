@@ -136,7 +136,8 @@ def test_worlds_dialog_selects_then_drives_and_esc_returns_focus(server):
 
 
 def test_phone_layout_and_screenshots(server, tmp_path):
-    """390x844 coarse pointer: 2x2 primary grid, WORLD + YouTube fill one row, sticky bar, no sticker, nothing focused."""
+    """390x844 coarse pointer: 2x2 primary grid, WORLD + YouTube fill one row, sticky bar, no sticker, nothing focused.
+    Hochrhein shows no sticker on the desktop either: its line is the Holzbrücke toast in the game now."""
     with sync_playwright() as p:
         b, page, errors = boot(p, server, viewport=(390, 844), touch=True)
         got = page.evaluate("""() => { const r = (i) => document.getElementById(i).getBoundingClientRect();
@@ -160,7 +161,7 @@ def test_phone_layout_and_screenshots(server, tmp_path):
     assert got["sticker"] == "none", got
     assert got["focus"] == "body", got            # touch: nothing focused, the slot shows the last mode
     assert desk["barInside"] and desk["logoInside"] and desk["noHScroll"], desk
-    assert desk["sticker"] != "none", desk
+    assert desk["sticker"] == "none", desk         # the Hochrhein joke moved from the menu sticker to the Holzbrücke toast
     assert desk["edition"] == "Hochrhein Edition", desk
     assert desk["car"].startswith("Car: "), desk
     assert errors == [] and errors2 == []
