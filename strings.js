@@ -33,7 +33,6 @@ const en = {
   worldBtn: (n) => `World: ${n} ▸`,
   carTag: (n) => `Car: ${n}`,
   huntIntro: 'Five presents hide somewhere in the world, somewhere new every time. Follow the arrow, find them all, beat your time.',
-  stickerHochrhein: 'Bridge is for pedestrians. We checked. Still jumping.',
   stickerEhrendingen: 'Wanderweg is for hikers. We checked. Still drifting.',
   /* #346 Worlds dialog */
   worldsTitle: 'Worlds',
@@ -319,7 +318,7 @@ const en = {
   hintTapCap: 'Tap',                       /* #1093: on a phone the card says what a tap does instead of naming a key */
   hintOff: 'no more hints',
   hintCloseAria: 'Close hint',
-  holzToast: `Holzbrücke!<br>${small('Pedestrians only. Allegedly.')}`,
+  holzToast: `Holzbrücke!<br>${small('The bridge is for pedestrians. We know. We drive over it anyway.')}`,
   underwaterHint: 'Drive up to the bank, or press R for the road.',
   hideoutFound: `Hideout found!<br>${small('The Eiffel Tower. In a hill. Of course.')}`,
   hideoutNoSky: 'No sky down here – drive out first',
@@ -1217,7 +1216,6 @@ const de = {
   worldBtn: (n) => `Welt: ${n} ▸`,
   carTag: (n) => `Auto: ${n}`,
   huntIntro: 'Fünf Geschenke verstecken sich irgendwo in der Welt, jedes Mal woanders. Folge dem Pfeil, finde alle, schlag Deine Zeit.',
-  stickerHochrhein: 'Die Brücke ist für Fussgänger. Wissen wir. Wir fahren trotzdem drüber.',
   stickerEhrendingen: 'Der Wanderweg ist für Wanderer. Wissen wir. Wir driften trotzdem drauf.',
   /* #346 Welten-Dialog */
   worldsTitle: 'Welten',
@@ -1501,7 +1499,7 @@ const de = {
   hintTapCap: 'Tippen',
   hintOff: 'keine Hinweise mehr',
   hintCloseAria: 'Hinweis schliessen',
-  holzToast: `Holzbrücke!<br>${small('Nur für Fussgänger. Angeblich.')}`,
+  holzToast: `Holzbrücke!<br>${small('Die Brücke ist für Fussgänger. Wissen wir. Wir fahren trotzdem drüber.')}`,
   underwaterHint: 'Fahr ans Ufer hoch, oder drück R für die Strasse.',
   hideoutFound: `Versteck gefunden!<br>${small('Der Eiffelturm. In einem Hügel. Natürlich.')}`,
   hideoutNoSky: 'Hier unten gibt es keinen Himmel – fahr zuerst raus',
