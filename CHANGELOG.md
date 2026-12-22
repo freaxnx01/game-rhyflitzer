@@ -19,6 +19,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-22 11:35` Auf dem **Handy** schliesst ein Tipp **neben das Pausenmenü** das Menü und das Spiel läuft weiter, wie mit **Weiter**.
+  - en: On a **phone**, a tap **beside the pause menu** closes it and the game carries on, like **Resume**.
 - `2026-12-21 21:29` Jeder Eintrag im **☰ Touch-Menü** hat ein kleines **Icon** vor dem Text (Hupe 📯, Kamera 🎥, Landen 🛬, Reset ↺ …) in einer festen Spalte, und die Liste sieht frischer aus: etwas Abstand zwischen den Zeilen, ein dezenter Zeilenhintergrund und ein Druckeffekt. Lässt sich auf dem Tablet schneller überblicken.
   - en: Every entry in the **☰ touch menu** now carries a small **icon** before the label (horn 📯, camera 🎥, land 🛬, reset ↺ …) in a fixed column, and the list looks a little fresher: more space between rows, a subtle row background and a pressed state. It reads at a glance on a tablet.
 - `2026-12-21 19:41` Eine **Rolle** lässt sich jetzt wie der **Looping** abbrechen: Mit <kbd>↑</kbd> oder <kbd>↓</kbd> während der Rolle geht die Nase sofort nach unten oder oben, und die Flügel richten sich auf. Erst nach dem Loslassen der Seitentaste rollt das Flugzeug wieder. Gilt für Super Cub und Venom.

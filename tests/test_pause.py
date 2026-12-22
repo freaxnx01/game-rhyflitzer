@@ -259,6 +259,24 @@ def test_phone_pause_button_and_menu_fit(server):
     assert errors == []
 
 
+def test_phone_tap_beside_the_menu_resumes_but_a_tap_on_the_panel_does_not(server):
+    """#2428: a tap on the dimmed backdrop around the pause panel closes the menu like Resume; the panel itself keeps it open."""
+    with sync_playwright() as p:
+        b, page, errors = open_page(p, server, phone=True)
+        page.tap("#pausebtn")
+        page.wait_for_function("() => window.__mm.pause().on", timeout=T)
+        page.tap("#pausetitle")   # on the panel, not on a button
+        page.wait_for_timeout(300)
+        after_panel = pause(page)["on"]
+        page.tap("#pause", position={"x": 8, "y": 8})   # the backdrop's top-left corner, outside the centred panel
+        page.wait_for_function("() => !window.__mm.pause().on", timeout=T)
+        hidden = page.evaluate("() => document.getElementById('pause').hidden")
+        b.close()
+    assert after_panel is True
+    assert hidden is True
+    assert errors == []
+
+
 def test_phone_abandon_confirmation_fits_and_taps(server):
     with sync_playwright() as p:
         b, page, errors = open_page(p, server, phone=True)
