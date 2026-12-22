@@ -451,6 +451,44 @@ def test_plattform_orbit_scene_runs(server):
         assert near < 20, f"the camera stays near the tower at t = {t}: {pos}"
 
 
+# #2440: the landscape scene -- three hard-cut drone shots over the Jura ridge, the Sisslerfeld knoll and the meadow
+# valley, 5 s each; the ridge and the knoll are 3 km apart, so the cut between shots 1 and 2 moves the camera by
+# kilometres, and every shot floats high over the ground it looks down at.
+def test_landscape_views_scene_cuts_between_three_views(server):
+    """#2440: the vehicle-less landscape scene -- three hard-cut drone shots (the clock picks the shot, the camera
+    jumps place at a cut), each at least 25 m over the ground. The full world, as the shots fly over its terrain."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "landscape-views")
+        state = page.evaluate("() => window.__mm.attract()")
+        at = lambda t: page.evaluate(f"""() => {{ window.__mm.attractDraw({t});      // the pose is read in the same tick: the tour's own clock runs on
+          const a = window.__mm.attract(); return {{ shot: a.shot }}; }}""")
+        cuts = {t: at(t) for t in (1, 6, 12)}
+        jump = page.evaluate("""() => {
+          const a = window.__mm.attractDraw(4.99), b = window.__mm.attractDraw(5.01);   // the cut into the knoll
+          return Math.hypot(a.cam[0] - b.cam[0], a.cam[1] - b.cam[1], a.cam[2] - b.cam[2]);
+        }""")
+        ground = page.evaluate("""() => {
+          let worst = Infinity, lowest = Infinity;
+          for (let t = 0; t <= 15.0001; t += 0.5) {
+            const s = window.__mm.attractDraw(t);
+            worst = Math.min(worst, s.cam[1] - window.__mm.ground(s.cam[0], s.cam[2], s.cam[1]));
+            lowest = Math.min(lowest, s.cam[1]);
+          }
+          return { worst, lowest };
+        }""")
+        b.close()
+    assert state["scene"] == "landscape-views", state
+    assert state["vehicles"] == 0, f"no vehicle in the landscape shots: {state}"
+    assert state["failed"] == [], "the landscape scene is never marked failed"
+    assert [cuts[t]["shot"] for t in (1, 6, 12)] == [0, 1, 2], cuts   # the shots start at 0 / 5 / 10 s
+    assert jump > 500, f"the camera changes place at the hard cut into the knoll: only {jump:.0f} m"
+    assert ground["worst"] >= 25, f"the camera stays at least 25 m over the ground: {ground['worst']:.1f} m"
+    assert ground["lowest"] >= 0, f"the camera never dips below y 0: {ground['lowest']:.1f} m"
+    assert errors == []
+
+
 def test_boxer_scene_keeps_its_nitro_flames_in_the_middle(server):
     """#2319: the Boxer at top speed, nitro cones lit and near the middle of the picture the whole scene."""
     with sync_playwright() as p:
