@@ -1,0 +1,24 @@
+{
+  "default": { "fov": 80, "shiftX": 0 },
+  "scenes": {
+    "coupe-drift": { "fov": 84, "shiftX": 0 },
+    "sisseln-car": { "fov": 66, "shiftX": 0 },
+    "postauto-thanks": { "fov": 70, "shiftX": 0 },
+    "planes-rhine": { "fov": 66, "shiftX": 0 },
+    "venom-action": { "fov": 70, "shiftX": 0 },
+    "heli-holzbruecke": { "fov": 66, "shiftX": 0 },
+    "train": { "fov": 72, "shiftX": 0 },
+    "cablecar-future": { "fov": 70, "shiftX": 0 },
+    "duck-1952": { "fov": 70, "shiftX": 0 },
+    "sportscar-country": { "fov": 66, "shiftX": 0 },
+    "plattform-orbit": { "fov": 80, "shiftX": 0 },
+    "boxer-nitro": { "fov": 72, "shiftX": 0 },
+    "tanker-suedspange": { "fov": 100, "shiftX": 0 },
+    "harvester-field": { "fov": 74, "shiftX": 0 },
+    "venom-valley": { "fov": 80, "shiftX": 0 },
+    "landscape-views": { "fov": 80, "shiftX": 0 },
+    "landmarks-sisseln": { "fov": 90, "shiftX": 0 },
+    "landmarks-industrie": { "fov": 80, "shiftX": 0 },
+    "landmarks-stein": { "fov": 80, "shiftX": 0 }
+  }
+}

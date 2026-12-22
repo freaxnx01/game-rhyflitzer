@@ -131,7 +131,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractOrder, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
 import { ATTRACT_STILLS, stillsShown, stillAdvance, stillsHandover } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -7176,7 +7176,7 @@ window.__mm.duplicateTextures = () => { const seen = new Set(); let mb = 0; scen
 window.__mm.camStep = (dt, from) => { if (from) camPos.set(...from); stepCamera(dt); return window.__mm.cam(); };   // #102: one camera step from a given position (the loop's frames are too slow to catch an easing camera)
 window.__mm.look = () => ({ yaw: LOOKAT.st.yaw, pitch: LOOKAT.st.pitch, held: LOOKAT.id !== null });   // #1700: the drag-to-look offset, as the tests see it
 window.__mm.camPull = () => ({ ...CAM.pull });   // #777: the chase cam's eased pull-in state, read-only, for the test
-window.__mm.cam = () => { const l = camera.getWorldDirection(new THREE.Vector3()); return { view: camView, d: [camera.position.x - P.x, camera.position.y - P.y, camera.position.z - P.z], back: CAM.back, look: [l.x, l.y, l.z], near: camera.near, up: camera.up.toArray(), top: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray() }; };   // back/look: #65; up: #1676 (the cockpit view banks with the plane); top: #1700 (the camera's own up in the world, after the look offset)
+window.__mm.cam = () => { const l = camera.getWorldDirection(new THREE.Vector3()); return { view: camView, d: [camera.position.x - P.x, camera.position.y - P.y, camera.position.z - P.z], back: CAM.back, look: [l.x, l.y, l.z], near: camera.near, up: camera.up.toArray(), top: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray(), fov: camera.fov, viewOffset: camera.view?.enabled ? { x: camera.view.offsetX, y: camera.view.offsetY } : null }; };   // back/look: #65; up: #1676 (the cockpit view banks with the plane); top: #1700 (the camera's own up in the world, after the look offset); fov/viewOffset: #2460, read-only for the attract-capture test
 window.__mm.drive = () => ({ gas: P.gas, nitro: P.nitro, back: CAM.back });   // #535
 window.__mm.nitroTank = () => ({ on: nitroOn(), level: NITRO_S.tank.level, locked: NITRO_S.tank.locked, shown: !$('nitrorow').hidden });   // #657 test hook
 window.__mm.setNitroLevel = (l) => { NITRO_S.tank = { level: l, locked: l <= 0 }; };   // #657 test hook
@@ -11343,7 +11343,7 @@ window.__mm.campath = {   // #875 builds on these
    effects: the tour's own vehicles, the camera, the layer switches and the dip to black between two scenes.
    Nothing here touches the player's car, the run or the stored choice -- the tour only ever runs while the main
    menu is up (attractWanted), and stopAttract puts the world back as the menu found it. */
-const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false, shots: null, shot: null, slip: null, slipAt: 0, cockpit: false };
+const ATTRACT = { on: false, state: null, tracks: null, scene: null, group: new THREE.Group(), built: new Map(), vehicles: [], track: null, track2: null, camTrack: null, follow: null, cabin: null, t: 0, ready: false, failed: new Set(), broken: false, monoWas: null, band: null, parkedLoco: null, roll: null, aim: false, shots: null, shot: null, slip: null, slipAt: 0, cockpit: false, capture: null };
 scene.add(ATTRACT.group);
 for (const s of TOUR_SMOKE.pool) ATTRACT.group.add(s);   // #2393: the tyre smoke belongs to the tour, so the world fingerprint leaves it out like the tour's vehicles
 // the glTF each vehicle kind of a scene drives; the Postauto rides the bus model the fleet already uses
@@ -11413,7 +11413,7 @@ function startAttract() {
 function stopAttract() {
   if (!ATTRACT.on) return;
   console.info('Attract tour: stopping, the world goes back to the main menu state.');
-  ATTRACT.on = false; ATTRACT.state = null; ATTRACT.scene = null; ATTRACT.ready = false;
+  ATTRACT.on = false; ATTRACT.state = null; ATTRACT.scene = null; ATTRACT.ready = false; ATTRACT.capture = null;
   freeAttractVehicles();
   setTourLayer('modern');
   clearAttractBand();
@@ -11721,6 +11721,12 @@ function stepAttract(dt) {
 // there with a view offset, so every shot has its vehicle above the buttons whatever the screen size
 function applyAttractBand(now) {
   const w = innerWidth, h = innerHeight, key = `${w}x${h}`;
+  if (ATTRACT.capture) {   // #2460: a video capture has no menu to leave a band for -- its own fov and (optional) horizontal shift instead
+    const { fov, shiftX } = ATTRACT.capture;
+    camera.fov = fov; camera.updateProjectionMatrix();
+    if (shiftX) camera.setViewOffset(w, h, Math.round(shiftX * w), 0, w, h); else camera.clearViewOffset();
+    return;
+  }
   if (ATTRACT.band && now - ATTRACT.band.at < 300 && ATTRACT.band.key === key) return;
   const logo = document.querySelector('#overlay .logo'), bar = document.querySelector('#overlay .bar');
   if (!logo || !bar) return;
@@ -11731,7 +11737,7 @@ function applyAttractBand(now) {
 }
 function clearAttractBand() { if (ATTRACT.band) camera.clearViewOffset(); ATTRACT.band = null; }
 function stepAttractScene(dt) {
-  if (ATTRACT.cockpit) clearAttractBand(); else applyAttractBand(performance.now());   // #2399: the cockpit shot sits full-frame -- with the band offset the cabin moves up while the HUD canvas stays put
+  if (ATTRACT.cockpit && !ATTRACT.capture) clearAttractBand(); else applyAttractBand(performance.now());   // #2399: the cockpit shot sits full-frame -- with the band offset the cabin moves up while the HUD canvas stays put; #2460: during a capture, route through applyAttractBand so its fov/shiftX still apply to the cockpit shot instead of a stale band getting cleared to centered
   const { state, action } = attractStep(ATTRACT.state, dt, { ready: ATTRACT.ready, runnable: attractRunnable });
   ATTRACT.state = state;
   if (action) runAttractAction(action);
@@ -11775,6 +11781,22 @@ window.__mm.attractGo = (id) => {
   ATTRACT.state = { ...ATTRACT.state, index, phase: 'dip', t: 0, placed: false, skipped: new Set() };
   ATTRACT.ready = false; ATTRACT.scene = null;
   return { scene: id, index };
+};
+// #2460: the tour's own playback order (modern, then future, then 1952), read-only -- attract_video.py renders in
+// this order so a scene appended to ATTRACT_SCENES is picked up without a script change; the layer rides along so
+// the renderer knows which scenes need a warm-up pass (A11) without a second, hand-kept copy of ATTRACT_SCENES
+window.__mm.attractOrder = () => attractOrder(ATTRACT_SCENES).map((s) => ({ id: s.id, layer: s.layer }));
+// #2460: a video capture has no menu band to dodge and needs a wider horizontal field for portrait Reels -- opts =
+// { fov, shiftX? } (shiftX a fraction of the width, via setViewOffset), applied on the next tick's applyAttractBand;
+// null clears it and puts the camera's own 62 fov (game.js:3457) and the menu band back
+window.__mm.attractCapture = (opts) => {
+  if (!opts) {
+    ATTRACT.capture = null; ATTRACT.band = null;
+    camera.fov = 62; camera.updateProjectionMatrix(); camera.clearViewOffset();
+    return { capture: null };
+  }
+  ATTRACT.capture = { fov: opts.fov ?? 62, shiftX: opts.shiftX ?? 0 };
+  return { capture: ATTRACT.capture };
 };
 
 // ---------- video studio (#2074) ----------
