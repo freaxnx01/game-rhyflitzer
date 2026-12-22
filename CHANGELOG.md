@@ -121,6 +121,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-22 17:07` Im **Intro** steht die **Ente** am Ende ihrer Fahrt beim **Smiley-Kreisel** wieder **auf der Strasse** und nicht mehr ein halber Meter darin.
+  - en: In the **Intro** the **Duck** at the end of its drive by the **Smile roundabout** stands **on the road** again instead of half a metre sunk into it.
 - `2026-12-22 16:20` Das **Bodengitter** zeigt am **Brückenanfang** keine falschen roten Pfosten mehr: Wo die Fahrbahn auf eine Brücke übergeht, misst es gegen die Brücke statt gegen den Boden darunter.
   - en: The **ground grid** no longer shows false red posts where a road runs onto a **bridge**: there it measures against the deck, not the ground under it.
 - `2026-12-22 16:08` Im **Cockpit** von Super Cub und Venom fehlt bei **Tacho** und **Drehzahl/Gas** der Strich unten auf 6 Uhr: Dort zeigt der Zeiger nie hin. Höhenmesser und Kompass drehen ganz herum und behalten ihn.
