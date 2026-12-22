@@ -278,8 +278,10 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
    plays, and the player must be able to press a start button during that hold. */
 #overlay.loading:has(#attractstills.on) .bar{visibility:hidden}
 /* the dip to black between two tour scenes (#2249): fades both ways, so the layer switch and the vehicle placement
-   that happen in the black are never seen as a cut; lifting it fades the next scene in */
-#attractdip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s ease-out}
+   that happen in the black are never seen as a cut; lifting it fades the next scene in. z-index:-1 keeps it under the
+   whole menu inside #overlay's stacking context: as a plain positioned layer it covered the menu's unpositioned content
+   while the music switch's position:relative track still painted over it, so that switch alone stayed visible. */
+#attractdip{position:absolute;inset:0;z-index:-1;background:#000;opacity:0;pointer-events:none;transition:opacity .6s ease-out}
 #attractdip.on{opacity:1;transition:opacity .6s ease-in}
 /* #2071 the menu while the attract tour runs (game.js adds .touring): the scene shows between the logo and the bar and
    through the bar. The text slot keeps its place (the buttons never jump) but stays out of flow and clear until a

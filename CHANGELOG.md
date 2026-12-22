@@ -101,6 +101,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-22 09:47` Im **Intro** bleibt das Menü bei der **Abblende** zwischen zwei Szenen ganz sichtbar: Nur die Szene dahinter wird schwarz. Bisher verschwanden die Buttons kurz, und nur der **Musik-Schalter** blieb stehen.
+  - en: In the **Intro**, the menu stays fully visible during the **dip to black** between two scenes: only the scene behind it goes dark. The buttons used to vanish for a moment while only the **music switch** stayed.
 - `2026-12-21 20:23` Das grüne **HUD** im Venom-Cockpit passt jetzt auch bei **Bildschirmskalierung** (z. B. 125 %) aufs Bild: Die Mitte sitzt über dem Visier, das Höhenband rechts ist nicht mehr abgeschnitten. Beim **Blick nach hinten** (<kbd>B</kbd>) und beim Umschauen mit der Maus ist das HUD ausgeblendet.
   - en: The green **HUD** in the Venom cockpit now fits the picture with **display scaling** too (e.g. 125 %): its centre sits over the gunsight and the altitude tape on the right is no longer cut off. **Looking back** (<kbd>B</kbd>) or looking around with the mouse hides the HUD.
 - `2026-12-21 13:47` Die **Säule** beim Balkon des Holzhauses an der Winkelackerstrasse 10 in Sisseln **flackert** nicht mehr.
