@@ -1,7 +1,7 @@
 // #2139: sayings on take-off/departure. Pure module, so node --test can import it without a browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SAYINGS, SAYING_RULES, pickSaying, sayingDue } from '../sayings.js';
+import { SAYINGS, SAYING_RULES, pickSaying, sayingDue, sayingOpen } from '../sayings.js';
 
 test('every occasion has rules and entries with a de and an en text', () => {
   for (const [occ, list] of Object.entries(SAYINGS)) {
@@ -31,4 +31,13 @@ test('sayingDue honours the cooldown', () => {
   assert.equal(sayingDue(r, 1000, 30000), false);
   assert.equal(sayingDue(r, 1000, 46000), true);
   assert.equal(sayingDue({ coolS: 0 }, 1000, 1000), true);
+});
+
+test('the in-flight sayings come once per flight, the others only by their cooldown', () => {
+  for (const o of ['cubTakeoff', 'venomTakeoff', 'venomBurner']) {
+    assert.equal(sayingOpen(o, SAYING_RULES[o], new Set()), true, o);
+    assert.equal(sayingOpen(o, SAYING_RULES[o], new Set([o])), false, o);
+  }
+  assert.equal(sayingOpen('heliTakeoff', SAYING_RULES.heliTakeoff, new Set(['heliTakeoff'])), true);
+  assert.equal(sayingOpen('cubLanding', SAYING_RULES.cubLanding, new Set(['cubLanding'])), true);
 });

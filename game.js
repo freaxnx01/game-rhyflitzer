@@ -82,7 +82,7 @@ import { buildWheel, setWheelAngle, ferrisTriangles, setWheelLights, buildFirewo
 import { RIDE as RIDE_CFG, toWheel, fromWheel, rideIdle, rideBegin, rideStep, rideAngle, rideFeet, rideAction, lowestGondola, gondolaPose, eyeShift, clockOffset } from './ferrisride.js';   // #516
 import { SPOKE, spokeFrame, spokeAt, belowLevelAt, ringColliders, ringCeilingAt, ringSpawn, spokeSigns, RING, EXIT, spokeColour, darkAlphaAt, bandAlphaAt, spokeDarkAt, ringNumberSign, RING2_STYLE } from './underground.js';
 import { translate } from './strings.js';
-import { pickSaying, sayingDue, SAYING_RULES } from './sayings.js';   // #2139: take-off/departure sayings
+import { pickSaying, sayingDue, sayingOpen, SAYING_RULES } from './sayings.js';   // #2139: take-off/departure sayings
 import { altitudeAsl, formatAltitude } from './altitude.js';   // #539: y plus the terrain's base, m ü. M.
 import { esc } from './escape.js';
 import { PAINTS, paintFinish, selectableIds, STAT_KEYS, STAT_LABEL_KEYS, statBars, barCells, cycle, paintable, withPaint, withChair, chairable, initialChoice, carselKeyAction, spinStep, lookShift, vehicleText, SPIN_RESUME, THUMB, thumbView, thumbKey, nextThumb, VEHICLE_TYPES, classLine, galleryOrder, stagePose, parkedCarOf, DEFAULT_CHOICE } from './carselect.js';
@@ -7384,19 +7384,22 @@ function gameToastShown() { const t = $('toast'); return t.classList.contains('s
 function radioShow(text) { $('toast').classList.remove('big'); $('toast').classList.add('radio'); $('toast').textContent = text; showToast(RADIO_SHOW_S); }   // #735: no HUD widget of its own; any later toast replaces it
 window.__mm.toast = () => ({ text: $('toast').textContent, shown: $('toast').classList.contains('show'), left: toastT });
 const SAYING_LAST = {};   // occasion -> { at, index }
+const FLIGHT_SAID = new Set();   // the perFlight occasions said since the stand or the last touchdown
 // #2139: shows one saying of the occasion as a toast; true when it showed one, so `say(x) || toast(tr(old))` falls back
 function say(occasion) {
   const rules = SAYING_RULES[occasion], last = SAYING_LAST[occasion];
   if (!rules || (rules.solo && (NET.session || STUDIO.run))) return false;
   const now = performance.now();
-  if (!sayingDue(rules, last ? last.at : null, now)) return false;
+  if (!sayingOpen(occasion, rules, FLIGHT_SAID) || !sayingDue(rules, last ? last.at : null, now)) return false;
   const pick = pickSaying(occasion, window.GG_LANG, Math.random, last ? last.index : -1);
   if (!pick) return false;
   SAYING_LAST[occasion] = { at: now, index: pick.index };
+  if (rules.perFlight) FLIGHT_SAID.add(occasion);
   toast(pick.text, TOAST_S.event);
   return true;
 }
 window.__mm.say = say;
+window.__mm.sayCooldownsReset = () => { for (const k in SAYING_LAST) delete SAYING_LAST[k]; };   // test hook: the cooldowns only, the flight's said set stays
 function fadeToast(dt) { if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); } }   // also while paused (review of #90)
 // #167: a generated world without a race has no checkpoints to drive: the surprise hunt is its only run
 const RACELESS = !!REGION.generated && !REGION.race;
@@ -9722,7 +9725,7 @@ function planeStartPose() {
   if (PLANE.kind === 'cub') return endPose(RUNWAY, end);
   return WIND.cur?.speed > 0 ? endPose(RUNWAY, end, JET_INSET) : flyer().stand;
 }
-function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; syncPlaneP(); }   // #1868: a plane on its stand is a fresh one
+function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; FLIGHT_SAID.clear(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
 function boardPlane(kind = 'cub') {
@@ -9784,6 +9787,7 @@ function stepPlaneMode(dt) {
     if (PLANE.last === 'hard') toast(tr('planeHard'));   // #2139: the Cub's good landing says something, the Venom keeps the old toast
     else if (PLANE.kind === 'cub') say('cubLanding') || toast(tr('planeLanded'));
     else toast(tr('planeLanded'));
+    FLIGHT_SAID.clear();   // a touchdown ends the flight: the next lift-off may say its sayings again
   }
   const airBefore = PLANE.airT;
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;

@@ -47,3 +47,20 @@ def test_an_occasion_does_not_repeat_within_its_cooldown(server):
         b.close()
     assert first is True
     assert second is False
+
+
+@needs_world
+def test_an_in_flight_saying_comes_once_per_flight_even_after_its_cooldown(server):
+    with sync_playwright() as p:
+        b, page = open_page(p, server)
+        board(page)
+        first = page.evaluate("() => window.__mm.say('cubTakeoff')")
+        page.evaluate("() => window.__mm.sayCooldownsReset()")
+        again = page.evaluate("() => window.__mm.say('cubTakeoff')")
+        page.evaluate("() => window.__mm.planeCrash()")   # back on the stand: a new flight
+        page.evaluate("() => window.__mm.sayCooldownsReset()")
+        next_flight = page.evaluate("() => window.__mm.say('cubTakeoff')")
+        b.close()
+    assert first is True
+    assert again is False, "the same flight must not say its take-off saying twice"
+    assert next_flight is True
