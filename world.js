@@ -801,25 +801,33 @@ export function fitRoad(r, h0, margin) {
 // where that reaches 0 inside `outer`, else linearly to 0 at `outer` (a steeper face, as a deep cutting's wall is):
 // continuous either way, so no crack against the mesh.
 function fitDelta(f, d, t, m, margin, x, z) {
-  // the band is cut `sag` under the profile: the patch lattice is grid-aligned, so a vertex reads the profile up to one
-  // sub-cell diagonal (margin - 0.5) further along the road than the ribbon above it does, and on a grade that much
-  // higher -- without the allowance the drawn ground stands over the road surface at a road's end (#1152 AC 9)
-  const h = f.h(t), reach = margin - 0.5;   // the sub-cell diagonal: how far along the road a lattice vertex can look
-  const sag = Math.max(Math.abs(f.h(Math.min(t + reach, f.len)) - h), Math.abs(h - f.h(Math.max(t - reach, 0))));
-  const y = f.at ? f.at(t, x, z, d) : h;   // #1231: a carriageway paired with another lies on their shared crossfall
-  const need = y - sag - m, over = Math.max(0, d - f.hw - margin), span = f.outer - f.hw - margin;
+  // the band lies at the profile itself: an allowance `sag` under it (#1152 AC 9, the profile's change over one sub-cell
+  // diagonal) left the ground up to 0.6 m under a road's edges on a 10 % grade; where a lattice triangle still rises over
+  // the carriageway (at most ~0.2 m, at road ends), ribbonLift (#290) lifts the strip over it
+  const y = f.at ? f.at(t, x, z, d) : f.h(t);   // #1231: a carriageway paired with another lies on their shared crossfall
+  const need = y - m, over = Math.max(0, d - f.hw - margin), span = f.outer - f.hw - margin;
   const mag = Math.min(Math.abs(need) - over / FIT.bank, Math.abs(need) * (1 - over / (span || 1)));
   return Math.sign(need) * Math.max(0, mag);
 }
 // the lowest of the roads reaching this point wins, as a grade cut does (gradedH): where two profiled roads at different
 // heights share a cell, the ground goes to the lower one, so neither road is covered by the terrain beside the other
+// A road counts only with segments where (x, z) is locally nearest to it: around a bend on a grade a segment further along
+// reaches with its station's lower profile too, and the lowest-wins rule took it (the ground up to 1 m under the carriageway
+// on the Sisseln Hauptstrasse). Both legs of a hairpin are local minima, so there the lower leg still wins.
+function segFoot(f, i, x, z) {
+  const [ax, az] = f.pts[i], [bx, bz] = f.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+  const u = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
+  return { d: Math.hypot(x - ax - u * dx, z - az - u * dz), t: f.cum[i] + u * Math.sqrt(L2) };
+}
+function nearerNeighbour(f, i, x, z, d) {
+  return (i > 0 && segFoot(f, i - 1, x, z).d < d - 1e-9) || (i + 2 < f.pts.length && segFoot(f, i + 1, x, z).d < d - 1e-9);
+}
 export function roadFitAt(cands, x, z, m, margin) {
   let best = 0, any = false;
   for (const { f, i } of cands) {
-    const [ax, az] = f.pts[i], [bx, bz] = f.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
-    const u = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0, d = Math.hypot(x - ax - u * dx, z - az - u * dz);
-    if (d >= f.outer) continue;
-    const delta = fitDelta(f, d, f.cum[i] + u * Math.sqrt(L2), m, margin, x, z);
+    const { d, t } = segFoot(f, i, x, z);
+    if (d >= f.outer || nearerNeighbour(f, i, x, z, d)) continue;
+    const delta = fitDelta(f, d, t, m, margin, x, z);
     if (!any || delta < best) { best = delta; any = true; }
   }
   return any ? best : 0;
