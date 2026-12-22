@@ -5198,6 +5198,13 @@ function openTouchMenu() {
 document.getElementById('tMenu').addEventListener('click', () => { if (document.getElementById('tMenuList').hidden) openTouchMenu(); else closeTouchMenu(); });
 document.getElementById('tMenuList').addEventListener('click', (e) => { const b = e.target.closest('button[data-cmd]'); if (!b) return; closeTouchMenu(); pressKey(b.dataset.cmd); });
 let touchSig = '';   // #880: the phone controls are rewritten only when what they show changes, not 60 times a second
+// #1091: the ▲ / ▼ buttons mean per context what the key bar names there -- jump on foot, climb / sink in the heli,
+// steam / brake in the loco, and the car's (and the plane's, #1430) gas / brake pair otherwise
+function touchLabels(ctx, onFoot) {
+  if (ctx === 'heli') return { g: 'barClimb', b: 'barSink' };
+  if (ctx === 'train') return { g: 'barSteam', b: 'barBrake' };
+  return { g: onFoot ? 'barJumpUp' : 'accelerate', b: 'brake' };
+}
 function stepTouch(ctx, act) {
   const ride = cableAboard();
   const sig = `${ctx}|${act}|${FOOT.on}|${ride}|${window.GG_LANG}`;
@@ -5205,7 +5212,9 @@ function stepTouch(ctx, act) {
   touchSig = sig;
   $('touch').dataset.ctx = ride ? 'cable' : ctx;   // #1478: aboard the cabin, the ride set -- look by dragging, pause on #pausebtn
   $('tE').hidden = !act; if (act) $('tE').textContent = tr(contextLabel(act));
-  $('tG').textContent = FOOT.on ? '⤒' : '▲'; $('tG').setAttribute('aria-label', tr(FOOT.on ? 'barJumpUp' : 'accelerate'));
+  const label = touchLabels(ride ? 'car' : ctx, FOOT.on);
+  $('tG').textContent = FOOT.on ? '⤒' : '▲'; $('tG').setAttribute('aria-label', tr(label.g));
+  $('tB').setAttribute('aria-label', tr(label.b));
 }
 window.__mm.touch = () => { stepTouch(controlContext(), contextAction()); return { ...touch, ctx: $('touch').dataset.ctx }; };   // steps first, like __mm.keybar: a headless renderer draws under 1 fps
 function toggleStyle() { applyStyle(styleKey === 'original' ? 'smooth' : 'original'); }
@@ -6211,7 +6220,7 @@ function finishTurn() {
 }
 function stepTrainMode(dt) {
   if (TRAIN.turn) { stepTurn(dt); const c = chuffEmit(TRAIN.acc, 0, dt); TRAIN.acc = c.acc; for (let i = 0; i < c.n; i++) emitTrainPuff(); return; }   // #496: W/S do nothing while turning
-  const vBefore = TRAIN.st.v, r = stepTrain(TRAIN.st, trainInput(keys), TRAIN.graph, dt, TRAIN_CFG, trainObstacles()), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
+  const vBefore = TRAIN.st.v, r = stepTrain(TRAIN.st, trainInput(keys, touch), TRAIN.graph, dt, TRAIN_CFG, trainObstacles()), turn = wheelTurn(Math.abs(r.state.v) * dt, LOCO.driverR) * Math.sign(r.state.v || 1);
   if (Math.abs(vBefore) < 0.5 && Math.abs(r.state.v) >= 0.5) say('locoDeparture');   // #2139: the speed crossing 0.5 m/s upward from rest
   if (r.state.edge !== TRAIN.st.edge) TRAIN.trail = [...(TRAIN.trail || []), r.state.edge].slice(-8);   // the last edges driven, for the tests
   for (const ev of r.events) {
