@@ -21,6 +21,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-22 14:06` Auf **schwachen Geräten** (Grafik «leicht») läuft das Spiel **flüssiger**: Was ganz im Nebel liegt, wird nicht mehr gezeichnet. An der Hauptstrasse Sisseln sind das rund zwei Drittel der Zeichenaufrufe; sichtbar ändert sich nichts.
+  - en: On **slow devices** (graphics "light") the game runs **more smoothly**: what lies wholly in the fog is no longer drawn. At the Sisseln Hauptstrasse that is about two thirds of the draw calls; nothing visible changes.
 - `2026-12-22 13:39` Auf dem **Handy** schliesst ein Tipp **neben das Pausenmenü** das Menü und das Spiel läuft weiter, wie mit **Weiter**.
   - en: On a **phone**, a tap **beside the pause menu** closes it and the game carries on, like **Resume**.
 - `2026-12-22 11:49` Die **Sprüche** beim Fliegen kommen nur noch **einmal pro Flug**: „Sprich mit mir, Goose!“ meldet sich nicht mehr bei jedem Nachbrenner, und der Startspruch kommt erst nach der nächsten Landung wieder.
