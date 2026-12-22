@@ -5,9 +5,10 @@ import { isIos } from './iosinstall.js';
 export const GFX_STORE = Object.freeze({ choice: 'mm.gfx', loading: 'mm.worldLoading' });
 
 // #2203: light trims the view (fog/forest cull), the tree/prop density and drops the shadow map; full is unchanged.
+// #2200: light also skips drawing what lies wholly in its fog (fogcull.js).
 const PROFILES = Object.freeze({
-  light: Object.freeze({ fitN: 2, fieldRefine: false, shadows: false, shadowMap: 1024, pixelRatio: 1, view: 0.6, treeCull: 1000, treeKeep: 0.5, propKeep: 0.5 }),
-  full: Object.freeze({ fitN: 4, fieldRefine: true, shadows: true, shadowMap: 2048, pixelRatio: null, view: 1, treeCull: Infinity, treeKeep: 1, propKeep: 1 }),
+  light: Object.freeze({ fitN: 2, fieldRefine: false, shadows: false, shadowMap: 1024, pixelRatio: 1, view: 0.6, treeCull: 1000, treeKeep: 0.5, propKeep: 0.5, fogCull: true }),
+  full: Object.freeze({ fitN: 4, fieldRefine: true, shadows: true, shadowMap: 2048, pixelRatio: null, view: 1, treeCull: Infinity, treeKeep: 1, propKeep: 1, fogCull: false }),
 });
 
 export function profileSettings(profile) {
