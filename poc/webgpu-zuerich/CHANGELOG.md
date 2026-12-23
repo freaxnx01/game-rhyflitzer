@@ -13,10 +13,10 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
-- `2026-12-23 18:15` Zürich reicht jetzt bis nach **Schlieren**: ganz **Altstetten** mit **Farbhof**, **Grünau** und **Werdhölzli** ist befahrbar, auf **Karte** und in der **Ferne** mit dabei, und **J** findet die Strassen dort.
-  - en: Zürich now reaches west to **Schlieren**: all of **Altstetten** with **Farbhof**, **Grünau** and **Werdhölzli** can be driven, appears on the **map** and in the **far city**, and **J** finds the streets there.
 - `2026-12-23 18:40` Die Seite kann jetzt **echte Dachformen** aus swissBUILDINGS3D zeichnen: Ein Haus mit gebackener Dachnetz-`rm`-Kachel trägt sein Dach auf waagrechter Traufe, die Giebelwände steigen bis zum First. Noch ist keine Kachel gebacken — sichtbar wird es, sobald der Datenschritt (#1661 Teil 3) die Formen in die Kacheln schreibt; `__poc.state().roofShapes` zählt die gezeichneten Dächer.
   - en: The page can now draw **real roof shapes** from swissBUILDINGS3D: a house with a baked roof-mesh (`rm`) key in its tile carries its roof on level eaves, its gable walls rising to the ridge. No tile is baked yet — it becomes visible once the data step (#1661 part 3) writes the shapes into the tiles; `__poc.state().roofShapes` counts the roofs drawn.
+- `2026-12-23 18:15` Zürich reicht jetzt bis nach **Schlieren**: ganz **Altstetten** mit **Farbhof**, **Grünau** und **Werdhölzli** ist befahrbar, auf **Karte** und in der **Ferne** mit dabei, und **J** findet die Strassen dort.
+  - en: Zürich now reaches west to **Schlieren**: all of **Altstetten** with **Farbhof**, **Grünau** and **Werdhölzli** can be driven, appears on the **map** and in the **far city**, and **J** finds the streets there.
 - `2026-12-23 06:01` Zürich fährt jetzt per **Touch**: auf Tablet und Handy lenkt der **Joystick** links, rechts sind Gas ▲ und Bremse ▼, und ↺ stellt das Auto zurück auf die Strasse.
   - en: Zürich can now be driven by **touch**: on tablets and phones the **joystick** on the left steers, gas ▲ and brake ▼ are on the right, and ↺ puts the car back on the road.
 - `2026-12-22 14:31` <kbd>X</kbd> meldet eine **Anomalie**: der Schnappschuss und ein Faktenblatt (Position, LV95/WGS84, Richtung, Tageszeit, Wetter, Kachel, Versionen) gehen an den **Meldedienst** im Homelab — ausserhalb des LANs werden sie als Download gespeichert, die Meldung geht nie verloren. Jede Meldung trägt einen **Repro-Link** (`?at=…`), der Positur und Blick auf jeder Zürich-Seite wiederherstellt.
