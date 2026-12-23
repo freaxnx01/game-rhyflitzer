@@ -111,7 +111,7 @@ def test_parked_paint_ignores_later_repaints(server):
         page.evaluate("(s) => window.__mm.sim(s.x + Math.cos(s.th) * (s.l / 2 + 2), s.z + Math.sin(s.th) * (s.l / 2 + 2), s.th + Math.PI, 0, 0.2, [])", hyper)
         page.wait_for_function(HYPER_GLTF, timeout=240000)
         before = slots_by_id(page)["hyper"]
-        page.click("#carbtn")
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=T)
         page.click("#cspaints button[data-paint=swiss]")
         driven = page.evaluate("() => window.__mm.carsel().bodyColor")
@@ -137,7 +137,7 @@ def test_a_depot_evicted_vehicle_loads_again_in_choose_car(server):
         page.evaluate(f"() => window.__mm.sim({DEPOT_X - 600}, {DEPOT_Z}, 0, 0, 0.1, [])")
         page.wait_for_function("() => window.__mm.depot().cached.length === 0", timeout=T)
         evicted = page.evaluate("() => window.__mm.gltfVehicle('hyper').state")
-        page.click("#carbtn")
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=T)
         pick_vehicle(page, "hyper")
         page.keyboard.press("Escape")

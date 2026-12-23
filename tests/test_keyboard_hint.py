@@ -55,13 +55,13 @@ def test_keyboard_hint_shows_on_phone_and_stays_dismissed(server):
         hint = page.locator("#kbhint")
         assert hint.is_visible()
         assert "keyboard" in hint.inner_text()
-        buttons = page.evaluate("""() => [...document.querySelectorAll('#overlay .bar .row:not(.secondary) button')]
+        buttons = page.evaluate("""() => [...document.querySelectorAll('#overlay .tiles button')]
             .filter(el => !el.hidden).map(el => { const r = el.getBoundingClientRect();
             return [el.id, r.width > 0, r.top >= 0, r.bottom <= innerHeight]; })""")
-        with_hint = content_box(page, "#cruisebtn")
+        links_box, hint_box = content_box(page, "#settingsbtn"), hint.bounding_box()
+        assert hint_box["y"] >= links_box[1] + links_box[3] - 1, (links_box, hint_box)   # #2492: the menu fits the phone, so the hint sits below the link row and covers no button
         page.locator("#kbhintx").click()
         assert not hint.is_visible()
-        without_hint = content_box(page, "#cruisebtn")
         page.reload(timeout=T)
         page.wait_for_function(READY, timeout=T)
         assert not page.locator("#kbhint").is_visible()          # × keeps it away across reloads
@@ -71,7 +71,6 @@ def test_keyboard_hint_shows_on_phone_and_stays_dismissed(server):
         assert page.locator("#kbhint").is_visible()              # ...until the dismissal is forgotten
         assert errors == []
         b.close()
-    assert with_hint == without_hint, (with_hint, without_hint)  # the row never moves the start bar
     assert all(w and inside_top and inside_bottom for _, w, inside_top, inside_bottom in buttons), buttons
 
 

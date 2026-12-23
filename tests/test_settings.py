@@ -107,7 +107,7 @@ def test_music_row_is_the_menu_music_on_the_start_screen(server):
         page.click("#settingsbtn")
         caption = page.inner_text("#setmusiccap")
         page.click("#setmusic")                                      # the Music switch is the menu music here (D3, key 5's rule)
-        off = page.evaluate("() => ({ btn: document.getElementById('musicbtn').getAttribute('aria-checked'), music: window.__mm.radio().menuOn, sw: document.getElementById('setmusic').getAttribute('aria-checked') })")
+        off = page.evaluate("() => ({ music: window.__mm.radio().menuOn, sw: document.getElementById('setmusic').getAttribute('aria-checked') })")
         page.keyboard.press("Escape")
         page.keyboard.press("Digit5")                                # with the dialog closed, 5 flips the same switch
         page.click("#settingsbtn")
@@ -116,7 +116,7 @@ def test_music_row_is_the_menu_music_on_the_start_screen(server):
         vol = page.evaluate("() => ({ vol: window.__mm.radio().vol, pct: document.getElementById('setmusicpct').textContent, ls: localStorage.getItem('mm.radioVol') })")
         b.close()
     assert caption == "Menu music", caption
-    assert off == {"btn": "false", "music": False, "sw": "false"}, off
+    assert off == {"music": False, "sw": "false"}, off
     assert back == {"checked": "true"}, back
     assert vol == {"vol": 3, "pct": "Volume 30 %", "ls": "3"}, vol
     assert errors == []

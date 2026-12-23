@@ -800,8 +800,8 @@ def test_a_world_without_an_era_hides_the_time_travel_group(server):
         page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
         page.goto(f"{server}/index.html?region=ehrendingen")
         page.wait_for_function(READY, timeout=240000)
-        shown = page.evaluate("""() => Object.fromEntries(['timegroup', 'erabtn', 'futurebtn'].map(id => [id, !document.getElementById(id).hidden]))""")
+        shown = page.evaluate("""() => Object.fromEntries(['erabtn', 'futurebtn'].map(id => [id, !document.getElementById(id).hidden]))""")
         errors = page.errors
         b.close()
-    assert shown == {"timegroup": False, "erabtn": False, "futurebtn": False}, shown
+    assert shown == {"erabtn": False, "futurebtn": False}, shown
     assert errors == []

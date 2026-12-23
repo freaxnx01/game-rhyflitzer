@@ -28,10 +28,18 @@ const en = {
   modeCruise: (r) => `Cruising · ${r}`,
   cruiseIntro: 'No clock, no checkpoints. Just drive: cars, on foot, the helicopter, the steam loco. J jumps to any place.',
   retry: 'Again',
-  /* #346 Sunset Steel start screen: the tags, the edition plate, the sticker and the slot entries */
+  /* #2492 the calm menu over the intro: the four tiles, their hover texts, the text-link row, the edition plate as the world picker and the attribution line */
   edition: (n) => `${n} Edition`,
-  worldBtn: (n) => `World: ${n} ▸`,
-  carTag: (n) => `Car: ${n}`,
+  tileDrive: 'Drive',
+  tileChallenges: 'Challenges',
+  tileTime: 'Time travel',
+  tileFriends: 'With friends',
+  tileChallengesText: 'Five ways to prove your driving: the time trial, Blitz, the surprise hunt, the viewpoints, a delivery shift.',
+  tileTimeText: 'The same roads in 1952, or the future tour with its own scenes.',
+  tileFriendsText: 'A room code for every friend, no login. Races, shared drives, Sumo, Fahnenklau.',
+  firstSteps: 'First steps',
+  creditLine: '© OpenStreetMap contributors · swisstopo',   // OSMF attribution: visible without a click, links into About › Sources
+  editionPick: 'Choose world',
   huntIntro: 'Five presents hide somewhere in the world, somewhere new every time. Follow the arrow, find them all, beat your time.',
   stickerEhrendingen: 'Wanderweg is for hikers. We checked. Still drifting.',
   /* #346 Worlds dialog */
@@ -57,7 +65,6 @@ const en = {
   errNotMmh: 'Not a Map Madness heightmap (MMH1/MMH2)',
   errNoStorage: 'This browser blocks storage, so the terrain cannot be kept',
   blurbHand: 'Layout traced from OpenStreetMap by hand. Timer starts when you move.',
-  sourcesLink: 'Sources',   // #2071: the credits under the menu buttons, folded to this one line
   blurbOsm: 'Roads, the Rhine, houses and landmarks from OpenStreetMap, terrain from swisstopo. Timer starts when you move.',
   worldOsm: (roads, buildings, sources) => `World: OpenStreetMap · ${roads} roads · ${buildings} buildings · ${sources}`,
   worldHand: 'World: traced by hand (no data/world_hochrhein.json)',
@@ -253,7 +260,6 @@ const en = {
   tutResultNext: 'Next: Viewpoints or Cruise',
   tutPause: 'End tutorial',
   /* #1969 „Zeitreise": the one main-menu item for both time trips */
-  timeTravel: 'Time travel',
   era1952: '1952',
   futureShort: 'Future',
   eraIntro: 'Free driving through Sisseln as it was in 1952. Ctrl+Y or Esc → Main menu brings you back to today.',
@@ -681,7 +687,6 @@ const en = {
   // ---- #842 Settings ----
   settingsBtn: 'Settings',
   reloadBtn: 'Reload',
-  ytChannel: 'Our videos on YouTube',   // #1076: the installed fullscreen app has no browser bar to reload from
   iosHint: 'Play as an app: Share ⬆ → Add to Home Screen',   // #1080: iPhone/iPad, in the browser only
   iosHintClose: 'Dismiss',
   kbHint: 'Best played on a computer with a keyboard. You can still play here.',   // #547: touch-only phones and tablets
@@ -852,7 +857,6 @@ const en = {
   jumpHint: 'type to search · ↑↓ choose · Enter confirms · Esc closes',
   chipAll: 'All',
   // ---- car selection (#7) ----
-  chooseCar: 'Choose car',
   carselTitle: 'Choose car',
   carselCount: (i, n) => `Car ${i} of ${n}`,
   carselPrev: 'Previous car',
@@ -1085,7 +1089,6 @@ const en = {
   dirUturn: 'make a U-turn',
 
   // ---- #834: multiplayer race, part 1 (connect and lobby) ----
-  mpBtn: 'Race friends',
   mpTitle: 'Race friends',
   mpSub: 'One room code for everyone, no login',
   mpNameLabel: 'Your name',
@@ -1214,10 +1217,18 @@ const de = {
   modeCruise: (r) => `Herumfahren · ${r}`,
   cruiseIntro: 'Keine Uhr, keine Checkpoints. Einfach fahren: mit dem Auto, zu Fuss, im Helikopter, mit der Dampflok. J springt an jeden Ort.',
   retry: 'Nochmals',
-  /* #346 Sunset Steel start screen */
+  /* #2492 das ruhige Menü über der Intro: die vier Kacheln, ihre Hover-Texte, die Textlink-Zeile, die Edition-Platte als Welt-Wähler und die Quellenzeile */
   edition: (n) => `${n}-Edition`,
-  worldBtn: (n) => `Welt: ${n} ▸`,
-  carTag: (n) => `Auto: ${n}`,
+  tileDrive: 'Losfahren',
+  tileChallenges: 'Herausforderungen',
+  tileTime: 'Zeitreise',
+  tileFriends: 'Mit Freunden',
+  tileChallengesText: 'Fünf Arten, Dein Fahrkönnen zu beweisen: Zeitfahren, Blitz, Überraschungsjagd, Aussichtspunkte, eine Auslieferungsschicht.',
+  tileTimeText: 'Dieselben Strassen im Jahr 1952, oder die Zukunftstour mit eigenen Szenen.',
+  tileFriendsText: 'Ein Raumcode für alle Freunde, kein Login. Rennen, gemeinsame Fahrten, Sumo, Fahnenklau.',
+  firstSteps: 'Erste Schritte',
+  creditLine: '© OpenStreetMap-Mitwirkende · swisstopo',   // OSMF-Namensnennung: sichtbar ohne Klick, führt zu Über › Quellen
+  editionPick: 'Welt wählen',
   huntIntro: 'Fünf Geschenke verstecken sich irgendwo in der Welt, jedes Mal woanders. Folge dem Pfeil, finde alle, schlag Deine Zeit.',
   stickerEhrendingen: 'Der Wanderweg ist für Wanderer. Wissen wir. Wir driften trotzdem drauf.',
   /* #346 Welten-Dialog */
@@ -1243,7 +1254,6 @@ const de = {
   errNotMmh: 'Keine Map-Madness-Höhenkarte (MMH1/MMH2)',
   errNoStorage: 'Dieser Browser blockiert den Speicher, das Gelände kann nicht behalten werden',
   blurbHand: 'Strassennetz von Hand aus OpenStreetMap abgezeichnet. Die Zeit läuft, sobald Du fährst.',
-  sourcesLink: 'Quellen',
   blurbOsm: 'Strassen, Rhein, Häuser und Wahrzeichen aus OpenStreetMap, Gelände von swisstopo. Die Zeit läuft, sobald Du fährst.',
   worldOsm: (roads, buildings, sources) => `Welt: OpenStreetMap · ${roads} Strassen · ${buildings} Gebäude · ${sources}`,
   worldHand: 'Welt: von Hand abgezeichnet (keine data/world_hochrhein.json)',
@@ -1437,7 +1447,6 @@ const de = {
   tutResultNext: 'Weiter: Aussichtspunkte oder Herumfahren',
   tutPause: 'Tutorial beenden',
   /* #1969 „Zeitreise": der eine Menüpunkt für beide Zeitreisen */
-  timeTravel: 'Zeitreise',
   era1952: '1952',
   futureShort: 'Zukunft',
   eraIntro: 'Freie Fahrt durch Sisseln wie 1952. Ctrl+Y oder Esc → Menü bringt Dich zurück in die Gegenwart.',
@@ -1863,7 +1872,6 @@ const de = {
   // ---- #842 Einstellungen ----
   settingsBtn: 'Einstellungen',
   reloadBtn: 'Neu laden',
-  ytChannel: 'Unsere Videos auf YouTube',
   iosHint: 'Als App spielen: Teilen ⬆ → Zum Home-Bildschirm',
   iosHintClose: 'Schliessen',
   kbHint: 'Am besten am Computer mit Tastatur spielen. Du kannst trotzdem hier spielen.',
@@ -2032,7 +2040,6 @@ const de = {
   jumpHint: 'tippen zum Suchen · ↑↓ wählen · Enter bestätigt · Esc schliesst',
   chipAll: 'Alle',
   // ---- car selection (#7) ----
-  chooseCar: 'Auto wählen',
   carselTitle: 'Auto wählen',
   carselCount: (i, n) => `Auto ${i} von ${n}`,
   carselPrev: 'Vorheriges Fahrzeug',
@@ -2264,7 +2271,6 @@ const de = {
   dirUturn: 'wenden',
 
   // ---- #834: Mehrspieler-Rennen, Teil 1 (verbinden und Lobby) ----
-  mpBtn: 'Mit Freunden fahren',
   mpTitle: 'Mit Freunden fahren',
   mpSub: 'Ein Raumcode für alle, kein Login',
   mpNameLabel: 'Dein Name',
