@@ -1016,6 +1016,22 @@ export function parapetBlocksRoad(deckY, roadY) { return roadY > -Infinity && de
 // averaged, each weighted by how far inside its own edge the point lies (`room`, fading over BLEND_FADE); a bridge metres above a road keeps its height.
 export const BLEND_GAP = 1.0, BLEND_FADE = 1.0;
 export function blendSurfaces(hits) { let top = -Infinity; for (const k of hits) top = Math.max(top, k.h); let sw = 0, sh = 0; for (const { h, room } of hits) { const w = Math.min(Math.max(room / BLEND_FADE, 0), 1) * Math.min(Math.max((BLEND_GAP - (top - h)) / (BLEND_GAP / 2), 0), 1); sw += w; sh += w * (h - top); } return sw > 0 ? top + sh / sw : top; }
+// #1293: the height the wheels ride at where strips overlap: never under `top`, the highest strip drawn at the point. A higher strip that
+// ends beside it ({ h, off }, off: metres past its drawn edge) is eased down over BLEND_FADE outside that edge, so no ridge is left (#1288).
+export function driveSurface(top, beside) { let y = top; for (const { h, off } of beside) { const gap = h - top; if (gap > 0) y = Math.max(y, top + gap * Math.max(1 - off / BLEND_FADE, 0) * Math.min(Math.max((BLEND_GAP - gap) / (BLEND_GAP / 2), 0), 1)); } return y; }
+// #1293: the drawn corners [A, B, C, D] (flat x, y, z) of the quads of a mitred strip whose left or right edge shrinks below half the centre
+// line's step or runs backwards: a dogleg shorter than the strip is wide folds them over their neighbours, where the centre-line projection
+// (surfHit) reads another height than the one drawn. Keyed by segment; null where the strip has none.
+export function foldedQuads(pts, left, right, hl, hr) {
+  let folds = null;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const dx = pts[i + 1][0] - pts[i][0], dz = pts[i + 1][1] - pts[i][1], half = (dx * dx + dz * dz) / 2;
+    const along = (e) => (e[i + 1][0] - e[i][0]) * dx + (e[i + 1][1] - e[i][1]) * dz;
+    if (along(left) >= half && along(right) >= half) continue;
+    (folds ??= new Map()).set(i, [left[i][0], hl[i], left[i][1], right[i][0], hr[i], right[i][1], right[i + 1][0], hr[i + 1], right[i + 1][1], left[i + 1][0], hl[i + 1], left[i + 1][1]]);
+  }
+  return folds;
+}
 // #78: indices of the bridge pieces that join the hero piece `seed`: same non-empty name and an endpoint within 0.5 m of the group,
 // generic pieces only (so #76's rail decks never join). The Fridolinsbrücke is four OSM ways.
 export function bridgeChain(pieces, seed) {

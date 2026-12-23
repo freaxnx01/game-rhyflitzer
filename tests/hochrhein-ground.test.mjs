@@ -12,7 +12,7 @@ const dry = () => -Infinity;
 // the deps as plain objects: every query the ground asks of the terrain, the surfaces, the water and the bridges
 const fakes = (over = {}) => ({
   terrain: { terrainH: () => 0, meshH: () => 0, ...over.terrain },
-  surfaces: { kreisel: [], roadSurfH: dry, discSurfH: dry, ...over.surfaces },
+  surfaces: { kreisel: [], roadDriveH: dry, discSurfH: dry, ...over.surfaces },
   water: { riverDist: () => 100, index: { levelAt: () => 0 }, openWaterAt: () => null, ...over.water },
   bridges: { onBridge: () => null, bridgeProfile: () => 0, ...over.bridges },
   hasRealLayout: true,
@@ -31,9 +31,9 @@ test('createGround: on a deck the ground is the deck surface', () => {
 
 test('createGround: on an abutment the ground is the higher of fill and road', () => {
   const fill = { ...DECK, h0: 3, h1: 3, approach: true };
-  const overRoad = createGround(fakes({ bridges: { onBridge: () => ({ b: fill, t: 50, osm: true }) }, surfaces: { roadSurfH: () => 5 } }));
+  const overRoad = createGround(fakes({ bridges: { onBridge: () => ({ b: fill, t: 50, osm: true }) }, surfaces: { roadDriveH: () => 5 } }));
   assert.equal(overRoad.groundH(50, 0, 5), 5);   // the road ribbon already draped there is higher than the fill
-  const overFill = createGround(fakes({ bridges: { onBridge: () => ({ b: fill, t: 50, osm: true }) }, surfaces: { roadSurfH: () => 1 } }));
+  const overFill = createGround(fakes({ bridges: { onBridge: () => ({ b: fill, t: 50, osm: true }) }, surfaces: { roadDriveH: () => 1 } }));
   assert.equal(overFill.groundH(50, 0, 5), bridgeSurfaceAt(fill, 50));
 });
 

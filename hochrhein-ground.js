@@ -15,7 +15,7 @@ import { bedDepth } from './underwater.js';
  * The Hochrhein's ground and its levels.
  * @param {object} deps
  * @param {object} deps.terrain    the height model (hochrhein-terrain.js): `terrainH`, `meshH`
- * @param {object} deps.surfaces   the drawn surfaces (hochrhein-surfaces.js): `kreisel`, `roadSurfH`, `discSurfH`
+ * @param {object} deps.surfaces   the drawn surfaces (hochrhein-surfaces.js): `kreisel`, `roadDriveH`, `discSurfH`
  * @param {object} deps.water      the water (hochrhein-water.js): `riverDist`, `index`, `openWaterAt`
  * @param {object} deps.bridges    the bridge registry (hochrhein-bridges.js): `onBridge`, `bridgeProfile`
  * @param {boolean} deps.hasRealLayout  layout and measured terrain are both there, so the water polygons have a level
@@ -50,7 +50,7 @@ export function createGround({ terrain, surfaces, water, bridges, hasRealLayout,
     for (const k of surfaces.kreisel) if (Math.hypot(x - k.x, z - k.z) <= k.apron) return Math.max(k.b + 0.375, fill);
     // #102: the lid is solid -- over the tunnel and the cavern, anything above the ceiling stands on the hill, not on the cut floor
     const lid = hideout() ? lidH(x, z) : null; if (lid !== null && y > lid - 1) return terrain.meshH(x, z);
-    const t = Math.max(terrain.terrainH(x, z), surfaces.roadSurfH(x, z), surfaces.discSurfH(x, z), fill);
+    const t = Math.max(terrain.terrainH(x, z), surfaces.roadDriveH(x, z), surfaces.discSurfH(x, z), fill);
     const jump = ramp();   // #80: the Sprungschanze raises the ground along its deck, in both layouts
     if (jump && x >= jump.x0 && x <= jump.x1 && z >= jump.z0 && z <= jump.z1) return t + jump.h * (x - jump.x0) / (jump.x1 - jump.x0);
     return t;

@@ -1,5 +1,5 @@
 // #2239: the road stage maths, moved verbatim from game.js so Node can build and bake it
-import { dropRepeats, ribbonLift, surfFolds, surfTriAt, gridQuery, nearestOnPolyline, pointAtLength, polylineLength, roadProfileH, dualProfileH, dualClip, markLines, keptRuns, waterSurface, bridgeSurfaceAt } from './world.js';
+import { dropRepeats, ribbonLift, surfFolds, surfTriAt, foldedQuads, gridQuery, nearestOnPolyline, pointAtLength, polylineLength, roadProfileH, dualProfileH, dualClip, markLines, keptRuns, waterSurface, bridgeSurfaceAt } from './world.js';
 
 function resample(pts, step) { const out = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / step)); for (let k = 1; k <= n; k++) out.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]); } return out; }
 
@@ -160,7 +160,7 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, REAL, segDist }) {
       const { hl, hr } = baked ?? ribbonHeights(frame, (p, t) => hFn ? hFn(p, t) + y : terrainH(p[0], p[1]) + y, true);
       const d = ribbonFinish(frame, hl, hr, hw, tileLen);
       emit(r, d);
-      if (d.drawn) DUAL_DRAWN.set(r.id, d.drawn); const sf = d.surf; sf.modern = !!r.modern; ROAD_SURF.set(r, registerSurface(sf));
+      if (d.drawn) DUAL_DRAWN.set(r.id, d.drawn); const sf = d.surf; sf.modern = !!r.modern; sf.folds = foldedQuads(frame.pts, frame.left, frame.right, hl, hr); ROAD_SURF.set(r, registerSurface(sf));
       roadIndex++;
     }
     return ROAD_SURF; }
