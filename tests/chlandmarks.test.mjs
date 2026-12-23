@@ -125,3 +125,35 @@ test('chLandmarksFor_indexColours_arePassedThrough_andAbsentOnesStayAbsent', () 
   assert.equal('wall' in s, false);
   assert.deepEqual(s.also, [199616274]);
 });
+
+import { readFileSync } from 'node:fs';
+import { ATLAS } from '../landmarkfacade.js';
+
+const SCHOOL_IDS = ['gemeindehaus-sisseln', 'schulhaus-sisseln', 'neues-schulhaus-sisseln', 'turnhalle-sisseln', 'kindergarten-sisseln'];
+const SHIPPED = JSON.parse(readFileSync(new URL('../assets/landmarks/index.json', import.meta.url)));
+
+test('chLandmarksFor_facade_isPassedOnWithTheDoorInTheLandmarkFrame', () => {
+  const facade = { storey: 3, windows: [], door: { kind: 'niche', w: 2, h: 2, at: [2641487.5, 1267149] } };
+  const idx = { origin: LM, landmarks: { 'kindergarten-sisseln': { ...INDEX.landmarks['fridolinskapelle-sisseln'], facade }, 'schulhaus-sisseln': INDEX.landmarks['fridolinskapelle-sisseln'] } };
+  const [kindergarten, school] = chLandmarksFor(idx, 'hochrhein', WORLD, 284);
+  assert.deepEqual(kindergarten.facade.door.at, [1487.5, -149]);
+  assert.equal(kindergarten.facade.storey, 3);
+  assert.deepEqual(facade.door.at, [2641487.5, 1267149], 'the index entry itself is not changed');
+  assert.equal('facade' in school, false);
+});
+
+test('facades_shippedIndex_onlyTheSchoolQuarterAndTheWoodOnTwo', () => {
+  const withFacade = Object.entries(SHIPPED.landmarks).filter(([, lm]) => lm.facade);
+  assert.deepEqual(withFacade.map(([id]) => id).sort(), [...SCHOOL_IDS].sort());
+  assert.deepEqual(withFacade.filter(([, lm]) => lm.facade.siding === 'battens').map(([id]) => id).sort(), ['kindergarten-sisseln', 'neues-schulhaus-sisseln']);
+  for (const [id, { facade }] of withFacade) for (const p of [...facade.windows, facade.door]) assert.ok(ATLAS.cells[p.kind], `${id}: ${p.kind}`);
+});
+
+test('facades_landmarksYamlAndIndex_sayTheSame', () => {
+  const yaml = readFileSync(new URL('../landmarks.yaml', import.meta.url), 'utf8');
+  for (const id of SCHOOL_IDS) {
+    const entry = yaml.split(/\n {2}- id: /).find((block) => block.startsWith(`${id}\n`)), line = entry.match(/\n {4}facade: (\{.*\})/);
+    assert.ok(line, `${id} has no facade line`);
+    assert.deepEqual(JSON.parse(line[1]), SHIPPED.landmarks[id].facade, id);
+  }
+});

@@ -21,13 +21,19 @@ export function landmarkOffset(lm, world, base) {
   return { x: lm.e - world.E, y: lm.h - base, z: -(lm.n - world.N) };
 }
 
+// #2558: a landmark's facade style (landmarkfacade.js) with its door moved from LV95 [E, N] into the landmark frame [x, z]
+function facadeIn(origin, facade) {
+  const [e, n] = facade.door.at;
+  return { ...facade, door: { ...facade.door, at: [e - origin.e, -(n - origin.n)] } };
+}
+
 export function chLandmarksFor(index, regionId, world, base) {
   if (!index || !index.origin || !index.landmarks || !world || base == null) return [];
   const offset = landmarkOffset(index.origin, world, base);
   return Object.entries(index.landmarks).flatMap(([id, lm]) => {
     const r = REPLACES[id];
     if (!r || r.region !== regionId) return [];
-    return [{ id, file: lm.file, offset, top: lm.bounds.max[1] + offset.y, osm: r.osm, ...(r.also ? { also: r.also } : {}), ...(r.rect ? { rect: r.rect } : {}), ...(lm.wall ? { wall: lm.wall } : {}), ...(lm.roof ? { roof: lm.roof } : {}) }];
+    return [{ id, file: lm.file, offset, top: lm.bounds.max[1] + offset.y, osm: r.osm, ...(r.also ? { also: r.also } : {}), ...(r.rect ? { rect: r.rect } : {}), ...(lm.wall ? { wall: lm.wall } : {}), ...(lm.roof ? { roof: lm.roof } : {}), ...(lm.facade ? { facade: facadeIn(index.origin, lm.facade) } : {}) }];
   });
 }
 
