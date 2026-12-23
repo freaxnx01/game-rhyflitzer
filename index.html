@@ -670,6 +670,8 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 #adventfoot{display:block;margin-top:12px;color:var(--steel-l);font-size:15px;font-weight:600}
 #pause .col,#abandon .col,#studio .col{display:flex;flex-direction:column;gap:12px}
 #pause .btn,#abandon .btn,#studio .btn{width:100%;height:auto;min-height:56px;padding:8px 14px;font-size:clamp(18px,5.5vw,26px);white-space:normal;overflow-wrap:anywhere}
+/* #2448: nine buttons on a short phone screen -- lower buttons keep the title and Resume on it */
+@media (max-height:700px){#pause .col{gap:6px}#pause .btn{min-height:44px;padding:2px 14px;line-height:1.1}}
 #abandon h1{font-size:clamp(26px,9vw,44px);overflow-wrap:anywhere}
 #pause small,#abandon small{font-size:15px;font-weight:600;color:var(--steel-l)}
 /* #834 multiplayer part 1: the connect dialog and the lobby -- the pause menu's frame and dim over the start screen */

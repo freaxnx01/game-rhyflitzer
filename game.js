@@ -9549,7 +9549,7 @@ function netHostToLobby() {
 }
 // #1110: it can now arrive mid-drive -- every pause dialog closes and a running run is abandoned, as on Main menu
 function netAbandonRun() {
-  closeTimetable(); closeAbout(); closeSettings(); closePause();   // each a no-op when not open; closePause also undoes a vehicle swap
+  closeTimetable(); closeAbout(); closeSettings(); closePedia(); closePause();   // each a no-op when not open; closePause also undoes a vehicle swap
   if (R.state !== 'racing' && R.state !== 'armed') return;         // a finished race keeps its state (the result path)
   trackModeEnd('abandoned');
   R.state = 'ready';
