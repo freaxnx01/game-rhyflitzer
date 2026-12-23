@@ -252,6 +252,7 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 .edition button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .edition button:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88}
 .edition button{min-height:50px}
+.edition button{transition:opacity .45s ease}.edition button:has(#edition:empty){opacity:0;pointer-events:none}   /* #2568: the plate stays invisible (its box keeps the room, no layout jump) until game.js fills #edition, then fades in */
 /* #2562: the chevron is a sun-yellow chip as tall as the plate, its glyph the size of the label's caps, so the plate reads as a dropdown */
 .edition button b{display:inline-flex;align-items:center;justify-content:center;min-width:44px;align-self:stretch;margin:-6px -20px -6px 4px;padding:0 10px;font-size:26px;line-height:1;font-weight:800;font-style:normal;color:var(--ink);background:var(--sun);border-left:3px solid var(--charcoal)}
 .edition button:hover:not(:disabled) b{background:#ffe27a}
