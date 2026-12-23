@@ -37,6 +37,8 @@ saved only ~3.7 s, baking results accepts a small, bounded change of the world a
   that part in the browser exactly as today and logs why. The game never refuses to start because of the bake.
 - G6. The baked world matches the browser-built world within the quantisation step (≤ 1 cm in height, ≤ 1 cm in x/z) everywhere,
   checked by a Node test against the live code path.
+  The road bake missed this until #2246 (up to 49 cm): it was computed on the rounded terrain, against C3. Since then every road height is
+  computed on the live terrain, and `tests/roadbake-drift.test.mjs` compares the committed files with a live build.
 
 ## Non-goals
 
