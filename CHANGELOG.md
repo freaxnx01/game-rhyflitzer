@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 18:39` Das **Regionsschild** im Hauptmenü erscheint erst, wenn es gefüllt ist, und blendet dann weich ein, statt beim Laden als leerer Platzhalter zu stehen.
+  - en: The main-menu **region plate** only appears once it is filled and then fades in, instead of showing as an empty placeholder while loading.
 - `2026-12-23 15:45` Auf dem Handy passt **Herausforderungen** jetzt in seine Kachel, das ☰-Menü im Spiel überlappt nichts mehr (opak, Zeilen laufen nicht mehr ineinander, Navi tritt zur Seite), **Schwarzweiss** ist dort ein Eintrag mit An/Aus, ein Tipp daneben schliesst das Menü, und der Pfeil der **Regionswahl** ist gross und gelb.
   - en: On a phone **Challenges** now fits its tile, the in-game ☰ menu no longer overlaps anything (opaque, rows no longer run into each other, the Navi steps aside), **black and white** is an entry there with on/off, a tap outside closes the menu, and the **region picker** arrow is big and yellow.
 - `2026-12-23 13:40` Die Sisseler Schulgebäude haben jetzt **Fenster und Türen** wie in Wirklichkeit: Primarschule und Kindergarten mit senkrechter **Holzverkleidung**, das Schulhaus mit Dachfenstern, das Gemeindehaus mit Glaseingang und Schriftzug.

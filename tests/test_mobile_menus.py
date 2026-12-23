@@ -128,3 +128,25 @@ def test_menu_rows_do_not_overlap_and_the_hud_steps_aside(server):
     assert m["open"] and m["hudHidden"], m
     assert m["bg"] == "rgb(20, 23, 29)", m   # opaque
     assert closed
+
+
+def test_region_plate_is_hidden_while_empty_and_fades_in_once_filled(server):
+    """#2568: while the world builds #edition is empty; the plate must not show as an unfilled placeholder."""
+    plate = """() => { const b = document.getElementById('editionbtn');
+      return { text: document.getElementById('edition').textContent, opacity: getComputedStyle(b).opacity, h: b.getBoundingClientRect().height }; }"""
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_context(**PHONE).new_page()
+        page.set_default_timeout(T)
+        page.route("**/data/terrain_hochrhein.mmh", lambda r: r.fulfill(status=404, body=""))
+        page.goto(f"{server}/index.html", wait_until="commit")
+        page.wait_for_function("() => document.getElementById('edition')")
+        early = page.evaluate(plate)
+        page.wait_for_function(READY, timeout=T)
+        page.wait_for_function("() => document.getElementById('edition').textContent !== ''")
+        page.wait_for_function("() => getComputedStyle(document.getElementById('editionbtn')).opacity === '1'")
+        late = page.evaluate(plate)
+        b.close()
+    assert early["text"] == "" and early["opacity"] == "0", early
+    assert early["h"] > 0, early                        # the box keeps its room: no layout jump when it fades in
+    assert late["text"] != "" and late["opacity"] == "1" and late["h"] == early["h"], (early, late)
