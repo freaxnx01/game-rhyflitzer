@@ -38,3 +38,9 @@ test('lampState: hazard shows both sides off together on the dark phase, on toge
   const flash = lampState({ hazard: true, flashOn: true });
   assert.deepEqual([flash.left, flash.right], [true, true]);
 });
+
+test('lampState: the reversing lamps follow reversing alone', () => {
+  assert.equal(lampState({}).reverse, false);
+  assert.equal(lampState({ reversing: true }).reverse, true);
+  assert.equal(lampState({ reversing: true }).tailLevel, LAMP.tail.off);
+});
