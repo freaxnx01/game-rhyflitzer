@@ -45,6 +45,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-23 19:02` Ab dem **zweiten Besuch** holt das Spiel die **Weltdaten** (Karte, Gelände, vorberechnete Teile) vom Gerät statt sie neu herunterzuladen, solange sie sich nicht geändert haben – auch nach einem Update des Spiels. Das spart auf langsamem Netz (Schul-WLAN) einige Sekunden bis zum Menü.
+  - en: From the **second visit** on, the game takes the **world data** (map, terrain, pre-computed parts) from the device instead of downloading it again, as long as it has not changed – also after a game update. On a slow line (school Wi-Fi) that saves a few seconds to the menu.
 - `2026-12-22 16:36` Auf **schwachen Geräten** (Grafik «leicht») zeichnet das Spiel nur noch den **sichtbaren Teil** von Boden, Strassen und Feldern: Die Karte ist dafür in Kacheln von 512 m geteilt. An der Hauptstrasse Sisseln sind das rund drei Viertel weniger Dreiecke.
   - en: On **slow devices** (graphics "light") the game draws only the **visible part** of the ground, roads and fields: the map is split into 512 m tiles for it. At the Sisseln Hauptstrasse that is about three quarters fewer triangles.
 - `2026-12-22 15:08` Beim **Laden** stecken die **Intro-Bilder** (Helikopter, Zug, Ente, Postauto, Seilbahn) nicht mehr hinter dem Ladefenster: Alle Motive sind neu aufgenommen und liegen im unteren Bilddrittel.

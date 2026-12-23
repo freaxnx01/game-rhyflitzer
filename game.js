@@ -129,7 +129,9 @@ import { pediaEntries, pediaStart, HUD_MARKS, HUD_FIG, HUD_SAMPLE, markPos } fro
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
 import { pickProfile, profileSettings, pixelOverride, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
-import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';   // #2200: the world's data files, all requested at once
+import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';
+import { cachedFetch, fillCache, dataCacheOn } from './datacache.js';   // #2163: the data files from the device on a second visit
+import { DATA_HASHES } from './datahash.js';   // #2200: the world's data files, all requested at once
 import { thinList, keepAt, THIN_SALT } from './thin.js';   // #2203: deterministic position-hash thinning for the light profile
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
@@ -297,7 +299,13 @@ const GFX = (() => {
   const set = profileSettings(pick.profile), px = pixelOverride(location.search);
   return { ...pick, ...set, pixelRatio: px ?? set.pixelRatio, armed: true, tabToken };
 })();
-startEarly(earlyUrls({ search: location.search, profile: GFX.profile }));   // #2200: the world file, the terrain and the bakes load side by side while the map stage runs, not one after the other
+// #2163: a returning player's copy of the data files (IndexedDB), checked against datahash.js; filled once the world is complete
+const DATA_CACHE = (() => {
+  const on = dataCacheOn({ search: location.search, blocked: !!window.__noDataCache }), log = { hits: [], misses: [] };
+  const fetchFn = (u, o) => fetch(u, o);
+  return { on, log, stored: [], filled: false, started: false, fetch: on ? cachedFetch({ hashes: DATA_HASHES, get: idbGet, fetchFn, log }) : fetchFn };
+})();
+startEarly(earlyUrls({ search: location.search, profile: GFX.profile }), DATA_CACHE.fetch);   // #2200: the world file, the terrain and the bakes load side by side while the map stage runs, not one after the other
 await loadStage('map');
 
 // ---------- helpers ----------
@@ -7032,6 +7040,7 @@ window.__mm.roleDigestKeys = (roles) => {
 };
 // #2338: the stage-2 state -- the flag, how many stage-2 role meshes there are, and the roles of those not wearing the
 // current look (material kind and shading against a fresh one of the style's)
+window.__mm.dataCache = () => ({ on: DATA_CACHE.on, hits: [...DATA_CACHE.log.hits], misses: [...DATA_CACHE.log.misses], stored: [...DATA_CACHE.stored], filled: DATA_CACHE.filled });   // #2163
 window.__mm.stage2 = () => {
   const all = MESH_SETS.flatMap(([, , set2]) => Object.values(set2));
   const unstyled = all.filter((m) => { const ref = STYLES[styleKey].mat(m.userData.role), ok = ref.type === m.material.type && !!ref.flatShading === !!m.material.flatShading; ref.dispose(); return !ok; });
@@ -12227,6 +12236,17 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
 // #2200: the pre-compile runs behind the menu, not before it: the first menu frame compiles only what it shows, and two frames
 // later warmLooks compiles every other material in both looks (on the tablet ~1 s of getProgram the menu no longer waits for).
 // __mm.stage2().pending stays true until it has run, so a test waiting for the complete world does not count programs early.
+// #2163: once the world is complete (stage 2 and the look warm-up done), the files that missed the device's copy are
+// fetched once more -- normally from the HTTP cache -- and stored one at a time, for the next visit
+function fillDataCacheDue() {
+  if (!DATA_CACHE.on || DATA_CACHE.started || !LOAD_DONE.ms || STAGE2.pending || LOOKS_WARM.pending) return;
+  DATA_CACHE.started = true;
+  const urls = DATA_CACHE.log.misses;
+  if (!urls.length) { DATA_CACHE.filled = true; return; }
+  console.info(`Saving ${urls.length} data files on this device for the next visit.`);
+  fillCache({ urls, hashes: DATA_HASHES, set: idbSet, fetchFn: (u, o) => fetch(u, o), hashOf: (buf) => fnv1a(new Uint8Array(buf)) })
+    .then((stored) => { DATA_CACHE.stored = stored; DATA_CACHE.filled = true; console.info(`Saved ${stored.length} of ${urls.length} data files.`); });
+}
 function warmLooksDue() { if (!LOOKS_WARM.pending || !LOAD_DONE.ms || ++LOOKS_WARM.frames < 3) return; LOOKS_WARM.pending = false; warmLooks(); }
 function warmLooks() { // #734: the ch-landmarks' program is pre-warmed too. Their meshes load async (#649: the start does not wait) and every one gets
   // the same vertex-coloured double-sided lambert, so the program is the same -- compiled once here, in both looks (#906), a landmark's
@@ -12276,7 +12296,7 @@ window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
-function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
+function loop(now) { warmLooksDue(); fillDataCacheDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open || INFOPC.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }
