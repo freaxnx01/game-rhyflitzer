@@ -45,17 +45,43 @@ const EDGE_STEP = 2;
 const POST_CAP = 3000;
 // m wide a post is
 const POST_WIDTH = 0.12;
+// m an edge sample may stand inside another drivable road's ribbon before it is no road edge (lampSpots' rule, #2057)
+const INSIDE_OTHER = 0.3;
+// classes drawn as paths, not roads: their ribbons do not hide another road's edge (patrol checkLamp's UNDRIVABLE)
+const NOT_A_ROAD = new Set(['footway', 'steps', 'path', 'cycleway']);
+
+function distanceToPolyline(x, z, pts) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
+    const dx = bx - ax, dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
+    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+  }
+  return best;
+}
+
+/** Whether (x, z) lies deeper than INSIDE_OTHER inside the ribbon of any drivable ground road of `blockers`. */
+function insideOtherRibbon(x, z, blockers) {
+  for (const { pts, half } of blockers) {
+    if (half - distanceToPolyline(x, z, pts) > INSIDE_OTHER) return true;
+  }
+  return false;
+}
 
 /**
  * A sample every `step` m along both edges of every ground road's ribbon (bridges are skipped: a deck has no ground beside
- * it), each { x, z, top, ground, gap }: the edge's height as the ribbon draws it (its vertices' ground + ROAD_LIFT, straight
+ * it; so is an edge standing inside another drivable road's ribbon, as at a junction: it is no road edge), each { x, z, top, ground, gap }: the edge's height as the ribbon draws it (its vertices' ground + ROAD_LIFT, straight
  * between them, as patrol checkRoad interpolates) against the ground `EDGE_OUT` m outside the edge, along this edge minus
  * the other one. Samples beyond `r` of (cx, cz) are dropped; at most `cap` remain, the nearest first.
  */
 export function roadEdgeSamples(roads, cx, cz, r, ground, step = EDGE_STEP, cap = POST_CAP) {
   const out = [];
+  const drivable = roads.filter((road) => !road.bridge && !NOT_A_ROAD.has(road.cls));
   for (const road of roads) {
     if (road.bridge) continue;
+    const blockers = drivable.filter((other) => other !== road).map((other) => ({ pts: other.pts, half: Math.max(other.w || 4, 2.5) / 2 }));
     const { positions } = roadRibbon(road.pts, Math.max(road.w || 4, 2.5));
     if (positions.length === 0) continue;
     const count = positions.length / 6;
@@ -77,7 +103,7 @@ export function roadEdgeSamples(roads, cx, cz, r, ground, step = EDGE_STEP, cap 
           const oz = z - (oaz + (obz - oaz) * u);
           const length = Math.hypot(ox, oz) || 1;
           const beside = ground(x + (ox / length) * EDGE_OUT, z + (oz / length) * EDGE_OUT);
-          out.push({ x, z, top, ground: beside, gap: top - beside });
+          if (!insideOtherRibbon(x, z, blockers)) out.push({ x, z, top, ground: beside, gap: top - beside });
           nextAt += step;
         }
         walked += segment;
@@ -152,6 +178,7 @@ export function createRoadGapPosts({ scene, lib = threeLib }) {
   const colour = new THREE.Color();
   let edges = [];
   let at = null;
+  const car = { x: 0, z: 0 };   // where the car is now: the readout's `near` is the gap at the car, not at the last rebuild
 
   function build(x, z, view) {
     edges = roadEdgeSamples(view.roadsNear(x, z, ROADS_REACH), x, z, EDGE_RADIUS, view.heightAt);
@@ -169,6 +196,8 @@ export function createRoadGapPosts({ scene, lib = threeLib }) {
 
   return {
     update(x, z, view) {
+      car.x = x;
+      car.z = z;
       if (mesh.visible && at && Math.hypot(x - at.x, z - at.z) < REBUILD_METRES) return;
       build(x, z, view);
     },
@@ -181,7 +210,9 @@ export function createRoadGapPosts({ scene, lib = threeLib }) {
     get count() {
       return mesh.visible ? mesh.count : 0;
     },
-    stats: () => gapStats(edges, at?.x ?? 0, at?.z ?? 0),
+    stats: () => gapStats(edges, car.x, car.z),
+    /** The samples the posts stand on, [{ x, z, top, ground, gap }], nearest the last build's centre first (a copy). */
+    samples: () => edges.map((edge) => ({ ...edge })),
     /** The distinct colours of the posts drawn, [r, g, b] each, to 3 decimals (Float32 rounding). */
     colours() {
       if (!mesh.instanceColor) return [];

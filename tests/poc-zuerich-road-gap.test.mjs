@@ -260,3 +260,36 @@ test('roadGapLine_prefix_withValues', () => {
 test('roadGapLine_emptyStats_keinerInDerNaehe', () => {
   assert.equal(roadGapLine({ n: 0, mean: null, max: null, near: null }), 'Fahrbahnrand: keiner in der Nähe');
 });
+
+// a wide junction: the edges of a road that run inside another drivable road's ribbon are not road edges (as lampSpots drops
+// lamps standing on another street's ribbon, #2057)
+test('roadEdgeSamples_edgeInsideOtherRibbon_skipped', () => {
+  const main = { pts: [[0, 0], [20, 0], [40, 0]], w: 8 };
+  const side = { pts: [[20, -20], [20, 0], [20, 20]], w: 4 };   // crosses main: its edges between z -4 and 4 lie inside main
+  const alone = roadEdgeSamples([side], 20, 0, 45, () => 0);
+  const crossed = roadEdgeSamples([main, side], 20, 0, 45, () => 0);
+  const onMain = (s) => Math.abs(s.z) < 3.9 && Math.abs(s.x - 20) > 1.9 && Math.abs(s.x - 20) < 2.1;   // side's own edges x=18/22
+  assert.ok(alone.some(onMain));
+  assert.ok(!crossed.some(onMain));
+  // main's own edges (z = +-4) stay, also where the side road meets them
+  assert.ok(crossed.some((s) => Math.abs(Math.abs(s.z) - 4) < 1e-6 && Math.abs(s.x - 5) < 1.5));
+});
+
+test('roadEdgeSamples_footwayAndBridgeDoNotBlock', () => {
+  const main = { pts: [[0, 0], [20, 0], [40, 0]], w: 8 };
+  const path = { pts: [[20, -20], [20, 0], [20, 20]], w: 4, cls: 'footway' };
+  const deck = { pts: [[20, -20], [20, 0], [20, 20]], w: 4, bridge: true };
+  const count = roadEdgeSamples([main], 20, 0, 45, () => 0).length;
+  assert.equal(roadEdgeSamples([main, path], 20, 0, 45, () => 0).filter((s) => Math.abs(Math.abs(s.z) - 4) < 1e-6).length >= 1, true);
+  assert.equal(roadEdgeSamples([main, deck], 20, 0, 45, () => 0).length, count);
+});
+
+test('roadGapPosts_stats_nearFollowsTheCarBetweenRebuilds', () => {
+  const posts = createRoadGapPosts({ scene: fakeScene(), lib: gapLib });
+  // ground drops 0.5 m beside the road beyond x = 15, so the gap there is 0.56 m, 0.06 m before it
+  const view = { roadsNear: () => [ROAD], heightAt: (x, z) => (x > 15.4 && Math.abs(z) > 2.2 ? -0.5 : 0) };
+  posts.update(10, 0, view);
+  assert.ok(Math.abs(posts.stats().near - 0.06) < 1e-9);
+  posts.update(17, 0, view);   // 7 m on: no rebuild, but the car now stands by the step
+  assert.ok(Math.abs(posts.stats().near - 0.56) < 1e-9, 'the readout is the gap at the car, not at the last rebuild');
+});

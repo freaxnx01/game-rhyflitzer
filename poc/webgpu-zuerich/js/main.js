@@ -1005,6 +1005,7 @@ async function initApp() {
       get shown() { return posts.shown; },
       get count() { return posts.count; },
       stats: () => posts.stats(),
+      samples: () => posts.samples(),
       colours: () => posts.colours()
     },
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
