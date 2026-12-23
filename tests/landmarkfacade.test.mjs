@@ -169,9 +169,18 @@ test('buildFacade_reliefOnUnknownWall_throwsItsName', () => {
   assert.throws(() => buildFacade(outerWalls(box(0, 0, 10, 6, 6)), { ...PLAIN, relief: { wall: 'e9', u: 1, y: 1, d: 1 } }, [1, 1, 1], () => 0), /e9/);
 });
 
-test('drawRelief_fillsADiscAndTheGreenShield', () => {
-  const fills = [], g = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'fill' ? () => fills.push(o.fillStyle) : () => {}, set: (o, k, v) => { o[k] = v; return true; } });
+test('drawRelief_stoneDiscThenTheArmsWithTheColourTakenOut', () => {
+  const fills = [], modes = [], g = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'fill' ? () => fills.push(o.fillStyle) : () => {}, set: (o, k, v) => { if (k === 'globalCompositeOperation') modes.push(v); o[k] = v; return true; } });
   drawRelief(g, ...RELIEF_SIZE);
   assert.equal(fills[0], '#cbc7bf', 'the stone disc first');
-  assert.ok(fills.includes('#0f9a47'), 'the green of the Sisseln arms');
+  assert.ok(modes.includes('saturation'), 'colour taken out');
+  assert.equal(modes[modes.length - 1], 'source-over');
+});
+
+test('buildFacade_standoff_movesTheOpeningsOutOfTheFittedLine', () => {
+  const walls = outerWalls(box(0, 0, 10, 6, 6)), ground = () => 0;
+  const z = (r) => Math.max(...r.bufs.glass.pos.filter((_, i) => i % 3 === 2));
+  const flat = buildFacade(walls, PLAIN, [1, 1, 1], ground);
+  const out = buildFacade(walls, { ...PLAIN, walls: { s: { bay: 3, standoff: 0.25 } } }, [1, 1, 1], ground);
+  assert.ok(Math.abs(z(out) - z(flat) - 0.25) < 1e-6);
 });

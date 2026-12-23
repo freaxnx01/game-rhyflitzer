@@ -86,7 +86,7 @@ landmarks:
       shutters: 0.45
       walls:
         s: {bay: 2.5}
-        s0: {door: {u: 0.84, w: 3.0, h: 2.6, sign: GEMEINDEHAUS}}   # glass entrance at the east end of the west block, facing the paved court
+        s0: {standoff: 0.28, door: {u: 0.84, w: 3.0, h: 2.6, sign: GEMEINDEHAUS}}   # glass entrance at the east end of the west block, facing the paved court; standoff: the fitted line lies 0.25 m behind the real face (#2570)
         n: {bay: 2.5}
         e: {bay: 3.0}
         w: {bay: 3.0}

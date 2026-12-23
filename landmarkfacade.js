@@ -4,7 +4,8 @@
 //   floors, floorH, size [w, h, sill], panes 1|2|4, frame '#rrggbb', depth (m the frame stands out), shutters (fraction of the window)
 //   glassBand { drop, h, pitch, frame, spans { s0: [from, to] }, back { from [wall, u], to [wall, u], h } }  (#2570: a glazed storey hung from the roof edge)
 //   relief { wall, u, y, d }  (#2570: a round coat of arms, u and y of its centre in metres, y above the ground)
-//   walls { n|e|s|w: { bay, size, rows [[sill, h]], floors, door { u, w, h, colour, sign }, shutters, peaks { size [w, h], drop } } }  (a side that is not listed has no openings)
+//   walls { n|e|s|w: { bay, size, rows [[sill, h]], floors, door { u, w, h, colour, sign }, shutters, standoff, peaks { size [w, h], drop } } }  (a side that is not listed has no openings)
+//   standoff: metres everything on that wall moves out of the fitted line (#2570: one fitted line can lie up to 0.3 m behind the real face and bury the openings)
 // u is metres from the wall's left end, seen from outside; a door's u is a fraction of the wall's length.
 
 import { topAt } from './landmarkwalls.js';
@@ -213,7 +214,18 @@ function reliefRect(relief, floor0) {
 const covers = (area, win) => win.u0 < area.u1 && win.u1 > area.u0 && win.y0 < area.y1 && win.y1 > area.y0;
 
 // every opening of a landmark; groundAt(x, z) is the terrain. Returns the buffers (clad, frame, glass, sign, relief) and what was laid out (for tests and the debug hook)
-export function buildFacade(walls, facade, wallRgb, groundAt) {
+// the walls with each one's spec.standoff applied: its line moved that far out along the normal
+function placedWalls(walls, facade) {
+  return walls.map(wall => {
+    const standoff = resolveSpec(facade, wall.compass, wall.idx).standoff;
+    if (!standoff) return wall;
+    const move = (p) => [p[0] + wall.n[0] * standoff, p[1] + wall.n[1] * standoff];
+    return { ...wall, a: move(wall.a), b: move(wall.b) };
+  });
+}
+
+export function buildFacade(sourceWalls, facade, wallRgb, groundAt) {
+  const walls = placedWalls(sourceWalls, facade);
   const bufs = { clad: newBuf(), frame: newBuf(), glass: newBuf(), sign: newBuf(), relief: newBuf() }, windows = [], doors = [];
   const bands = glassBands(walls, facade.glassBand), reliefWall = facade.relief ? wallNamed(walls, facade.relief.wall) : null;
   for (const wall of walls) {

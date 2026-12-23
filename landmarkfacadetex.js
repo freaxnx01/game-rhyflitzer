@@ -61,7 +61,8 @@ export function drawSign(g, w, h, text) {
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2, w - 8);
 }
 
-// #2570: the round coat of arms on a wall: a stone disc with a shaded rim and the Sisseln arms, transparent outside the disc
+// #2570: the round coat of arms on a wall, plain grey stone: a disc with a shaded rim and the arms of Sisseln raised in lighter
+// grey, no colour. The arms are drawn as everywhere else, then every colour inside the disc is taken out and the contrast lowered.
 export const RELIEF_SIZE = [256, 256];
 export function drawRelief(g, w, h) {
   const r = w / 2;
@@ -69,4 +70,9 @@ export function drawRelief(g, w, h) {
   g.beginPath(); g.arc(r, h / 2, r - 2, 0, Math.PI * 2); g.fillStyle = '#cbc7bf'; g.fill();
   g.beginPath(); g.arc(r, h / 2, r - 9, 0, Math.PI * 2); g.strokeStyle = '#8f8b84'; g.lineWidth = 6; g.stroke();
   drawArms(g, w * 0.27, h * 0.24, w * 0.46, h * 0.52);
+  g.save();
+  g.beginPath(); g.arc(r, h / 2, r - 2, 0, Math.PI * 2); g.clip();
+  g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);   // grey stone: no green, no black
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.4; g.fillStyle = '#cbc7bf'; g.fillRect(0, 0, w, h);   // the arms stand only slightly out of the disc
+  g.restore();
 }
