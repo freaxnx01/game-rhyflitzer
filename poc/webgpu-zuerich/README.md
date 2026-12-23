@@ -338,6 +338,29 @@ ground. One `crossings` mesh per tile in the `markings` stage after `roads` (`js
 `data/crossings.json` the page loads and draws no stripes** (`loadOptionalJson` answers an empty list), so the code ships before
 the data does. Bike lanes and tram rails in the pavement are the follow-up #2378.
 
+## Street trees (#1900)
+
+The city's real trees instead of scattered placeholders: the Stadt Zürich register — the **Bauminventar** (height for every
+tree, city and private, 37.8k of them TLM3D-derived without a species), joined with the **Baumkataster** for the measured crown
+width within 1 m; a kataster point with no inventory tree within 2 m is a newer planting and becomes a tree of its own. Conifers
+are told by their genus (7% of them), the rest are broadleaf trees with the game's own crowns (`treegeo.js`: the lumpy deciduous
+ball, the tiered spruce cone) on the park-tree trunk, with the soft ground blob instead of a real-time shadow. Trees on ground
+road ribbons, within 1 m of a house and inside OSM forests are dropped at bake time. The rows come as **baked sidecars
+`data/trees/<i>_<j>.json`** (format `TRE1`: `[[x, z, height, crown, kind], ...]`, x/z world metres at 0.1 m), one per tile (a tile without trees gets an empty one: a missing
+file is a 404 console error, which the page tests fail on),
+ordered surveyed-first in a fixed hash order — so **no re-tile is needed** and a tile draws at most `TILE_STREET_TREE_BUDGET`
+(500) of them as a prefix of that order (`js/zuerich-street-trees.js`, `js/zuerich-trees.js`,
+`pipeline/trees_zuerich.py`, `pipeline/tests/test_trees_zuerich.py`). OSM park trees give way where a drawn register tree
+stands: mapped ones within 5 m, scattered ones within 12 m (`PARK_DUP_MAPPED`/`PARK_DUP_SCATTER`). **Without
+`data/trees/` the page loads and draws only the park and forest trees as before**, so the code ships before the data does.
+
+Bake (the fetch needs network and about 1 GB of memory — run it under a memory cap, like the tiler):
+
+```bash
+systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 \
+    pipeline/.venv/bin/python pipeline/trees_zuerich.py --fetch --build build/trees --data poc/webgpu-zuerich/data
+```
+
 ## Landmarks
 
 Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
@@ -756,6 +779,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 - Landmark models (`assets/landmarks/`): swissBUILDINGS3D 3.0 © swisstopo, Open Government Data, free use with attribution
   (see `CREDITS.md`).
 - Construction years and categories: Gebäude- und Wohnungsregister, GWR © BFS, Open Data.
+- Street trees: Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0.
 - Facade photos: Mapillary contributors, CC BY-SA 4.0, one entry per crop in `facades/LICENSE.md`. The crops stay
   under CC BY-SA 4.0 and are not covered by the game's licence.
 - Car: `assets/bulldog.glb`, see `CREDITS.md`.
@@ -763,7 +787,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the roof colours (one style per id, the mix on the slice, the OSM roof colour first), the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553).
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the roof colours (one style per id, the mix on the slice, the OSM roof colour first), the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553), and the street trees (the sidecar fetch with the tile, the record data, the shape, the budget, the park dedupe, the instanced meshes; #1900).
 - Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, duplicate triangles, wall panels, the openings per style, arcades, notched walls, the curtain wall flag, which models lie in the slice, the rest of an outline, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the nineteen models load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: generated worlds keep every building (#1620), `osm.py build` keeps the 30 m rule for hand-made regions.

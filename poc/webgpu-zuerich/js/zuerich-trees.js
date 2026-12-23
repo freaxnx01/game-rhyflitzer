@@ -8,6 +8,7 @@ import { makeGrid, gridAdd } from '../../../world.js';
 import { spend, startStep, STEP_WORK } from './zuerich-step-work.js';
 import { parkTreeShape } from './zuerich-parks.js';
 import { crownFor } from '../../../treegeo.js';
+import { streetTreeRows, streetTreeShape, dedupeParkTrees, STREET_TREE_TIER } from './zuerich-street-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 const { THREE } = threeLib ?? {};
@@ -95,9 +96,9 @@ export function buildTrees(scene, slice, terrain) {
  * trees, they cast no real-time shadow (the Lindenhof's 55 trees in the shadow pass cost about a third of the frame rate);
  * a soft blob on the ground, turned to the slope, stands in for it. Three instanced meshes, three draw calls for all of them.
  */
-function crownGeometry(lib = threeLib) {
+function crownGeometry(lib = threeLib, species = 'deciduous', tier = 'fine') {
   const { THREE } = lib;
-  const crown = crownFor('deciduous', 'fine');
+  const crown = crownFor(species, tier);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(crown.position, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(crown.normal, 3));
@@ -192,9 +193,9 @@ export function buildParkTrees(scene, trees, terrain) {
 
 /** At most this many forest trees per tile, thinned evenly over the tile's forests. */
 export const TILE_TREE_BUDGET = 600;
-/** Trees (or park trees) written per generator step at most: a forest tree is a unit of step-work `tree`, a park tree three. */
+/** Trees (or park or street trees) written per generator step at most: a forest tree is a unit of step-work `tree`, a park or street tree three. */
 export const TREE_BATCH = STEP_WORK.tree;
-const PARK_TREE_WEIGHT = 3;   // a park tree asks the ground three times (height, normal) and composes three matrices
+const TREE_WEIGHT = 3;   // a park or street tree asks the ground three times (height, normal) and composes three matrices
 // One piece of setup (a geometry, an instanced mesh with its matrix array) fills a step of its own.
 // A batch of trees is a step of its own (a batch is at most the step's budget): it is counted, and the step starts empty again.
 const batchDone = (units) => {
@@ -384,7 +385,7 @@ function* parkTreeSteps(spots, heightOf, materials, cell, lib) {
   const crowns = instanced('park-tree-crowns', crownShape, materials.get('parkTree/crown', 'detail', crownMaterial), spots.length, cell, lib);
   if (setupStep()) yield;
   blobs.renderOrder = 1;
-  const perStep = Math.floor(TREE_BATCH / PARK_TREE_WEIGHT);
+  const perStep = Math.floor(TREE_BATCH / TREE_WEIGHT);
   for (let from = 0; from < spots.length; from += perStep) {
     for (let index = from; index < Math.min(from + perStep, spots.length); index++) {
       const { x, z } = spots[index];
@@ -395,7 +396,7 @@ function* parkTreeSteps(spots, heightOf, materials, cell, lib) {
       composeInto(crowns.instanceMatrix.array, index, [x, ground + shape.crownBase, z], turn, [shape.crownRadius, shape.crownHeight, shape.crownRadius]);
       composeInto(blobs.instanceMatrix.array, index, [x, ground + BLOB_LIFT, z], tiltTo(groundNormalAt(heightOf, x, z)), [shape.blobRadius, 1, shape.blobRadius]);
     }
-    batchDone(PARK_TREE_WEIGHT * Math.min(perStep, spots.length - from));
+    batchDone(TREE_WEIGHT * Math.min(perStep, spots.length - from));
     yield;
   }
   const group = new THREE.Group();
@@ -405,27 +406,102 @@ function* parkTreeSteps(spots, heightOf, materials, cell, lib) {
 }
 
 /**
- * The forest trees and park trees of one tile (a THREE.Group), a generator that yields after each forest and after every
- * TREE_BATCH trees. `view.heightAt` is the ground; materials `tree/foliage`, `tree/trunk`, `parkTree/blob|crown|trunk` (layer detail)
- * come from `materials`; every geometry carries the tile's cell. group.userData.setRealShadows(on) switches the park trees between
- * the ground blobs (default) and real-time shadows.
+ * #1900: the register's street trees of one tile, drawn like the park trees -- the game's own crowns
+ * (treegeo.js: the lumpy `deciduous` ball, the tiered `spruce` cone, tier STREET_TREE_TIER), the
+ * park-tree trunk and blob, materials `parkTree/blob|trunk|crown` (layer detail) shared with them and
+ * `streetTree/cone` for the conifer crown. Trunk and crown are turned by the height's hash, like the
+ * park trees'; no real-time shadow by default, the blob stands in for it. Four instanced meshes, four
+ * draw calls per tile. `rows` are the sidecar rows the tile draws (streetTreeRows' budget pick).
+ */
+export function* streetTreeSteps(rows, heightOf, materials, cell, lib) {
+  if (rows.length === 0) return null;
+  const { THREE } = lib;
+  let broadleaves = 0, conifers = 0;
+  for (const row of rows) (row[4] === 1 ? conifers++ : broadleaves++);
+  const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.3, 1, 6);
+  trunkGeometry.translate(0, 0.5, 0);
+  const blobGeometry = new THREE.PlaneGeometry(2, 2);
+  blobGeometry.rotateX(-Math.PI / 2);
+  const crownMaterial = () => {
+    const foliage = createFoliageMaterial();
+    foliage.vertexColors = true;
+    foliage.flatShading = true;
+    return foliage;
+  };
+  if (setupStep()) yield;
+  const blobs = instanced('street-tree-blobs', blobGeometry, materials.get('parkTree/blob', 'detail', () => createBlobMaterial(lib)), rows.length, cell, lib);
+  if (setupStep()) yield;
+  const trunks = instanced('street-tree-trunks', trunkGeometry, materials.get('parkTree/trunk', 'detail', () => createStructureMaterial(0x4a3a2a, 0.95)), rows.length, cell, lib);
+  if (setupStep()) yield;
+  const broadCrown = crownGeometry(lib, 'deciduous', STREET_TREE_TIER);
+  if (setupStep()) yield;
+  const crowns = instanced('street-tree-crowns', broadCrown, materials.get('parkTree/crown', 'detail', crownMaterial), broadleaves, cell, lib);
+  if (setupStep()) yield;
+  const coneCrown = crownGeometry(lib, 'spruce', STREET_TREE_TIER);
+  if (setupStep()) yield;
+  const cones = instanced('street-tree-cones', coneCrown, materials.get('streetTree/cone', 'detail', crownMaterial), conifers, cell, lib);
+  if (setupStep()) yield;
+  blobs.renderOrder = 1;
+  const perStep = Math.floor(TREE_BATCH / TREE_WEIGHT);
+  let crownIndex = 0, coneIndex = 0;
+  for (let from = 0; from < rows.length; from += perStep) {
+    for (let index = from; index < Math.min(from + perStep, rows.length); index++) {
+      const [x, z, height, crown, kind] = rows[index];
+      const shape = streetTreeShape({ height, crown, kind });
+      const ground = heightOf(x, z);
+      const turn = turnAbout((height * 7.31) % (Math.PI * 2));
+      composeInto(trunks.instanceMatrix.array, index, [x, ground, z], turn, [1, shape.trunkScale, 1]);
+      const at = [x, ground + shape.crownBase, z];
+      const scale = [shape.crownRadius, shape.crownHeight, shape.crownRadius];
+      if (kind === 1) composeInto(cones.instanceMatrix.array, coneIndex++, at, turn, scale);
+      else composeInto(crowns.instanceMatrix.array, crownIndex++, at, turn, scale);
+      composeInto(blobs.instanceMatrix.array, index, [x, ground + BLOB_LIFT, z], tiltTo(groundNormalAt(heightOf, x, z)), [shape.blobRadius, 1, shape.blobRadius]);
+    }
+    batchDone(TREE_WEIGHT * Math.min(perStep, rows.length - from));
+    yield;
+  }
+  const group = new THREE.Group();
+  group.name = 'street-trees';
+  group.add(blobs, trunks, crowns, cones);
+  return group;
+}
+
+/**
+ * The forest, street and park trees of one tile (THREE.Groups), a generator that yields after each
+ * forest and after every TREE_BATCH trees. `view.heightAt` is the ground; materials `tree/foliage`,
+ * `tree/trunk`, `parkTree/blob|crown|trunk` (layer detail) come from `materials`; every geometry carries
+ * the tile's cell. The street trees come from the tile's sidecar rows (streetTreeRows, #1900), drawn
+ * before the park trees, and the park trees dedupeParkTrees keeps are the ones drawn. group.userData
+ * reports forestCount, parkCount and streetCount, and setRealShadows(on) switches the street and the
+ * park trees between their ground blobs (default) and real-time shadows.
  */
 export function* treeTileSteps(tile, view, materials, lib = threeLib) {
   startStep();
   const group = new lib.THREE.Group();
   group.name = 'tile-trees';
+  const rows = streetTreeRows(tile);
   const forest = yield* forestTreeSteps(yield* treeSpotSteps(tile), view.heightAt, materials, tile.cell, lib);
-  const park = yield* parkTreeSteps(tile.data.parkTrees ?? [], view.heightAt, materials, tile.cell, lib);
-  for (const part of [forest, park]) if (part) group.add(part);
+  const street = yield* streetTreeSteps(rows, view.heightAt, materials, tile.cell, lib);
+  const park = yield* parkTreeSteps(dedupeParkTrees(tile.data.parkTrees ?? [], rows), view.heightAt, materials, tile.cell, lib);
+  for (const part of [forest, street, park]) if (part) group.add(part);
   group.userData = {
     forestCount: forest ? forest.children[0].count : 0,
     parkCount: park ? park.children[0].count : 0,
+    streetCount: street ? street.children[0].count : 0,
     setRealShadows: (on) => {
-      if (!park) return;
-      const [blobs, trunks, crowns] = park.children;
-      trunks.castShadow = on;
-      crowns.castShadow = on;
-      blobs.visible = !on;
+      if (park) {
+        const [blobs, trunks, crowns] = park.children;
+        trunks.castShadow = on;
+        crowns.castShadow = on;
+        blobs.visible = !on;
+      }
+      if (street) {
+        const [blobs, trunks, crowns, cones] = street.children;
+        trunks.castShadow = on;
+        crowns.castShadow = on;
+        cones.castShadow = on;
+        blobs.visible = !on;
+      }
     }
   };
   return group;

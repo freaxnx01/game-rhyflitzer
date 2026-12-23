@@ -60,8 +60,10 @@ const meets = (box, x0, z0, x1, z1) => box.x0 <= x1 && box.x1 >= x0 && box.z0 <=
 
 // #1551 Task 20b: a tile's indexes, one per step (the streamer may stop between them): together up to 2 ms in the browser for
 // the densest tiles, and they were one step.
-function* buildTileSteps(id, { json, zth }, grid, terrainAt, portals, railBed) {
+// #1900: `trees` (fetchTile's third file) is the tile's street-tree sidecar rows; they ride on record.data.streetTrees.
+function* buildTileSteps(id, { json, zth, trees }, grid, terrainAt, portals, railBed) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
+  data.streetTrees = Array.isArray(trees) ? trees : [];
   const { i, j } = parseTileId(id);
   const heights = parseZth(zth);
   gradeTile(heights, portals, railBed);
@@ -94,7 +96,7 @@ function finish(steps) {
 }
 
 /**
- * The WorldView of the loaded tiles (see zuerich-worldview.js), plus the tile set: addTile(id, {json, zth}) / removeTile(id),
+ * The WorldView of the loaded tiles (see zuerich-worldview.js), plus the tile set: addTile(id, {json, zth, trees}) / removeTile(id),
  * addTileSteps(id, files) (addTile as a generator: the tile's indexes are built over a few steps and it joins the world at the end),
  * loadedIds(), tile(id), detailAt(x, z), wanted(x, z, r) (the grid's tiles within r, nearest first), ensureLoaded(x, z, r)
  * and onChange(fn) (called with {added, removed}; returns the unsubscribe). `coarse` is the coarse.zth ArrayBuffer,
