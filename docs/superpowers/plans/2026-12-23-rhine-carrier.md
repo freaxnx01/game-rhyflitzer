@@ -194,6 +194,32 @@
 **Files:** `CHANGELOG.md`; `tests/fingerprints/*` only if the fingerprint test shows a changed key.
 
 - [ ] **Step 1:** Run `tests/test_world_fingerprint.py`. The carrier is built lazily, so no key should move. If one moves because a shared helper changed, re-record only that key, the way PR#2489 did.
-- [ ] **Step 2:** Add the CHANGELOG entry under `[Unreleased]` → `### Added`, written for the player. Mention the carrier at Sisslerfeld while flying, landing the Venom with the hook (<kbd>K</kbd> for the catapult) and the Cub landing freely. Keep the surprise vague: say there is something on the Rhine to find, not where.
+- [ ] **Step 2:** Add the CHANGELOG entries under `[Unreleased]`: one under `### Added` for the carrier, and one under `### Fixed` saying planes can now fly under bridges (Task 7). For the carrier entry, written for the player. Mention the carrier at Sisslerfeld while flying, landing the Venom with the hook (<kbd>K</kbd> for the catapult) and the Cub landing freely. Keep the surprise vague: say there is something on the Rhine to find, not where.
 - [ ] **Step 3:** Run the full node suite and `tests/test_carrier.py tests/test_plane.py tests/test_venom.py`. Expected: all PASS.
 - [ ] **Step 4: Commit** `docs(changelog): aircraft carrier on the Rhine (#2140)`.
+
+### Task 7: Fly under bridges (runs after Task 5, before Task 6)
+
+User report: with the Venom, slow and just above the water between two piers of the Fridolinsbrücke, every attempt crashes. Cause: `planeGround(x, z)` (`game.js`) asks `WV.skyGroundAt`. That is `groundH(x, z, 1e4)` (`hochrhein-ground.js:35`), so a bridge deck counts as the ground beneath it, and a plane below the deck is "in the ground".
+
+**Files:** `game.js`, `plane.js`, `jet.js` (only if a height value is needed there), `tests/plane.test.mjs`, `tests/test_plane.py`
+
+**Interfaces:**
+- Consumes: `planeGround` as left by Task 3 (deck branch first).
+- Produces:
+  - `planeGround(x, z, y = Infinity)`. Off the carrier deck it returns `WV.groundAt(x, z, y)` for a finite `y`, and keeps `WV.skyGroundAt(x, z)` for `y = Infinity`. Every call inside the plane step (`stepPlaneMode`, `planeHitBox` context, touchdown, the HUD's R and the gauges) passes the plane's current `y`. Stand and start poses keep the default.
+  - A bridge box blocks the plane from the deck's underside as well. In `plane.js` `solidAt`, a bridge is solid for `y ≥ o.y0 - cfg.topH` up to `o.y0 + cfg.railTop`, where `topH` is the plane's height above its datum (the Cub about 2.0, the Venom about 2.0; use the meshes' real top). A tail or canopy that would strike the deck is then a hit. The outcome comes from `hitOutcome`: bridges only damage, so a deep strike that runs the damage up still ends in a crash.
+
+- [ ] **Step 1: Write the failing tests**:
+  - in `tests/plane.test.mjs`:
+    - `planeHitBox` with a bridge box `{ bridge: true, y0: 12, … }` hits at `y = 10.5` (the top 2 m strikes the deck) and does not hit at `y = 9` (clear underneath);
+    - the existing parapet case still hits at `y = 12.5`.
+  - in `tests/test_plane.py`: `test_the_venom_flies_under_the_fridolinsbruecke`.
+    - Via J "Venom (ready", `planePose` west of the Fridolinsbrücke landmark `(-1399.9, 480.7)`, between the piers on the river line (find a clear gap from the bridge's road pieces `(-1463, 459)–(-1337, 502)`). Use `agl` about 3 over the water, `v` about 40, and a heading crossing under the deck.
+    - Sim 4 s with throttle held.
+    - Assert: `crashes` unchanged, the plane is past the bridge line, and it is not on the ground.
+    - The same pose 4 m higher, so the canopy would cut the deck, must record a hit or a crash.
+- [ ] **Step 2: Run** them. Expected: FAIL.
+- [ ] **Step 3: Implement** the Produces above.
+- [ ] **Step 4: Run** `node --test tests/plane.test.mjs`, then `tests/test_plane.py` and `tests/test_carrier.py`. Expected: all PASS. Landing on a road bridge deck from above still works.
+- [ ] **Step 5: Commit** `fix(plane): fly under bridges -- the ground is read at the plane's height (#2140)`.
