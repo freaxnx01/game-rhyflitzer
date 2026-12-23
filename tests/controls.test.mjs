@@ -324,3 +324,12 @@ test('menuEntries_IconIsASingleGlyphOrShortEmoji_ClampedWidth (#2390)', () => {
     assert.ok(e.icon.length <= 8, `${c} ${e.action} icon byte length: ${e.icon.length}`);
   }
 });
+
+test('menuEntries_Wireframe_InEveryRunContext (#2438)', () => {
+  for (const c of ['car', 'foot', 'indoors', 'heli', 'train', 'plane']) {
+    const e = menuEntries(c).find(x => x.action === 'wireframe');
+    assert.equal(e?.cmd, 'ctrl+KeyG', c);
+    for (const lang of ['en', 'de']) assert.notEqual(translate(lang, e.label), e.label, `${lang} ${e.label}`);
+  }
+  assert.equal(actionFor('car', 'KeyG'), 'bounds');   // a bare G is unchanged
+});

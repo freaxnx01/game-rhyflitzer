@@ -1741,7 +1741,7 @@ def test_patrol_findings_copy_as_text_and_survive_a_reload(poc_page):
     assert errors == []
 
 
-REGRESSION_KINDS = ["pierTilt", "waterOverRail", "waterSliver", "landmarkFloat", "landmarkBuried"]
+REGRESSION_KINDS = ["pierTilt", "waterOverRail", "terrainOverRail", "waterSliver", "landmarkFloat", "landmarkBuried"]
 
 
 @fresh_page
