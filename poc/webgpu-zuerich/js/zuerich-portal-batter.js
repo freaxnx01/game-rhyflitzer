@@ -120,19 +120,28 @@ export function batterOf(ring, heightAt, lattice, weightOf = weightAt) {
  * runs from the mouth line (`openings` plus PORTAL.close each side) BATTER.mouth m into the hill -- the road's own cutting runs
  * beside the mouth far past core (the Wasserwerkstrasse leaving the Milchbuck mouth 44) -- so the ground beside the wall holds to
  * the same slope the wings do. Never in front of the mouth line: there the road or the rail runs, and a batter filled from the
- * hill behind buried it under a bank (review of PR#2387: rail portal 4, 12, 19 ... up to 5.8 m).
+ * hill behind buried it under a bank (review of PR#2387: rail portal 4, 12, 19 ... up to 5.8 m). `clearCorridor` (#2502, a rail
+ * mouth) also drops the points that straddle the mouth line itself -- within a step of it, over the openings' width -- because
+ * gradedHeightAt interpolates the cells they share with the ground in front, so they lift the corridor the tracks run on.
  * `portal` is the portal's frame and openings ({ origin, out, openings }); as batterOf, over the `lattice` heights `heightAt`.
  */
-export function batterOfMouth(portal, heightAt, lattice) {
+export function batterOfMouth(portal, heightAt, lattice, clearCorridor = false) {
   const from = portal.openings[0][0] - PORTAL.close;
   const to = portal.openings[portal.openings.length - 1][1] + PORTAL.close;
   const behindTheMouth = (ring, x, z) => (toLocal(portal, x, z).d < 0 ? 0 : wingsWeightAt(ring, x, z));
-  return batterOf([
+  const points = batterOf([
     toWorld(portal, BATTER.mouth, from),
     toWorld(portal, BATTER.mouth, to),
     toWorld(portal, 0, to),
     toWorld(portal, 0, from)
   ], heightAt, lattice, behindTheMouth);
+  if (!clearCorridor) return points;
+  const corridorFrom = portal.openings[0][0] - 1 - lattice.step;
+  const corridorTo = portal.openings[portal.openings.length - 1][1] + 1 + lattice.step;
+  return points.filter(([x, z]) => {
+    const { d, lat } = toLocal(portal, x, z);
+    return !(d < lattice.step && lat >= corridorFrom && lat <= corridorTo);
+  });
 }
 
 /**
