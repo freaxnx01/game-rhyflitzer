@@ -129,12 +129,12 @@ def test_venom_past_the_wires_is_a_bolter_and_rolls_off_without_throttle(server)
         b, page = open_page(p, server, errors)
         jump_into(page, "Venom (ready")
         before = plane(page)["crashes"]
-        on_deck_pose(page, 100, agl=0, v=40, throttle=0)
-        plane_sim(page, 0.1, ["AltLeft"])
+        on_deck_pose(page, 100, agl=0.1, v=40, vy=-1, throttle=0)
+        plane_sim(page, 0.4, ["AltLeft"])
         toast = toast_text(page)
         flag = carrier(page)["bolter"]
         end = plane_sim(page, 12, ["AltLeft"])
-        on_deck_pose(page, 100, agl=0, v=40, throttle=0)
+        on_deck_pose(page, 100, agl=0.1, v=40, vy=-1, throttle=0)
         up = plane_sim(page, 4, ["Space", "ArrowDown"])
         b.close()
     assert toast == "Bolter – go around!", toast
@@ -173,4 +173,25 @@ def test_hook_lowers_near_the_carrier(server):
         near = carrier(page)["hook"]
         b.close()
     assert at_stand is False and near is True, (at_stand, near)
+    assert errors == []
+
+
+@needs_world
+def test_takeoff_roll_from_the_deck_is_no_bolter_and_still_brakes(server):
+    """A roll that did not start with a touchdown from the air (standing past the wires) gets no verdict: no bolter
+    toast or flag under throttle, and the brake still slows the jet afterwards."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        on_deck_pose(page, 150, agl=0, v=0, throttle=0)
+        fast = plane_sim(page, 2, ["Space"])
+        flag = carrier(page)["bolter"]
+        toast = toast_text(page)
+        on_deck_pose(page, 150, agl=0, v=12, throttle=0)   # rolling at 12 m/s with the throttle closed
+        braked = plane_sim(page, 1.5, ["AltLeft"])
+        braked_flag = carrier(page)["bolter"]
+        b.close()
+    assert fast["v"] > 5 and flag is False and toast != "Bolter – go around!", (fast, flag, toast)
+    assert braked["v"] < 11 and braked_flag is False, braked
     assert errors == []
