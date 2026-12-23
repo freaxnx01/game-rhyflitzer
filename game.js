@@ -35,7 +35,7 @@ import { PROBE_SH, lightSplit } from './hdriprobe.js';   // #1374: Original's di
 import { FACADE_TILES, facadeType, tileFor, flatWallRole, flatWallTile } from './facadetiles.js';   // #1368: photo facade tile roles per building type; the manifest ships empty; #1629: the flat branch's wall role and tile
 import { createRoleSeal, assertOpen } from './roleseal.js';   // #2150
 import { drawnWall, plateSpot, plateWidth, PLATE_H } from './houseplate.js';   // #2349: the house number's free spot on the drawn wall
-import { chLandmarksFor, roofOrWall, plateBuildings } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
+import { chLandmarksFor, roofOrWall, plateBuildings, replacedOsmIds, landmarkColors } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { siloTowerParts, siloToWorld } from './silotower.js';   // #2358: the LANDI tower's façade parts
 import { REGIONS, regionFromQuery, regionSearch } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
@@ -3320,7 +3320,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   if (RAMP) rampMesh();   // the Sprungschanze, in both layouts: groundH raises the ground there in both (#80)
   // #649: swissBUILDINGS3D landmarks; none without measured terrain or outside the region their OSM building is in
   CH_LM = (L && REAL && L.origin) ? chLandmarksFor(await fetch('assets/landmarks/index.json').then(r => r.ok ? r.json() : null).catch(() => null), REGION.id, L.origin, REAL.hdr.base) : [];
-  CH_LM_BY_OSM = new Map(CH_LM.filter(c => c.osm != null).map(c => [c.osm, c]));
+  CH_LM_BY_OSM = new Map(CH_LM.flatMap(c => replacedOsmIds(c).map(id => [id, c])));   // #2508: a landmark may replace several ways
   if (L) window.__mm.counts.eraExempt = clearExempt(L.buildings, b => CH_LM_BY_OSM.has(b.id));   // #530: swissBUILDINGS3D landmarks stay standing in 1952; #1241: 6a–6d and the row houses follow the register; before the plates, jump entries and the building loop
   if (L) window.__mm.counts.eraOutside = hideOutsideVillage(L.buildings, eraOut);   // #1969: and outside Sisseln nothing stands in 1952, swissBUILDINGS3D landmarks included -- after clearExempt, so the Stein churches go and the Fridolinskapelle stays
   window.__mm.counts.chLandmarks = { placed: [], replaced: [] };
@@ -3407,9 +3407,9 @@ for (const b of BORDER_LINES) scene.add(b.mesh);   // #396: the Holzbrücke's bo
 if (CH_LM.length) (async () => {
   const [{ GLTFLoader }, { DRACOLoader }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js')]);
   const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(import.meta.resolve('three/addons/libs/draco/gltf/')));
-  const wall = col('#ece6da'), roof = col('#5d4a40');
   for (const lm of CH_LM) {
     try {
+      const colors = landmarkColors(lm), wall = col(colors.wall), roof = col(colors.roof);   // #2508: the entry's own colours when it has them
       const gltf = await loader.loadAsync(`assets/landmarks/${lm.file}`);
       gltf.scene.traverse(o => {
         if (!o.isMesh) return;

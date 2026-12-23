@@ -56,6 +56,19 @@ UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
 TO_WGS84 = Transformer.from_crs("EPSG:2056", "EPSG:4326", always_xy=True)
 
 
+def colors_of(lm: dict) -> dict:
+    """#2508: optional wall/roof colours of a landmark as '#rrggbb' (lower case); anything else is an error."""
+    out = {}
+    for key in ("wall", "roof"):
+        if key not in lm:
+            continue
+        v = str(lm[key]).strip().lower()
+        if not re.fullmatch(r"#[0-9a-f]{6}", v):
+            die(f"{lm['id']}: {key} '{lm[key]}' ist keine Farbe #rrggbb.")
+        out[key] = v
+    return out
+
+
 def die(msg: str) -> None:
     print(f"FEHLER: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -471,6 +484,7 @@ def main() -> None:
                 "file": out.relative_to(args.out).as_posix(),
                 "bounds": {"min": info["min"], "max": info["max"]},
                 "attribution": "© swisstopo",
+                **colors_of(lm),
             }
         lock[lm["id"]] = {
             "mode": mode,
