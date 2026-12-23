@@ -2142,6 +2142,42 @@ test('roadFitAt_HairpinWithBothLegsInReach_LowerLegWins', () => {
   assert.equal(roadFitAt(cands(f), 25, 4, m, mg), lower);
 });
 
+// a ramp lifted to a deck (RAMPED: embankEnds) at 12 m along z = 0, and a lower road at 8 m along z = 18 whose bank (not its
+// flat band) reaches back to the ramp's side
+const RAMP = { pts: [[0, 0], [60, 0]], w: 7, zp: Array.from({ length: 16 }, () => 12), zpFrom: 0, zpLen: 60 };
+const LOW = { pts: [[0, 18], [60, 18]], w: 7, zp: Array.from({ length: 16 }, () => 8), zpFrom: 0, zpLen: 60 };
+
+test('roadFitAt_BesideARampWithinItsBand_TheRampIsTheEmbankmentNotTheLowerRoadsBank', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 100 }, low = fitRoad(LOW, () => m, mg);
+  const all = [...cands(ramp), ...cands(low)];
+  assert.ok(roadFitAt(cands(low), 30, 5, m, mg) < 12 - m - 0.5);          // the lower road's bank alone would cut the ramp's side
+  assert.equal(roadFitAt(all, 30, 5, m, mg), roadFitAt(cands(ramp), 30, 5, m, mg));
+  assert.equal(roadFitAt(all, 30, 5, m, mg), 12 - m);                      // the ramp's flat band, 1.5 m off its edge
+});
+
+test('roadFitAt_InALowerRoadsBand_TheLowerRoadStillWins', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 100 }, near = fitRoad({ ...LOW, pts: [[0, 8], [60, 8]] }, () => m, mg);
+  // 6 m from the ramp's axis (inside its band) and 2 m from the lower road's: in both bands, the lower one keeps its ground
+  assert.equal(roadFitAt([...cands(ramp), ...cands(near)], 30, 6, m, mg), 8 - m);
+});
+
+test('roadFitAt_InAHigherRoadsBand_TheRampStillIsTheEmbankment', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 100 }, high = fitRoad({ ...LOW, pts: [[0, 8], [60, 8]], zp: LOW.zp.map(() => 13) }, () => m, mg);
+  assert.equal(roadFitAt([...cands(ramp), ...cands(high)], 30, 3, m, mg), 12 - m);
+});
+
+test('roadFitAt_AlongTheRoadPastItsRamp_LowestWinsAsBefore', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 20 }, low = fitRoad(LOW, () => m, mg);
+  // station 40 is 20 m past the 20 m ramp at the road's start: an ordinary road there
+  assert.equal(roadFitAt([...cands(ramp), ...cands(low)], 40, 5, m, mg), Math.min(roadFitAt(cands(ramp), 40, 5, m, mg), roadFitAt(cands(low), 40, 5, m, mg)));
+});
+
+test('roadFitAt_PastTheRampsBand_LowestWinsAsBefore', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 100 }, low = fitRoad(LOW, () => m, mg);
+  const x = 30, z = ramp.hw + mg + 1;
+  assert.equal(roadFitAt([...cands(ramp), ...cands(low)], x, z, m, mg), Math.min(roadFitAt(cands(ramp), x, z, m, mg), roadFitAt(cands(low), x, z, m, mg)));
+});
+
 test('#1152 yieldWeight: 0 in and next to a yield cell, ramps to 1', () => {
   const G = { x0: 0, z0: 0, dx: 16, dz: 16, nx: 100, nz: 100 }, cells = new Set(['10,10']);
   assert.equal(yieldWeight(cells, G, 168, 168), 0);
