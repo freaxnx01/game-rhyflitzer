@@ -261,8 +261,8 @@ def measure_webgl_off(browser, base_url: str) -> dict:
     import shots
     import hermetic_api
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    context = browser.new_context(locale="en-US")
     try:
-        context = browser.new_context(locale="en-US")
         context.add_init_script(WEBGL_OFF)
         hermetic_api.route_gallery(context)
         page = context.new_page()

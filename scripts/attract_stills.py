@@ -5,7 +5,8 @@ The pictures are the attract tour's own scenes: the script boots the game, asks 
 time (__mm.attractGo), waits until that scene is placed and playing, and grabs the canvas. So the stills always show
 exactly what the live tour shows a second later -- re-run it after a graphics change.
 
-    python3 scripts/attract_stills.py --width 1280    # needs the GPU browser (PW_CDP_ENDPOINT)
+    python3 scripts/attract_stills.py                 # needs the GPU browser (PW_CDP_ENDPOINT)
+    python3 scripts/attract_stills.py --width 1280    # the stored width (the viewport is always 16:9)
 
 All six stills are skipped unless --all is given: they are hand-framed, see HAND_FRAMED.
 """
