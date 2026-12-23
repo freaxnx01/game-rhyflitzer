@@ -7,7 +7,7 @@
     python scripts/shots.py --list               # ids and titles
     python scripts/shots.py --readme             # rewrite the README thumbnail block from shots.json
 
-PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it a local SwiftShader Chromium is used.
+PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it the script exits (#2381).
 """
 from __future__ import annotations
 
@@ -329,14 +329,12 @@ def run(selected: list[dict], args) -> list[str]:
     import os
     from playwright.sync_api import sync_playwright
     import gpu_browser
-    endpoint, warning = gpu_browser.resolve_endpoint(os.environ)
-    if warning:
-        print(warning, file=sys.stderr)
+    endpoint = gpu_browser.require_endpoint(os.environ)
     httpd, base_url = serve(endpoint)
     failed = []
     try:
         with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(endpoint) if endpoint else p.chromium.launch(args=ARGS)
+            browser = gpu_browser.connect(p.chromium, endpoint, os.environ)
             for shot in selected:
                 try:
                     files = capture_shot(browser, base_url, shot, args)
