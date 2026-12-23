@@ -23,6 +23,7 @@ What the status column means:
 | Agricultural land use (MGDM 153.1) | Kanton Aargau via geodienste.ch, attribution | Field parcels with crop code | Farm fields coloured and furrowed by crop | shipped |
 | Building and dwelling register (GWR) | BFS, Open Data, attribution | Build year per building | The 1952 layer hides newer buildings and roads | shipped |
 | Timetable GTFS | opentransportdata.swiss, attribution | Swiss public transport timetable | PostAuto weekday timetable, bus routes and stops | shipped |
+| Move and Chill | Stadt Zürich (Grün Stadt Zürich), CC0; [dataset](https://data.stadt-zuerich.ch/dataset/geo_move_and_chill), [Medienmitteilung 2023](https://www.stadt-zuerich.ch/de/aktuell/medienmitteilungen/2023/04/230404a2.html) | Sensor chairs on Münsterhof and Vulkanplatz: occupied yes/no (`sit`), temperature, humidity, noise level (dB), position (3–4 m), as 30-minute values, published nightly. WFS `view_moveandchill` returns GeoJSON with `Access-Control-Allow-Origin: *` (about 29,800 points, from 2022-09; whether sensors still report is unchecked) | Zürich PoC idea: place the chairs on both squares and show the latest values (occupied, °C, dB) as a world label, refreshed every 30 minutes from the WFS | idea |
 | SRF 3, Radio Argovia | SRG SSR, CH Media | Live radio streams | In-game radio, streamed directly, not re-hosted | shipped |
 
 ## Germany (Baden-Württemberg)
