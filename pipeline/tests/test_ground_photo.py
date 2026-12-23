@@ -146,6 +146,16 @@ def test_Agreement_CountsOnlyPriorPixels():
     assert got["matrix"][0][0] == 4 and got["matrix"][4][4] == 2 and got["matrix"][4][0] == 2
 
 
+def test_Agreement_SoilAndSettPrior_ExcludedNotCountedAsDisagreement():
+    # A forest (prior soil) and a sett lane: the photo rule cannot say either, so they are no test of it.
+    prior = np.full((4, 4), G.NONE, np.uint8)
+    prior[0, :], prior[1, :], prior[2, :] = G.SOIL, G.MATERIALS.index("sett"), G.ASPHALT
+    photo = np.full((4, 4), G.ASPHALT, np.uint8)
+    got = G.agreement(prior, photo)
+    assert got["pixels"] == 4 and got["agree"] == 4 and got["excluded"] == 8
+    assert got["matrix"][G.SOIL][G.ASPHALT] == 4                    # the matrix still shows what the photo made of them
+
+
 # ---------- first-bake defects (#2474 review) ----------
 
 def test_DropOutliers_TexturedStreet_KeepsMostOfTheGround():

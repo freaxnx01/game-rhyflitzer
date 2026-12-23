@@ -181,3 +181,17 @@ def test_WaterNear_KeepsOnlyBodiesReachingTheBox():
     near = {"rings": [[[90.0, 10.0], [130.0, 10.0], [130.0, 30.0]]]}
     far = {"rings": [[[900.0, 10.0], [930.0, 10.0], [930.0, 30.0]]]}
     assert B.water_near([near, far], B.tile_box(0, 0, GRID)) == [near]
+
+
+def test_BakeTile_SoilForest_AgreementNotDraggedDown(tmp_path):
+    tile = dict(_tile("0_0"), forests=[{"ring": [[0.0, 0.0], [100.0, 0.0], [100.0, 60.0], [0.0, 60.0]]}])
+    row = B.bake_tile(tile, B.tile_box(0, 0, GRID), ORIGIN, {}, [], tmp_path, read=_fake_read())
+    assert row["agreement"] == 1.0                                 # only the asphalt road is a test of the photo rule
+    assert row["excluded"] > row["pixels"] and 0.0 < row["excludedShare"] < 1.0
+
+
+def test_FrameTotals_ExcludedSummed():
+    rows = {"a": {"years": ["2019"], "usable": 0.6, "pixels": 10, "agree": 5, "excluded": 30},
+            "b": {"years": ["2019"], "usable": 0.8, "pixels": 10, "agree": 10, "excluded": 10}}
+    totals = B._frame_totals(rows)
+    assert totals["agreement"] == 0.75 and totals["excluded"] == 40 and totals["excludedShare"] == 0.6667

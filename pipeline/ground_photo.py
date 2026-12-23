@@ -44,6 +44,7 @@ PAVING = MATERIALS.index("paving")
 GRAVEL = MATERIALS.index("gravel")
 GRASS = MATERIALS.index("grass")
 SOIL = MATERIALS.index("soil")
+PHOTO_CLASSES = (ASPHALT, PAVING, GRAVEL, GRASS)  # the prior classes `photo_rule` can output: the only ones agreement tests
 
 PARK_GROUND = {"grass": GRASS, "gravel": GRAVEL, "paved": PAVING}    # the tile parks' `ground` as a material id
 GREEN_YEARS = 2                                  # years a texel has to come up green in before it counts as grass
@@ -233,16 +234,21 @@ def material_map(prior: np.ndarray, photo: np.ndarray, buildings) -> np.ndarray:
 
 
 def agreement(prior: np.ndarray, photo: np.ndarray) -> dict:
-    """How often the photo rule and the OSM prior say the same thing, over the texels the prior is set on.
+    """How often the photo rule and the OSM prior say the same thing, over the texels the photo rule can speak to.
 
-    `{"pixels", "agree", "matrix"}`: the matrix counts prior id (row) against photo id (column), so a bake can be
-    read as "the photo calls the OSM gravel paths grass" and the thresholds tuned from it.
+    `{"pixels", "agree", "excluded", "matrix"}`. Only texels whose prior is one of PHOTO_CLASSES count: the rule never
+    says sett or soil, so a forest or a sett lane would read as a disagreement whatever the photo shows. Those texels
+    are counted in `excluded` instead. The matrix counts prior id (row) against photo id (column) over every texel
+    the prior is set on, so a bake can still be read as "the photo calls the OSM gravel paths grass".
     """
-    known = np.asarray(prior) != NONE
-    said, saw = np.asarray(prior)[known].astype(np.intp), np.asarray(photo)[known].astype(np.intp)
+    prior, photo = np.asarray(prior), np.asarray(photo)
+    known = prior != NONE
+    said, saw = prior[known].astype(np.intp), photo[known].astype(np.intp)
     count = len(MATERIALS)
     matrix = np.bincount(said * count + saw, minlength=count * count).reshape(count, count)
-    return {"pixels": int(known.sum()), "agree": int((said == saw).sum()), "matrix": matrix.tolist()}
+    comparable = np.isin(said, PHOTO_CLASSES)
+    return {"pixels": int(comparable.sum()), "agree": int((said[comparable] == saw[comparable]).sum()),
+            "excluded": int((~comparable).sum()), "matrix": matrix.tolist()}
 
 
 def _majority(ids: np.ndarray) -> np.ndarray:

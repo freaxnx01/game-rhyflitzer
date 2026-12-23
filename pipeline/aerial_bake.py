@@ -86,9 +86,11 @@ def bake_tile(tile: dict, box: dict, origin: dict, hrefs: dict, areas: list, out
               read=aerial.read_years, water: list = ()) -> dict:
     """Bake the tile's two ground maps into `out_dir` and report how the bake went.
 
-    The report row is `{"years", "usable", "agreement", "pixels", "agree", "matrix"}`: the survey years the maps are
-    made of, the share of ground pixels at least one year shows in the light, and how often the photo rule agrees
-    with the OSM prior. A tile without a single complete year writes nothing and reports `{"years": []}`.
+    The report row is `{"years", "usable", "agreement", "excludedShare", "pixels", "agree", "excluded", "matrix"}`:
+    the survey years the maps are made of, the share of ground pixels at least one year shows in the light, and how
+    often the photo rule agrees with the OSM prior -- over the prior classes it can output, so not over soil or sett
+    (`excluded` texels, `excludedShare` of the prior). A tile without a single complete year writes
+    nothing and reports `{"years": []}`.
     """
     years = {year: _reduce(rgb) for year, rgb in read(lv95_box(box, origin), hrefs, READ_RES).items()}
     if not years:
@@ -114,7 +116,9 @@ def bake_tile(tile: dict, box: dict, origin: dict, hrefs: dict, areas: list, out
 
     agree = ground_photo.agreement(prior, photo)
     share = agree["agree"] / agree["pixels"] if agree["pixels"] else 0.0
-    return {"years": sorted(years), "usable": round(usable, 4), "agreement": round(share, 4), **agree}
+    excluded = agree["excluded"] / (agree["excluded"] + agree["pixels"]) if agree["excluded"] + agree["pixels"] else 0.0
+    return {"years": sorted(years), "usable": round(usable, 4), "agreement": round(share, 4),
+            "excludedShare": round(excluded, 4), **agree}
 
 
 def _reduce(rgb: np.ndarray) -> np.ndarray:
@@ -161,7 +165,10 @@ def _frame_totals(rows: dict) -> dict:
     pixels = sum(row["pixels"] for row in baked)
     usable = sum(row["usable"] for row in baked) / len(baked) if baked else 0.0
     agree = sum(row["agree"] for row in baked) / pixels if pixels else 0.0
-    return {"tiles": len(baked), "usable": round(usable, 4), "agreement": round(agree, 4), "pixels": pixels}
+    excluded = sum(row.get("excluded", 0) for row in baked)
+    share = excluded / (excluded + pixels) if excluded + pixels else 0.0
+    return {"tiles": len(baked), "usable": round(usable, 4), "agreement": round(agree, 4), "pixels": pixels,
+            "excluded": excluded, "excludedShare": round(share, 4)}
 
 
 def _write_json(path: Path, data: dict) -> None:
