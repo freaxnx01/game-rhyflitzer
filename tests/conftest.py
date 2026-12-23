@@ -1,4 +1,3 @@
-import http.server
 import os
 import socket
 import threading
@@ -148,14 +147,14 @@ def pytest_sessionfinish(session, exitstatus):
 def server():
     bind, host = gpu_browser.bind_for(GPU["endpoint"])
     s = socket.socket(); s.bind((bind, 0)); port = s.getsockname()[1]; s.close()
-    handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
+    handler = partial(fixture_server.KeepAliveHandler, directory=str(ROOT))
     httpd = fixture_server.FixtureHTTPServer((bind, port), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://{host}:{port}"
     httpd.shutdown()
 
 
-class _CorsHandler(http.server.SimpleHTTPRequestHandler):
+class _CorsHandler(fixture_server.KeepAliveHandler):
     """The game page and the world host are different origins in production, so the fixture host allows cross-origin reads."""
 
     def end_headers(self):
