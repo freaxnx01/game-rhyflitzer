@@ -488,3 +488,10 @@ test('holzToast_TheMenuStickersJoke_CarriesTheBridgeToastInBothLanguages', () =>
   assert.equal(STRINGS.de.stickerHochrhein, undefined);
   assert.equal(STRINGS.en.stickerHochrhein, undefined);
 });
+
+test('#1068: delivery kinds name churches and chapels', () => {
+  assert.equal(translate('en', 'delivKind', 'church'), 'Church');
+  assert.equal(translate('en', 'delivKind', 'chapel'), 'Chapel');
+  assert.equal(translate('de', 'delivKind', 'church'), 'Kirche');
+  assert.equal(translate('de', 'delivKind', 'chapel'), 'Kapelle');
+});

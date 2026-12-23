@@ -142,7 +142,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractOrder, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractOrder, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround, takeoverFor, takeoverPhase, speedAt, tapStep } from './attract.js';   // #2071: the attract tour behind the main menu; #2499: the Intro take-over's rules
 import { ATTRACT_STILLS, stillsShown, stillAdvance, stillsHandover } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -1008,7 +1008,8 @@ function waterPolys() {
   }
 }
 // #2111: only the Hochrhein world with a tour has the crossings; never the 1952 strips (fieldMeshes' second caller)
-const FIELD_BANDS = L && !REGION.generated && tourFor(REGION) ? RHINE_CROSSINGS.flatMap((c) => crossingFieldBands(c)) : [];
+const REGION_CROSSINGS = L && tourFor(REGION) ? RHINE_CROSSINGS : [];   // #2550: the crossings are Hochrhein coordinates -- in another region the same numbers lie in its woods
+const FIELD_BANDS = REGION_CROSSINGS.flatMap((c) => crossingFieldBands(c));
 // #2111: one parcel's triangles ([[x, y, z] x 3]) as a drawable geometry -- the attributes are the same as before the split
 // (#2200: only a parcel a crossing band touches still goes this way; the rest take fieldArrays, bit-identical)
 function fieldGeo(tris, cx, cz, dir, base) {
@@ -1958,12 +1959,12 @@ function futureCableCar() {
 const CROSS = { solids: [], signs: [] };   // #1686: the parapet colliders of both crossings, a slice of FUTURE.solids; #1740: crossing B's no-car signs
 // #1686: a tree this close to a planned crossing would be cleared for it, so it belongs to today only -- it goes into
 // PRESENT_TREES instead of the world's tree lists and is hidden while the future state is on
-const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => !!L && RHINE_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
+const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => REGION_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
 // the trees the two crossings clear: their own meshes and colliders, shown exactly when the future state is off
 const PRESENT_TREES = { group: new THREE.Group(), bills: [], solids: [] };
 // #1754: and a building whose footprint the lane touches goes the same way -- #1738 put a 33 x 26 m building straight
 // across crossing B's approach, which walled the new road off: the car could not reach the deck at all
-const crossingClears = (b) => !!L && !!b.rect && RHINE_CROSSINGS.some((c) => crossingClearsRect(c, b.rect));
+const crossingClears = (b) => !!b.rect && REGION_CROSSINGS.some((c) => crossingClearsRect(c, b.rect));
 // a forest tree just outside treeClear still stands: inside the lane itself its trunk lets the car through, as a pontoon's does
 const inCrossingCorridor = (x, z) => FUTURE.on && crossingNear(x, z, 2);
 function futureCrossings() {
@@ -10035,14 +10036,16 @@ function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLAN
 function boardPlane(kind = 'cub') {
   if (kind === 'venom' ? jetNear() : planeNear()) seatInPlane(kind);
 }
-function seatInPlane(kind) {
+function seatInPlane(kind) { seatInPlaneAt(kind); if (kind === 'venom') toast(tr('jetIn')); else toast(tr('planeIn')); }
+// #2499: the Intro take-over seats the plane the same way, but says nothing (A16: no new toast) and moves it off
+// the stand right after -- the take-over pose replaces planeToStand's state before the next frame draws.
+function seatInPlaneAt(kind) {
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
   if (FOOT.on) endFoot();
   if (kind === 'venom' && !PLANE.groups.venom) ERA.group.add(PLANE.groups.venom = buildVenomJet());   // #530: not there in 1952, like the display one
   PLANE.kind = kind; PLANE.group = PLANE.groups[kind]; PLANE.group.visible = true;
   stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; planeToStand();   // #1948: the plane's nitro is endless — no tank to fill
   if (R.state === 'racing' || R.state === 'armed') R.planed = true;
-  if (kind === 'venom') toast(tr('jetIn')); else toast(tr('planeIn'));
 }
 // R, J, the map, the beam, Start and Ctrl+Y end it here: back into the parked car, the plane back on its stand
 function endPlane() {
@@ -10405,7 +10408,7 @@ const pauseIds = () => { const ids = withoutRestartInNetRace(pauseButtonsFor(R.m
 function openPause() { if (PAUSE.on || !inRun()) return; PAUSE.on = true; setRadioPanel(false); if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; closeHelp(); closeJump(); $('pause').hidden = false; holdSound(true); for (const id of PAUSE_ALL) $(id).hidden = !pauseIds().includes(id); $(PAUSE_BUTTONS[0]).focus(); }
 function closePause() { if (!PAUSE.on) return; if (CARSEL.swap) restoreVehicleSwap(); /* every exit from the pause undoes an open vehicle change (#189) */ PAUSE.on = false; PAUSE.confirm = false; $('pause').hidden = true; $('abandon').hidden = true; document.activeElement?.blur(); holdSound(false); }   // blur: the next Space / Enter is a game key again
 function restartRace() { closePause(); if (R.mode === 'delivery') { startDelivery(); return; } startRace(R.mode, Math.random, COURSE.cur); }   // #107; #1117: a Restart keeps the course, only a new race takes the next one
-function resetMode() { if (ERA.on) toggleEra();   /* #1969: the main menu always returns to today, from a menu trip and from a hand-pressed Ctrl+Y alike */
+function resetMode() { if (ERA.on) toggleEra(); restoreTakenCar();   /* #1969: the main menu always returns to today, from a menu trip and from a hand-pressed Ctrl+Y alike */   /* #2499: and the car an Intro take-over lent the player goes back too, as the Ente's switch does */
   R.mode = START_MODE; R.left = 0; R.timeUp = false; SURP = { turbo: 0, moon: 0 }; startHuntRun(false, Math.random); startViewRun(); startTutorialRun(); setFuture(false); startTourRun(); }   // #582: every way out to the start screen also ends the future state; #551: back to the preselected mode: no Blitz clock, no boxes, no confetti, no surprise running; every way out to the start screen calls this; #508: no viewpoint run either; #534: no tutorial run either
 function toMainMenu() { endDelivery(); DEL.last = null;   /* #107 */ if (NET.session) netLeave();   /* #835: the main menu during a shared drive leaves the session first -- the others see the car go */ if (R.state === 'racing' || R.state === 'armed') trackModeEnd('abandoned'); closePause(); R.state = 'ready'; R.t = 0; resetMode(); clearNavi(); P.safe = [START.x, START.z, START.th]; resetCar(); $('result').hidden = true; renderModeLine(); renderOverlay(); $('overlay').hidden = false; focusStart(); RADIO.tick(); }   // the run is abandoned, never recorded; R.best untouched
 // A3 (user decision 2026-10-03): with the clock running, ask first; 'armed' goes straight back
@@ -10596,7 +10599,7 @@ const BORDER_SOURCES = [
   ['Blick', 'https://www.blick.ch/politik/das-steckt-hinter-dem-strich-auf-der-bruecke-deutschland-waechst-um-8-2-meter-auf-kosten-der-schweiz-id22143603.html'],
   ['swisstopo', 'https://www.swisstopo.admin.ch/de/einheitlicher-vertrag-soll-verlauf-und-unterhalt-der-staatsgrenze-mit-deutschland-regeln']];
 function borderPick(cx, cy) { BEAM.ndc.set(cx / innerWidth * 2 - 1, 1 - cy / innerHeight * 2); BEAM.ray.setFromCamera(BEAM.ndc, camera); BEAM.ray.far = 4000; return pickedBorder(BEAM.ray.intersectObjects(BORDER_LINES.map(b => b.pick), false), BORDER_LINES); }
-function borderOrBeam(cx, cy) { if (!beamAllowed()) return; const line = borderPick(cx, cy); if (line) openBorderInfo(line); else beamTo(cx, cy); }
+function borderOrBeam(cx, cy) { if (!beamAllowed() || performance.now() - BEAM.t < 500) return;   /* #2499: the take-over gesture's trailing dblclick lands on #gl once the menu hides -- the window that blocks the beam blocks the border dialog with it */ const line = borderPick(cx, cy); if (line) openBorderInfo(line); else beamTo(cx, cy); }
 function renderBorderInfo() {
   const row = (kind, color, colorKey, detail) => `<div class="bline${kind === BORDERINFO.line ? ' sel' : ''}" data-kind="${kind}"><i style="background:${color}"></i><em>${tr(colorKey)}</em><div>${tr(kind === 'new' ? 'borderNew' : 'borderOld')}${detail.map(k => `<small>${tr(k)}</small>`).join('')}</div></div>`;
   $('borderinfotitle').textContent = tr('borderTitle'); $('borderinfox').setAttribute('aria-label', tr('borderClose')); $('borderinfox').title = tr('borderClose');
@@ -11645,6 +11648,23 @@ function syncAttract() {
   if (want === ATTRACT.on) return;
   if (want) startAttract(); else stopAttract();
 }
+/* #2499: the take-over gesture -- two clicks on the free picture of the menu, within TAKEOVER_TAP's window.
+   click (not pointerdown, not dblclick) so the gesture is over before the overlay hides, and the trailing dblclick
+   reaches #gl only after BEAM.t has blocked the beam (A14). Free is every spot of the menu that is not a control
+   (A17, maintainer 2026-12-23: "Alles ausser Kacheln/Buttons"): the plain layout boxes (#overlay, .start, .mid, .bar,
+   .tiles, .links, .foot) take it; a tile, a button, a link, an input, the logo text with its world plate, the text
+   slot and an open sub-row start nothing -- tapStep sorts that out. */
+const TAKEOVER_CONTROLS = 'button, a, input, select, textarea, summary, label, [role="button"], [role="switch"], .logo h1, .edition, .slot, .subrow, #loadbox';
+let tapPrev = null;
+$('overlay').addEventListener('click', (e) => {
+  if (!ATTRACT.on) { tapPrev = null; return; }   // no tour behind the menu, nothing to take over
+  const free = !e.target.closest(TAKEOVER_CONTROLS);
+  const r = tapStep(tapPrev, { t: performance.now() / 1000, x: e.clientX, y: e.clientY, free });
+  tapPrev = r.prev;
+  if (!r.fired) return;
+  console.info('Intro take-over: a double-click on the free menu picture, taking the tour over.');
+  takeOverTour();
+});
 function startAttract() {
   if (ATTRACT.on) return;
   console.info('Attract tour: starting behind the main menu.');
@@ -11837,6 +11857,99 @@ function placeAttractScene(scene) {
   drawAttractScene(0);        // the first pose is set inside the black, so lifting the dip never shows a jump
   ATTRACT.ready = true;
 }
+
+// ---------- the take-over (#2499) ----------
+/* A double-click or double-tap on the free picture band of the menu starts Cruise right where the tour is. The
+   snapshot is read before startRace -- which stops the tour and frees its vehicles -- and applied right after: the
+   scene's vehicle at the tour vehicle's pose, or on foot (hovering) at the camera, in the scene's own layer. Nothing
+   of it is stored: a plain car take-over goes back at the menu (TAKE + restoreTakenCar, like the Ente's own switch),
+   and the Ente itself comes through the 1952 layer, never a second swap (A6). */
+const TAKE = { carBefore: null, takenId: null };
+function tourSnapshot() {
+  const phase = takeoverPhase(ATTRACT.state?.phase, !!(ATTRACT.state?.placed && ATTRACT.scene));
+  if (!ATTRACT.on || !phase || stillsCover() || $('cruisebtn').disabled) return null;
+  const scene = ATTRACT.scene, rule = takeoverFor(scene), lead = ATTRACT.vehicles[0]?.node;
+  if (rule.kind !== 'foot' && !lead) return null;   // a vehicle scene needs its vehicle; a foot scene needs only the camera
+  const look = camera.getWorldDirection(new THREE.Vector3());
+  return {
+    phase, scene, rule, layer: scene.layer,
+    x: lead?.position.x ?? 0, y: lead?.position.y ?? 0, z: lead?.position.z ?? 0,
+    yaw: -(lead?.rotation.y ?? 0) - ATTRACT.slipAt, pitch: lead?.rotation.z ?? 0, roll: lead?.rotation.x ?? 0,
+    speed: (reducedMotion() || !ATTRACT.track) ? 0 : speedAt((t) => poseAlong(ATTRACT.track, t), ATTRACT.drawnT),
+    cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z,
+      th: Math.atan2(look.z, look.x), pitch: Math.atan2(look.y, Math.hypot(look.x, look.z)) },
+  };
+}
+function takeOverTour() {
+  const snap = tourSnapshot();
+  if (!snap) { console.info('Intro take-over: nothing to take over right now (an unplaced dip, the loading still or a busy menu), the gesture is ignored.'); return; }
+  SFX.start();
+  startRace('cruise');   // stops the tour, frees its vehicles and places the car at the Cruise start -- after the snapshot
+  if (snap.layer === '1952') toggleEra();   // as startEra1952: the layer brings the Ente with it (A6)
+  if (snap.layer === 'future') setFuture(true);   // A9: the layer carries over, the mode stays Cruise
+  if (snap.rule.kind === 'car' || snap.rule.kind === 'era') takeOverCar(snap);
+  else if (snap.rule.kind === 'plane') takeOverPlane(snap);
+  else if (snap.rule.kind === 'heli' && flyAllowed(WV.levels.id, flyZone())) takeOverHeli(snap);
+  else takeOverFoot(snap);   // no drivable vehicle, or a heli scene where the sky is off limits: on foot at the camera
+  BEAM.t = performance.now();   // the gesture's trailing dblclick reaches #gl once the overlay hides -- it must not beam
+  clearTimeout(footLockTimer);   // and a foot take-over must not grab the pointer lock either
+  console.info(`Intro take-over: Cruise runs from the ${snap.scene.id} scene (${snap.rule.kind}).`);
+}
+// the pose resetCar would set, without its P.safe (A15): place, heading, the tour's speed along it, trailer straight
+function takeOverCar(snap) {
+  if (snap.rule.kind === 'car') {
+    if (!TAKE.carBefore) { TAKE.carBefore = { id: CHOICE.id, paint: CHOICE.paint }; TAKE.takenId = snap.rule.id; }
+    pickVehicle(snap.rule.id);
+    const paint = ATTRACT_PAINTS[snap.scene.vehicle];
+    if (paint && paintable(VEHICLES[snap.rule.id])) applyPaint(paint);
+    if (gltfState(snap.rule.id) === 'ready' && car.userData.gltfId !== snap.rule.id) swapInVehicle(snap.rule.id);
+  }
+  const v = Math.min(snap.speed, VEH.drive.top);
+  P.x = snap.x; P.z = snap.z; P.th = snap.yaw;
+  P.y = WV.groundAt(P.x, P.z, snap.y);   // the tour's own y is the hint that picks a bridge deck over the river bed
+  P.vx = Math.cos(P.th) * v; P.vz = Math.sin(P.th) * v; P.vy = 0; P.splash = 0; P.hinted = false;
+  WHEEL_STATE.yaw = 0; { const t = car.userData.trailer; if (t) { t.phi = 0; t.node.rotation.y = 0; } } TIP_S = TIP_UP;
+  car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0);
+  restShadow();
+}
+function takeOverPlane(snap) {
+  seatInPlaneAt(snap.rule.id);   // no announcement (A16), and the state below replaces the stand's
+  const cfg = FLYERS[snap.rule.id].cfg, top = 0.6 * cfg.accel / cfg.drag;   // stepPlane's terminal speed at throttle 0.6, measured in the node test (A11)
+  PLANE.st = { x: snap.x, z: snap.z, y: snap.y, th: snap.yaw,
+    v: Math.min(Math.max(snap.speed, cfg.vFull), top), vy: 0,
+    pitch: clamp(snap.pitch, -cfg.pitchDownMax, cfg.pitchMax), roll: clamp(snap.roll, -cfg.rollMax, cfg.rollMax),
+    throttle: 0.6, ground: false, stalled: false };   // plane.js BEAM.throttle: cruising, like a beam into the air (A11)
+  PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP;
+  syncPlaneP();
+}
+function takeOverHeli(snap) {
+  FLY.on = true; FLY.v = Math.min(snap.speed, HELI.top); FLY.u = 0; FLY.vy = 0; FLY.pitch = 0; FLY.roll = 0;
+  FLY.assist = null; FLY.cam = null;   // no take-off climb: the machine is already in the air (A11)
+  P.x = snap.x; P.z = snap.z; P.y = snap.y; P.th = snap.yaw; P.vx = P.vz = P.vy = 0; P.splash = 0;
+  if (R.state === 'racing' || R.state === 'armed') R.flown = true;
+}
+function takeOverFoot(snap) {
+  Object.assign(FOOT, { on: true, hover: false, vy: 0, pitch: clamp(snap.cam.pitch, -WALKER.pitchMax, WALKER.pitchMax),
+    stride: 0, car: { x: P.x, y: P.y, z: P.z, th: P.th }, eye: null, mv: null, view: null });   // the car stays at the Cruise start (A12): R and J bring it back
+  flames.visible = false;
+  P.x = snap.cam.x; P.z = snap.cam.z; P.y = snap.cam.y - WALKER.eye; P.th = snap.cam.th; P.vx = P.vz = P.vy = 0;
+  FOOT.hover = P.y - WV.groundAt(P.x, P.z, P.y) > 3;   // in the air the walker hovers (A1): the Plattform deck, a bridge, a drone view
+  if (R.state === 'racing' || R.state === 'armed') R.walked = true;
+  toast(tr(FOOT.hover ? 'footHover' : 'footWalk'));
+}
+// the car an Intro take-over lent the player, back at the menu: only if it is still the taken one (a mid-run swap is
+// the player's own pick), never stored -- pickVehicle without saveChoice, the paint forced back past paintOnSelect
+function restoreTakenCar() {
+  const { carBefore, takenId } = TAKE;
+  TAKE.carBefore = TAKE.takenId = null;
+  if (!carBefore || CHOICE.id !== takenId) return;
+  pickVehicle(carBefore.id);
+  if (CHOICE.id !== carBefore.id) return;
+  applyPaint(carBefore.paint);
+  if (gltfState(carBefore.id) === 'ready' && car.userData.gltfId !== carBefore.id) swapInVehicle(carBefore.id);
+}
+window.__mm.takeover = () => ({ carBefore: TAKE.carBefore });   // read-only, for the tests
+
 /* the cable car scene shows one of the scenery cabins the line already circulates (cablecar.js): the one that will be
    over the middle of the river span in the middle of the scene. It is followed on the sim clock, as the cabins are moved. */
 function pickTourCabin() {

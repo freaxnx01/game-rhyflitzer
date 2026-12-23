@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 MMH_ROUTE = "**/data/terrain_hochrhein.mmh"
+ATTRACT_ROUTE = "**/data/attract-hochrhein.json"   # #2550: without its tracks the menu tour never starts; it hides the parked car and its shadow, which these tests measure
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 
 # hand START = (1882.9, -292.2), heading pi; Smile-Kreisel = W(1435, 450) = (1206.5, -127), island radius 9.5
@@ -53,6 +54,7 @@ def pin_the_compact(page):
 def open_hand(p, server):
     b = p.chromium.launch(args=ARGS); page = b.new_page(viewport={"width": 320, "height": 180})
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+    page.route(ATTRACT_ROUTE, lambda r: r.fulfill(status=404, body=""))
     page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
     page.goto(f"{server}/index.html")
     page.wait_for_function("() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent", timeout=240000)
@@ -304,6 +306,7 @@ def open_hand_query(p, server, query, block=()):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+    page.route(ATTRACT_ROUTE, lambda r: r.fulfill(status=404, body=""))
     for glob in block:
         page.route(glob, lambda r: r.fulfill(status=404, body=""))
     page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))

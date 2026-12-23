@@ -10,6 +10,7 @@ import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
 import { groundLayout } from './zuerich-shopfront.js';
 import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
 import { isGableDrawn, ridgeRise } from './zuerich-building-facts.js';
+import { hasRoofMesh, roofMeshPositions, roofMeshWallTop } from './zuerich-roof-mesh.js';
 import { WALL_BUFFERS, WALL_STEP, buildingPlan, fitsLimits, pileFootprint, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
 import { tubeTopUnder, wallColumns } from './zuerich-over-tube.js';
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
@@ -156,12 +157,21 @@ function lowestTop(geometry) {
   return lowest;
 }
 
-/** The roof geometry and the top edge of the walls under it, which follows the roof for a gable. */
+/** The roof geometry and the top edge of the walls under it: a baked mesh (#1661), a gable that follows the ridge, or the flat cap. */
 function roofOf(building, ring, eaves, lib) {
-  const gable = isGableDrawn(building) ? gableGeometry(ring, building.rect, eaves, lib) : null;
-  if (!gable) {
-    return { geometry: capGeometry(ring, eaves, lib), topOf: (from, to) => [{ x: from[0], z: from[1], y: eaves }, { x: to[0], z: to[1], y: eaves }] };
+  const level = (from, to) => [{ x: from[0], z: from[1], y: eaves }, { x: to[0], z: to[1], y: eaves }];
+  if (hasRoofMesh(building)) {
+    const { THREE } = lib;
+    const positions = roofMeshPositions(building, eaves);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), 1));
+    geometry.computeVertexNormals();
+    const meshTop = roofMeshWallTop(building, eaves);
+    return { geometry, topOf: (from, to) => meshTop(from, to) ?? level(from, to) };
   }
+  const gable = isGableDrawn(building) ? gableGeometry(ring, building.rect, eaves, lib) : null;
+  if (!gable) return { geometry: capGeometry(ring, eaves, lib), topOf: level };
   const axis = ridgeAxis(building.rect);
   const halfWidth = ringHalfWidth(ring, axis);
   const rise = ridgeRise(building.rect[3]);
@@ -329,7 +339,7 @@ function stepMeter(meter) {
 /**
  * The wall, roof, pile and photo geometry of `buildings`, a generator that yields after every BUILDING_BATCH buildings, whenever
  * VERTEX_BUDGET vertices are built, merged or interleaved (stepMeter), and between the meshes, and returns the layer: { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds,
- * facadeSets }. `ground(x, z)` is the terrain, `cell` the tile cell every vertex carries (the fade reads it), `materials` the
+ * roofShapes, roofMeshGap, facadeSets }. `ground(x, z)` is the terrain, `cell` the tile cell every vertex carries (the fade reads it), `materials` the
  * shared cache (zuerich-material-cache.js: `get(key, layer, make)`, `photo(id, url)`). `waterLevelOf(building)` (#1588) gives the
  * level of the water a house stands on piles in, or null on land (default: never). `tubeTopOf(building)` (#2072) gives the
  * highest drawn top of a cut-away road tube under its footprint, or null (default: never). `tunnels` (#2108) is the tunnel
@@ -346,6 +356,8 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
   const pileBatches = [];
   const roofBatches = { village: [], industrial: [] };
   const roofKinds = {};       // roof kind (zuerich-roof-colours.js) -> how many roofs got it
+  const roofShapes = {};      // #1661: roof name -> how many baked roof meshes (rm) were drawn
+  let roofMeshGap = 0;        // #1661: the largest |roofBase - wallTop| of the meshed roofs (0 without any)
   const photoWalls = [];
   let matched = 0;
   const houses = [];          // #1547: per building what was drawn, for the patrol's roof check
@@ -390,10 +402,16 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
     roofBatches[building.palette === 'industrial' ? 'industrial' : 'village'].push(setRoofTint(addTileCell(roof.geometry, cell, lib), style, lib));
     const piles = plan.piles ? addTileCell(pilesGeometry(plan.piles, lib), cell, lib) : null;
     if (piles) pileBatches.push(piles);
+    const roofBase = lowestY(roof.geometry);
+    const wallTop = lowestTop(walls);
+    if (hasRoofMesh(building)) {
+      roofShapes[building.roof] = (roofShapes[building.roof] ?? 0) + 1;
+      roofMeshGap = Math.max(roofMeshGap, Math.abs(roofBase - wallTop));
+    }
     houses.push({
       id: plan.id, x: plan.x, z: plan.z, base, eaves, foot, footAt, ring, derived: plan.derived, wallMeshes,
       walls: plan.walls.map(({ from, to, rowStart }) => ({ from, to, rowStart })),
-      roofBase: lowestY(roof.geometry), wallTop: lowestTop(walls)
+      roofBase, wallTop
     });
 
     if (facadeSource(building.id, photos, 'photo') === 'photo') {
@@ -458,6 +476,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
   }
   return {
     group, houses, wallSets, derivedDrawn, photoCount: photoWalls.length, derivedCount, count: buildings.length, matched, roofKinds,
+    roofShapes, roofMeshGap,
     facadeSets: { derived: derivedMesh, proceduralOfDerived, photo: photoGroup }
   };
 }
@@ -470,8 +489,8 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
  * `materials.photo(id, url)`), `meter` (optional) counts the vertices of each step (stepMeter). The derived walls' street is the tile's own Limmatquai pieces. `models` (swissBUILDINGS3D) are
  * not drawn here: the landmark models load page-wide (zuerich-landmarks.js). #1588: a house whose footprint lies fully in one of
  * `view.water`'s rings (pileFootprint) stands on a deck and piles instead -- no wall reaches under the surface.
- * group.userData = { id, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds, replaced,
- * facadeSets: { derived, proceduralOfDerived, photo } }.
+ * group.userData = { id, houses, wallSets, derivedDrawn, photoCount, derivedCount, count, matched, roofKinds, roofShapes,
+ * roofMeshGap, replaced, facadeSets: { derived, proceduralOfDerived, photo } }.
  */
 export function* buildTileBuildings(tile, view, { photos = {}, facadeParams = new Map(), landmarks = {}, meter } = {}, materials, lib = threeLib) {
   const { buildings, replaced } = drawnBuildings(tile.data.buildings, landmarks);
@@ -546,7 +565,7 @@ function sliceMaterials(lib) {
 export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, facadeParams = new Map() } = {}) {
   const lib = threeLib;
   const materials = sliceMaterials(lib);
-  const { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, matched, roofKinds, facadeSets } = runSteps(layerSteps(slice.buildings, {
+  const { group, houses, wallSets, derivedDrawn, photoCount, derivedCount, matched, roofKinds, roofShapes, roofMeshGap, facadeSets } = runSteps(layerSteps(slice.buildings, {
     ground: (x, z) => heightAt(terrain, x, z), gwr, photos, facadeParams, streetPieces: streetPiecesOf(slice), cell: 0, materials, lib
   }));
   group.name = 'buildings';
@@ -571,6 +590,9 @@ export function buildBuildings(scene, slice, terrain, { gwr = {}, photos = {}, f
     derivedDrawn,
     /** How many roofs each kind of zuerich-roof-colours.js got, and the roof meshes drawn (all roofs of a palette are one). */
     roofKinds,
+    /** #1661: how many baked roof meshes (rm) each roof name drew, and the largest |roofBase - wallTop| among them (0 without any). */
+    roofShapes,
+    roofMeshGap,
     roofMeshes: group.children.filter((mesh) => /Roof$/.test(mesh.name)).map((mesh) => mesh.name),
     /** #1572: the names of the wall meshes and photo walls that are drawn in the facade mode set last. */
     shownWalls: () => [...group.children, ...(photoGroup.visible ? photoGroup.children : [])].filter((mesh) => mesh.isMesh && mesh.visible && /^(walls|photo) /.test(mesh.name)).map((mesh) => mesh.name),
