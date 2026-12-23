@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 10:48` Das **Schulhaus**, die **Turnhalle**, der Kindergarten und das Gemeindehaus in Sisseln stehen jetzt in ihrer echten Form und mit ihren echten Farben da; die Turnhalle ist nicht mehr flach.
+  - en: The **school**, the **gym**, the kindergarten and the municipal building in Sisseln now stand in their real shape and colours; the gym is no longer flat.
 - `2026-12-23 08:07` <kbd>Ctrl</kbd>+<kbd>G</kbd> (am Tablet: im Menü ☰) zeigt die ganze Welt als **Drahtgitter**: Häuser, Boden und Fahrzeuge bestehen aus lauter **Dreiecken**. Nochmals drücken bringt Dir die normale Ansicht zurück.
   - en: <kbd>Ctrl</kbd>+<kbd>G</kbd> (on a tablet: in the ☰ menu) shows the whole world as a **wireframe**: houses, ground and vehicles are all made of **triangles**. Press it again for the normal view.
 - `2026-12-22 20:19` Das **Hauptmenü** besteht nur noch aus vier Kacheln, so bleibt die **Intro** dahinter sichtbar; Auto, Stil und Musik findest Du in der Pause und in den Einstellungen.

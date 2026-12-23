@@ -68,14 +68,14 @@ def test_chapel_model_stands_on_its_footprint_and_terrain(server):
 
 @needs_world
 def test_flat_osm_box_is_replaced(server):
-    """The flat OSM boxes (the chapel, Bruder Klaus and the six ways of the Sisseln school quarter, #2508) draw nothing (the models stand in their place) and keep their colliders as their rings."""
+    """The flat OSM boxes (the chapel, Bruder Klaus and the five ways of the Sisseln school quarter in the world file, #2508) draw nothing (the models stand in their place) and keep their colliders as their rings."""
     with sync_playwright() as p:
         b, page = open_world(p, server)
         try:
             replaced = page.evaluate("() => window.__mm.counts.chLandmarks.replaced")
         finally:
             b.close()
-    assert sorted(replaced) == sorted([171822707, 407386050, 171822808, 171822721, 199616274, 282842878, 171822870, 282842923])
+    assert sorted(replaced) == sorted([171822707, 407386050, 171822808, 171822721, 282842878, 171822870, 282842923])   # way 199616274 (the Schulhaus wing) is not in the world file, so only REPLACES names it
 
 
 E0, N0 = 2639781.3458206826, 1266787.080520644   # world origin, LV95
@@ -87,7 +87,7 @@ SCHOOL = {   # #2508: id -> (select point E, N of landmarks.yaml, tallest roof a
 
 @needs_world
 def test_school_quarter_models_stand_on_their_footprints_and_terrain(server):
-    """#2508: each model sits over its OSM footprint (box centre within 8 m of the yaml point), on the terrain, and as tall as measured."""
+    """#2508: each model's box contains the yaml point of its OSM footprint (the Schulhaus box also spans its wing), on the terrain, and as tall as measured."""
     with sync_playwright() as p:
         b, page = open_world(p, server)
         try:
@@ -101,7 +101,8 @@ def test_school_quarter_models_stand_on_their_footprints_and_terrain(server):
             b.close()
     for lm, (cx, cz, box, ground) in out.items():
         e, n, height = SCHOOL[lm]
-        assert math.hypot(cx - (e - E0), cz + (n - N0)) < 8, (lm, cx, cz)
+        px, pz = e - E0, -(n - N0)
+        assert box["min"][0] - 3 <= px <= box["max"][0] + 3 and box["min"][2] - 3 <= pz <= box["max"][2] + 3, (lm, box, px, pz)
         assert abs(box["max"][1] - ground - height) < 2.5, (lm, box, ground)
         assert box["min"][1] <= ground + 0.5, (lm, box, ground)
 
