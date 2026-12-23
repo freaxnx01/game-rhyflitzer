@@ -140,6 +140,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-23 09:50` Auf **schwachen Geräten** (Grafik «leicht») steht die Zufahrt zur **Sissle-Brücke** am Smiley-Kreisel nicht mehr bis zu 1,3 m über dem Boden: Neben einer zur Brücke angehobenen Rampe liegt der Boden jetzt als **Damm** auf Fahrbahnhöhe.
+  - en: On **slow devices** (graphics "light") the approach to the **Sissle bridge** at the Smile roundabout no longer stands up to 1.3 m over the ground: beside a ramp lifted to a bridge the ground now lies level with the road as its **embankment**.
 - `2026-12-23 02:58` Die **Ente** ist hinten sauber: Die hinteren **Kotflügel** enden ohne Zacken und ohne Loch, auch aus der Nähe.
   - en: The **Tin Snail** is tidy at the back: its rear **fenders** end without a spike or a hole, even close up.
 - `2026-12-22 20:49` An der **Fridolinsbrücke** zwischen Stein und Bad Säckingen liegen keine **grauen Scheiben** mehr auf dem Rhein, und der Strassenname **Fridolinsbrücke** steht auf der **Fahrbahn** statt gespiegelt im Wasser neben dem Pfeiler.

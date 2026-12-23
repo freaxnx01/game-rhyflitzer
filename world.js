@@ -822,14 +822,22 @@ function segFoot(f, i, x, z) {
 function nearerNeighbour(f, i, x, z, d) {
   return (i > 0 && segFoot(f, i - 1, x, z).d < d - 1e-9) || (i + 2 < f.pts.length && segFoot(f, i + 1, x, z).d < d - 1e-9);
 }
+// #2488: a road ramped up to a lifted deck stands on its own embankment along the ramp (f.embankEnds: which ends ramp, RAMPED;
+// f.embankLen m from such an end): within its flat band there its fit wins over a lower road's bank (the Sissle bridge ramp
+// at the Smile roundabout: the roundabout's own bank pulled the ramp's side 1.3 m down on light). A lower road's flat band
+// still wins: there that road keeps its ground (the Zürcherstrasse beside the A3's ramped bank roads).
+const onEmbankment = (f, t) => !!f.embankEnds && f.embankEnds.some((atStart) => (atStart ? t : f.len - t) <= f.embankLen);
 export function roadFitAt(cands, x, z, m, margin) {
-  let best = 0, any = false;
+  let best = 0, any = false, bank = null, otherBand = Infinity;
   for (const { f, i } of cands) {
     const { d, t } = segFoot(f, i, x, z);
     if (d >= f.outer || nearerNeighbour(f, i, x, z, d)) continue;
     const delta = fitDelta(f, d, t, m, margin, x, z);
     if (!any || delta < best) { best = delta; any = true; }
+    if (d <= f.hw + margin && onEmbankment(f, t)) bank = bank === null ? delta : Math.max(bank, delta);
+    else if (d <= f.hw + margin) otherBand = Math.min(otherBand, delta);
   }
+  if (bank !== null && otherBand >= bank) return bank;
   return any ? best : 0;
 }
 // #1231: OSM draws a dual carriageway's two one-way ways closer than their drawn widths (the A3: axes 11.4 m apart, each
