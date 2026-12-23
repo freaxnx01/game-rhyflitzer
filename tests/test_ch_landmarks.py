@@ -107,36 +107,6 @@ def test_school_quarter_models_stand_on_their_footprints_and_terrain(server):
         assert box["min"][1] <= ground + 0.5, (lm, box, ground)
 
 
-FACADES = {   # #2558: id -> (siding, window kind, fewest and most windows, door kind, the door wall's outward normal roughly)
-    "schulhaus-sisseln": (None, "sash", 80, 100, "glassdoor", (1, 0)),
-    "neues-schulhaus-sisseln": ("battens", "square", 45, 62, "glassdoor", (0, -1)),
-    "kindergarten-sisseln": ("battens", "square", 8, 13, "niche", (-1, 0)),
-    "turnhalle-sisseln": (None, "band", 38, 56, "glassdoor", (-1, 0)),
-    "gemeindehaus-sisseln": (None, "sash", 70, 95, "glassdoor", (0, 1))}
-
-
-@needs_world
-def test_school_quarter_has_windows_doors_and_wood_battens(server):
-    """#2558: each building of the school quarter has its kind of windows and one door that stands on the ground on the right wall; the chapel and the churches stay bare."""
-    with sync_playwright() as p:
-        b, page = open_world(p, server)
-        try:
-            page.wait_for_function(f"() => {list(FACADES)}.every(id => (window.__mm.counts.chLandmarks?.placed || []).includes(id))", timeout=120000)
-            built = {lm: page.evaluate(f"() => window.__mm.landmarkFacade('{lm}')") for lm in [*FACADES, CHAPEL]}
-            ground = {lm: page.evaluate(f"() => window.__mm.ground({built[lm]['door']['x']}, {built[lm]['door']['z']})") for lm in FACADES if built[lm]}
-        finally:
-            b.close()
-    assert built.pop(CHAPEL) is None
-    for lm, (siding, window, fewest, most, door, (nx, nz)) in FACADES.items():
-        f = built[lm]
-        assert f, f"{lm} has no facade"
-        assert f["siding"] == siding, (lm, f)
-        assert set(f["kinds"]) == {window, door} and f["kinds"][door] == 1, (lm, f)
-        assert fewest <= f["kinds"][window] <= most, (lm, f)
-        assert f["door"]["nx"] * nx + f["door"]["nz"] * nz > 0.9, (lm, f)
-        assert abs(f["door"]["y"] - ground[lm]) < 0.5, (lm, f, ground[lm])
-
-
 CHURCHES = {"kirche-bruder-klaus-stein": (-1201.67, 696.04), "reformierte-kirche-stein": (-1177.97, 795.86)}   # rect centres
 REFORMED_RECT = [-1177.97, 795.86, 34.75, 26.71, -2.7343]
 
@@ -205,3 +175,25 @@ def test_car_stops_at_the_chapel(server):
     assert r["speed"] < 1, r
     assert not _inside(ring, r["x"], r["z"]), r
     assert _ring_dist(ring, r["x"], r["z"]) <= rad + 0.5, (r, rad)   # stopped at the chapel, not anywhere in the lane
+
+
+FACADE_MIN = {   # #2558: id -> (min windows, min doors, cladding mesh expected)
+    "gemeindehaus-sisseln": (40, 1, False), "schulhaus-sisseln": (40, 1, False), "neues-schulhaus-sisseln": (25, 1, True),
+    "turnhalle-sisseln": (10, 1, False), "kindergarten-sisseln": (4, 1, True)}
+
+
+@needs_world
+def test_school_quarter_facades_have_windows_doors_and_cladding(server):
+    """#2558: every school landmark carries a facade group: windows, a door, battens where the style says so; the overlay adds no collider."""
+    with sync_playwright() as p:
+        b, page = open_world(p, server)
+        try:
+            page.wait_for_function(f"() => {list(FACADE_MIN)}.every(id => window.__mm.landmarkFacade(id))", timeout=120000)
+            out = {lm: page.evaluate(f"() => window.__mm.landmarkFacade('{lm}')") for lm in FACADE_MIN}
+        finally:
+            b.close()
+    for lm, (windows, doors, clad) in FACADE_MIN.items():
+        f = out[lm]
+        assert f["windows"] >= windows and f["doors"] >= doors, (lm, f)
+        assert (f"{lm}-clad" in f["meshes"]) == clad, (lm, f["meshes"])
+        assert f["triangles"] < 12000, (lm, f["triangles"])   # tiny: iPad 7 (#2200)

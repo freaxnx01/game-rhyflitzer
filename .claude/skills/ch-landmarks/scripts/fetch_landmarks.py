@@ -69,23 +69,19 @@ def colors_of(lm: dict) -> dict:
     return out
 
 
-PANEL_KINDS = {"sash", "square", "band", "glassdoor", "niche"}   # die Zellen von ATLAS in landmarkfacade.js
-
-
 def facade_of(lm: dict) -> dict:
-    """#2558: optional facade style of a landmark, checked and passed on as it stands."""
+    """#2558: the optional `facade:` block (windows, doors, cladding) is carried into index.json as it stands; only its shape is checked."""
     if "facade" not in lm:
         return {}
-    f = lm["facade"]
-    try:
-        ok = f["storey"] > 0 and f.get("siding", "battens") == "battens" and len(f["door"]["at"]) == 2
-        ok = ok and all(p["kind"] in PANEL_KINDS and p["w"] > 0 and p["h"] > 0 for p in [*f["windows"], f["door"]])
-        ok = ok and all(w["every"] >= w["w"] and w["rows"] >= 1 and w["sill"] >= 0 for w in f["windows"])
-    except (KeyError, TypeError):
-        ok = False
-    if not ok:
-        die(f"{lm['id']}: facade ist unvollständig oder hat falsche Werte.")
-    return {"facade": f}
+    fac = lm["facade"]
+    if not isinstance(fac, dict):
+        die(f"{lm['id']}: facade muss ein Block sein.")
+    if fac.get("style", "plaster") not in ("plaster", "battens"):
+        die(f"{lm['id']}: facade.style '{fac.get('style')}' ist weder plaster noch battens.")
+    bad = set(fac.get("walls") or {}) - {f"{side}{n}" for side in "nesw" for n in ("", *map(str, range(10)))}
+    if bad:
+        die(f"{lm['id']}: facade.walls kennt nur n/e/s/w (optional mit Nummer), nicht {sorted(bad)}.")
+    return {"facade": fac}
 
 
 def die(msg: str) -> None:

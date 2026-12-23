@@ -1,85 +1,118 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS, BATTEN_TILE, PANEL_OFF, PLAIN_UV, battenUv, facadePanels, onWall, panelGeometry, wallPlanes } from '../landmarkfacade.js';
+import { readFileSync } from 'node:fs';
+import { outerWalls, topAt, compassOf } from '../landmarkwalls.js';
+import { windowCentres, layoutWall, resolveSpec, peaksOf, buildFacade, hexToRgb } from '../landmarkfacade.js';
 
-// a wall from a to b ([x, z]), seen from outside from left to right, from the ground up to h
-const wall = ([ax, az], [bx, bz], h) => [ax, 0, az, bx, 0, bz, bx, h, bz, ax, 0, az, bx, h, bz, ax, h, az];
-// the four walls of a house over x0..x1 / z0..z1
-const house = (x0, x1, z0, z1, h) => [
-  ...wall([x0, z1], [x1, z1], h), ...wall([x1, z1], [x1, z0], h), ...wall([x1, z0], [x0, z0], h), ...wall([x0, z0], [x0, z1], h)];
-const HOUSE = house(0, 12, 0, 8, 6);
-const STYLE = { storey: 3, windows: [{ kind: 'sash', w: 1.2, h: 1.5, sill: 0.9, every: 2.4, rows: 2 }], door: { kind: 'glassdoor', w: 1.8, h: 2.4, at: [6, 8] } };
-const flat = () => 0;
-const facing = (panels, nx, nz) => panels.filter((p) => p.wall.n[0] * nx + p.wall.n[1] * nz > 0.9);
+// a box 10 x 6 (x east, z south) 6 m high from y 0, as the export writes it: floor, vertical wall quads, flat roof
+function box(x0, z0, x1, z1, h) {
+  const t = [];
+  const quad = (a, b, c, d) => t.push(...a, ...b, ...c, ...a, ...c, ...d);
+  quad([x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]);
+  quad([x0, h, z0], [x1, h, z0], [x1, h, z1], [x0, h, z1]);
+  quad([x0, 0, z1], [x1, 0, z1], [x1, h, z1], [x0, h, z1]);   // south
+  quad([x1, 0, z1], [x1, 0, z0], [x1, h, z0], [x1, h, z1]);   // east
+  quad([x1, 0, z0], [x0, 0, z0], [x0, h, z0], [x1, h, z0]);   // north
+  quad([x0, 0, z0], [x0, 0, z1], [x0, h, z1], [x0, h, z0]);   // west
+  return t;
+}
 
-test('wallPlanes_boxHouse_findsFourWallsFacingOut', () => {
-  const walls = wallPlanes(HOUSE);
-  assert.equal(walls.length, 4);
-  assert.deepEqual(walls.map((w) => w.n.map(Math.round).map((v) => v + 0).join()).sort(), ['-1,0', '0,-1', '0,1', '1,0']);
+test('outerWalls_box_returnsFourWallsFacingOutward', () => {
+  const walls = outerWalls(box(0, 0, 10, 6, 6));
+  assert.deepEqual(walls.map(w => w.compass).sort(), ['e', 'n', 's', 'w']);
+  const south = walls.find(w => w.compass === 's');
+  assert.ok(Math.abs(south.len - 10) < 0.01);
+  assert.deepEqual(south.n.map(v => Math.round(v) + 0), [0, 1]);
+  assert.ok(south.t[0] > 0.99, 'seen from outside, a south wall runs west to east');
+  assert.ok(Math.abs(south.a[0]) < 0.01, 'a is the left (west) end');
 });
 
-test('wallPlanes_sliverJustOffAWall_joinsIt', () => {
-  const sliver = [3, 0, 8.05, 9, 0, 8.05, 9, 0.02, 8.05];
-  assert.equal(wallPlanes([...HOUSE, ...sliver]).length, 4);
+test('outerWalls_twoTouchingBoxes_dropsThePartyWall', () => {
+  const walls = outerWalls([...box(0, 0, 10, 6, 6), ...box(10, 0, 16, 6, 6)]);
+  assert.equal(walls.filter(w => w.compass === 'e').length, 1);
+  assert.equal(walls.filter(w => w.compass === 'w').length, 1);
+  assert.equal(walls.find(w => w.compass === 's').len, 16);
 });
 
-test('facadePanels_boxHouse_doorFirstAndNoWindowOverIt', () => {
-  const panels = facadePanels(HOUSE, STYLE, flat), door = panels[0];
-  assert.equal(door.kind, 'glassdoor');
-  assert.ok(door.wall.n[1] > 0.9, 'the door is on the south wall');
-  assert.equal(door.y0, 0);
-  assert.equal(facing(panels, 0, 1).length, 1 + 4 + 5);   // five columns, the middle one of the ground floor is the door
-  assert.equal(facing(panels, 0, -1).length, 10);
-  assert.equal(facing(panels, 1, 0).length, 6);
+test('outerWalls_kindergartenExport_findsItsFourSides', () => {
+  const tris = JSON.parse(readFileSync(new URL('./fixtures/landmark-kindergarten-tris.json', import.meta.url))).kindergarten;
+  const walls = outerWalls(tris);
+  assert.deepEqual(walls.map(w => w.compass), ['e', 'n', 's', 'w']);
+  assert.ok(walls.every(w => w.len > 17 && w.len < 21.5), walls.map(w => w.len));
 });
 
-test('facadePanels_gable_keepsOnlyWholeWindows', () => {
-  const gable = [12, 6, 8, 12, 6, 0, 12, 12, 4];
-  const panels = facadePanels([...HOUSE, ...gable], { ...STYLE, windows: [{ ...STYLE.windows[0], rows: 3 }] }, flat);
-  const attic = facing(panels, 1, 0).filter((p) => p.y0 > 6);
-  assert.equal(attic.length, 1, 'one window fits under the ridge');
-  for (const p of panels) for (const s of [p.s0, p.s1]) for (const y of [p.y0, p.y1]) assert.ok(onWall(p.wall, s, y), `${p.kind} at ${s}/${y} leaves its wall`);
+test('compassOf_normals_pickTheDominantAxis', () => {
+  assert.equal(compassOf(0, -1), 'n'); assert.equal(compassOf(0.2, 1), 's'); assert.equal(compassOf(1, 0.3), 'e'); assert.equal(compassOf(-1, 0), 'w');
 });
 
-test('facadePanels_annexInFront_hidesTheWindowsBehindIt', () => {
-  const annex = house(0, 6, 8, 12, 4);
-  const panels = facadePanels([...HOUSE, ...annex], { ...STYLE, door: { ...STYLE.door, at: [10.8, 8] } }, flat);
-  const main = facing(panels, 0, 1).filter((p) => Math.abs(p.wall.d - 8) < 0.1);
-  assert.ok(main.length > 1, 'the free part keeps its windows');
-  assert.ok(main.every((p) => p.s0 >= 6), 'none behind the annex');
+test('topAt_sawtooth_interpolatesBetweenCorners', () => {
+  const wall = { edge: [[0, 5], [4, 7], [8, 5]] };
+  assert.equal(topAt(wall, 2), 6); assert.equal(topAt(wall, -1), 5); assert.equal(topAt(wall, 99), 5);
 });
 
-test('facadePanels_groundOverTheSill_leavesTheRowOut', () => {
-  const slope = (x) => (x > 6 ? 2 : 0);
-  const panels = facadePanels(HOUSE, { ...STYLE, door: { ...STYLE.door, at: [3, 8] } }, slope);
-  assert.equal(panels[0].y0, 0);
-  assert.equal(facing(panels, 1, 0).filter((p) => p.y0 < 3).length, 0, 'the east wall is dug in');
-  assert.ok(facing(panels, 1, 0).length > 0, 'its upper row stays');
+test('windowCentres_tenMetres_evenSlotsInsideTheMargins', () => {
+  const c = windowCentres(10, 3, 1.2);
+  assert.equal(c.length, 2);
+  assert.ok(Math.abs(c[0] - 0.9 - 2.05) < 1e-9 || c[0] > 0.9);
+  assert.ok(c[1] - c[0] > 3 && c[0] - 0.6 >= 0.9 - 1e-9);
+  assert.deepEqual(windowCentres(2, 3, 1.2), []);
 });
 
-test('facadePanels_doorFarFromEveryWall_givesNothing', () => {
-  assert.deepEqual(facadePanels(HOUSE, { ...STYLE, door: { ...STYLE.door, at: [50, 50] } }, flat), []);
+const SOUTH = { len: 20, edge: [[0, 9], [20, 9]] };
+
+test('layoutWall_noOpeningsSpec_returnsNothing', () => {
+  assert.deepEqual(layoutWall(SOUTH, resolveSpec({ floors: 2 }, 's'), 0), { windows: [], doors: [] });
 });
 
-test('panelGeometry_onePanel_hangsInFrontOfTheWallAndFacesOut', () => {
-  const [door] = facadePanels(HOUSE, STYLE, flat), g = panelGeometry([door]);
-  assert.equal(g.position.length, 18); assert.equal(g.normal.length, 18); assert.equal(g.uv.length, 12);
-  for (let i = 2; i < 18; i += 3) assert.ok(Math.abs(g.position[i] - (8 + PANEL_OFF)) < 1e-6);
-  const [a, b, c] = [0, 3, 6].map((k) => g.position.slice(k, k + 3));
-  assert.ok((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0, 'counter-clockwise seen from the south');
-  assert.ok(g.uv.every((v) => v >= 0 && v <= 1));
+test('layoutWall_twoFloors_putsWholeWindowsBelowTheEave', () => {
+  const spec = resolveSpec({ floors: 2, floorH: 3.2, size: [1.2, 1.5, 0.9], walls: { s: { bay: 3 } } }, 's');
+  const { windows } = layoutWall(SOUTH, spec, 0);
+  assert.equal(windows.length, 12);
+  assert.ok(windows.every(w => w.y1 <= 9 - 0.3 && w.u0 >= 0.9 - 1e-9 && w.u1 <= 19.1 + 1e-9));
 });
 
-test('atlas_cells_stayInsideAndApart', () => {
-  const cells = Object.values(ATLAS.cells);
-  for (const [x, y, w, h] of cells) assert.ok(x >= 0 && y >= 0 && x + w <= ATLAS.w && y + h <= ATLAS.h);
-  cells.forEach((a, i) => cells.slice(i + 1).forEach((b) => assert.ok(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1])));
+test('layoutWall_door_removesTheGroundWindowsBesideItButKeepsTheFloorsAbove', () => {
+  const spec = resolveSpec({ floors: 2, floorH: 3.2, size: [1.2, 1.5, 0.9], walls: { s: { bay: 3, door: { u: 0.5, w: 2, h: 2.4 } } } }, 's');
+  const { windows, doors } = layoutWall(SOUTH, spec, 0);
+  assert.equal(doors.length, 1); assert.equal(doors[0].u0, 9);
+  assert.ok(windows.filter(w => w.row === 0).every(w => w.u1 <= 8.6 || w.u0 >= 11.4));
+  assert.equal(windows.filter(w => w.row === 1).length, 6);   // the upper floor keeps its windows above the door
 });
 
-test('battenUv_wallsRunOn_roofStaysPlain', () => {
-  const roof = [0, 6, 0, 12, 6, 8, 12, 6, 0], uv = battenUv([...HOUSE, ...roof]);
-  assert.equal(uv.length, (HOUSE.length + roof.length) / 3 * 2);
-  const south = [0, 1, 2, 3, 4, 5].map((v) => [HOUSE[v * 3], uv[v * 2]]);   // the first wall: x and u of its six corners
-  for (const [x, u] of south) assert.ok(Math.abs(u - x / BATTEN_TILE) < 1e-4, `${x} -> ${u}`);
-  for (let v = HOUSE.length / 3; v < uv.length / 2; v++) assert.deepEqual([uv[v * 2], uv[v * 2 + 1]], PLAIN_UV);
+test('layoutWall_lowEave_dropsTheRowThatDoesNotFit', () => {
+  const low = { len: 20, edge: [[0, 3.4], [20, 3.4]] };
+  const spec = resolveSpec({ floors: 2, floorH: 3.2, size: [1.2, 1.5, 0.9], walls: { s: { bay: 3 } } }, 's');
+  assert.ok(layoutWall(low, spec, 0).windows.every(w => w.row === 0));
+});
+
+test('resolveSpec_numberedWall_overridesItsSide', () => {
+  const f = { walls: { s: { bay: 3 }, s1: { bay: 5 } } };
+  assert.equal(resolveSpec(f, 's', 0).bay, 3); assert.equal(resolveSpec(f, 's', 1).bay, 5); assert.equal(resolveSpec(f, 'n', 0).hasOpenings, false);
+});
+
+test('peaksOf_sawtooth_findsTheApexesOnly', () => {
+  assert.deepEqual(peaksOf({ edge: [[0, 29], [2.7, 30.7], [4.5, 29], [7.1, 30.7], [9, 29]] }), [2.7, 7.1]);
+});
+
+test('layoutWall_peaks_addsOneWindowUnderEachApex', () => {
+  const wall = { len: 9, edge: [[0, 29], [2.7, 30.7], [4.5, 29], [7.1, 30.7], [9, 29]] };
+  const { windows } = layoutWall(wall, resolveSpec({ walls: { e: { bay: 0, peaks: { size: [1, 1.2] } } } }, 'e'), 19);
+  assert.equal(windows.length, 2);
+  assert.ok(windows.every(w => w.y1 < 30.7 && w.row === -1));
+});
+
+test('buildFacade_battensBox_clads_everyWallAndFillsTheBuffers', () => {
+  const walls = outerWalls(box(0, 0, 10, 6, 6));
+  const r = buildFacade(walls, { style: 'battens', floors: 1, floorH: 3, size: [1, 1, 1], depth: 0.3, walls: { s: { bay: 3, door: { u: 0.5, w: 1.6, h: 2.2 } } } }, hexToRgb('#aaa392'), () => 0);
+  assert.equal(r.bufs.clad.idx.length / 6, 4);
+  assert.equal(r.doors.length, 1); assert.ok(r.windows.length >= 1);
+  for (const b of Object.values(r.bufs)) { assert.equal(b.pos.length / 3, b.nrm.length / 3); assert.equal(b.pos.length / 3, b.col.length / 3); assert.equal(b.pos.length / 3, b.uv.length / 2); assert.ok(b.idx.every(i => i < b.pos.length / 3)); }
+});
+
+test('buildFacade_overlay_standsOutsideTheWallPlane', () => {
+  const walls = outerWalls(box(0, 0, 10, 6, 6));
+  const r = buildFacade(walls, { style: 'battens', floors: 1, size: [1, 1, 1], walls: { s: { bay: 3 } } }, [1, 1, 1], () => 0);
+  const zs = r.bufs.clad.pos.filter((_, i) => i % 3 === 2);
+  assert.ok(zs.every(z => z >= -0.05 && z <= 6.05));   // no quad inside the box; the south cladding is 3 cm out
+  assert.ok(Math.max(...zs) > 6.02 && Math.max(...zs) < 6.05);
 });

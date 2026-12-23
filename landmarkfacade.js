@@ -1,174 +1,168 @@
-// #2558: windows, doors and wood battens for the swissBUILDINGS3D landmarks (chlandmarks.js), which come as bare walls.
-// Pure: no three.js, no DOM. Works in one frame, x east, y up, z south, metres. The style of each landmark stands in
-// landmarks.yaml (facade:), the export writes it to assets/landmarks/index.json.
-import { FACADE, fitTiles } from './world.js';
+// #2558: windows, doors and timber cladding drawn over the walls of a swissBUILDINGS3D landmark (landmarkwalls.js reads the
+// walls off the model). Pure: no three.js, no DOM. The data is the landmark's `facade:` block of landmarks.yaml:
+//   style 'plaster' (the model's wall stays, only openings are added) | 'battens' (vertical timber cladding over every wall)
+//   floors, floorH, size [w, h, sill], panes 1|2|4, frame '#rrggbb', depth (m the frame stands out), shutters (fraction of the window)
+//   walls { n|e|s|w: { bay, size, rows [[sill, h]], floors, door { u, w, h, colour, sign }, shutters, peaks { size [w, h], drop } } }  (a side that is not listed has no openings)
+// u is metres from the wall's left end, seen from outside; a door's u is a fraction of the wall's length.
 
-export const PLANE_TOL = 0.1;      // m a wall triangle's corner may lie off its wall's plane (the models carry slivers)
-export const BATTEN_TILE = 1.6;    // m of wall one batten texture covers: 8 battens of 0.2 m
-export const PLAIN_UV = [0.0625, 0.5];   // the middle of a batten: what is no wall (the roof) shows no joints
-export const PANEL_OFF = 0.05;     // m a panel hangs in front of its wall
-const EDGE = 0.25;                 // m of bare wall kept around every window
-const CLEAR = 0.3;                 // m between a door and the next window
+import { topAt } from './landmarkwalls.js';
 
-// the atlas cells of the panel kinds as [x, y, w, h] in pixels, y from the top
-export const ATLAS = { w: 512, h: 256, cells: {
-  sash: [4, 4, 120, 168], square: [132, 4, 160, 160], band: [4, 180, 288, 72], glassdoor: [300, 4, 96, 168], niche: [404, 4, 104, 168] } };
+export const FACADE_DEFAULTS = { style: 'plaster', floors: 2, floorH: 3.2, size: [1.2, 1.5, 0.9], panes: 2, frame: '#6b6f73', depth: 0, shutters: 0 };
+export const LAYOUT = { lift: 0.03, margin: 0.9, topClear: 0.3, doorClear: 0.4, frameWidth: 0.12, deepAbove: 0.08, cladLift: 1.3, batten: { w: 1, h: 2 } };
+export const ATLAS_CELLS = { 1: 0, 2: 1, 4: 2, door: 3, slats: 4, count: 5 };   // the cells of the glass atlas, left to right
 
-const AIR = 12;                    // m of open air a window needs in front of it
+// the spec of one wall: the defaults, the facade's own values, then walls.<side> and walls.<side><n> (the n-th wall facing that way, left to right)
+export function resolveSpec(facade, compass, idx = 0) {
+  const base = { ...FACADE_DEFAULTS, ...facade }, side = facade && facade.walls && facade.walls[compass], one = facade && facade.walls && facade.walls[compass + idx];
+  return side || one ? { ...base, ...side, ...one, hasOpenings: true } : { ...base, hasOpenings: false };
+}
 
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+// the window centres of a wall: n evenly spaced slots of about `bay` metres between the end margins
+export function windowCentres(len, bay, w) {
+  const margin = Math.max(LAYOUT.margin, w / 2 + 0.4), span = len - 2 * margin, n = bay > 0 ? Math.floor(span / bay) : 0;
+  return n < 1 ? [] : Array.from({ length: n }, (_, i) => margin + (i + 0.5) * (span / n));
+}
 
-// the upright walls of a triangle soup (9 numbers per triangle): [{ n: [nx, nz], u: [ux, uz], d, tris: [[[s, y] x 3]], at: [offset of each triangle in pos], s0, s1 }].
-// s runs along the wall, seen from outside from left to right. Largest triangles first, so slivers join a wall and never found one.
-export function wallPlanes(pos) {
-  const tris = [];
-  for (let i = 0; i + 8 < pos.length; i += 9) {
-    const p = [0, 3, 6].map((k) => [pos[i + k], pos[i + k + 1], pos[i + k + 2]]), a = sub(p[1], p[0]), b = sub(p[2], p[0]);
-    const c = cross(a, b), len = Math.hypot(...c);
-    if (len < 0.02 || Math.abs(c[1] / len) > 0.1) continue;
-    const flat = Math.hypot(c[0], c[2]);
-    tris.push({ p, i, area: len / 2, n: [c[0] / flat, c[2] / flat] });
+function rowsOf(spec) {
+  if (spec.rows) return spec.rows;
+  const [, h, sill] = spec.size;
+  return Array.from({ length: spec.floors }, (_, k) => [k * spec.floorH + sill, h]);
+}
+
+// the apexes of a wall's upper edge that stand clear of both neighbours (the gable fronts of dormers): u of each
+export function peaksOf(wall, rise = 0.8) {
+  const e = wall.edge;
+  return e.flatMap(([u, y], i) => i > 0 && i < e.length - 1 && y - e[i - 1][1] >= rise && y - e[i + 1][1] >= rise ? [u] : []);
+}
+
+// the openings of one wall: windows [{u0,u1,y0,y1,row,col}] and doors [{u0,u1,y0,y1,colour}]; y absolute. floor0 = the ground at the door
+export function layoutWall(wall, spec, floor0) {
+  const out = { windows: [], doors: [] };
+  if (!spec.hasOpenings) return out;
+  const [w] = spec.size;
+  let door = null;
+  if (spec.door) {
+    const dw = spec.door.w ?? 1.4, uc = wall.len * spec.door.u;
+    door = { u0: uc - dw / 2, u1: uc + dw / 2, y0: floor0, y1: floor0 + (spec.door.h ?? 2.3), colour: spec.door.colour ?? null, sign: spec.door.sign ?? null };
+    out.doors.push(door);
   }
-  tris.sort((a, b) => b.area - a.area);
-  const walls = [];
-  for (const t of tris) {
-    let w = walls.find((q) => q.n[0] * t.n[0] + q.n[1] * t.n[1] > 0.95 && t.p.every((v) => Math.abs(v[0] * q.n[0] + v[2] * q.n[1] - q.d) <= PLANE_TOL));
-    if (!w) walls.push(w = { n: t.n, u: [t.n[1], -t.n[0]], d: t.p[0][0] * t.n[0] + t.p[0][2] * t.n[1], tris: [], at: [], s0: Infinity, s1: -Infinity });
-    const flat = t.p.map((v) => [v[0] * w.u[0] + v[2] * w.u[1], v[1]]);
-    w.tris.push(flat); w.at.push(t.i);
-    for (const [s] of flat) { w.s0 = Math.min(w.s0, s); w.s1 = Math.max(w.s1, s); }
-  }
-  return walls.filter((w) => w.s1 - w.s0 >= FACADE.minFace);
-}
-
-// is the point (s, y) of a wall on one of its triangles
-export function onWall(wall, s, y) {
-  return wall.tris.some(([a, b, c]) => {
-    const e = (p, q) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (s - p[0]), x = e(a, b), v = e(b, c), w = e(c, a);
-    return (x >= -1e-6 && v >= -1e-6 && w >= -1e-6) || (x <= 1e-6 && v <= 1e-6 && w <= 1e-6);
-  });
-}
-
-// the world point of (s, y) on a wall, off metres in front of it
-export function wallPoint(wall, s, y, off = 0) {
-  const d = wall.d + off;
-  return [wall.n[0] * d + wall.u[0] * s, y, wall.n[1] * d + wall.u[1] * s];
-}
-
-const rectOnWall = (wall, r) => [r.s0 - EDGE, (r.s0 + r.s1) / 2, r.s1 + EDGE].every((s) => [r.y0, (r.y0 + r.y1) / 2, r.y1 + EDGE].every((y) => onWall(wall, s, y)));
-const overlaps = (a, b) => a.s0 < b.s1 + CLEAR && a.s1 > b.s0 - CLEAR && a.y0 < b.y1 + CLEAR && a.y1 > b.y0 - CLEAR;
-
-// does the ray from p along the unit direction dir hit a triangle of the soup nearer than reach (Moeller-Trumbore)
-function rayHits(pos, p, dir, reach) {
-  for (let i = 0; i + 8 < pos.length; i += 9) {
-    const a = [pos[i], pos[i + 1], pos[i + 2]], e1 = sub([pos[i + 3], pos[i + 4], pos[i + 5]], a), e2 = sub([pos[i + 6], pos[i + 7], pos[i + 8]], a);
-    const h = cross(dir, e2), det = dot(e1, h); if (Math.abs(det) < 1e-9) continue;
-    const s = sub(p, a), u = dot(s, h) / det; if (u < 0 || u > 1) continue;
-    const q = cross(s, e1), v = dot(dir, q) / det; if (v < 0 || u + v > 1) continue;
-    const t = dot(e2, q) / det; if (t > 0 && t < reach) return true;
-  }
-  return false;
-}
-
-// a window needs open air in front: none behind an annex or in a wall the next roof covers
-function inOpenAir(pos, r) {
-  return [r.s0, r.s1].every((s) => [r.y0, r.y1].every((y) => !rayHits(pos, wallPoint(r.wall, s, y, PANEL_OFF), [r.wall.n[0], 0, r.wall.n[1]], AIR)));
-}
-
-// the door of a landmark on the wall nearest to door.at ([x, z]), standing on the ground there
-function doorPanel(walls, door, groundAt) {
-  const [x, z] = door.at, hit = walls.map((wall) => ({ wall, s: x * wall.u[0] + z * wall.u[1], off: Math.abs(x * wall.n[0] + z * wall.n[1] - wall.d) }))
-    .filter(({ wall, s }) => s - door.w / 2 >= wall.s0 && s + door.w / 2 <= wall.s1).sort((a, b) => a.off - b.off)[0];
-  if (!hit || hit.off > 2) return null;
-  const y0 = groundAt(...wallPoint(hit.wall, hit.s, 0, 0.3).filter((_, i) => i !== 1));
-  return { kind: door.kind, wall: hit.wall, s0: hit.s - door.w / 2, s1: hit.s + door.w / 2, y0, y1: y0 + door.h };
-}
-
-// every panel of a landmark: the door first, then the windows, storey by storey. A window the ground, a gable, an eave or
-// the door would cut is left out, never cut.
-export function facadePanels(pos, facade, groundAt) {
-  const walls = wallPlanes(pos), door = doorPanel(walls, facade.door, groundAt);
-  if (!door) return [];
-  const panels = [door];
-  for (const wall of walls) for (const win of facade.windows) {
-    const { n, tw } = fitTiles(wall.s1 - wall.s0, win.every);
-    for (let k = 0; k < win.rows; k++) for (let i = 0; i < n; i++) {
-      const mid = wall.s0 + (i + 0.5) * tw, y0 = door.y0 + k * facade.storey + win.sill;
-      const r = { kind: win.kind, wall, s0: mid - win.w / 2, s1: mid + win.w / 2, y0, y1: y0 + win.h };
-      const ground = Math.max(...[r.s0, r.s1].map((s) => { const [x, , z] = wallPoint(wall, s, 0, 0.3); return groundAt(x, z); }));
-      if (y0 < ground + 0.2 || !rectOnWall(wall, r) || (wall === door.wall && overlaps(r, door)) || !inOpenAir(pos, r)) continue;
-      panels.push(r);
-    }
-  }
-  return panels;
-}
-
-// two triangles per panel: { position, normal, uv }, ready for a BufferGeometry
-export function panelGeometry(panels) {
-  const position = [], normal = [], uv = [];
-  for (const p of panels) {
-    const [cx, cy, cw, ch] = ATLAS.cells[p.kind], u0 = cx / ATLAS.w, u1 = (cx + cw) / ATLAS.w, v1 = 1 - cy / ATLAS.h, v0 = 1 - (cy + ch) / ATLAS.h;
-    const q = [[p.s0, p.y0, u0, v0], [p.s1, p.y0, u1, v0], [p.s1, p.y1, u1, v1], [p.s0, p.y1, u0, v1]];
-    for (const k of [0, 1, 2, 0, 2, 3]) { const [s, y, u, v] = q[k]; position.push(...wallPoint(p.wall, s, y, PANEL_OFF)); normal.push(p.wall.n[0], 0, p.wall.n[1]); uv.push(u, v); }
-  }
-  return { position, normal, uv };
-}
-
-// the texture coordinates of a batten-clad model, 2 per vertex. Along a wall they come from the wall's own plane, so the
-// battens run on over every triangle of it; the roof and loose slivers keep PLAIN_UV.
-export function battenUv(pos) {
-  const uv = new Float32Array(pos.length / 3 * 2);
-  for (let v = 0; v < uv.length; v += 2) { uv[v] = PLAIN_UV[0]; uv[v + 1] = PLAIN_UV[1]; }
-  for (const wall of wallPlanes(pos)) wall.tris.forEach((tri, t) => tri.forEach(([s, y], k) => {
-    const v = (wall.at[t] / 3 + k) * 2;
-    uv[v] = (s - wall.s0) / BATTEN_TILE; uv[v + 1] = y / BATTEN_TILE;
+  const rows = rowsOf(spec);
+  windowCentres(wall.len, spec.bay ?? 3, w).forEach((uc, col) => rows.forEach(([sill, h], row) => {
+    const win = { u0: uc - w / 2, u1: uc + w / 2, y0: floor0 + sill, y1: floor0 + sill + h, row, col };
+    const room = Math.min(topAt(wall, win.u0), topAt(wall, uc), topAt(wall, win.u1)) - LAYOUT.topClear;
+    const clash = door && row === 0 && win.u1 > door.u0 - LAYOUT.doorClear && win.u0 < door.u1 + LAYOUT.doorClear;
+    if (win.y1 <= room && !clash) out.windows.push(win);
   }));
-  return uv;
-}
-
-const fill = (g, color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
-// one pane: dark glass with a lighter patch of sky at the top
-function pane(g, x, y, w, h) { fill(g, '#2b3844', x, y, w, h); fill(g, '#61798c', x, y, w, Math.round(h * 0.35)); }
-
-const PAINT = {
-  sash(g, x, y, w, h) {
-    fill(g, '#f3f2ec', x, y, w, h);
-    const half = (w - 24) / 2;
-    for (const px of [x + 8, x + 16 + half]) { pane(g, px, y + 8, half, h - 30); fill(g, '#f3f2ec', px, y + 52, half, 5); }
-    fill(g, '#b9b7b0', x, y + h - 12, w, 12);
-  },
-  square(g, x, y, w, h) { fill(g, '#3f4347', x, y, w, h); pane(g, x + 9, y + 9, w * 0.62, h - 18); pane(g, x + 17 + w * 0.62, y + 9, w * 0.38 - 26, h - 18); },
-  band(g, x, y, w, h) { fill(g, '#565c61', x, y, w, h); for (let i = 0; i < 4; i++) pane(g, x + 5 + i * (w - 5) / 4, y + 5, (w - 5) / 4 - 5, h - 10); },
-  glassdoor(g, x, y, w, h) {
-    fill(g, '#4a4f54', x, y, w, h);
-    for (const px of [x + 7, x + w / 2 + 3]) pane(g, px, y + 7, w / 2 - 10, h - 17);
-    fill(g, '#d5d8da', x + w / 2 - 9, y + 80, 3, 34); fill(g, '#d5d8da', x + w / 2 + 6, y + 80, 3, 34);
-  },
-  niche(g, x, y, w, h) {   // the recess, painted flat: orange sides, a shaded ceiling, the glass door at the back
-    fill(g, '#e5822a', x, y, w, h); fill(g, '#a9591a', x, y, w, 20); fill(g, '#c76c1f', x, y + 20, 16, h - 20);
-    fill(g, '#8e8c87', x, y + h - 10, w, 10);
-    PAINT.glassdoor(g, x + 26, y + 26, w - 40, h - 36);
-  },
-};
-
-// the shared atlas of all panel kinds, on a canvas of ATLAS.w x ATLAS.h
-export function drawFacadeAtlas(g) {
-  fill(g, '#7d8082', 0, 0, ATLAS.w, ATLAS.h);
-  for (const [kind, cell] of Object.entries(ATLAS.cells)) PAINT[kind](g, ...cell);
-}
-
-// eight upright battens with a shadow joint and a lit edge, near white: the wall colour tints them. Own random numbers,
-// never the world's rr(), which would shift every later colour.
-export function drawBattens(g, w, h) {
-  let seed = 2558;
-  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-  const step = w / 8;
-  for (let i = 0; i < 8; i++) {
-    const v = i === 0 ? 250 : Math.round(225 + next() * 30);
-    fill(g, `rgb(${v},${v},${v})`, i * step, 0, step, h);
-    fill(g, '#ffffff', i * step + 3, 0, 1, h);
-    fill(g, '#55524d', i * step, 0, 3, h);
+  if (spec.peaks) for (const u of peaksOf(wall)) {   // one window under each gable apex, `drop` below it
+    const [pw, ph] = spec.peaks.size, y1 = topAt(wall, u) - (spec.peaks.drop ?? 0.85);
+    out.windows.push({ u0: u - pw / 2, u1: u + pw / 2, y0: y1 - ph, y1, row: -1, col: out.windows.length });
   }
+  return out;
+}
+
+// ---- geometry: plain arrays, filled quad by quad
+
+export function newBuf() { return { pos: [], nrm: [], uv: [], col: [], idx: [] }; }
+
+export function hexToRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+
+// one quad a, b, c, d (counter-clockwise seen from the side nrm points to), uv rect [u0, v0, u1, v1] from a to c
+export function pushQuad(buf, [a, b, c, d], nrm, uv, rgb) {
+  const base = buf.pos.length / 3;
+  for (const p of [a, b, c, d]) { buf.pos.push(p[0], p[1], p[2]); buf.nrm.push(nrm[0], nrm[1], nrm[2]); buf.col.push(rgb[0], rgb[1], rgb[2]); }
+  buf.uv.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
+  buf.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
+
+// a wall's frame of reference: at(u, y, off) is the point u along the wall, y high, off metres out of it
+function frameOf(wall) {
+  const at = (u, y, off) => [wall.a[0] + wall.t[0] * u + wall.n[0] * off, y, wall.a[1] + wall.t[1] * u + wall.n[1] * off];
+  return { at, out: [wall.n[0], 0, wall.n[1]], right: [wall.t[0], 0, wall.t[1]] };
+}
+
+// a rectangle u0..u1 x y0..y1 on the plane `off` out of the wall, facing out
+function flatRect(f, buf, u0, u1, y0, y1, off, uv, rgb) {
+  pushQuad(buf, [f.at(u0, y0, off), f.at(u1, y0, off), f.at(u1, y1, off), f.at(u0, y1, off)], f.out, uv, rgb);
+}
+
+// the cladding over a whole wall: strips between the upper edge's corners, the pattern running 1 m x 2 m
+export function cladWall(wall, buf, rgb, yBottom) {
+  const f = frameOf(wall), { w, h } = LAYOUT.batten, e = wall.edge;
+  for (let i = 0; i + 1 < e.length; i++) {
+    const [ua, ya] = e[i], [ub, yb] = e[i + 1];
+    if (ub - ua < 1e-3) continue;
+    pushQuad(buf, [f.at(ua, yBottom, LAYOUT.lift), f.at(ub, yBottom, LAYOUT.lift), f.at(ub, yb, LAYOUT.lift), f.at(ua, ya, LAYOUT.lift)], f.out, [ua / w, yBottom / h, ub / w, Math.max(ya, yb) / h], rgb);
+  }
+}
+
+// a window: a frame (flush, or standing out by spec.depth with its reveals) round a pane of glass from the atlas
+export function windowQuads(wall, win, spec, bufs) {
+  const f = frameOf(wall), { u0, u1, y0, y1 } = win, d = spec.depth, deep = d > LAYOUT.deepAbove, ft = deep ? Math.max(LAYOUT.frameWidth, d * 0.8) : LAYOUT.frameWidth;
+  const front = LAYOUT.lift + 0.02 + d, glass = deep ? LAYOUT.lift + 0.02 + d * 0.3 : front + 0.005, fc = hexToRgb(spec.frame), dark = fc.map(c => c * 0.7);
+  const cell = ATLAS_CELLS[spec.panes] ?? ATLAS_CELLS[2], cw = 1 / ATLAS_CELLS.count, white = [1, 1, 1];
+  for (const [a0, a1, b0, b1] of [[u0, u1, y1 - ft, y1], [u0, u1, y0, y0 + ft], [u0, u0 + ft, y0 + ft, y1 - ft], [u1 - ft, u1, y0 + ft, y1 - ft]]) flatRect(f, bufs.frame, a0, a1, b0, b1, front, [0, 0, 1, 1], fc);
+  if (deep) {
+    const at = f.at, up = [0, 1, 0], r = f.right, left = [-r[0], 0, -r[2]];
+    const outer = (p, q, r2, s, n) => pushQuad(bufs.frame, [p, q, r2, s], n, [0, 0, 1, 1], fc), inner = (p, q, r2, s, n) => pushQuad(bufs.frame, [p, q, r2, s], n, [0, 0, 1, 1], dark);
+    outer(at(u0, y1, LAYOUT.lift), at(u1, y1, LAYOUT.lift), at(u1, y1, front), at(u0, y1, front), up);
+    outer(at(u0, y0, front), at(u1, y0, front), at(u1, y0, LAYOUT.lift), at(u0, y0, LAYOUT.lift), [0, -1, 0]);
+    outer(at(u0, y0, LAYOUT.lift), at(u0, y0, front), at(u0, y1, front), at(u0, y1, LAYOUT.lift), left);
+    outer(at(u1, y0, front), at(u1, y0, LAYOUT.lift), at(u1, y1, LAYOUT.lift), at(u1, y1, front), r);
+    const i0 = u0 + ft, i1 = u1 - ft, j0 = y0 + ft, j1 = y1 - ft;   // the reveal: the four inner faces down to the glass
+    inner(at(i0, j1, front), at(i1, j1, front), at(i1, j1, glass), at(i0, j1, glass), [0, -1, 0]);
+    inner(at(i0, j0, glass), at(i1, j0, glass), at(i1, j0, front), at(i0, j0, front), up);
+    inner(at(i0, j0, front), at(i0, j0, glass), at(i0, j1, glass), at(i0, j1, front), r);
+    inner(at(i1, j0, glass), at(i1, j0, front), at(i1, j1, front), at(i1, j1, glass), left);
+  }
+  flatRect(f, bufs.glass, u0 + ft, u1 - ft, y0 + ft, y1 - ft, glass, [cell * cw, 0, (cell + 1) * cw, 1], white);
+}
+
+// an entrance niche: a dark box frame standing out of the wall, its reveals in shade, the door colour only on the back wall
+function nicheQuads(f, bufs, door) {
+  const { u0, u1, y0, y1 } = door, ft = 0.22, front = LAYOUT.lift + 0.32, back = LAYOUT.lift + 0.03, at = f.at, r = f.right, left = [-r[0], 0, -r[2]];
+  const frame = [0.24, 0.25, 0.26], back_ = hexToRgb(door.colour), shade = back_.map(c => c * 0.45), mid = back_.map(c => c * 0.7), q = (c, n, rgb) => pushQuad(bufs.frame, c, n, [0, 0, 1, 1], rgb);
+  for (const [a0, a1, b0, b1] of [[u0, u1, y1 - ft, y1], [u0, u0 + ft, y0, y1 - ft], [u1 - ft, u1, y0, y1 - ft]]) flatRect(f, bufs.frame, a0, a1, b0, b1, front, [0, 0, 1, 1], frame);
+  q([at(u0, y1, back), at(u1, y1, back), at(u1, y1, front), at(u0, y1, front)], [0, 1, 0], frame);
+  q([at(u0, y0, back), at(u0, y0, front), at(u0, y1, front), at(u0, y1, back)], left, frame);
+  q([at(u1, y0, front), at(u1, y0, back), at(u1, y1, back), at(u1, y1, front)], r, frame);
+  const i0 = u0 + ft, i1 = u1 - ft, j1 = y1 - ft;
+  q([at(i0, j1, front), at(i1, j1, front), at(i1, j1, back), at(i0, j1, back)], [0, -1, 0], shade);
+  q([at(i0, y0, front), at(i0, y0, back), at(i0, j1, back), at(i0, j1, front)], r, mid);
+  q([at(i1, y0, back), at(i1, y0, front), at(i1, j1, front), at(i1, j1, back)], left, mid);
+  flatRect(f, bufs.frame, i0, i1, y0, j1, back, [0, 0, 1, 1], back_);
+}
+
+// a door: a flat frame round a glass leaf from the atlas, or one plain colour when spec.door.colour is set (a recess, a timber door)
+export function doorQuads(wall, door, bufs) {
+  const f = frameOf(wall), ft = 0.1, off = LAYOUT.lift + 0.03, cw = 1 / ATLAS_CELLS.count, cell = ATLAS_CELLS.door;
+  if (door.colour) return nicheQuads(f, bufs, door);
+  const frame = [0.32, 0.31, 0.29];
+  for (const [a0, a1, b0, b1] of [[door.u0, door.u1, door.y1 - ft, door.y1], [door.u0, door.u0 + ft, door.y0, door.y1 - ft], [door.u1 - ft, door.u1, door.y0, door.y1 - ft]]) flatRect(f, bufs.frame, a0, a1, b0, b1, off, [0, 0, 1, 1], frame);
+  flatRect(f, bufs.glass, door.u0 + ft, door.u1 - ft, door.y0, door.y1 - ft, off + 0.005, [cell * cw, 0, (cell + 1) * cw, 1], [1, 1, 1]);
+}
+
+// the lettering over a door: a strip as wide as the door, 0.4 m high, on its own alpha texture
+export function signQuad(wall, door, bufs) {
+  const f = frameOf(wall), w = Math.max(door.u1 - door.u0, 2.4), uc = (door.u0 + door.u1) / 2;
+  flatRect(f, bufs.sign, uc - w / 2, uc + w / 2, door.y1 + 0.25, door.y1 + 0.25 + w / 12, LAYOUT.lift + 0.04, [0, 0, 1, 1], [1, 1, 1]);
+}
+
+// a roller shutter over the top `share` of a window
+export function shutterQuad(wall, win, share, bufs) {
+  const f = frameOf(wall), cw = 1 / ATLAS_CELLS.count, cell = ATLAS_CELLS.slats, ft = LAYOUT.frameWidth, y1 = win.y1 - ft;
+  flatRect(f, bufs.glass, win.u0 + ft, win.u1 - ft, y1 - (win.y1 - win.y0 - 2 * ft) * share, y1, LAYOUT.lift + 0.06, [cell * cw, 0, (cell + 1) * cw, 1], [0.78, 0.78, 0.76]);
+}
+
+// every opening of a landmark; groundAt(x, z) is the terrain. Returns the buffers (clad, frame, glass, sign) and what was laid out (for tests and the debug hook)
+export function buildFacade(walls, facade, wallRgb, groundAt) {
+  const bufs = { clad: newBuf(), frame: newBuf(), glass: newBuf(), sign: newBuf() }, windows = [], doors = [];
+  for (const wall of walls) {
+    const spec = resolveSpec(facade, wall.compass, wall.idx), g = [0, 0.5, 1].map(s => groundAt(wall.a[0] + wall.t[0] * wall.len * s, wall.a[1] + wall.t[1] * wall.len * s));
+    if (spec.style === 'battens') cladWall(wall, bufs.clad, wallRgb.map(c => Math.min(1, c * LAYOUT.cladLift)), Math.min(...g) - 0.2);
+    const { windows: ws, doors: ds } = layoutWall(wall, spec, Math.max(...g));
+    ws.forEach(win => { windowQuads(wall, win, spec, bufs); if (spec.shutters && (win.col + win.row) % 3 === 0) shutterQuad(wall, win, spec.shutters, bufs); });
+    ds.forEach(door => { doorQuads(wall, door, bufs); if (door.sign) signQuad(wall, door, bufs); });
+    windows.push(...ws.map(win => ({ ...win, compass: wall.compass }))); doors.push(...ds.map(door => ({ ...door, compass: wall.compass })));
+  }
+  return { bufs, windows, doors };
 }

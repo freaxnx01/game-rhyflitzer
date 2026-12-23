@@ -36,7 +36,9 @@ import { FACADE_TILES, facadeType, tileFor, flatWallRole, flatWallTile } from '.
 import { createRoleSeal, assertOpen } from './roleseal.js';   // #2150
 import { drawnWall, plateSpot, plateWidth, PLATE_H } from './houseplate.js';   // #2349: the house number's free spot on the drawn wall
 import { chLandmarksFor, roofOrWall, plateBuildings, replacedOsmIds, landmarkColors } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
-import { ATLAS, battenUv, drawBattens, drawFacadeAtlas, facadePanels, panelGeometry, wallPoint as facadeWallPoint } from './landmarkfacade.js';   // #2558: wallPoint aliased -- world.js' wallPoint (a road wall) is already imported
+import { outerWalls } from './landmarkwalls.js';   // #2558: the walls of a landmark model, and the windows, doors and cladding laid over them
+import { buildFacade, hexToRgb } from './landmarkfacade.js';
+import { BATTEN_SIZE, ATLAS_SIZE, SIGN_SIZE, drawBattens, drawGlassAtlas, drawSign } from './landmarkfacadetex.js';
 import { siloTowerParts, siloToWorld } from './silotower.js';   // #2358: the LANDI tower's façade parts
 import { REGIONS, regionFromQuery, regionSearch } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
@@ -3404,28 +3406,43 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 { const an = renderer.capabilities.getMaxAnisotropy(); for (const t of Object.values(TEX)) { t.anisotropy = an; t.needsUpdate = true; } }
 const scene = new THREE.Scene(); scene.add(decals, signs, marks); if (CAVE_MODE.group) scene.add(CAVE_MODE.group); if (CAVE_MODE.dark) scene.add(CAVE_MODE.dark); if (CAVE_MODE.veil) scene.add(CAVE_MODE.veil);   // #201
 for (const b of BORDER_LINES) scene.add(b.mesh);   // #396: the Holzbrücke's border lines, always shown
-// #2558: windows, doors and wood battens on the landmarks that carry a facade style. Two small textures shared by all of
-// them, painted on first use; the panels are one child mesh of the model, so 1952 and the fog treat them alike.
-const LM_FACADE = { atlas: null, battens: null, material: null, built: new Map() };
-function landmarkBattens() {
-  LM_FACADE.battens ||= makeTex(128, 128, drawBattens);
-  return LM_FACADE.battens;
+// #2558: the shared facade textures, drawn on first use; one material per kind (the frames and the cladding share one)
+const LMFAC = { mats: null };
+function lmFacadeMats() {
+  if (LMFAC.mats) return LMFAC.mats;
+  const tex = (size, draw) => { const t = makeTex(size[0], size[1], draw); t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; };
+  const lit = (m) => { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1; return m; };
+  LMFAC.mats = {
+    clad: lit(new THREE.MeshLambertMaterial({ map: tex(BATTEN_SIZE, (g, w, h) => drawBattens(g, w, h, 0.2)), vertexColors: true })),
+    cladOpen: lit(new THREE.MeshLambertMaterial({ map: tex(BATTEN_SIZE, (g, w, h) => drawBattens(g, w, h, 0.4)), vertexColors: true })),
+    frame: lit(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })),
+    glass: lit(new THREE.MeshLambertMaterial({ map: tex(ATLAS_SIZE, (g) => drawGlassAtlas(g)), vertexColors: true, emissive: 0x16202a })),   // a little self-light: the glass stays a sky reflection in the shade of a wall
+  };
+  LMFAC.mats.glass.map.wrapS = LMFAC.mats.glass.map.wrapT = THREE.ClampToEdgeWrapping;
+  return LMFAC.mats;
 }
-function landmarkPanelMaterial() {
-  LM_FACADE.atlas ||= makeTex(ATLAS.w, ATLAS.h, drawFacadeAtlas, { alpha: true });   // alpha: clamped, the atlas does not repeat
-  return LM_FACADE.material ||= new THREE.MeshLambertMaterial({ map: LM_FACADE.atlas });
+// #2558: the openings and cladding of one landmark, as a group of up to three meshes in the world frame (the walls are read off the
+// loaded model, so a model re-export moves its facade with it). The overlay stands 3 cm out of the wall: no collider changes.
+function signMat(lm) {   // the entrance lettering: one text per landmark, drawn once
+  const text = Object.values(lm.facade.walls || {}).map(w => w.door && w.door.sign).find(Boolean);
+  return text ? new THREE.MeshLambertMaterial({ map: makeTex(SIGN_SIZE[0], SIGN_SIZE[1], (g, w, h) => drawSign(g, w, h, text), { alpha: true }), alphaTest: 0.5, vertexColors: true }) : null;
 }
-function addLandmarkFacade(lm, group, positions) {
-  const { x, y, z } = lm.offset, panels = facadePanels(positions, lm.facade, (px, pz) => WV.heightAt(px + x, pz + z) - y);
-  if (!panels.length) { console.warn(`landmark ${lm.id}: no wall found for its door, so it gets no facade`); return; }
-  const data = panelGeometry(panels), g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(data.position, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(data.normal, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(data.uv, 2));
-  const mesh = new THREE.Mesh(g, landmarkPanelMaterial()); mesh.name = 'facade'; mesh.receiveShadow = true; group.add(mesh);
-  const door = panels[0], at = facadeWallPoint(door.wall, (door.s0 + door.s1) / 2, door.y0), kinds = {};
-  for (const p of panels) kinds[p.kind] = (kinds[p.kind] || 0) + 1;
-  LM_FACADE.built.set(lm.id, { siding: lm.facade.siding || null, kinds, door: { x: at[0] + x, y: at[1] + y, z: at[2] + z, nx: door.wall.n[0], nz: door.wall.n[1] } });
+function landmarkFacade(lm, model) {
+  const pos = [];
+  model.updateMatrixWorld(true);
+  model.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); } });
+  const walls = outerWalls(pos), colors = landmarkColors(lm), mats = lmFacadeMats();
+  const { bufs, windows, doors } = buildFacade(walls, lm.facade, hexToRgb(colors.wall), (x, z) => WV.heightAt(x, z));
+  const group = new THREE.Group(); group.name = `${lm.id}-facade`;
+  for (const [key, mat] of [['clad', lm.facade.slat === 'open' ? mats.cladOpen : mats.clad], ['frame', mats.frame], ['glass', mats.glass], ['sign', signMat(lm)]]) {
+    const b = bufs[key]; if (!b.idx.length || !mat) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setIndex(b.idx);
+    const mesh = new THREE.Mesh(g, mat); mesh.name = `${lm.id}-${key}`; mesh.receiveShadow = true; group.add(mesh);
+  }
+  group.userData = { windows: windows.length, doors: doors.length, walls: walls.length, doorList: doors };
+  return group;
 }
 // #649: the swissBUILDINGS3D landmarks, untextured: plaster walls and a dark roof by face normal; DoubleSide because CityGML
 // normals are not consistent. Async: the start does not wait for them (so it stands here, after the scene it adds to exists).
@@ -3436,23 +3453,18 @@ if (CH_LM.length) (async () => {
     try {
       const colors = landmarkColors(lm), wall = col(colors.wall), roof = col(colors.roof);   // #2508: the entry's own colours when it has them
       const gltf = await loader.loadAsync(`assets/landmarks/${lm.file}`);
-      const positions = [], battens = lm.facade?.siding === 'battens';
       gltf.scene.traverse(o => {
         if (!o.isMesh) return;
         const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; g.computeVertexNormals();
         const n = g.attributes.normal, c = new Float32Array(n.count * 3);
         for (let i = 0; i < n.count; i++) { const k = roofOrWall(n.getY(i)) === 'roof' ? roof : wall; c[i * 3] = k.r; c[i * 3 + 1] = k.g; c[i * 3 + 2] = k.b; }
         g.setAttribute('color', new THREE.BufferAttribute(c, 3)); o.geometry = g;
-        const map = battens ? landmarkBattens() : null;   // #2558: the wood walls; the roof keeps a plain spot of the texture
-        if (battens) g.setAttribute('uv', new THREE.BufferAttribute(battenUv(g.attributes.position.array), 2));
-        if (lm.facade) for (const v of g.attributes.position.array) positions.push(v);
-        o.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map }); o.castShadow = o.receiveShadow = true;
+        o.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); o.castShadow = o.receiveShadow = true;
       });
-      if (lm.facade) addLandmarkFacade(lm, gltf.scene, positions);
       // #1969: a model outside Sisseln joins the time layer, so 1952 hides it with its rect
       const at = lm.rect ?? L.buildings.find(b => b.id === lm.osm)?.rect;
-      gltf.scene.name = lm.id; gltf.scene.position.set(lm.offset.x, lm.offset.y, lm.offset.z); (at && eraOut(at[0], at[1]) ? ERA.group : scene).add(gltf.scene);
-      if (lm.facade) compileLooks(gltf.scene);   // #2558: a textured material is its own program, so it compiles here and not at first sight
+      gltf.scene.name = lm.id; gltf.scene.position.set(lm.offset.x, lm.offset.y, lm.offset.z); const parent = at && eraOut(at[0], at[1]) ? ERA.group : scene; parent.add(gltf.scene);
+      if (lm.facade) parent.add(landmarkFacade(lm, gltf.scene));   // #2558: windows, doors and timber cladding
       window.__mm.counts.chLandmarks.placed.push(lm.id);
     } catch (e) { console.warn(`landmark ${lm.id} not loaded`, e); }
   }
@@ -6685,8 +6697,8 @@ window.__mm.tyreReset = () => { if (TYRES) TYRES.reset(); };
 window.__mm.sfxTyres = () => SFX.tyres();
 window.__mm.place = (x, z, th) => { fogCullReset(); P.x = x; P.z = z; if (th !== undefined) P.th = th; P.vx = P.vz = P.vy = 0; P.y = groundH(x, z, -Infinity); P.splash = 0; FOOT.eye = null; FOOT.mv = FOOT.view = null; restShadow(); };   // #895: a placement teleports -- no eased speeds, the view snaps
 window.__mm.ground = (x, z, y) => WV.groundAt(x, z, y);
+window.__mm.landmarkFacade = (id) => { const o = scene.getObjectByName(`${id}-facade`); return o ? { ...o.userData, meshes: o.children.map(c => c.name), triangles: o.children.reduce((n, c) => n + c.geometry.index.count / 3, 0) } : null; };   // #2558
 window.__mm.landmarkBox = (id) => { const o = scene.getObjectByName(id); if (!o) return null; const b = new THREE.Box3().setFromObject(o); return { min: b.min.toArray(), max: b.max.toArray() }; };   // #649
-window.__mm.landmarkFacade = (id) => LM_FACADE.built.get(id) || null;   // #2558: what the facade of a landmark was built from
 window.__mm.ramp = () => RAMP && ({ x0: RAMP.x0, x1: RAMP.x1, z0: RAMP.z0, z1: RAMP.z1, h: RAMP.h });
 // review of #98: largest vertical gap between the drawn ramp top and the surface the car drives on (WV.groundAt's ramp), over a grid inside the footprint
 window.__mm.rampGap = () => { if (!RAMP) return 0; const { x0, x1, z0, z1, h } = RAMP, ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0); let gap = 0; for (let i = 1; i < 10; i++) for (let j = 1; j < 8; j++) { const x = x0 + (x1 - x0) * i / 10, z = z0 + (z1 - z0) * j / 8; ray.set(new THREE.Vector3(x, 1e4, z), down); const side = MESH.wood.material.side; MESH.wood.material.side = THREE.DoubleSide; const hit = ray.intersectObject(MESH.wood, false)[0]; MESH.wood.material.side = side; if (!hit) return Infinity; gap = Math.max(gap, Math.abs(hit.point.y - (terrainH(x, z) + h * (x - x0) / (x1 - x0)))); } return gap; };
