@@ -94,6 +94,14 @@ def test_EdgeRoles_RowHouse_PartyWallsAreGable_DormerIgnored():
     assert RS.edge_roles(BOX, gable_ns() + dormer) == "egeg"
 
 
+def test_EdgeRoles_UncoveredWing_EdgesAreEavesNotGable():
+    """An L-shaped footprint whose east wing has no roof triangles: no evidence for a gable there, so a plain slope."""
+    l_shape = shapely.Polygon([(0, 0), (8, 0), (8, 6), (20, 6), (20, 12), (0, 12)])
+    covered_west = slab(0, 0, 8, 6, lambda x, y: 10 + y * 0.5) + slab(0, 6, 8, 12, lambda x, y: 10 + (12 - y) * 0.5)
+    roles = RS.edge_roles(l_shape, covered_west)
+    assert roles[2:4] == "ee"        # the wing's walls (8,6)-(20,6) and (20,6)-(20,12)
+
+
 def valley():
     """A roof running up to every wall -- the low point is the middle, so no wall carries eaves."""
     low = (5.0, 5.0, 10.0)
@@ -168,6 +176,21 @@ def test_Sidecar_SortedKeysAndStats():
     assert list(out["roofs"]) == ["12", "5", "77"]
     assert out["source"] == {"collection": RS.COLLECTION, "items": items}
     assert out["stats"] == {"buildings": 9, "listed": 3, "flat": 1, "gable": 1, "hipped": 1}
+
+
+def test_LowCoverage_ListsListedBuildingsCoveredUnder75Percent():
+    rings = {"a": BOX, "b": shapely.box(100, 100, 108, 112)}
+    assigned = {"a": gable_ns(), "b": slab(100, 100, 108, 109, lambda x, y: 10 + y - 100)}     # b: 75 % exactly
+    wide = {"c": shapely.box(200, 200, 208, 212)}
+    rings.update(wide)
+    assigned["c"] = slab(200, 200, 208, 208, lambda x, y: 10 + y - 200)                           # c: 67 %
+    measured = {"a": ["gable", 4.8, "egeg"], "b": ["gable", 9.0, "eeee"], "c": ["gable", 8.0, "eeee"]}
+    assert RS.low_coverage(rings, assigned, measured) == ["c"]
+
+
+def test_Sidecar_LowCoverageListed():
+    out = RS.sidecar({"1": ["flat"]}, [], buildings=1, low_cover=["9", "3"])
+    assert out["lowCover"] == ["3", "9"]
 
 
 # ---------------------------------------------------------------- STAC and the build CLI
@@ -250,7 +273,8 @@ def test_Build_WritesSidecarFromCachedZip(tmp_path, monkeypatch):
     RS.build(tiles, meta, cache, out)
 
     written = json.loads(out.read_text())
-    assert written["roofs"] == {"7": ["gable", 3.0, "eggg"]}
+    assert written["roofs"] == {"7": ["gable", 3.0, "egee"]}      # the triangle covers half: uncovered walls are eaves
+    assert written["lowCover"] == ["7"]
     assert written["stats"] == {"buildings": 1, "listed": 1, "gable": 1}
     assert [item["sha256"] for item in written["source"]["items"]] == [SHA]
     assert "new.zip" not in stac.urls                      # the cached zip is used, nothing is downloaded

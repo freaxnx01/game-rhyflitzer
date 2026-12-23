@@ -604,6 +604,9 @@ A record is `["flat"]`, `[name, rr, roles]` or `[name, rr, roles, rb]`:
   party wall). A row house that slopes to the street and to the yard comes out `egeg`, a pyramid `eeee`. This is what
   puts the ridge of a row house parallel to the street and gives an L-shaped house two ridges.
 - **rb** — a mansard's break above the eaves in m, only on `gambrel` and `mansard`.
+- **lowCover** (top level, next to `roofs`) — ids of listed buildings whose footprint the roof triangles cover under
+  75 %. Their edges without any roof underneath read as `e` (a plain slope: a gable needs evidence), so the bake may
+  prefer a hip or flat roof for them.
 
 Measured, not modelled: a face tilted under 10° counts as flat and a roof is `flat` when at least 70 % of its area is;
 a mansard needs faces of 55° or steeper over 30 % of the pitched area with other faces above them. A building is left

@@ -41,6 +41,7 @@ MIN_OVERLAP = 0.3       # m2: a triangle covering less of a footprint than this 
 MIN_PLAN_AREA = 0.02    # m2: a triangle with a smaller plan outline is noise
 MIN_NZ = 0.05           # a face more vertical than this is a wall the data labels as roof
 MIN_COVER = 0.5         # share of the footprint the roof triangles must cover for the building to be listed
+LOW_COVER = 0.75        # share of the footprint under which a listed record is flagged in `lowCover`
 MAX_RING = 40           # vertices: a longer footprint ring is not measured (the bake skips it too)
 EAVES_CONE = 50.0       # degrees: how far a face may slope off an edge's outward normal and still make it eaves
 INSET = 1.0             # m: how far inside an edge the roof over it is sampled
@@ -215,11 +216,12 @@ def _name(kind: str, roles: str) -> str:
 
 
 def _edge_role(start, end, normal, faces) -> str:
-    """The role of one edge: `e` when at least half of the sampled points hit a pitched face sloping down off it."""
+    """The role of one edge: `e` when at least half of the sampled points hit a pitched face sloping down off it.
+    An edge with no roof under any sample point has no evidence for a gable and stays `e`, a plain slope."""
     votes = [_votes_eaves(point, normal, faces) for point in _sample_points(start, end, normal)]
     hits = [vote for vote in votes if vote is not None]
     if not hits:
-        return "g"
+        return "e"
     return "e" if 2 * sum(hits) >= len(hits) else "g"
 
 
@@ -344,13 +346,24 @@ def records(rings: dict[str, shapely.Polygon], assigned) -> dict[str, list]:
     return measured
 
 
-def sidecar(measured: dict[str, list], items: list[dict], buildings: int) -> dict:
-    """The sidecar document: where the roofs come from, how many were listed per shape, and the records by building id."""
+def low_coverage(rings: dict[str, shapely.Polygon], assigned, measured: dict[str, list]) -> list[str]:
+    """The listed buildings whose footprint the roof triangles cover under LOW_COVER -- part of their roof is a guess
+    (uncovered edges read as eaves), so the bake may prefer a hip or flat roof for them."""
+    return sorted(
+        building_id for building_id in measured
+        if _covered_area(rings[building_id], assigned[building_id]) < LOW_COVER * rings[building_id].area
+    )
+
+
+def sidecar(measured: dict[str, list], items: list[dict], buildings: int, low_cover=()) -> dict:
+    """The sidecar document: where the roofs come from, how many were listed per shape, the records by building id and
+    the ids of the records measured over a poorly covered footprint."""
     names = Counter(record[0] for record in measured.values())
     return {
         "source": {"collection": COLLECTION, "items": items},
         "stats": {"buildings": buildings, "listed": len(measured), **{name: names[name] for name in sorted(names)}},
         "roofs": {building_id: measured[building_id] for building_id in sorted(measured)},
+        "lowCover": sorted(low_cover),
     }
 
 
@@ -455,7 +468,8 @@ def build(tiles_dir, meta_path, cache, out_path) -> dict:
             assigned.setdefault(building_id, []).extend(faces)
         log(f"roofs: scanned {item['id']}, {len(found)} buildings with roof triangles")
 
-    document = sidecar(records(rings, assigned), items, len(rings))
+    measured = records(rings, assigned)
+    document = sidecar(measured, items, len(rings), low_coverage(rings, assigned, measured))
     Path(out_path).write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
     log(f"roofs: {document['stats']} -> {out_path}")
     return document
