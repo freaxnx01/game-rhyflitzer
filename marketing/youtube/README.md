@@ -125,14 +125,22 @@ Ablage-Regel wie `scene_videos.py` (#536) -- kein zweites Aufnahmesystem.
 python scripts/attract_video.py                                  # Film + jedes Reel, 1920x1080 / 1080x1920, 60 fps
 python scripts/attract_video.py --format film                    # nur der Film
 python scripts/attract_video.py --format reels --only train      # ein Reel (mehrfach möglich)
+python scripts/attract_video.py --lang en                         # englische Fassung (Standard: --lang de)
 python scripts/attract_video.py --film-size 640x360 --reel-size 360x640 --fps 10 \
   --only train --out-dir /tmp/vorschau                            # Vorschau, klein und schnell
 ```
 
-Ergebnis: `<out-dir>/rhyflitzer-intro-film-<JJJJMMTT>.mp4` und je
-`<out-dir>/rhyflitzer-intro-<id>-reel-<JJJJMMTT>.mp4`. Wie bei `scene_videos.py`
+Ergebnis: `<out-dir>/rhyflitzer-intro-film-<Sprache>-<JJJJMMTT>.mp4` und je
+`<out-dir>/rhyflitzer-intro-<id>-reel-<Sprache>-<JJJJMMTT>.mp4`. Wie bei `scene_videos.py`
 gilt: `--out-dir` darf nicht im Repo liegen (Standard `~/Videos/rhyflitzer/attract/`),
 das Skript weigert sich sonst.
+
+`--lang {de,en}` (Standard **de**) setzt die Sprache des Spiels während der Aufnahme
+(Browser-Locale `de-CH` / `en-US` und `localStorage['gg-lang']`), damit Texte im Bild
+(Anzeige am Postauto-Heck, Schilder) in dieser Sprache stehen. Die 1952-Szene wird
+schwarzweiss wie im Spiel: der CSS-Filter (`grayscale`, `contrast(1.05)`) und das
+`#oldphoto`-Overlay (Vignette, leichtes Korn) gehen bei der Canvas-Aufnahme verloren,
+deshalb setzt ffmpeg den gleichen Look nachträglich (das Korn ist eine Annäherung).
 
 Die Szenenliste und ihre Reihenfolge kommen aus dem laufenden Spiel
 (`__mm.attractOrder()`) -- eine Szene, die `ATTRACT_SCENES` (attract.js) neu
