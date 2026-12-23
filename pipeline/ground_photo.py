@@ -24,11 +24,15 @@ import aerial
 from surface_osm import MATERIALS
 
 OUTLIER_LUMA = 22                                # luma off the local median that makes a pixel an outlier
-OUTLIER_WINDOW = 9                               # px = 3.6 m: the window that local median is taken over
+OUTLIER_WINDOW = 15                              # px = 6 m: the window that local median is taken over
 YELLOW_HUE = (40, 65)                            # degrees: road paint
 YELLOW_SAT = 0.35
 WEAK_WEIGHT = 0.25                               # the weight of a pixel no year shows in the light
+WEAK_CHROMA = 0.5                                # the share of its colour a lifted pixel keeps (a gain tints dark water cyan)
 BOX = 5                                          # px = 2 m: the colour map's box filter
+FILL_SCALE = 4                                   # the hole fill works on a grid this much smaller
+FILL_SIGMAS = (1, 2, 4, 8, 16, 32, 64)           # its Gaussian widths, in fill-grid px
+FILL_REACH = 0.02                                # the share of ground a width has to see before it fills a hole
 BUILDING_GROW = 1.0                              # m a footprint is grown by before it counts as a building
 MAP_PX = 512                                     # texels per tile edge
 MAJORITY = 3                                     # px on the 512 map: the material map's majority filter
@@ -50,8 +54,9 @@ def composite(years: dict, ground) -> tuple[np.ndarray, np.ndarray]:
     """One ground colour per pixel out of every survey year, with its weight: (rgb float32 (3, H, W), (H, W)).
 
     Per pixel the median of the years that are there neither shadow nor vegetation (`aerial.masks`), at weight 1.
-    A pixel no year shows in the light takes its brightest year times the window's lit/shadow gain at weight
-    WEAK_WEIGHT -- never NaN, so a lane in the shade of every flight reads as a dark road, not as a hole.
+    A pixel no year shows in the light takes its brightest year -- times the window's lit/shadow gain when that year
+    has it in shadow, with the lift's colour halved (WEAK_CHROMA) -- at weight WEAK_WEIGHT
+    -- never NaN, so a lane in the shade of every flight reads as a dark road, not as a hole.
     `ground` picks the pixels the shadow threshold is fitted to (everything outside a building footprint).
     """
     if not years:
@@ -71,20 +76,23 @@ def composite(years: dict, ground) -> tuple[np.ndarray, np.ndarray]:
     masked[0][:, dark] = 0.0                     # keeps nanmedian off an all-NaN pixel; overwritten right below
     rgb = np.nanmedian(masked, axis=0).astype(np.float32)
     brightest = np.take_along_axis(rgbs, np.argmax(lumas, axis=0)[None, None], axis=0)[0]
-    rgb[:, dark] = np.clip(brightest[:, dark] * _shadow_gain(lumas, shadows, ground), 0.0, 255.0)
+    in_shadow = np.take_along_axis(shadows, np.argmax(lumas, axis=0)[None], axis=0)[0]
+    lifted = brightest * np.where(in_shadow, _shadow_gain(lumas, shadows, ground), 1.0)       # only shade is lifted
+    grey = aerial.luma(lifted)
+    rgb[:, dark] = np.clip(grey + (lifted - grey) * WEAK_CHROMA, 0.0, 255.0)[:, dark]
     return rgb, np.where(dark, WEAK_WEIGHT, 1.0).astype(np.float32)
 
 
 def drop_outliers(rgb: np.ndarray, weight: np.ndarray) -> np.ndarray:
     """The weights again, 0 where the composite shows a car, a person or road paint instead of the ground.
 
-    A pixel more than OUTLIER_LUMA off the median of its 3.6 m window goes, and so does yellow paint. The middle of
-    a car fills more than half of that window, so the median there is the car and only its rim comes out as an
-    outlier: closing the mask over the same window drops the whole object, not a ring around it.
+    A pixel more than OUTLIER_LUMA off the median of its 6 m window goes, and so does yellow paint. The window is wider
+    than a car is long (4 m = 10 px) at twice its width, so a car never fills half of it and the median stays the
+    road: the whole car is the outlier, not just its rim. (A 3.6 m window needed a binary closing for that, and the
+    closing merged the speckle of a textured street into 62 % of a real Altstadt tile.)
     """
     light = aerial.luma(rgb)
     off = np.abs(light - ndimage.median_filter(light, size=OUTLIER_WINDOW, mode="nearest")) > OUTLIER_LUMA
-    off = ndimage.binary_closing(off, np.ones((OUTLIER_WINDOW, OUTLIER_WINDOW), bool))
     return np.where(off | _yellow(rgb), 0.0, np.asarray(weight, np.float32)).astype(np.float32)
 
 
@@ -100,8 +108,30 @@ def colour_map(rgb: np.ndarray, weight: np.ndarray, ground, margin_px: int) -> n
     mean = np.stack([ndimage.uniform_filter(rgb[band] * kept, BOX, mode="nearest") for band in range(3)])
     holes = total <= 0
     mean = np.divide(mean, total, out=np.zeros_like(mean), where=~holes)
-    rows, cols = ndimage.distance_transform_edt(holes, return_distances=False, return_indices=True)
-    return np.clip(np.rint(sample_texels(mean[:, rows, cols], margin_px)), 0, 255).astype(np.uint8)
+    mean = _diffuse(mean, holes)
+    return np.clip(np.rint(sample_texels(mean, margin_px)), 0, 255).astype(np.uint8)
+
+
+def _diffuse(field: np.ndarray, holes: np.ndarray) -> np.ndarray:
+    """`field` (3-D over bands) with its `holes` filled from the ground around them, smoothly.
+
+    Normalised convolution at doubling widths on a FILL_SCALE-times smaller grid: a hole takes the Gaussian average
+    of the ground around it at the finest width that reaches any, so a footprint continues the street colour in
+    from its whole rim instead of repeating the nearest edge pixel (which cut the map into polygon cells).
+    """
+    if not holes.any() or holes.all():
+        return field
+    small = [ndimage.zoom(band * ~holes, 1.0 / FILL_SCALE, order=1) for band in field]
+    known = ndimage.zoom((~holes).astype(np.float32), 1.0 / FILL_SCALE, order=1)
+    filled, todo = np.zeros_like(small), np.ones(known.shape, bool)
+    for sigma in FILL_SIGMAS:
+        weight = ndimage.gaussian_filter(known, sigma, mode="nearest")
+        take = todo & (weight > FILL_REACH)
+        for band, source in zip(filled, small):
+            band[take] = (ndimage.gaussian_filter(source, sigma, mode="nearest")[take] / weight[take])
+        todo &= ~take
+    filled = np.stack([ndimage.zoom(band, np.array(holes.shape) / band.shape, order=1) for band in filled])
+    return np.where(holes[None], filled, field)
 
 
 def sample_texels(field: np.ndarray, margin_px: int) -> np.ndarray:

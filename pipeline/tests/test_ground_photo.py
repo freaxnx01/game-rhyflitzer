@@ -144,3 +144,40 @@ def test_Agreement_CountsOnlyPriorPixels():
     got = G.agreement(prior, photo)
     assert got["pixels"] == 8 and got["agree"] == 6
     assert got["matrix"][0][0] == 4 and got["matrix"][4][4] == 2 and got["matrix"][4][0] == 2
+
+
+# ---------- first-bake defects (#2474 review) ----------
+
+def test_DropOutliers_TexturedStreet_KeepsMostOfTheGround():
+    # Paving joints and stones: one pixel in five is more than OUTLIER_LUMA off its window's median. Closing that
+    # mask over the window used to turn the whole street into one outlier (0.62 of a real Altstadt tile).
+    rng = np.random.default_rng(7)
+    light = np.full((H, W), 120.0, np.float32)
+    light[rng.random((H, W)) < 0.2] = 160.0
+    rgb = np.repeat(light[None], 3, axis=0)
+    weight = G.drop_outliers(rgb, np.ones((H, W), np.float32))
+    assert (weight > 0).mean() > 0.6
+
+
+def test_ColourMap_WideHoleInGradient_FilledSmoothly():
+    # A 200 px (80 m) building hole in a ramp: the fill continues the ramp, it does not repeat the nearest edge.
+    ramp = np.repeat(np.linspace(40.0, 200.0, W, dtype=np.float32)[None], H, axis=0)
+    field = np.repeat(ramp[None], 3, axis=0)
+    ground = _all()
+    ground[400:800, 400:800] = False
+    out = G.colour_map(field, ground.astype(np.float32), ground, MARGIN_PX).astype(float)
+    texel = lambda px: round((px - MARGIN_PX) * (G.MAP_PX - 1) / (W - 2 * MARGIN_PX))
+    row, left, middle = texel(600), texel(450), texel(600)
+    assert abs(out[0, row, middle] - ramp[0, 600]) < 12           # nearest-fill would be off by ~40
+    assert np.abs(np.diff(out[0, row, left:texel(750)])).max() < 8  # no cell edges (nearest-fill steps by ~70 mid-hole)
+
+
+def test_Composite_VegetationInEveryYear_NotLiftedLikeShadow():
+    # Green ground in the light in every year has no usable year, but it is no shadow: the shadow gain must not
+    # turn it into lime.
+    years = {key: _flat(130) for key in ("2019", "2022", "2025")}
+    for rgb in years.values():
+        rgb[:, 100:200, 100:200] = np.array([60, 130, 50])[:, None, None]
+        rgb[:, 300:400, 300:400] = 30                               # real shadow gives the gain something to learn
+    rgb, weight = G.composite(years, _all())
+    assert rgb[:, 150, 150].max() <= 135 and weight[150, 150] == G.WEAK_WEIGHT
