@@ -109,3 +109,71 @@ def test_iphone_starts_light(server):
         b.close()
     assert gfx["profile"] == "light" and gfx["reason"] == "device", gfx
     assert errors == []
+
+
+def iphone_cruise(p, server):
+    """#2435: an iPhone in Cruise, tutorial done, with the first timed hint due."""
+    b = p.chromium.launch(args=ARGS)
+    page = b.new_context(viewport={"width": 390, "height": 844}, has_touch=True, locale="en-US", user_agent=IPHONE).new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    for url in ("**/data/terrain_*.mmh", "**/data/world_hochrhein.json"):
+        page.route(url, lambda r: r.fulfill(status=404, body=""))
+    page.add_init_script("localStorage.setItem('mm.tutorialDone', '1')")
+    page.goto(f"{server}/index.html")
+    page.wait_for_function(READY, timeout=T)
+    page.tap("#cruisebtn", timeout=T)
+    page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
+    hints = page.evaluate("() => window.__mm.hintsStep(0.1, { cruiseS: 1000 })")
+    return b, page, errors, hints
+
+
+def test_iphone_hint_opens_settings_at_the_graphics_row(server):
+    with sync_playwright() as p:
+        b, page, errors, hints = iphone_cruise(p, server)
+        cap = page.inner_text("#hintcard .hc-key")
+        boxes = page.evaluate("""() => Object.fromEntries(['#hintcard', '#tE', '#tMenu', '#radiobtn', '#pausebtn', '#map']
+            .map(s => [s, document.querySelector(s)]).filter(([, e]) => e && getComputedStyle(e).display !== 'none' && e.offsetWidth)
+            .map(([s, e]) => { const r = e.getBoundingClientRect(); return [s, [r.left, r.top, r.right, r.bottom]]; }))""")
+        page.tap("#hintcard .hc-text")
+        opened = page.evaluate("""() => {
+            const row = document.getElementById('setgfx').closest('.st-row').getBoundingClientRect();
+            const box = document.getElementById('settingspanels').getBoundingClientRect();
+            return { settings: window.__mm.settings(), hints: window.__mm.hints(),
+                     inView: row.top >= box.top - 1 && row.bottom <= box.bottom + 1 };
+        }""")
+        page.tap("#settingsback")
+        paused = page.is_visible("#pause")
+        page.tap("#pauseresume")
+        resumed = not page.is_visible("#pause")
+        later = page.evaluate("() => window.__mm.hintsStep(300)")
+        b.close()
+    assert hints["card"] == "gfxFull" and cap == "Tap", (hints, cap)
+    c = boxes.pop("#hintcard")
+    for k, o in boxes.items():
+        assert c[2] <= o[0] or o[2] <= c[0] or c[3] <= o[1] or o[3] <= c[1], (k, c, o)
+    assert opened["settings"]["open"] is True and opened["settings"]["from"] == "pause", opened
+    assert opened["inView"] is True, opened
+    assert opened["hints"]["card"] is None and opened["hints"]["store"]["gfxFull"]["seen"] is True, opened
+    assert paused and resumed
+    assert later["card"] == "heli", later     # seen once, so the next hint has its turn
+    assert errors == []
+
+
+def test_iphone_hint_gone_after_a_choice(server):
+    """#2435: a profile chosen through the pause menu ends the waiting card, and a hint reset does not bring it back."""
+    with sync_playwright() as p:
+        b, page, errors, hints = iphone_cruise(p, server)
+        page.tap("#pausebtn")
+        page.tap("#pausesettings")
+        page.select_option("#setgfx", "full")
+        chosen = page.evaluate("() => window.__mm.hints()")
+        page.tap("#sethintsreset")
+        page.tap("#settingsback")
+        page.tap("#pauseresume")
+        later = page.evaluate("() => window.__mm.hintsStep(300)")
+        b.close()
+    assert hints["card"] == "gfxFull", hints
+    assert chosen["card"] is None and chosen["store"]["gfxFull"]["seen"] is True, chosen
+    assert later["card"] == "heli" and "gfxFull" not in later["store"], later
+    assert errors == []
