@@ -77,6 +77,14 @@ test('digestKey: the label path below the scene and the how-many-th object on th
   assert.equal(digestKey(seen, body), 'Group:car/Mesh:body#1');
 });
 
+test('digestKey: a light tile group (#2200) is left out of the path, so light keys its objects as before the grouping', () => {
+  const scene = { type: 'Scene', name: '', parent: null };
+  const tile = { type: 'Group', name: '', parent: scene, userData: { lightTile: true } };
+  const seen = new Map();
+  assert.equal(digestKey(seen, { type: 'InstancedMesh', name: 'crown', parent: tile, userData: {} }), 'InstancedMesh:crown#0');
+  assert.equal(digestKey(seen, { type: 'InstancedMesh', name: 'crown', parent: scene, userData: {} }), 'InstancedMesh:crown#1');
+});
+
 test('digestAdd/digestOf: two position sums fold into one digestEntry, added before the milli rounding (#2338)', () => {
   const acc = digestAdd(digestAdd(null, 3, [1.0004, 2, 3]), 2, [0.0004, 1, 1]);
   assert.deepEqual(digestOf(acc), digestEntry(5, [1.0008, 3, 4]));
