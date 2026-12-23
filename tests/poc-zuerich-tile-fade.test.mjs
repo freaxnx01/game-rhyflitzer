@@ -28,14 +28,14 @@ test('tileFade_setGet_texture', () => {
   fade.set('3_4', 'detail', 0.25);
   fade.set('3_4', 'buildings', 0.5);
   const data = fade.texture.image.data;
-  const texel = (4 * 17 + 3) * 4;
+  const texel = (4 * 23 + 3) * 4;
   assert.equal(data[texel], 0.25);
   assert.equal(data[texel + 1], 0.5);
   assert.equal(fade.get('3_4', 'buildings'), 0.5);
   assert.equal(fade.get('3_4', 'detail'), 0.25);
   assert.equal(fade.get('0_0', 'detail'), 0);
-  assert.equal(fade.texture.image.width, 17);
-  assert.equal(fade.texture.image.height, 13);
+  assert.equal(fade.texture.image.width, 23);
+  assert.equal(fade.texture.image.height, 15);
 });
 
 test('bayer4_thresholds', () => {
