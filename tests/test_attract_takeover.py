@@ -241,6 +241,9 @@ def test_dip_takeover_uses_the_placed_scene_and_ignores_the_rest(server):
         page.wait_for_function("() => window.__mm.gltfVehicle('hatchback').state === 'ready'", timeout=120000)
         go(page, "train")
         page.wait_for_function(ENABLED, timeout=60000)
+        # the loading still first: hidden in a dip, the tour plays no frame, so a still held past go() would cover
+        # both double-clicks -- ignored for the still (A13), not for the dip this test is about
+        page.wait_for_function(STILLS_GONE, timeout=60000)
 
         page.evaluate(HIDE_TAB)                          # a hidden tab freezes the scheduler: the dip stays unplaced
         page.evaluate("() => window.__mm.attractGo('sisseln-car')")
@@ -248,11 +251,10 @@ def test_dip_takeover_uses_the_placed_scene_and_ignores_the_rest(server):
         page.wait_for_timeout(300)
         unplaced = page.evaluate("""() => ({ overlay: document.getElementById('overlay').hidden,
           attract: window.__mm.attract().on, scene: window.__mm.attract().scene,
-          state: window.__mm.pause().state })""")
+          state: window.__mm.pause().state, stills: window.__mm.stills().state })""")
 
         page.evaluate(SHOW_TAB)                          # the scheduler places the scene and holds the dip
-        page.wait_for_function("() => window.__mm.attract().scene === 'sisseln-car' && window.__mm.attract().vehicles > 0",
-                               timeout=30000)               # placed = the tour car stands: a slow runner sets the scene well before
+        page.wait_for_function("() => window.__mm.attract().scene === 'sisseln-car'", timeout=30000)
         double_click(page, band_point(page))
         page.wait_for_function("() => document.getElementById('overlay').hidden", timeout=10000)
         placed = page.evaluate("""() => ({ overlay: document.getElementById('overlay').hidden,
@@ -260,6 +262,7 @@ def test_dip_takeover_uses_the_placed_scene_and_ignores_the_rest(server):
         b.close()
     assert unplaced["overlay"] is False and unplaced["state"] == "ready", unplaced
     assert unplaced["attract"] and unplaced["scene"] is None, "the tap on the unplaced dip is ignored, the tour runs on"
+    assert unplaced["stills"] == "off", f"the dip itself ignored the tap, not a loading still over it: {unplaced}"
     assert placed["overlay"] and placed["state"] == "armed" and placed["pick"] == "hatchback", placed
     assert errors == [], "a dip double-click never throws"
 
