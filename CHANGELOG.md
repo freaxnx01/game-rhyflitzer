@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 21:27` Im **Lieferdienst** gehen Bestellungen jetzt auch an **Kirchen** und **Kapellen**, etwa die Kirche Bruder Klaus in Stein oder die Fridolinskapelle in Sisseln.
+  - en: In the **delivery job** orders now also go to **churches** and **chapels**, such as the Bruder Klaus church in Stein or the Fridolinskapelle in Sisseln.
 - `2026-12-23 18:39` Das **Regionsschild** im Hauptmenü erscheint erst, wenn es gefüllt ist, und blendet dann weich ein, statt beim Laden als leerer Platzhalter zu stehen.
   - en: The main-menu **region plate** only appears once it is filled and then fades in, instead of showing as an empty placeholder while loading.
 - `2026-12-23 15:45` Auf dem Handy passt **Herausforderungen** jetzt in seine Kachel, das ☰-Menü im Spiel überlappt nichts mehr (opak, Zeilen laufen nicht mehr ineinander, Navi tritt zur Seite), **Schwarzweiss** ist dort ein Eintrag mit An/Aus, ein Tipp daneben schliesst das Menü, und der Pfeil der **Regionswahl** ist gross und gelb.

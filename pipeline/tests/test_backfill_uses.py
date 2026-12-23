@@ -41,6 +41,33 @@ def test_classify_rejects_lookalikes(tags):
     assert BU.classify(tags) is None
 
 
+@pytest.mark.parametrize("tags,kind", [
+    ({"building": "church"}, "church"),
+    ({"building": "cathedral"}, "church"),
+    ({"building": "chapel"}, "chapel"),
+    ({"amenity": "place_of_worship", "building": "yes"}, "church"),
+    ({"amenity": "place_of_worship", "religion": "christian", "name": "Neuapost. Kirche"}, "church"),
+    ({"amenity": "place_of_worship", "name": "Marienkapelle"}, "chapel"),
+    ({"building": "church", "name": "Kalvarienbergkapelle"}, "chapel"),
+    ({"building": "chapel", "name": "Wendelinskappelle"}, "chapel"),
+])
+def test_classify_worship(tags, kind):
+    assert BU.classify(tags) == kind
+
+
+@pytest.mark.parametrize("tags", [
+    {"amenity": "place_of_worship", "religion": "muslim", "building": "mosque", "name": "Mimar Sinan Camii"},
+    {"amenity": "place_of_worship", "religion": "christian", "building": "shrine"},
+    {"historic": "wayside_cross"},
+])
+def test_classify_rejects_non_church_worship(tags):
+    assert BU.classify(tags) is None
+
+
+def test_classify_existing_kinds_win_over_worship():
+    assert BU.classify({"amenity": "school", "building": "church"}) == "school"
+
+
 def square(x0, z0, x1, z1):
     return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
 
