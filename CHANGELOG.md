@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 05:29` Neu gibt es ein **Lexikon** im Spiel: Es erklärt das grüne **Venom-HUD** Teil für Teil, dazu Starten und Landen, Looping und Rolle, Strömungsabriss, die Instrumente, Nitro und die Spielmodi. Du findest es im **Pausenmenü** und mit <kbd>F1</kbd>.
+  - en: The game now has an **encyclopedia**: it explains the green **Venom HUD** part by part, plus take-off and landing, loops and rolls, stalls, the gauges, nitro and the modes. Find it in the **pause menu** and with <kbd>F1</kbd>.
 - `2026-12-22 18:08` Das **Debug-Panel** teilt in der Zeile **Bild** die Bildzeit auf (z. B. 31+18+17 ms): in die Schritte des Spiels, den Zeichenaufruf und den Rest. Ist das Panel höher als der Bildschirm, lässt es sich jetzt **scrollen**, so bleiben die Knöpfe unten erreichbar.
   - en: The **debug panel**'s **frame** line now splits the frame time (e.g. 31+18+17 ms): the game's own steps, the render call and the rest. When the panel is taller than the screen it now **scrolls**, so the buttons at its bottom stay reachable.
 - `2026-12-22 19:01` Das **Intro** hat drei neue **Landmark**-Szenen: Die Kamera gleitet ohne Auto um die **Fridolinskapelle** und das Holzhaus **Winkelacker 10**, um den **LANDI-Turm**, den **DSM-Kamin** und den **Wasserturm**, um die **Reformierte Kirche** und die **Holzbrücke** — und **fliegt durch die gedeckte Holzbrücke**.
