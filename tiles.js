@@ -49,3 +49,25 @@ export function splitTiles(geo, size) {
   }
   return out;
 }
+
+// #2438: three.js builds a wireframe's line index from a geometry's index array, or from its position array when it has
+// none -- the very arrays a light tile drops after upload. The keeper brings them back while the wireframe view is on, by
+// splitting the role mesh again (its own position and index stay on the CPU, and splitTiles is deterministic).
+// role / tiles: geometries, the tiles in splitTiles' order.
+const topologyOf = (g) => g.index || g.attributes.position;
+
+export function createTopologyKeeper(size) {
+  const entries = [];
+  let held = false;
+  function refill({ role, tiles }) {
+    if (tiles.every((t) => topologyOf(t).array)) return;
+    const again = splitTiles({ position: role.attributes.position.array, index: role.index ? role.index.array : null, attrs: {} }, size);
+    tiles.forEach((t, i) => { const a = topologyOf(t); if (!a.array) a.array = again[i].index || again[i].position; });
+  }
+  return {
+    uploaded() { this.onGpu = true; if (!held) this.array = null; },   // for BufferAttribute.onUpload: `this` is the attribute
+    add(role, tiles) { entries.push({ role, tiles }); },
+    hold() { if (held) return; held = true; entries.forEach(refill); },
+    release() { held = false; for (const { tiles } of entries) for (const t of tiles) { const a = topologyOf(t); if (a.onGpu) a.array = null; } },   // one never uploaded still needs its array
+  };
+}

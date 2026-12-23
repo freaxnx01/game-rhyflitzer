@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CUTTING, createCuttingIndex, wallPoint } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { cuttingTileSteps, SKIRT } from '../poc/webgpu-zuerich/js/zuerich-cutting-mesh.js';
+import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
 class FakeGeometry {
@@ -136,4 +137,43 @@ test('cuttingTileSteps_onTheOtherSide_stillFacesTheRoadAndLooksUp', () => {
 test('wallPoint_isTheFootOfTheDrawnWall', () => {
   assert.deepEqual(wallPoint(CUT, 0), [0, CUT.hw + CUTTING.kerb]);
   assert.deepEqual(wallPoint(CUT, 3), [6, CUT.hw + CUTTING.kerb]);
+});
+
+// #2391: the terrain is cut along the same mitred outline the floor is drawn on, so nothing is open at a bend -- and on the inside of
+// a bend tighter than the corridor is wide, where a mitred quad would fold over, the floor still faces up.
+const inPlan = ([a, b, c], x, z) => {
+  const side = (p, q) => (q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0]);
+  const turns = [side(a, b), side(b, c), side(c, a)];
+  return turns.every((t) => t >= -1e-4) || turns.every((t) => t <= 1e-4);
+};
+const BENDS = {
+  outside: { ...CUT, pts: [[0, 0, 5, 12], [10, 0, 5, 12], [17, -7, 5, 12]] },
+  hairpin: { ...CUT, side: -1, pts: [[0, 0, 5, 12], [4, 0, 5, 12], [5, -2, 5, 12], [4, -4, 5, 12], [0, -4, 5, 12]] }
+};
+
+for (const [name, cutting] of Object.entries(BENDS)) {
+  test(`cuttingTileSteps_atABend_${name}_everyHoleInTheGroundHasAFloorFacingUp`, () => {
+    const bent = createCuttingIndex([cutting]);
+    const box = { x0: -40, x1: 40, z0: -40, z1: 40 };
+    const floor = triangles(meshOf(finish(cuttingTileSteps(bent, box, stubCache(), 7, fakeLib)), 'cutting-floor'));
+    for (const triangle of floor) assert.ok(normalOf(triangle)[1] > 0, `a floor triangle faces down: ${JSON.stringify(triangle)}`);
+    let holes = 0;
+    for (let x = -10; x <= 25; x += 0.25) {
+      for (let z = -20; z <= 10; z += 0.25) {
+        if (!bent.shapesAt(x, z).some((shape) => pointInRing(x, z, shape.ring))) continue;
+        holes++;
+        assert.ok(floor.some((triangle) => inPlan(triangle, x, z)), `the ground is open at (${x}, ${z}) and no floor lies there`);
+      }
+    }
+    assert.ok(holes > 100, `${holes} samples in the hole`);
+  });
+}
+
+test('cuttingTileSteps_atABend_theWallsMeetOnTheMitre', () => {
+  const walls = triangles(meshOf(finish(cuttingTileSteps(createCuttingIndex([BENDS.outside]), { x0: -40, x1: 40, z0: -40, z1: 40 }, stubCache(), 7, fakeLib)), 'cutting-walls'));
+  const [x, z] = wallPoint(BENDS.outside, 1);
+  const steps = [walls.slice(0, 2), walls.slice(4, 6)];
+  for (const upright of steps) {
+    assert.ok(upright.flat().some((v) => Math.hypot(v[0] - x, v[2] - z) < 1e-3), 'a wall stops short of the joint');
+  }
 });

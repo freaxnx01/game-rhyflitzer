@@ -237,3 +237,32 @@ test('terrainSurface_withoutALift_keepsTheGridHeights', () => {
   const grid = terrainLines(DITCH.hdr, DITCH_BOX);
   for (let v = 0; v < grid.xs.length * grid.zs.length; v++) assert.equal(plain.positions[v * 3 + 1], 5);
 });
+
+// #2391: a narrow cutting whose grid row at z = 4 stands inside the corridor (lat 1.5). It is lifted for the bench behind the wall
+// (z = 6 on), but its triangles also reach over the far carriageway edge (z = 0.5): the ground there must not tilt up with it.
+const NARROW = createCuttingIndex([{ id: '1:1:0', road: 1, hw: 2, side: 1, pts: [[-20, 2.5, 5, 12], [0, 2.5, 5, 12], [20, 2.5, 5, 12]] }]);
+
+test('terrainSurface_withANarrowCutting_theGroundAcrossTheRoadStaysAndTheBenchIsLevel', () => {
+  const { positions, indices } = terrainSurface(DITCH, DITCH_BOX, NARROW);
+  const heights = { across: [], bench: [] };
+  for (const v of indices) {
+    const [y, z] = [positions[v * 3 + 1], positions[v * 3 + 2]];
+    if (z <= 0.5 + 1e-3) heights.across.push(y);
+    if (z >= 6 - 1e-3 && z <= 12) heights.bench.push(y);
+  }
+  assert.ok(heights.across.length > 0 && heights.bench.length > 0);
+  assert.ok(heights.across.every((y) => Math.abs(y - 5) < 1e-3), `the ground across the road rises to ${Math.max(...heights.across)}`);
+  assert.ok(heights.bench.every((y) => Math.abs(y - 12) < 1e-3), `the bench sags to ${Math.min(...heights.bench)}`);
+});
+
+// Two triangles that share an edge move its cut points alike: no two drawn vertices at one plan point differ in height.
+test('terrainSurface_withANarrowCutting_opensNoCrack', () => {
+  const { positions, indices } = terrainSurface(DITCH, DITCH_BOX, NARROW);
+  const seen = new Map();
+  for (const v of new Set(indices)) {
+    const key = `${positions[v * 3].toFixed(3)} ${positions[v * 3 + 2].toFixed(3)}`;
+    const y = positions[v * 3 + 1];
+    assert.ok(Math.abs((seen.get(key) ?? y) - y) < 1e-3, `a crack at ${key}: ${seen.get(key)} against ${y}`);
+    seen.set(key, y);
+  }
+});

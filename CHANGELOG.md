@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 08:07` <kbd>Ctrl</kbd>+<kbd>G</kbd> (am Tablet: im Menü ☰) zeigt die ganze Welt als **Drahtgitter**: Häuser, Boden und Fahrzeuge bestehen aus lauter **Dreiecken**. Nochmals drücken bringt Dir die normale Ansicht zurück.
+  - en: <kbd>Ctrl</kbd>+<kbd>G</kbd> (on a tablet: in the ☰ menu) shows the whole world as a **wireframe**: houses, ground and vehicles are all made of **triangles**. Press it again for the normal view.
 - `2026-12-22 20:19` Das **Hauptmenü** besteht nur noch aus vier Kacheln, so bleibt die **Intro** dahinter sichtbar; Auto, Stil und Musik findest Du in der Pause und in den Einstellungen.
   - en: The **main menu** is now four tiles so the **Intro** behind it stays visible; car, style and music live in the pause menu and Settings.
 - `2026-12-22 18:08` Das **Debug-Panel** teilt in der Zeile **Bild** die Bildzeit auf (z. B. 31+18+17 ms): in die Schritte des Spiels, den Zeichenaufruf und den Rest. Ist das Panel höher als der Bildschirm, lässt es sich jetzt **scrollen**, so bleiben die Knöpfe unten erreichbar.
@@ -81,6 +83,13 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.
   - en: While **loading**, the first **Intro picture** is new: the **plane** flies past the Holzbrücke and the old town of Bad Säckingen and is no longer hidden behind the load box.
 
+### Fixed
+
+- `2026-12-23 06:51` An einigen Stellen lag die **Strasse** unter dem Boden, am stärksten in der **Ankengasse** (bis 49 cm). Strassen, Gleise und Markierungen liegen jetzt überall auf der richtigen Höhe.
+  - en: In a few places the **road** lay under the ground, worst in the **Ankengasse** (up to 49 cm). Roads, tracks and markings now lie at the right height everywhere.
+- `2026-12-23 02:52` Die blauen **Hausnummern** hängen nicht mehr über Fenstern: Sie sitzen neben oder über der **Haustür** oder auf einem freien Stück Wand.
+  - en: The blue **house numbers** no longer hang over windows: they sit beside or above the **front door** or on a free piece of wall.
+
 ### Added
 
 - `2026-12-21 19:19` Das **Intro** startet jetzt mit einer neuen Szene: Ein oranger **Rhy Coupé** fährt die Eikerstrasse hinab und dreht am Lampet eine **Handbremskehre** mit **Reifenqualm** — gezeigt in vier harten Kameraschnitten.
@@ -131,6 +140,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-23 02:58` Die **Ente** ist hinten sauber: Die hinteren **Kotflügel** enden ohne Zacken und ohne Loch, auch aus der Nähe.
+  - en: The **Tin Snail** is tidy at the back: its rear **fenders** end without a spike or a hole, even close up.
 - `2026-12-22 20:49` An der **Fridolinsbrücke** zwischen Stein und Bad Säckingen liegen keine **grauen Scheiben** mehr auf dem Rhein, und der Strassenname **Fridolinsbrücke** steht auf der **Fahrbahn** statt gespiegelt im Wasser neben dem Pfeiler.
   - en: At the **Fridolinsbrücke** between Stein and Bad Säckingen there are no more **grey discs** on the Rhine, and the street name **Fridolinsbrücke** now lies on the **deck** instead of mirrored on the water beside the pier.
 - `2026-12-22 17:07` Im **Intro** steht die **Ente** am Ende ihrer Fahrt beim **Smiley-Kreisel** wieder **auf der Strasse** und nicht mehr ein halber Meter darin.

@@ -1159,15 +1159,16 @@ export function rowHouseTile(b) { const w = Math.max(b.rect[2], b.rect[3]), h = 
 // (wallPlate), a box (landmark, degenerate ring) the façade of the drawn box that faces it. roadAt(x, z, st) gives the nearest
 // point of the street named st -- the address's own street, when the data has it -- or of any road, as [x, z] or null (then the
 // +z side). foot = the ring the base height comes from (null for a landmark, which stands on the terrain at its centre).
-export function addrLabels(buildings, landmarks = {}, roadAt = () => null) {
-  const plate = (t, x, z, w, d, rot, foot, st, ring, modern) => {
+// #2349: place(b, road) puts a building's plate clear of its windows as { x, z, y, rotY, k } (houseplate.js), or null for the spot above.
+export function addrLabels(buildings, landmarks = {}, roadAt = () => null, place = () => null) {
+  const plate = (t, x, z, w, d, rot, foot, st, ring, modern, b = null) => {
     const road = roadAt(x, z, st);
-    return { t, ...(wallPlate(ring, x, z, road) || facingFacade(x, z, rot, w, d, road)), foot, ...(modern ? { modern: true } : {}) };   // #530: modern = newer than 1952
+    return { t, ...((b && place(b, road)) || wallPlate(ring, x, z, road) || facingFacade(x, z, rot, w, d, road)), foot, ...(modern ? { modern: true } : {}) };   // #530: modern = newer than 1952
   };
-  return [...buildings.filter(b => b.addr).map(b => plate(b.addr, ...b.rect, b.ring, b.st, b.ring, b.modern)),
+  return [...buildings.filter(b => b.addr).map(b => plate(b.addr, ...b.rect, b.ring, b.st, b.ring, b.modern, b)),
           ...Object.values(landmarks).filter(l => l.addr).map(l => plate(l.addr, l.x, l.z, ...l.size, l.rot || 0, null, undefined, null))];
 }
-const PLATE_OFF = 0.06, PLATE_IN = 1;   // m off the wall (clear of z-fighting); m in from the façade's right corner
+export const PLATE_OFF = 0.06, PLATE_IN = 1;   // m off the wall (clear of z-fighting); m in from the façade's right corner
 // as in Switzerland: near the right edge of the façade as seen from outside, not in its middle; the face itself is #901's facingFace
 function facingFacade(x, z, rot, w, d, road) {
   const faces = facadeLabels(x, z, rot, w, d, PLATE_OFF), lengths = [w, d, w, d];
@@ -1176,9 +1177,9 @@ function facingFacade(x, z, rot, w, d, road) {
   return { x: f.x + nz * shift, z: f.z - nx * shift, rotY: f.rotY };
 }
 const MIN_WALL = 3;   // m: shorter ring edges (stair notches, porch sides) are not walls for a plate unless nothing else faces the street
-// #557: a plate on the real footprint: the ring edge facing `target` (nearest, outward normal towards it, >= MIN_WALL), PLATE_OFF off
-// the wall, PLATE_IN in from the edge's right end as seen from outside (middle on a short edge). null target = the +z side.
-export function wallPlate(ring, cx, cz, target) {
+// #557: the wall a plate goes on: the ring edge facing `target` (nearest, outward normal towards it, >= MIN_WALL) as { ax, az, dx, dz,
+// len, ox, oz }, (ox, oz) the outward normal. null target = the +z side; null on a degenerate ring.
+export function plateEdge(ring, cx, cz, target) {
   if (!ring || ring.length < 3) return null;
   const n = ring.length; let area = 0;
   for (let i = 0; i < n; i++) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % n]; area += ax * bz - bx * az; }
@@ -1194,7 +1195,13 @@ export function wallPlate(ring, cx, cz, target) {
   if (!pool.length) pool = edges.filter(e => facing(e) > 0);
   if (!pool.length) pool = edges;
   if (!pool.length) return null;
-  const e = pool.reduce((a, b) => (dist(b) < dist(a) - 1e-9 ? b : a));
+  return pool.reduce((a, b) => (dist(b) < dist(a) - 1e-9 ? b : a));
+}
+// #557: a plate on the real footprint: PLATE_OFF off plateEdge's wall, PLATE_IN in from its right end as seen from outside (middle on
+// a short edge). #2349: only where houseplate.js knows no window grid or finds no free spot.
+export function wallPlate(ring, cx, cz, target) {
+  const e = plateEdge(ring, cx, cz, target);
+  if (!e) return null;
   const rightIsB = e.dx * e.oz - e.dz * e.ox >= 0, inset = Math.min(PLATE_IN, e.len / 2), s = rightIsB ? e.len - inset : inset;
   return { x: e.ax + e.dx / e.len * s + e.ox * PLATE_OFF, z: e.az + e.dz / e.len * s + e.oz * PLATE_OFF, rotY: Math.atan2(e.ox, e.oz) };
 }

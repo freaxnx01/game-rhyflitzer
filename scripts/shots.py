@@ -7,7 +7,7 @@
     python scripts/shots.py --list               # ids and titles
     python scripts/shots.py --readme             # rewrite the README thumbnail block from shots.json
 
-PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it a local SwiftShader Chromium is used.
+PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it the script exits (#2381).
 """
 from __future__ import annotations
 
@@ -168,7 +168,6 @@ def load_shots(path: Path = SHOTS_FILE) -> list[dict]:
 HIDDEN_SELECTORS = ("#tl", "#tr", "#bl", "#br", "#pausebtn", "#arrow", "#game-nav", "#debug", "#toast", "#keybar", "#navi", "#touch", "#radiobtn", "#radiopanel")   # #773: #compass and #stylebtn are gone
 # the #305 class (no toast, unlike the Ctrl+H key) plus the elements it leaves visible: the toast, the arrow, the key bar
 HIDE_CSS = ",".join(HIDDEN_SELECTORS) + "{visibility:hidden!important}"
-ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio"]
 T = 240000
 READY = "() => window.__mm && window.__mm.sim && window.__mm.place && document.querySelector('#worldstatus')?.textContent"
 LOADED = "(terrain) => window.__mm.layout === 'osm' && (!terrain || document.querySelector('#mmhstatus')?.classList.contains('real'))"
@@ -329,14 +328,12 @@ def run(selected: list[dict], args) -> list[str]:
     import os
     from playwright.sync_api import sync_playwright
     import gpu_browser
-    endpoint, warning = gpu_browser.resolve_endpoint(os.environ)
-    if warning:
-        print(warning, file=sys.stderr)
+    endpoint = gpu_browser.require_endpoint(os.environ)
     httpd, base_url = serve(endpoint)
     failed = []
     try:
         with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(endpoint) if endpoint else p.chromium.launch(args=ARGS)
+            browser = gpu_browser.connect(p.chromium, endpoint, os.environ)
             for shot in selected:
                 try:
                     files = capture_shot(browser, base_url, shot, args)

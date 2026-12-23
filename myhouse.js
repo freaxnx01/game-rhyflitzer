@@ -63,6 +63,7 @@ export function applyMyHouse(buildings, house) {
   return b;
 }
 
+export const GARAGE = { w: 2.4, h: 2.1 };   // m, the garage door game.js draws; #2349: houseplate.js keeps the number off it
 // the window column the garage door goes in: right of the front door, else left of it, else none (a face with one column)
 export function garageColumn(columns, doorColumn) {
   if (doorColumn + 1 < columns) return doorColumn + 1;

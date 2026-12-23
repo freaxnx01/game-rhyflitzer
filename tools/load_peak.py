@@ -125,15 +125,12 @@ async def hooked_load(browser, base_url, query):
     return rows, settled
 
 
-async def run(query):
+async def run(query, endpoint):
     from playwright.async_api import async_playwright
-    endpoint = gpu_browser.endpoint_from(os.environ)
-    if endpoint is None:
-        raise SystemExit("PW_CDP_ENDPOINT is not set -- this tool needs the GPU browser, never a local one")
     httpd, base_url = serve(endpoint)
     try:
         async with async_playwright() as p:
-            browser = await p.chromium.connect_over_cdp(endpoint)
+            browser = await p.chromium.connect_over_cdp(endpoint)   # #2458: inside main's gpu_browser.leased_endpoint
             peak, plain_settled = await plain_load(browser, base_url, query)
             rows, hooked_settled = await hooked_load(browser, base_url, query)
             await browser.close()
@@ -155,7 +152,8 @@ def parse_args(argv):
 
 def main(argv=None):
     args = parse_args(argv)
-    asyncio.run(run(args.query))
+    with gpu_browser.leased_endpoint(os.environ) as endpoint:   # #2458: waits for a free GPU browser before anything
+        asyncio.run(run(args.query, endpoint))
     return 0
 
 

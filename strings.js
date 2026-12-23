@@ -428,6 +428,9 @@ const en = {
   monoOn: 'Black and white · Ctrl+B for colour',   // #530
   monoOff: 'Colour',   // #530
   keyMono: 'black and white like an old photo, and back',   // #530
+  wireOn: 'Wireframe: everything is triangles · Ctrl+G for the normal view',   // #2438
+  wireOff: 'Normal view',
+  keyWireframe: 'wireframe: show the triangles the world is made of, and back',
   eraOn: '1952 · Ctrl+Y for today · Ctrl+B black and white',   // #530
   eraOff: 'Today',
   eraNone: 'This world has no 1952 view',
@@ -1612,6 +1615,9 @@ const de = {
   monoOn: 'Schwarzweiss · Ctrl+B für Farbe',   // #530
   monoOff: 'Farbe',   // #530
   keyMono: 'Schwarzweiss wie ein altes Foto, und zurück',   // #530
+  wireOn: 'Drahtgitter: alles besteht aus Dreiecken · Ctrl+G für die normale Ansicht',   // #2438
+  wireOff: 'Normale Ansicht',
+  keyWireframe: 'Drahtgitter: zeigt die Dreiecke, aus denen die Welt gebaut ist, und zurück',
   eraOn: '1952 · Ctrl+Y für heute · Ctrl+B Schwarzweiss',   // #530
   eraOff: 'Heute',
   eraNone: 'In dieser Welt gibt es kein 1952',

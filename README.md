@@ -48,7 +48,7 @@ Regenerate all images (JPG, 1920x1080 and 3840x2160, into `docs/gallery/`) with 
 systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 python scripts/shots.py
 ```
 
-Retake single motifs (the GPU browser is unstable; a failed motif is reported with the exact retake command): `python scripts/shots.py --only dsm-sisseln holzbruecke-aussen`. List the motifs with `--list`. After a run, `python scripts/shots.py --readme` rewrites the thumbnails above from `shots.json`. Set `PW_CDP_ENDPOINT` to use the GPU browser, otherwise a local SwiftShader Chromium is used (slow). The same list is the shot list for the video takes. Needs Playwright (`pip install playwright && playwright install chromium`).
+Retake single motifs (the GPU browser is unstable; a failed motif is reported with the exact retake command): `python scripts/shots.py --only dsm-sisseln holzbruecke-aussen`. List the motifs with `--list`. After a run, `python scripts/shots.py --readme` rewrites the thumbnails above from `shots.json`. `PW_CDP_ENDPOINT` must point to a GPU browser; without one the script exits. The same list is the shot list for the video takes. Needs Playwright (`pip install playwright`).
 
 **Player worlds: Dornach.** Taken in a world built with the region editor, by hand and with the HUD on, so they are not part of `shots.json`:
 

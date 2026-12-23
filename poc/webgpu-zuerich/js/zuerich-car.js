@@ -105,12 +105,13 @@ export function createCar(scene, view, startPose) {
 
   // #1535: `autopilot(P, STEP)`, when given, drives instead of the keys and is asked every fixed step; it may put the car
   // somewhere with setPose, which ends the frame's steps. `warp` runs that many simulated seconds per second (the patrol script).
-  function update(dt, down, autopilot = null, warp = 1) {
+  // #2217: `touch` is the touch controls' state; it drives beside the keys (driveInput mixes the two).
+  function update(dt, down, autopilot = null, warp = 1, touch = {}) {
     const back = lookBackActive(down, CAMERAS[cameraIndex].id);
     if (back !== lookBack) cameraPlaced = false;   // snap on change, so the chase camera does not swing through the car
     lookBack = back;
     accumulator += Math.min(dt, MAX_DT) * warp;
-    const keys = driveInput(down);
+    const keys = driveInput(down, touch);
     while (accumulator >= STEP) {
       accumulator -= STEP;
       const input = autopilot ? autopilot(P, STEP) : keys;
