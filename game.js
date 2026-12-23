@@ -5299,13 +5299,27 @@ let lastTouchMs = performance.now();   // #1181: any pointerdown on the page lig
 const lightTouch = () => { lastTouchMs = performance.now(); $('touch').classList.remove('faded'); };
 document.addEventListener('pointerdown', lightTouch, true);
 setInterval(() => { $('touch').classList.toggle('faded', touchFaded(lastTouchMs, performance.now())); }, 250);
-function closeTouchMenu() { $('tMenuList').hidden = true; $('tMenu').setAttribute('aria-expanded', 'false'); }
+function closeTouchMenu() { $('tMenuList').hidden = true; $('tMenu').setAttribute('aria-expanded', 'false'); document.body.classList.remove('tmenu-open'); }
+const MENU_TOGGLES = { mono: () => document.body.classList.contains('mono'), wireframe: () => WIRE_VIEW.on };   // #2562: rows that are switches show their state (aria-pressed + "on"/"off"), like the settings dialog's
+function touchMenuRow(m) {
+  const state = MENU_TOGGLES[m.action]; const on = state ? !!state() : null;
+  const pressed = state ? ` aria-pressed="${on}"` : '', mark = state ? `<span class="t-menu-state">${tr(on ? 'menuStateOn' : 'menuStateOff')}</span>` : '';
+  return `<button type="button" data-cmd="${m.cmd}"${pressed}><span class="t-menu-icon" aria-hidden="true">${m.icon}</span><span class="t-menu-label">${tr(m.touchLabel)}</span>${mark}</button>`;
+}
 function openTouchMenu() {
-  $('tMenuList').innerHTML = menuEntries(controlContext()).map(m => `<button type="button" data-cmd="${m.cmd}"><span class="t-menu-icon" aria-hidden="true">${m.icon}</span><span class="t-menu-label">${tr(m.label)}</span></button>`).join('');
-  $('tMenuList').hidden = false; $('tMenu').setAttribute('aria-expanded', 'true');
+  $('tMenuList').innerHTML = menuEntries(controlContext()).map(touchMenuRow).join('');
+  $('tMenuList').hidden = false; $('tMenu').setAttribute('aria-expanded', 'true'); document.body.classList.add('tmenu-open');
 }
 document.getElementById('tMenu').addEventListener('click', () => { if (document.getElementById('tMenuList').hidden) openTouchMenu(); else closeTouchMenu(); });
 document.getElementById('tMenuList').addEventListener('click', (e) => { const b = e.target.closest('button[data-cmd]'); if (!b) return; closeTouchMenu(); pressKey(b.dataset.cmd); });
+/* #2562: a press anywhere outside the open list closes it (the ☰ button keeps its own toggle). The press is swallowed -- it
+   never reaches the stick, the pedals or the look-drag -- and so is the click it would end in, so one tap does one thing */
+let swallowClick = false;
+document.addEventListener('pointerdown', (e) => {
+  if ($('tMenuList').hidden || e.target.closest('#tMenuList, #tMenu')) return;
+  closeTouchMenu(); e.stopPropagation(); e.preventDefault(); swallowClick = true; setTimeout(() => { swallowClick = false; }, 600);
+}, true);
+document.addEventListener('click', (e) => { if (!swallowClick) return; swallowClick = false; e.stopPropagation(); e.preventDefault(); }, true);
 let touchSig = '';   // #880: the phone controls are rewritten only when what they show changes, not 60 times a second
 // #1091: the ▲ / ▼ buttons mean per context what the key bar names there -- jump on foot, climb / sink in the heli,
 // steam / brake in the loco, and the car's (and the plane's, #1430) gas / brake pair otherwise
