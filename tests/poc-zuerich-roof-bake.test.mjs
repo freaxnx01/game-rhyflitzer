@@ -3,7 +3,8 @@
 // with ROOF_SKELETON set to its entry point (installed outside the repo, nothing of it ships with the game).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eavesPolygon, roofFaces } from '../poc/webgpu-zuerich/tools/roof-mesh.mjs';
+import { eavesPolygon, roofFaces, meshOf, checkMesh, bakedRoof, loadSkeleton, MAX_RING } from '../poc/webgpu-zuerich/tools/roof-mesh.mjs';
+import { roofMeshPositions, roofMeshWallTop } from '../poc/webgpu-zuerich/js/zuerich-roof-mesh.js';
 
 const RING = [[10, 20], [18, 20], [18, 32], [10, 32]];          // 8 x 12 m
 
@@ -59,4 +60,73 @@ test('roofFaces_Gable_RidgeRunsFromWallToWall', () => {
 
 test('roofFaces_SkeletonNull_Null', () => {
   assert.equal(roofFaces(RING, 'eeee', () => null), null);
+});
+
+// ---------------------------------------------------------------- Task 2: heights, mesh, check, ladder
+
+const decoded = (baked, eaves = 100) => roofMeshPositions({ id: 1, ring: RING, rm: baked.rm }, eaves);
+
+/** The plan area of a decoded mesh (nine numbers per triangle, x y z), rounded. */
+const planArea = (positions) => {
+  let area = 0;
+  for (let i = 0; i < positions.length; i += 9) {
+    const [ax, az, bx, bz, cx, cz] = [positions[i], positions[i + 2], positions[i + 3], positions[i + 5], positions[i + 6], positions[i + 8]];
+    area += ((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) / 2;
+  }
+  return Math.round(Math.abs(area));
+};
+
+test('bakedRoof_Gable_WallsRiseToTheRidge_EavesLevel', () => {
+  const baked = bakedRoof(RING, ['gable', 5, 'gege'], rectSkeleton);
+  assert.equal(baked.roof, 'gable');
+  const top = roofMeshWallTop({ id: 1, ring: RING, rm: baked.rm }, 100);
+  assert.deepEqual(top([10, 20], [18, 20]), [{ x: 10, z: 20, y: 100 }, { x: 14, z: 20, y: 105 }, { x: 18, z: 20, y: 100 }]);
+  assert.equal(top([18, 20], [18, 32]), null);                          // the eaves wall stays level
+  assert.equal(planArea(decoded(baked)), 96);
+});
+
+test('bakedRoof_Mansard_BreakAtRbThenShallowTop', () => {
+  const baked = bakedRoof(RING, ['mansard', 4.5, 'eeee', 3.0], rectSkeleton);
+  assert.deepEqual([...new Set(baked.rm.n.filter((_, i) => i % 3 === 2))].sort(), [30, 45]);
+  assert.equal(baked.rm.n.length / 3, 6);                                // 4 break corners, 2 ridge ends
+});
+
+test('bakedRoof_Ladder_HipWhenTheRolesFail_FlatWhenTheSkeletonFails', () => {
+  let calls = 0;
+  const hip = bakedRoof(RING, ['gable', 4.8, 'gege'], (p) => (calls++ === 0 ? null : rectSkeleton(p)));
+  assert.deepEqual([hip.roof, hip.fallback], ['hipped', 'hip']);
+  assert.deepEqual(bakedRoof(RING, ['gambrel', 4.5, 'gege', 3], () => null), { roof: 'flat', fallback: 'flat' });
+});
+
+test('bakedRoof_FlatRecord_And_RingOver40Vertices_Flat', () => {
+  assert.deepEqual(bakedRoof(RING, ['flat'], rectSkeleton), { roof: 'flat', fallback: null });
+  const ring = Array.from({ length: MAX_RING + 1 }, (_, i) => {
+    const angle = (2 * Math.PI * i) / (MAX_RING + 1);
+    return [Math.round(Math.cos(angle) * 100) / 10, Math.round(Math.sin(angle) * 100) / 10];
+  });
+  assert.deepEqual(bakedRoof(ring, ['gable', 5, 'e'.repeat(MAX_RING + 1)], rectSkeleton), { roof: 'flat', fallback: null });
+});
+
+test('checkMesh_AreaOff_NodeOutside_HeightOverRr_NamesTheReason', () => {
+  const good = meshOf(RING, roofFaces(RING, 'gege', rectSkeleton), 5, undefined);
+  assert.equal(checkMesh(RING, 5, good), null);
+  assert.equal(checkMesh(RING, 5, { ...good, t: good.t.slice(0, 3) }), 'area');
+  const outside = structuredClone(good);
+  outside.n[1] = -60;                                                   // the ridge node pushed 6 m south of the wall
+  assert.equal(checkMesh(RING, 5, outside), 'node outside');
+  const high = structuredClone(good);
+  high.n[2] = 520;                                                      // 52 m of ridge on rr 5
+  assert.equal(checkMesh(RING, 5, high), 'height');
+});
+
+test('bakedRoof_RealSkeleton_LShape_HasAValleyAndFullArea', { skip: !process.env.ROOF_SKELETON }, async () => {
+  const skeleton = await loadSkeleton(process.env.ROOF_SKELETON);
+  const L = [[0, 0], [8, 0], [8, 4], [12, 4], [12, 12], [0, 12]];
+  const baked = bakedRoof(L, ['hipped', 4, 'eeeeee'], skeleton);
+  assert.equal(baked.roof, 'hipped');
+  assert.equal(checkMesh(L, 4, baked.rm), null);
+  assert.equal(planArea(roofMeshPositions({ id: 1, ring: L, rm: baked.rm }, 100)), 128);   // 8·12 + 4·8: the L's full area
+  const valley = baked.rm.n.findIndex((value, i) => i % 3 === 0 && value === 80 && baked.rm.n[i + 1] === 80) / 3;
+  const valleyNode = L.length + valley;                                 // the valley's top, up from the reflex corner (8, 4)
+  assert.ok(baked.rm.t.some((_, i) => i % 3 === 0 && baked.rm.t.slice(i, i + 3).includes(2) && baked.rm.t.slice(i, i + 3).includes(valleyNode)));
 });
