@@ -35,7 +35,7 @@ const BUILT_UP_TINT = 0.7;
  * cuttings' lift of the grid points behind a wall. The common answer is one of the two lists itself: the terrain asks per
  * triangle, tens of thousands of times a tile, and nearly all of them lie nowhere near either.
  */
-const cutOf = (view) => ({
+export const cutOf = (view) => ({
   shapesAt(x, z) {
     const tubes = view.tunnels.shapesAt(x, z);
     const walls = view.cuttings.shapesAt(x, z);
@@ -43,7 +43,8 @@ const cutOf = (view) => ({
     if (tubes.length === 0) return walls;
     return [...tubes, ...walls];
   },
-  liftAt: view.cuttings.liftAt
+  liftAt: view.cuttings.liftAt,
+  seatAt: view.cuttings.seatAt
 });
 
 // The tile's bridges (its own pieces and deck areas, baked), made once and shared by the roads and the bridges stage.
@@ -79,7 +80,10 @@ export const STAGES = {
     yield;
     // #1989: in a street cutting the ribbon and its lamps lie level on the cutting floor, so its edges no longer climb the bank;
     // a portal's own cutting still wins over it (roadFloorAt gives the ground it is handed back where no portal governs)
-    const { surface, lamps, spots, ribbon } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib);
+    // #2057: the lamps are placed against the view's roadsNear, so a spot beside this tile's road does not land on the
+    // neighbour's ribbon at a tile edge (the tile's own cut roads cannot see it)
+    const nearRoads = (x, z) => view.roadsNear(x, z, 12);
+    const { surface, lamps, spots, ribbon } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
     context.ribbon = ribbon;

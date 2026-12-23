@@ -5,6 +5,7 @@ import threading
 
 import fixture_server
 import gpu_browser
+import gpu_lease
 import pytest
 from playwright.sync_api import Error as PlaywrightError
 
@@ -265,14 +266,11 @@ def test_connect_otherBrowserTypes_stayLocal():
     assert _launch_with(["http://b:2"], up=set(), calls=[])(firefox) == "local browser"
 
 
-# ---------- no SwiftShader without an explicit opt-out ----------
-# A local Chromium renders WebGL in software (SwiftShader): slow, unrealistic. Only PW_ALLOW_SOFTWARE_GL=1 lets it start.
+# ---------- no SwiftShader, no opt-out ----------
+# A local Chromium renders WebGL in software (SwiftShader): slow, unrealistic. It never starts.
 
-def test_software_allowed_OnlyWithTheExplicitOptOut():
-    assert gpu_browser.software_allowed({}) is False
-    assert gpu_browser.software_allowed({"PW_ALLOW_SOFTWARE_GL": ""}) is False
-    assert gpu_browser.software_allowed({"PW_ALLOW_SOFTWARE_GL": "0"}) is False
-    assert gpu_browser.software_allowed({"PW_ALLOW_SOFTWARE_GL": "1"}) is True
+def test_software_opt_out_IsGone():
+    assert not hasattr(gpu_browser, "software_allowed") and not hasattr(gpu_browser, "ALLOW_SOFTWARE_ENV")
 
 
 def test_blocked_launch_Chromium_RaisesNamingTheWayOut():
@@ -281,7 +279,7 @@ def test_blocked_launch_Chromium_RaisesNamingTheWayOut():
         launch(_FakeBrowserType("chromium"), args=["--use-angle=swiftshader"])
     message = str(caught.value)
     assert "PW_CDP_ENDPOINT is not set" in message
-    assert "PW_CDP_ENDPOINT" in message and "PW_ALLOW_SOFTWARE_GL=1" in message
+    assert "PW_CDP_ENDPOINT" in message and "PW_ALLOW_SOFTWARE_GL" not in message
 
 
 def test_blocked_launch_OtherBrowserTypes_KeepTheOriginal():
@@ -296,3 +294,190 @@ def test_local_launch_reason_NoEndpoint_SaysNotSet():
 def test_local_launch_reason_UnreachableEndpoint_KeepsTheWarning():
     warning = "PW_CDP_ENDPOINT=http://gpu:9223 is not reachable; using the local browser"
     assert gpu_browser.local_launch_reason({"PW_CDP_ENDPOINT": "http://gpu:9223"}, warning=warning) == warning
+
+
+# ---------- #2381: the shared helpers the scripts use (require_endpoint / connect / gpu_launch) ----------
+
+def _launch_options(monkeypatch, env, endpoint):
+    """What gpu_launch hands to remote_launch."""
+    seen = {}
+    monkeypatch.setattr(gpu_browser, "remote_launch", lambda target, original, **options: seen.update(target=target, **options))
+    gpu_browser.gpu_launch(env, endpoint)
+    return seen
+
+
+def test_gpu_launch_restarts_the_primary_and_keeps_the_fallbacks(monkeypatch):
+    env = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2", "PW_CDP_RESTART": "restart-it"}
+    assert _launch_options(monkeypatch, env, "http://a:1") == {
+        "target": "http://a:1", "restart": "restart-it", "fallbacks": ["http://b:2"], "leases": gpu_lease.SHARED}
+
+
+def test_gpu_launch_never_restarts_a_fallback(monkeypatch):
+    env = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2", "PW_CDP_RESTART": "restart-it"}
+    assert _launch_options(monkeypatch, env, "http://b:2") == {
+        "target": "http://b:2", "restart": None, "fallbacks": ["http://a:1"], "leases": gpu_lease.SHARED}
+
+
+def test_require_endpoint_returns_the_reachable_browser():
+    assert gpu_browser.require_endpoint({"PW_CDP_ENDPOINT": "http://gpu:9223"}, probe=lambda e: True) == "http://gpu:9223"
+
+
+@pytest.mark.parametrize("env, reason", [
+    ({}, "PW_CDP_ENDPOINT is not set"),
+    ({"PW_CDP_ENDPOINT": "http://gpu:9223"}, "PW_CDP_ENDPOINT=http://gpu:9223 is not reachable"),
+    ({"PW_CDP_ENDPOINT": "http://gpu:9223", "PW_CDP_FALLBACKS": "http://b:2"}, "every endpoint in PW_CDP_FALLBACKS are unreachable"),
+])
+def test_require_endpoint_exits_without_a_gpu_browser(env, reason):
+    with pytest.raises(SystemExit) as stop:
+        gpu_browser.require_endpoint(env, probe=lambda e: False)
+    message = str(stop.value)
+    assert message.startswith("no GPU browser") and reason in message
+    assert "using the local browser" not in message
+
+
+def test_require_endpoint_reports_the_switch_to_a_fallback(capsys):
+    env = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2"}
+    assert gpu_browser.require_endpoint(env, probe=lambda e: e == "http://b:2") == "http://b:2"
+    assert "using the fallback GPU browser http://b:2" in capsys.readouterr().err
+
+
+def test_connect_goes_over_cdp_and_never_launches(monkeypatch):
+    monkeypatch.setattr(gpu_browser, "gpu_launch", lambda env, endpoint: lambda chromium: (chromium, endpoint, env))
+    assert gpu_browser.connect("chromium", "http://gpu:9223", {"X": "1"}) == ("chromium", "http://gpu:9223", {"X": "1"})
+
+
+# ---------- #2458: one client process per shared GPU browser ----------
+
+class _FakeLeases:
+    """`busy` endpoints belong to another process."""
+    def __init__(self, busy=(), held=()):
+        self.busy, self.held, self.taken, self.released, self.bound = set(busy), set(held), [], [], []
+
+    def take(self, endpoint):
+        if endpoint in self.busy:
+            return None
+        self.taken.append(endpoint)
+        return lambda: self.released.append(endpoint)
+
+    def holds(self, endpoint):
+        return endpoint in self.held
+
+    def holder(self, endpoint):
+        return f"pid 7 on {endpoint}"
+
+    def release_with(self, browser, release):
+        self.bound.append(browser)
+
+
+def _leased_launch(leases, up=("http://a:1", "http://b:2"), restart=None, calls=None, sleep=lambda s: None, probe=None):
+    return gpu_browser.remote_launch("http://a:1", original=None, restart=restart, fallbacks=["http://b:2"], leases=leases,
+                                     probe=probe or (lambda e: e in up), run=lambda c: calls.append(c), sleep=sleep)
+
+
+def test_lease_freePrimary_isLeasedUntilTheBrowserGoes():
+    leases = _FakeLeases()
+    assert _leased_launch(leases)(_PerEndpointType()) == "browser at http://a:1"
+    assert leases.taken == ["http://a:1"] and leases.released == [] and leases.bound == ["browser at http://a:1"]
+
+
+def test_lease_busyPrimary_spillsWithoutTouchingIt(capsys):
+    calls, probed, chromium = [], [], _PerEndpointType()
+    launch = _leased_launch(_FakeLeases(busy={"http://a:1"}), restart="restart-chrome", calls=calls,
+                            probe=lambda e: probed.append(e) or True)
+    assert launch(chromium) == "browser at http://b:2"
+    assert calls == [] and "http://a:1" not in probed and chromium.tried == ["http://b:2"]
+    out = capsys.readouterr().out
+    assert "busy" in out and "pid 7 on http://a:1" in out and "is down" not in out
+
+
+def test_lease_busyPrimary_staysFirstForTheNextTest():
+    leases, chromium = _FakeLeases(busy={"http://a:1"}), _PerEndpointType()
+    launch = _leased_launch(leases)
+    launch(chromium)
+    leases.busy.clear()
+    assert launch(chromium) == "browser at http://a:1"
+
+
+def test_lease_allBusy_waitsForTheFirstFreeBrowser():
+    leases, waits = _FakeLeases(busy={"http://a:1", "http://b:2"}), []
+
+    def sleep(seconds):
+        waits.append(seconds)
+        if len(waits) == 3:
+            leases.busy.discard("http://b:2")
+    assert _leased_launch(leases, sleep=sleep)(_PerEndpointType()) == "browser at http://b:2"
+    assert waits == [gpu_browser.LEASE_POLL_S] * 3
+
+
+def test_lease_allBusyTooLong_failsNamingTheHolders_andNeverConnects():
+    chromium, waits = _PerEndpointType(), []
+    with pytest.raises(gpu_browser.GpuBrowserBusy) as caught:
+        _leased_launch(_FakeLeases(busy={"http://a:1", "http://b:2"}), sleep=waits.append)(chromium)
+    assert "pid 7 on http://a:1" in str(caught.value) and "pid 7 on http://b:2" in str(caught.value)
+    assert chromium.tried == [] and sum(waits) == gpu_browser.LEASE_WAIT_S
+
+
+def test_lease_failedConnect_isReleasedBeforeTheFallback():
+    leases = _FakeLeases()
+    assert _leased_launch(leases)(_PerEndpointType(down={"http://a:1"})) == "browser at http://b:2"
+    assert leases.taken == ["http://a:1", "http://b:2"] and leases.released == ["http://a:1"]
+
+
+def test_lease_primaryDownAndFallbackBusy_waitsForTheFallback():
+    leases = _FakeLeases(busy={"http://b:2"})
+    launch = _leased_launch(leases, up={"http://b:2"}, sleep=lambda s: s == gpu_browser.LEASE_POLL_S and leases.busy.clear())
+    assert launch(_PerEndpointType(up={"http://b:2"})) == "browser at http://b:2"
+
+
+def test_lease_primaryRestartingWhenReleased_isStillWaitedFor():
+    """The holder's page got Chrome OOM-killed: the primary is free but not back yet."""
+    leases, state = _FakeLeases(busy={"http://a:1", "http://b:2"}), {"up": False}
+
+    def sleep(seconds):
+        if seconds == gpu_browser.LEASE_POLL_S:
+            leases.busy.discard("http://a:1")
+        else:
+            state["up"] = True               # the comeback wait sleeps 1 s at a time
+    assert _leased_launch(leases, sleep=sleep, probe=lambda e: state["up"])(_PerEndpointType()) == "browser at http://a:1"
+
+
+def test_lease_secondBrowserOfAProcess_joinsTheFirst():
+    leases = _FakeLeases(held={"http://b:2"})
+    assert _leased_launch(leases)(_PerEndpointType()) == "browser at http://b:2"
+
+
+ENV_AB = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2"}
+
+
+def test_leased_endpoint_busyPrimary_yieldsTheFallback_andReleasesAfterTheBlock():
+    leases = _FakeLeases(busy={"http://a:1"})
+    with gpu_browser.leased_endpoint(ENV_AB, probe=lambda e: True, leases=leases) as endpoint:
+        assert endpoint == "http://b:2" and leases.released == []
+    assert leases.released == ["http://b:2"]
+
+
+def test_leased_endpoint_errorInTheBlock_stillReleases():
+    leases = _FakeLeases()
+    with pytest.raises(ValueError):
+        with gpu_browser.leased_endpoint(ENV_AB, probe=lambda e: True, leases=leases):
+            raise ValueError
+    assert leases.released == ["http://a:1"]
+
+
+@pytest.mark.parametrize("env, reason", [({}, "PW_CDP_ENDPOINT is not set"), (ENV_AB, "no listed browser is reachable")])
+def test_leased_endpoint_noBrowser_exits(env, reason):
+    with pytest.raises(SystemExit) as stop:
+        with gpu_browser.leased_endpoint(env, probe=lambda e: False, leases=_FakeLeases()):
+            pytest.fail("entered without a browser")
+    assert "no GPU browser" in str(stop.value) and reason in str(stop.value)
+
+
+def test_leased_endpoint_localBrowser_takesNoLease():
+    leases = _FakeLeases(busy={"http://127.0.0.1:9222"})
+    with gpu_browser.leased_endpoint({"PW_CDP_ENDPOINT": "http://127.0.0.1:9222"}, probe=lambda e: True, leases=leases) as endpoint:
+        assert endpoint == "http://127.0.0.1:9222" and leases.taken == []
+
+
+def test_gpu_launch_localBrowser_isNotLeased(monkeypatch):
+    options = _launch_options(monkeypatch, {"PW_CDP_ENDPOINT": "http://127.0.0.1:9222"}, "http://127.0.0.1:9222")
+    assert options["leases"] is None

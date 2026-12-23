@@ -3,6 +3,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 import perfprobe  # noqa: E402
 
@@ -37,19 +39,41 @@ def test_top_requests_sorts_and_tolerates_missing_bytes():
     assert perfprobe.top_requests(reqs)[-1]["bytes"] == 0
 
 
-def test_summary_table_labels_the_fps_floor_and_renders_skipped_scenes():
+def test_summary_table_labels_the_fps_and_renders_skipped_scenes():
     res = {"phone": {"ready_ms": 5000, "loaded_ms": 61000, "bytes": 14_000_000, "heap_mb": 410,
                      "scenes": {"sisseln": {"fps": 0.6, "calls": 900, "triangles": 2_100_000, "phys_ms": 4.2},
                                 "hideout": {"skipped": "hideout() is null"},
                                 "props": {"fps": 0.8, "calls": 700, "triangles": 1_500_000, "phys_ms": 3.0}}}}
     table = perfprobe.summary_table(res)
-    assert "fps floor (SwiftShader)" in table
+    assert "fps (GPU browser)" in table and "SwiftShader" not in table
     assert "| phone |" in table and "61.0 s" in table and "14.0 MB" in table
     assert "skipped" in table and "900" in table
 
 
+def test_measure_webgl_off_closes_its_context_and_not_the_shared_browser(monkeypatch):
+    import hermetic_api
+    calls = []
+
+    class Page:
+        def on(self, *args): pass
+        def goto(self, *args, **kwargs): raise RuntimeError("stop here")
+
+    class Context:
+        def add_init_script(self, script): calls.append(script)
+        def new_page(self): return Page()
+        def close(self): calls.append("context closed")
+
+    class Browser:
+        def new_context(self, **kwargs): return Context()
+        def close(self): calls.append("browser closed")
+
+    monkeypatch.setattr(hermetic_api, "route_gallery", lambda context: None)
+    with pytest.raises(RuntimeError, match="stop here"):
+        perfprobe.measure_webgl_off(Browser(), "http://x")
+    assert calls == [perfprobe.WEBGL_OFF, "context closed"]
+
+
 def test_cli_requires_out_and_rejects_unknown_profiles():
-    import pytest
     with pytest.raises(SystemExit):
         perfprobe.parse_args([])
     with pytest.raises(SystemExit):

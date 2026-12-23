@@ -116,16 +116,18 @@ function buildLampPosts(spots, groundAt, materials, cell, lib) {
 /**
  * The roads of one tile (or of the whole slice): { surface (the `roads` mesh, or null), lamps (a group, or null), spots (the lamp
  * spots with their y), ribbon (the plain surface the mesh was made from: the markings lie on it, #1902) }. `groundAt` is the ground under a road, `bridges` answers pieceFor/areaFor/surfaceAt; materials `roadSurface`,
- * `lamp/post` and `lamp/globe` (layer detail) come from `materials`; `cell` stamps every geometry (null: none). A generator that
- * yields between bounded steps (roadTileSteps); buildRoadTile runs it to the end.
+ * `lamp/post` and `lamp/globe` (layer detail) come from `materials`; `cell` stamps every geometry (null: none). #2057:
+ * `nearRoads(x, z)` gives the roads lampSpots drops spots on a ribbon against (the roads stage passes the view's
+ * roadsNear: a tile's own roads are cut at its box, so the neighbour's road at an edge is only reachable through the
+ * view). A generator that yields between bounded steps (roadTileSteps); buildRoadTile runs it to the end.
  */
-export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = threeLib) {
+export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = threeLib, nearRoads) {
   startStep();
   const material = materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial());
   const ribbon = yield* roadSurfaceSteps(roads, groundAt, bridges, lib);
   const surface = yield* roadMeshSteps(ribbon, material, cell, lib);
   yield;
-  const spots = lampSpots(lampRoads(roads, bridges), LAMP_SPACING).slice(0, LAMP_CAP);
+  const spots = lampSpots(lampRoads(roads, bridges), LAMP_SPACING, nearRoads).slice(0, LAMP_CAP);
   const lampGround = (x, z) => bridges.surfaceAt(x, z) ?? groundAt(x, z);
   const lamps = buildLampPosts(spots, lampGround, materials, cell, lib);
   return { surface, lamps, spots, ribbon };

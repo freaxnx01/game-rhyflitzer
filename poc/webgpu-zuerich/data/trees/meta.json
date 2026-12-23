@@ -1,0 +1,15 @@
+{
+ "format": "TRE1",
+ "sources": [
+  "Stadt Z\u00fcrich Open Data, Bauminventar (geo_bauminventar), CC0",
+  "Stadt Z\u00fcrich Open Data, Baumkataster (geo_baumkataster), CC0"
+ ],
+ "fetched": "2026-12-22T11:13:59+01:00",
+ "counts": {
+  "inventar": 84010,
+  "kataster": 46657,
+  "trees": 83575,
+  "dropped": 5685,
+  "tiles": 175
+ }
+}

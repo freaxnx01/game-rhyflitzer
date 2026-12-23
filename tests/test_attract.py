@@ -7,6 +7,8 @@ from urllib.parse import urlparse
 import pytest
 from playwright.sync_api import sync_playwright
 
+from test_venom_hud import GREEN_PIXELS   # #2399: samples the green pixels on #jethud, the HUD's #46ff8c filter
+
 ROOT = Path(__file__).parents[1]
 
 ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
@@ -354,7 +356,9 @@ CAR_SCENES = ["sisseln-car", "postauto-thanks", "sportscar-country", "duck-1952"
 # x of the open river under the Sisseln bridge (road 52453787, abutments at 1287.5 and 1326.9): the bed lies 2-4 m under
 # the deck there. Over the two abutments the deck meets the bank (0.2-0.4 m over the ground at the east end), so a car
 # correctly on the deck is not 2 m over "the bed" -- only the river span can tell a deck from the river bed.
-SISSELN_DECK = (1292.0, 1316.0)
+# #2476 lifts the west bank road up to the abutment and the road-end band carries that ground about 10 m into the span
+# (0.3 m under the deck at x 1294, 0.9 m at 1297), so the open river starts at about x 1299 now.
+SISSELN_DECK = (1300.0, 1316.0)
 ON_ROAD = """() => {
   const out = [];
   for (let t = 0; t <= 7.0001; t += 0.5) {       // the shortest of the car scenes; attractDraw clamps to the track anyway
@@ -447,6 +451,87 @@ def test_plattform_orbit_scene_runs(server):
         assert near < 20, f"the camera stays near the tower at t = {t}: {pos}"
 
 
+# #2429: the landmark scenes -- one 4.5 s camera-only orbit per shot, the shots starting at 0 / 4.5 / 9 s; the third
+# Stein shot is the flight through the covered Holzbruecke. Each row: the shot's building centre and orbit radius,
+# None standing for the bridge flight (checked on the deck instead of on a circle).
+LANDMARK_ORBITS = {
+    "landmarks-sisseln": [((1744, -425), 28), ((1965, -323), 24)],
+    "landmarks-industrie": [((1833, 628), 80), ((1065, 345), 135), ((1126, -94), 75)],
+    "landmarks-stein": [((-1178, 796), 42), ((-1182.4, -83.4), 60), None],
+}
+
+
+@pytest.mark.parametrize("scene", list(LANDMARK_ORBITS))
+def test_landmark_scenes_run_with_no_vehicle(server, scene):
+    """#2429: each landmark scene runs with no vehicle, is never marked failed, and the camera is at the right
+    landmark in every shot -- on its orbit circle around that shot's building, on the bridge deck in the flight.
+    The full world: the buildings and the Holzbruecke only exist there."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, scene)
+        state = page.evaluate("() => window.__mm.attract()")
+        drawn = {}
+        for k in range(len(LANDMARK_ORBITS[scene])):
+            t = 4.5 * k + 0.1                     # the shots start at 0 / 4.5 / 9 s
+            drawn[k] = page.evaluate(f"""() => {{ const d = window.__mm.attractDraw({t});
+              return {{ shot: window.__mm.attract().shot, cam: d.cam }}; }}""")
+        b.close()
+    assert state["scene"] == scene, state
+    assert state["vehicles"] == 0, f"no vehicle in the landmark shots: {state}"
+    assert state["failed"] == [], "the landmark scene is never marked failed"
+    for k, orbit in enumerate(LANDMARK_ORBITS[scene]):
+        cam = drawn[k]["cam"]
+        assert drawn[k]["shot"] == k, f"shot {k + 1} of {scene} starts at {4.5 * k} s: {drawn[k]}"
+        if orbit is None:                          # the flight: 2 m over the deck, on the centreline stretch
+            assert 4.8 <= cam[1] <= 6.0, f"{scene} shot 3 flies at y {cam[1]:.2f}, not over the deck: {cam}"
+            assert -1210 <= cam[0] <= -1140, f"{scene} shot 3 is off the bridge walkway: {cam}"
+        else:
+            (cx, cz), radius = orbit
+            near = math.hypot(cam[0] - cx, cam[2] - cz)
+            assert abs(near - radius) < 3, \
+                f"{scene} shot {k + 1} sits {near:.1f} m from the centre, not on the {radius} m orbit: {cam}"
+    assert errors == []
+
+
+# #2440: the landscape scene -- three hard-cut drone shots over the Jura ridge, the Sisslerfeld knoll and the meadow
+# valley, 5 s each; the ridge and the knoll are 3 km apart, so the cut between shots 1 and 2 moves the camera by
+# kilometres, and every shot floats high over the ground it looks down at.
+def test_landscape_views_scene_cuts_between_three_views(server):
+    """#2440: the vehicle-less landscape scene -- three hard-cut drone shots (the clock picks the shot, the camera
+    jumps place at a cut), each at least 25 m over the ground. The full world, as the shots fly over its terrain."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "landscape-views")
+        state = page.evaluate("() => window.__mm.attract()")
+        at = lambda t: page.evaluate(f"""() => {{ window.__mm.attractDraw({t});      // the pose is read in the same tick: the tour's own clock runs on
+          const a = window.__mm.attract(); return {{ shot: a.shot }}; }}""")
+        cuts = {t: at(t) for t in (1, 6, 12)}
+        jump = page.evaluate("""() => {
+          const a = window.__mm.attractDraw(4.99), b = window.__mm.attractDraw(5.01);   // the cut into the knoll
+          return Math.hypot(a.cam[0] - b.cam[0], a.cam[1] - b.cam[1], a.cam[2] - b.cam[2]);
+        }""")
+        ground = page.evaluate("""() => {
+          let worst = Infinity, lowest = Infinity;
+          for (let t = 0; t <= 15.0001; t += 0.5) {
+            const s = window.__mm.attractDraw(t);
+            worst = Math.min(worst, s.cam[1] - window.__mm.ground(s.cam[0], s.cam[2], s.cam[1]));
+            lowest = Math.min(lowest, s.cam[1]);
+          }
+          return { worst, lowest };
+        }""")
+        b.close()
+    assert state["scene"] == "landscape-views", state
+    assert state["vehicles"] == 0, f"no vehicle in the landscape shots: {state}"
+    assert state["failed"] == [], "the landscape scene is never marked failed"
+    assert [cuts[t]["shot"] for t in (1, 6, 12)] == [0, 1, 2], cuts   # the shots start at 0 / 5 / 10 s
+    assert jump > 500, f"the camera changes place at the hard cut into the knoll: only {jump:.0f} m"
+    assert ground["worst"] >= 25, f"the camera stays at least 25 m over the ground: {ground['worst']:.1f} m"
+    assert ground["lowest"] >= 0, f"the camera never dips below y 0: {ground['lowest']:.1f} m"
+    assert errors == []
+
+
 def test_boxer_scene_keeps_its_nitro_flames_in_the_middle(server):
     """#2319: the Boxer at top speed, nitro cones lit and near the middle of the picture the whole scene."""
     with sync_playwright() as p:
@@ -496,6 +581,60 @@ def test_venom_scene_loops_rocks_and_clears_the_ground(server):
     assert abs(samples[3]["rot"][0]) < 0.05, f"level again at 7.4 s: {samples[3]}"
     assert abs(samples[0]["rot"][0]) < 0.05
     assert clearance >= 10, f"the camera or the jet is {clearance:.1f} m above the ground at its lowest"
+    assert errors == []
+
+
+def test_venom_valley_cuts_to_the_cockpit_with_the_hud(server):
+    """#2399: the valley pass -- the roadside fly-by, the hard cut into the cockpit with the green HUD over a menu
+    ghosted to 15 %, the cut back out to the chase; a race started mid-cockpit-shot leaves no cabin, no HUD and a
+    normal menu. Each sampled second is drawn and read inside the one evaluate, so the running frame clock cannot
+    flip the shot between the two; only the green pixels need a painted frame, read while the scene's own clock is
+    in the shot."""
+    with sync_playwright() as p:
+        b, page, errors, _ = boot(p, server, full_world=True)
+        loaded(page)
+        go(page, "venom-valley")
+
+        def shot_at(t):
+            return page.evaluate(f"""() => {{
+                window.__mm.attractDraw({t});
+                const a = window.__mm.attract(), hud = a.hud;
+                return {{ cockpit: a.cockpit, drawn: window.__mm.jetHud().drawn, cabin: a.drawnCabin,
+                         cls: document.getElementById('overlay').classList.contains('cockpit'),
+                         hud: hud ? {{ speed: hud.speed, hdg: hud.hdg, thr: hud.thr, vs: hud.vs }} : null }};
+            }}""")
+
+        s15, s4, s6, s85 = (shot_at(t) for t in (1.5, 4, 6, 8.5))
+        clearance = page.evaluate("""() => {
+            let worstJet = Infinity, worstCam = Infinity;
+            for (let t = 0; t <= 10; t += 0.25) {
+                const s = window.__mm.attractDraw(t);
+                worstJet = Math.min(worstJet, s.pos[1] - window.__mm.terrainAt(s.pos[0], s.pos[2]));
+                worstCam = Math.min(worstCam, s.cam[1] - window.__mm.terrainAt(s.cam[0], s.cam[2]));
+            }
+            return { jet: worstJet, cam: worstCam };
+        }""")
+
+        page.wait_for_function("() => window.__mm.attract().cockpit === true", timeout=180000)   # the scene's own clock reaches the cockpit shot
+        green = page.evaluate(GREEN_PIXELS)
+        page.evaluate("() => { window.__mm.attractDraw(5); document.getElementById('cruisebtn').click(); }")   # a race started mid-cockpit-shot, in the one JS task
+        page.wait_for_timeout(500)
+        after = page.evaluate("""() => ({ on: window.__mm.attract().on, drawn: window.__mm.jetHud().drawn,
+                                          cabin: window.__mm.attract().drawnCabin, vehicles: window.__mm.attract().vehicles,
+                                          cls: document.getElementById('overlay').classList.contains('cockpit') })""")
+        b.close()
+
+    assert not s15["cockpit"] and not s15["drawn"] and s15["cabin"] is False and not s15["cls"], f"shot 1 is the fly-by, no HUD: {s15}"
+    for shot, name in ((s4, "t = 4"), (s6, "t = 6")):
+        assert shot["cockpit"] and shot["drawn"] and shot["cls"], f"the cockpit shot at {name}: {shot}"
+        assert shot["cabin"] is True, f"the drawn cabin is on at {name}: {shot}"
+        assert 190 <= shot["hud"]["speed"] <= 250, f"the HUD reads the tour jet's own speed at {name}: {shot['hud']}"
+    assert abs(s4["hud"]["hdg"] - s6["hud"]["hdg"]) > 30, f"the heading tape moves through the bend: {s4['hud']} vs {s6['hud']}"
+    assert not s85["cockpit"] and not s85["drawn"] and not s85["cls"], f"the chase after the cut back has no HUD: {s85}"
+    assert clearance["jet"] >= 20, f"the jet dips to {clearance['jet']:.1f} m over the terrain"
+    assert clearance["cam"] >= 1, f"the camera dips to {clearance['cam']:.1f} m over the terrain"
+    assert green > 50, f"the green HUD paints the canvas: {green} sampled pixels"
+    assert after == {"on": False, "drawn": False, "cabin": None, "vehicles": 0, "cls": False}, f"the stopped tour leaves no cabin, no HUD and a normal menu: {after}"
     assert errors == []
 
 
@@ -619,7 +758,7 @@ def test_subpanel_stops_and_restarts_tour(server):
         loaded(page)
         go(page, "duck-1952")
         page.wait_for_function("() => window.__mm.gltfVehicle('coupe').state === 'ready'", timeout=120000)   # #2393: the tour now restarts at the coupé scene, whose model has to be in
-        page.click("#carbtn")
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => !window.__mm.attract().on", timeout=20000)
         inside = page.evaluate("""() => ({ attract: window.__mm.attract(), era: window.__mm.era().on,
           future: window.__mm.future().on })""")
@@ -647,8 +786,7 @@ def test_dip_stays_behind_the_whole_menu(server):
           const top = (sel) => { const el = document.querySelector(sel), r = el.getBoundingClientRect();
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             return hit === el || el.contains(hit) || `${hit?.id || hit?.tagName} at ${[r.left, r.top, r.width, r.height].map(Math.round)}`; };
-          return { logo: top('.logo h1'), cruise: top('#cruisebtn'), music: top('#musicbtn [data-i18n=setMusic]'),
-                   track: top('#musicbtn .sw-track'), settings: top('#settingsbtn') };
+          return { logo: top('.logo h1'), cruise: top('#cruisebtn'), settings: top('#settingsbtn') };
         }""")
         b.close()
     assert all(v is True for v in on_top.values()), f"drawn under the dip: {on_top}"

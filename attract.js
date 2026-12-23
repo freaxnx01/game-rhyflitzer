@@ -21,6 +21,11 @@ export const ATTRACT_SCENES = [
   { id: 'boxer-nitro', vehicle: 'boxer', layer: 'modern', seconds: 7 },
   { id: 'tanker-suedspange', vehicle: 'tanker', layer: 'modern', seconds: 7 },
   { id: 'harvester-field', vehicle: 'harvester', layer: 'modern', seconds: 7 },
+  { id: 'venom-valley', vehicle: 'venom', layer: 'modern', seconds: 10 },   // #2399: the Venom low along the Eikerstrasse valley, three hard-cut shots -- the middle one from its cockpit with the green HUD
+  { id: 'landscape-views', vehicle: 'none', layer: 'modern', seconds: 15 },   // #2440: the country the tour drives through, three hard-cut drone shots
+  { id: 'landmarks-sisseln', vehicle: 'none', layer: 'modern', seconds: 9 },   // #2429: the landmark scenes -- the camera glides around the buildings we modelled ourselves, hard cut to hard cut
+  { id: 'landmarks-industrie', vehicle: 'none', layer: 'modern', seconds: 13.5 },
+  { id: 'landmarks-stein', vehicle: 'none', layer: 'modern', seconds: 14.5 },
 ];
 
 // minDip: the shortest dip to black between two scenes -- the real one lasts until the next scene is placed (ready-gated).

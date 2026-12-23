@@ -194,7 +194,7 @@ def test_poisoned_vehicle_id_stays_text_in_the_garage(server):
     with sync_playwright() as p:
         b, page, errs = open_page(p, server, viewport={"width": 1280, "height": 720})
         page.evaluate(f"() => window.__mm.registerVehicle({json.dumps(POISON)}, {SLOW})")
-        page.click("#carbtn", timeout=T)
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=T)
         page.click("#csgallerybtn", timeout=T)
         page.wait_for_function("() => !document.querySelector('#csgallery').hidden", timeout=T)

@@ -11,10 +11,6 @@ on:
         description: "Run every browser test file, not just the ones the diff affects"
         type: boolean
         default: false
-      hosted:
-        description: "Use GitHub-hosted runners (SwiftShader) even though the GPU runners could take the job"
-        type: boolean
-        default: false
       tests:
         description: "Run exactly these browser tests: space-separated pytest node ids or paths (overrides all)"
         type: string
@@ -151,15 +147,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
-          HOSTED: ${{ inputs.hosted }}
           POOL: ${{ inputs.pool }}
         run: |
           gpu=false
-          if [ "$HOSTED" != true ]; then
-            # #746: the nightly too -- on hosted runners (SwiftShader) the full suite never fit its time limit
-            if [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ] || { [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" = "$REPO" ]; }; then gpu=true; fi
-          fi
-          if [ "$gpu" != true ]; then labels='["ubuntu-latest"]'
+          if [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ] || { [ "$EVENT" = pull_request ] && [ "$HEAD_REPO" = "$REPO" ]; }; then gpu=true; fi
+          if [ "$gpu" != true ]; then
+            labels='["ubuntu-latest"]'   # the browser job is skipped (its if: needs gpu == true); the plan still needs a valid value
+            echo "::notice::No GPU runner for this run (fork PR): browser tests are skipped, there is no software-rendering fallback"
           elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = linux ]; then labels='["self-hosted","gpu-browser","Linux"]'
           elif [ "$EVENT" = workflow_dispatch ] && [ "$POOL" = windows ]; then labels='["self-hosted","gpu-windows"]'   # #1566: one pool, to compare
           else labels='["self-hosted","gpu-browser"]'; fi   # #1566: Linux and Windows share gpu-browser (nightly, dispatch, same-repo PR)
@@ -202,7 +196,8 @@ jobs:
 
   browser:
     needs: plan
-    if: needs.plan.outputs.count != '0'
+    # No SwiftShader (AGENT-NOTES): without a GPU runner (fork PRs) the browser tests are skipped, never run in software
+    if: needs.plan.outputs.count != '0' && needs.plan.outputs.gpu == 'true'
     runs-on: ${{ fromJSON(needs.plan.outputs.runner) }}
     # #746: a full run (nightly or dispatched with all) is ~1040 tests in 12 shards of ~20 min each (25 on the slower runner),
     # taken by the GPU runners (Linux and Windows) in turn, ~2 1/2 h in all; the limit is per shard. A PR's selection is planned for 20 min;
@@ -211,9 +206,6 @@ jobs:
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.all || inputs.tests != '') && 150 || 45 }}
     env:
       GPU: ${{ needs.plan.outputs.gpu }}
-      # No SwiftShader (AGENT-NOTES): tests/conftest.py blocks a local software Chromium unless this is 1 -- only the hosted
-      # path (fork PRs, hosted=true) accepts it on purpose
-      PW_ALLOW_SOFTWARE_GL: ${{ needs.plan.outputs.gpu != 'true' && '1' || '' }}
     defaults:
       run:
         shell: bash   # #1566: the Windows GPU runner has Git Bash too (its install script installs Git for Windows), so one script serves both OSes
@@ -224,27 +216,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
 
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
-        if: env.GPU != 'true'   # the GPU runner image has Python, the requirements, Playwright and Chromium baked in
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pipeline/requirements.txt
-
-      - name: Install Python dependencies
-        if: env.GPU != 'true'
-        run: pip install -r pipeline/requirements.txt pytest pillow "playwright==${PLAYWRIGHT_VERSION}"
-
-      - name: Cache the Playwright browsers
-        if: env.GPU != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
-
-      - name: Install Chromium
-        if: env.GPU != 'true'
-        run: python -m playwright install --with-deps chromium
+      # the GPU runner image has Python, the requirements, Playwright and Chromium baked in
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
@@ -360,8 +332,10 @@ jobs:
         env:
           PLAN: ${{ needs.plan.result }}
           BROWSER: ${{ needs.browser.result }}
+          COUNT: ${{ needs.plan.outputs.count }}
         run: |
           echo "plan: $PLAN, browser: $BROWSER"
+          [ "$BROWSER" = skipped ] && [ "$COUNT" != 0 ] && echo "::warning::browser tests were skipped (no GPU runner, e.g. a fork PR): no software fallback, the maintainer runs them on the GPU runners"
           [ "$SKIP" = true ] && exit 0   # #1565: a late scheduled run that ended at the guard
           [ "$PLAN" = success ] && { [ "$BROWSER" = success ] || [ "$BROWSER" = skipped ]; }
 

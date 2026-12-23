@@ -226,6 +226,19 @@ def test_measured_pitched_roof_keeps_a_tagged_hipped(tiles):
     assert b[1]["roof"] == "flat"                          # measured flat wins
 
 
+def test_tagged_flat_roof_is_never_promoted(tiles):
+    """#2563: the lift housing on the 2007 Werdwies blocks measures 2.1 m; OSM says roof:shape=flat."""
+    b = [bld(30, 40, 0, 10, 8, "flat"), bld(31, 40, 0, 10, 8, "flat"), bld(32, 40, 0, 10, 8, "flat")]
+    BH.apply(b, FRAME, *tiles, flat_ids={30, 32}, tall_ok_ids={32})
+    assert [x["roof"] for x in b] == ["flat", "gable", "flat"]      # 31 has no tag: the measurement decides, as before
+    assert b[0]["hsrc"] == "dsm" and b[0]["h"] > b[1]["h"]           # no eaves slope correction on a flat roof
+
+
+@pytest.mark.parametrize("shape,flat", [("flat", True), (" Flat ", True), ("skillion", False), ("gabled", False), (None, False)])
+def test_tagged_flat(shape, flat):
+    assert BH.tagged_flat({"roof:shape": shape} if shape else {}) is flat
+
+
 def test_cap_ridge_caps_a_hipped_canopy_ridge():
     b = {"hsrc": "dsm", "roof": "hipped", "rh": 18.0, "rect": [0, 0, 10, 6, 0]}
     assert BH.cap_ridge(b) and b["rh"] == 2.4

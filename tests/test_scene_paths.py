@@ -33,7 +33,7 @@ def scene_waypoints():
 def test_every_scene_waypoint_is_above_the_ground(server):
     waypoints = scene_waypoints()
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=shots.ARGS)
+        browser = p.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 480, "height": 270})
             errors = []

@@ -324,3 +324,37 @@ test('menuEntries_IconIsASingleGlyphOrShortEmoji_ClampedWidth (#2390)', () => {
     assert.ok(e.icon.length <= 8, `${c} ${e.action} icon byte length: ${e.icon.length}`);
   }
 });
+
+test('menuEntries_Wireframe_InEveryRunContext (#2438)', () => {
+  for (const c of ['car', 'foot', 'indoors', 'heli', 'train', 'plane']) {
+    const e = menuEntries(c).find(x => x.action === 'wireframe');
+    assert.equal(e?.cmd, 'ctrl+KeyG', c);
+    for (const lang of ['en', 'de']) assert.notEqual(translate(lang, e.label), e.label, `${lang} ${e.label}`);
+  }
+  assert.equal(actionFor('car', 'KeyG'), 'bounds');   // a bare G is unchanged
+});
+
+test('menuEntries_Mono_InEveryRunContext (#2562)', () => {
+  for (const c of ['car', 'foot', 'indoors', 'heli', 'train', 'plane']) {
+    const e = menuEntries(c).find(x => x.action === 'mono');
+    assert.equal(e?.cmd, 'ctrl+KeyB', c);
+    for (const lang of ['en', 'de']) assert.notEqual(translate(lang, e.label), e.label, `${lang} ${e.label}`);
+  }
+  assert.equal(actionFor('car', 'KeyB'), 'lookBack');   // a bare B stays look-back
+  for (const lang of ['en', 'de']) for (const k of ['menuStateOn', 'menuStateOff']) assert.notEqual(translate(lang, k), k, `${lang}.${k}`);
+});
+
+test('menuEntries_TouchLabel_ShortAndTranslated (#2562)', () => {
+  let shortened = 0;
+  for (const c of CONTEXTS) for (const e of menuEntries(c)) {
+    for (const lang of ['en', 'de']) {
+      const t = translate(lang, e.touchLabel);
+      assert.notEqual(t, e.touchLabel, `${lang} ${e.touchLabel}`);
+      assert.ok(t.length <= translate(lang, e.label).length, `${c} ${e.action} ${lang}`);
+      assert.ok(t.length <= 40, `${c} ${e.action} ${lang}: ${t}`);
+    }
+    if (e.touchLabel !== e.label) shortened++;
+  }
+  assert.ok(shortened > 0);
+  assert.equal(translate('de', menuEntries('car').find(e => e.action === 'autopilot').touchLabel), 'Autopilot');
+});

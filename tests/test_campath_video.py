@@ -26,6 +26,14 @@ def test_ffmpeg_cmd_pipes_png_to_h264_at_exact_fps():
     assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
     assert cmd[cmd.index("-crf") + 1] == "18"
     assert cmd[cmd.index("-c:v", cmd.index("-i")) + 1] == "libx264"
+    assert cmd[cmd.index("-preset") + 1] == "slow"
+
+
+def test_ffmpeg_cmd_accepts_a_faster_preset_for_intermediate_clips():
+    """#2460: attract_video.py's film parts are crf 12 veryfast, re-encoded once at the end (A14)."""
+    cmd = cv.ffmpeg_cmd("out.mp4", 60, 12, preset="veryfast")
+    assert cmd[cmd.index("-preset") + 1] == "veryfast"
+    assert cmd[cmd.index("-crf") + 1] == "12"
 
 
 def test_png_bytes_decodes_and_rejects_other_types():

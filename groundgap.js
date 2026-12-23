@@ -1,5 +1,6 @@
 // Debug ground grid: where the drawn ground sits under the road edges. Pure -- the caller passes the height functions
-// h = { surf(x, z) (finite on a road ribbon), top(x, z) (the road's top), ground(x, z) (the drawn terrain) }.
+// h = { surf(x, z) (finite on a road ribbon), top(x, z) (the road's top), ground(x, z) (the drawn terrain),
+// beside?(x, z, top) (what a car leaving the ribbon there drives onto: a bridge deck the ribbon runs into, else the ground) }.
 export const GAP_OK = 0.1, GAP_WARN = 0.3;   // m: up to 10 cm the edge sits on the ground, up to 30 cm it is a step, beyond it floats
 
 // green: on the ground; yellow: a step; red: floating; blue: the ground stands over the road edge
@@ -17,7 +18,7 @@ export function edgeGaps(cx, cz, r, step, h) {
     if (!Number.isFinite(h.surf(x, z))) continue;
     for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
       if (Number.isFinite(h.surf(x + dx, z + dz))) continue;
-      const top = h.top(x, z), ground = h.ground(x + dx, z + dz);
+      const top = h.top(x, z), ground = h.beside ? h.beside(x + dx, z + dz, top) : h.ground(x + dx, z + dz);
       out.push({ x, z, top, ground, gap: top - ground });
     }
   }

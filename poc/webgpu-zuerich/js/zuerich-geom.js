@@ -18,6 +18,14 @@ const LAMP_CLASSES = new Set([
 // How far the lamp post stands off the edge of the carriageway.
 const LAMP_VERGE = 1.2;
 
+// Classes no car drives on, so no lamp stands on their ribbon either (#2057 moved the set here from the patrol checks,
+// so placement and patrol share one rule).
+export const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
+
+// m a lamp foot may stand inside a road ribbon: more and it stands on the road (post foot radius 0.13 m, #1870). The
+// patrol's THRESHOLDS.lamp reads the same constant, so there is one number for the check and the placement (#2057).
+export const LAMP_ON_ROAD = 0.3;
+
 // m between lamp posts along a lit road (zuerich-roads.js).
 export const LAMP_SPACING = 30;
 
@@ -31,6 +39,39 @@ export function lampRoads(roads, bridges) {
     const piece = bridges.pieceFor(road);
     return piece ? { ...road, pts: piece.pts, w: Math.max(road.w - LAMP_OFFSET_ROOM, 0) } : road;
   });
+}
+
+// m from (x, z) to the nearest point of the polyline `pts` ([x, z] pairs).
+function distanceToPolyline(x, z, pts) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1];
+    const [bx, bz] = pts[i];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+  }
+  return best;
+}
+
+/**
+ * #2057: how deep `spot` stands inside the drawn ribbon of a drivable ground road of `roads` -- the worst of
+ * `max(w || 4, 2.5) / 2 - distance to the centre line`, the same width rule roadRibbon draws with, so the distance
+ * to the centre line is the ribbon test without building the ribbon. A bridge (a deck, not the ground) and UNDRIVABLE
+ * classes do not count. `{ depth, road }` of the road that reaches deepest, or null beside every such road. The
+ * patrol's checkLamp measures with it and lampSpots drops spots by it, so placement and patrol cannot drift apart.
+ */
+export function lampDepth(spot, roads) {
+  let worst = null;
+  for (const road of roads) {
+    if (road.bridge || UNDRIVABLE.has(road.cls)) continue;
+    const half = Math.max(road.w || 4, 2.5) / 2;
+    const depth = half - distanceToPolyline(spot.x, spot.z, road.pts);
+    if (!worst || depth > worst.depth) worst = { depth, road };
+  }
+  return worst;
 }
 
 /**
@@ -131,37 +172,58 @@ export function roadRibbon(pts, width) {
   return { positions, uvs, indices };
 }
 
-/** Lamp posts every `spacing` metres along the lit road classes, standing just off the carriageway. */
-export function lampSpots(roads, spacing = 30) {
+// The lamp spot `t` of the way into the segment that ends at line[i], `offset` out along the interpolated normal.
+function lampSpotAt(line, normals, i, t, offset) {
+  const nx = normals[i - 1][0] + (normals[i][0] - normals[i - 1][0]) * t;
+  const nz = normals[i - 1][1] + (normals[i][1] - normals[i - 1][1]) * t;
+  const length = Math.hypot(nx, nz) || 1;
+  return {
+    x: line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t + (nx / length) * offset,
+    z: line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t + (nz / length) * offset
+  };
+}
+
+// One lit road's spots, every `spacing` metres and one at its start, kept where `keep` says (#2057: keep drops a spot
+// that would stand on another road's ribbon).
+function lampSpotsAlong(road, spacing, keep) {
+  const line = withoutRepeats(road.pts);
+  if (line.length < 2) return [];
+  const normals = ribbonNormals(line);
+  const offset = (road.w || 5) / 2 + LAMP_VERGE;
+  const spots = [];
+  let walked = 0;
+  let nextLamp = 0;
+  for (let i = 0; i < line.length; i++) {
+    const segment = i > 0 ? Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) : 0;
+    while (i > 0 && nextLamp <= walked + segment) {
+      const spot = lampSpotAt(line, normals, i, (nextLamp - walked) / segment, offset);
+      if (keep(spot)) spots.push(spot);
+      nextLamp += spacing;
+    }
+    if (i === 0) {
+      const spot = { x: line[0][0] + normals[0][0] * offset, z: line[0][1] + normals[0][1] * offset };
+      if (keep(spot)) spots.push(spot);
+      nextLamp = spacing;
+    }
+    walked += segment;
+  }
+  return spots;
+}
+
+/**
+ * Lamp posts every `spacing` metres along the lit road classes, standing just off the carriageway. #2057: a spot whose
+ * foot would stand deeper than LAMP_ON_ROAD inside the ribbon of a drivable ground road of `nearRoads(x, z)` (default:
+ * `roads` itself) is not placed -- almost all of those are a lamp beside road A landing on road B at a junction, and a
+ * missing lamp at a junction is invisible. A lamp of a bridge road is never dropped: it stands on the deck, and a
+ * ground road under it is no blocker (A3).
+ */
+export function lampSpots(roads, spacing = 30, nearRoads = () => roads) {
   const spots = [];
   for (const road of roads) {
     if (!LAMP_CLASSES.has(road.cls)) continue;
-    const line = withoutRepeats(road.pts);
-    if (line.length < 2) continue;
-    const normals = ribbonNormals(line);
-    const offset = (road.w || 5) / 2 + LAMP_VERGE;
-
-    let walked = 0;
-    let nextLamp = 0;
-    for (let i = 0; i < line.length; i++) {
-      const segment = i > 0 ? Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) : 0;
-      while (i > 0 && nextLamp <= walked + segment) {
-        const t = (nextLamp - walked) / segment;
-        const nx = normals[i - 1][0] + (normals[i][0] - normals[i - 1][0]) * t;
-        const nz = normals[i - 1][1] + (normals[i][1] - normals[i - 1][1]) * t;
-        const length = Math.hypot(nx, nz) || 1;
-        spots.push({
-          x: line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t + (nx / length) * offset,
-          z: line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t + (nz / length) * offset
-        });
-        nextLamp += spacing;
-      }
-      if (i === 0) {
-        spots.push({ x: line[0][0] + normals[0][0] * offset, z: line[0][1] + normals[0][1] * offset });
-        nextLamp = spacing;
-      }
-      walked += segment;
-    }
+    const keep = road.bridge ? () => true
+      : (spot) => (lampDepth(spot, nearRoads(spot.x, spot.z))?.depth ?? -Infinity) <= LAMP_ON_ROAD;
+    spots.push(...lampSpotsAlong(road, spacing, keep));
   }
   return spots;
 }

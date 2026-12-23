@@ -44,6 +44,7 @@
   <link rel="modulepreload" href="./js/zuerich-building-mark.js" />
   <link rel="modulepreload" href="./js/zuerich-building-facts.js" />
   <link rel="modulepreload" href="./js/zuerich-car.js" />
+  <link rel="modulepreload" href="./js/zuerich-touch.js" />
   <link rel="modulepreload" href="./js/zuerich-patrol.js" />
   <link rel="modulepreload" href="./js/zuerich-lookback.js" />
   <link rel="modulepreload" href="./js/zuerich-record.js" />
@@ -153,9 +154,17 @@
     </div>
   </div>
 
+  <!-- #2217: touch driving, shown on a coarse pointer only; the names come from touchStrings in main.js -->
+  <div id="touch">
+    <div id="tStick" role="img"><i></i></div>
+    <button id="tR" type="button">↺</button>
+    <button id="tB" type="button">▼</button>
+    <button id="tG" type="button">▲</button>
+  </div>
+
   <p id="credit">
     © OpenStreetMap contributors (ODbL) · ©swisstopo · GWR © BFS ·
-    Mapillary, CC BY-SA 4.0 · Demo-Code MIT © Mr.doob
+    Mapillary, CC BY-SA 4.0 · Demo-Code MIT © Mr.doob · Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0
   </p>
 
   <script>

@@ -7,7 +7,8 @@ centre. A flat roof has rh ~ 0. The roof shape follows the ridge (#43): rh >= 1.
 1,000 m2 is a gable, rh < 0.6 m is flat, in between the footprint heuristic decides. Measured rather than modelled: many houses here have shallow roofs, which a fixed
 0.4 * width gable got badly wrong. A gable whose DSM ridge `rh` exceeds its short side picked up tree canopy and is capped
 to the default rise 0.4 * short side (#630); churches and towers are exempt. A footprint whose roof top is under 2 m was not built yet when the surface was
-flown (2020) and keeps its height. Swiss side only; buildings outside the tiles keep their height.
+flown (2020) and keeps its height. Swiss side only; buildings outside the tiles keep their height. A roof OSM tags
+`roof:shape=flat` stays flat whatever the ridge measures -- the ridge is then a structure on it, not a pitch (#2563).
 """
 from __future__ import annotations
 
@@ -40,6 +41,11 @@ def tall_ok(tags):
     """OSM tags of a building that may legitimately rise above its width: churches, towers (#630)."""
     return (tags.get("building") in TALL_BUILDINGS or tags.get("amenity") == "place_of_worship"
             or tags.get("man_made") in TALL_MAN_MADE)
+
+
+def tagged_flat(tags):
+    """#2563: OSM tags this roof exactly `roof:shape=flat` (skillion also maps to flat but really is pitched)."""
+    return (tags.get("roof:shape") or "").strip().lower() == "flat"
 
 
 def cap_ridge(b):
@@ -91,10 +97,10 @@ def _tile(tiles, pt):
     return next((ds for box, ds in tiles if box.contains(pt)), None)
 
 
-def apply(buildings, frame, dsm_paths, dtm_paths, min_samples=8, max_h=150.0, tall_ok_ids=frozenset()):
+def apply(buildings, frame, dsm_paths, dtm_paths, min_samples=8, max_h=150.0, tall_ok_ids=frozenset(), flat_ids=frozenset()):
     """Set b["h"] (eaves), b["rh"] (ridge), b["hsrc"] = "dsm" and b["roof"] from the ridge (#43) where the surface data
-    covers the footprint; a gable ridge above the short side is capped (#630) unless the id is in `tall_ok_ids`.
-    Returns stats."""
+    covers the footprint; a gable ridge above the short side is capped (#630) unless the id is in `tall_ok_ids`; a roof
+    tagged flat in OSM (`flat_ids`, #2563) is never promoted to a pitched one. Returns stats."""
     dsm, dtm = _open(dsm_paths), _open(dtm_paths)
     stats = Counter()
     try:
@@ -133,6 +139,8 @@ def apply(buildings, frame, dsm_paths, dtm_paths, min_samples=8, max_h=150.0, ta
             shape = roof_shape(b["roof"], round(max(0.0, hi - lo_pitched), 1), poly.area / (b["rect"][2] * b["rect"][3]), poly.area)
             if shape == "gable" and b["roof"] == "hipped":
                 shape = "hipped"                       # #1316: OSM says which pitched roof; the surface says pitched or flat
+            if b["id"] in flat_ids:
+                shape = "flat"                         # #2563: OSM says flat; the ridge is a structure on the roof, not a pitch
             if shape != b["roof"]:
                 stats["ridge_" + shape] += 1
                 b["roof"] = shape

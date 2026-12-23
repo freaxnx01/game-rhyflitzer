@@ -84,6 +84,23 @@ test('driveInput_gameKeys', () => {
   assert.equal(driveInput(new Set(['ArrowRight'])).steer, 1);
 });
 
+test('driveInput_touch_gasBrakeAndAnalogSteer (#2217)', () => {
+  assert.deepEqual(driveInput(new Set(), { x: 0, y: 1, g: 1, b: 0 }), { ...NONE, gas: 1 });   // the stick's y is not gas
+  assert.deepEqual(driveInput(new Set(), { x: 0, y: 0, g: 0, b: 1 }), { ...NONE, brake: 1 });
+  assert.equal(driveInput(new Set(), { x: 0.4, y: 0, g: 0, b: 0 }).steer, 0.4);
+});
+
+test('driveInput_touchPlusKeys_steerIsClamped (#2217)', () => {
+  assert.equal(driveInput(new Set(['KeyD']), { x: 0.8 }).steer, 1);
+  assert.equal(driveInput(new Set(['KeyA']), { x: -0.8 }).steer, -1);
+  assert.equal(driveInput(new Set(['KeyA']), { x: 1 }).steer, 0);
+});
+
+test('driveInput_missingTouchFields_countAsZero (#2217)', () => {
+  assert.deepEqual(driveInput(new Set(), {}), NONE);
+  assert.deepEqual(driveInput(new Set()), NONE);
+});
+
 test('meshYaw_matchesForward', () => {
   const th = 0.7, y = meshYaw(th);
   assert.ok(Math.abs(Math.sin(y) - Math.cos(th)) < 1e-12);
