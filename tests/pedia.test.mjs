@@ -5,6 +5,7 @@ import { kmh5, pediaEntries, pediaStart, HUD_MARKS, HUD_FIG, markPos } from '../
 import { hudLayout } from '../hudtape.js';
 import { PLANE } from '../plane.js';
 import { JET } from '../jet.js';
+import { STRINGS, translate } from '../strings.js';
 
 const FLY = ['venomhud', 'takeoff', 'stunts', 'stall', 'gauges', 'boost'];
 const list = (offered = () => true) => pediaEntries({ offered, regionStrings: { intro: 'introWorld' }, num: String });
@@ -60,4 +61,16 @@ test('HUD_MARKS_eightPartsInsideTheVisibleBandAndApart', () => {
 
 test('HUD_FIG_bandHoldsTheWholeLayout', () => {
   for (const [k, r] of Object.entries(hudLayout(1, 1))) assert.ok(r.y >= HUD_FIG.top && r.y + r.h <= HUD_FIG.bottom, k);
+});
+
+test('pediaStrings_everyKeyExistsAndTakesItsArguments', () => {
+  const uses = [...list().flatMap(e => [[e.title], ...e.paras]), ...HUD_MARKS.flatMap(m => [[m.term], [m.text]]),
+    ['pediaBtn'], ['pediaSub'], ['pediaList'], ['pediaCatFly'], ['pediaCatModes'], ['keyPedia'], ['pediaFig']];
+  for (const lang of ['en', 'de']) for (const [key, ...args] of uses) {
+    const value = STRINGS[lang][key];
+    assert.ok(value !== undefined, `${lang} ${key}`);
+    assert.equal(typeof value === 'function' ? value.length : 0, args.length, `${lang} ${key}`);
+    const text = translate(lang, key, ...args);
+    for (const a of args) assert.ok(text.includes(String(a)), `${lang} ${key} shows ${a}`);
+  }
 });
