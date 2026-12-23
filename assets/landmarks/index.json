@@ -66,7 +66,9 @@
           -203.66
         ]
       },
-      "attribution": "© swisstopo"
+      "attribution": "© swisstopo",
+      "wall": "#d8d6d2",
+      "roof": "#847668"
     },
     "schulhaus-sisseln": {
       "name": "Schulhaus Sisseln",
@@ -83,7 +85,9 @@
           -165.7
         ]
       },
-      "attribution": "© swisstopo"
+      "attribution": "© swisstopo",
+      "wall": "#eeeeec",
+      "roof": "#7f6b60"
     },
     "neues-schulhaus-sisseln": {
       "name": "Neues Schulhaus Sisseln",
@@ -100,7 +104,9 @@
           -150.18
         ]
       },
-      "attribution": "© swisstopo"
+      "attribution": "© swisstopo",
+      "wall": "#aaa392",
+      "roof": "#826859"
     },
     "turnhalle-sisseln": {
       "name": "Turnhalle Sisseln",
@@ -117,7 +123,9 @@
           -159.85
         ]
       },
-      "attribution": "© swisstopo"
+      "attribution": "© swisstopo",
+      "wall": "#e3d5b7",
+      "roof": "#98a0aa"
     },
     "kindergarten-sisseln": {
       "name": "Kindergarten Sisseln",
@@ -134,7 +142,9 @@
           -138.1
         ]
       },
-      "attribution": "© swisstopo"
+      "attribution": "© swisstopo",
+      "wall": "#9c9a95",
+      "roof": "#908270"
     }
   },
   "origin": {
