@@ -7595,6 +7595,8 @@ function radioShow(text) { $('toast').classList.remove('big'); $('toast').classL
 window.__mm.toast = () => ({ text: $('toast').textContent, shown: $('toast').classList.contains('show'), left: toastT });
 const SAYING_LAST = {};   // occasion -> { at, index }
 const FLIGHT_SAID = new Set();   // the perFlight occasions said since the stand or the last touchdown
+// a plane back on its stand starts afresh: its flying sayings may come at once, without their cooldown (the last index stays, so no repeat)
+function resetFlightSayings() { FLIGHT_SAID.clear(); for (const k in SAYING_LAST) if (SAYING_RULES[k]?.perFlight) SAYING_LAST[k] = { ...SAYING_LAST[k], at: null }; }
 // #2139: shows one saying of the occasion as a toast; true when it showed one, so `say(x) || toast(tr(old))` falls back
 function say(occasion) {
   const rules = SAYING_RULES[occasion], last = SAYING_LAST[occasion];
@@ -10041,7 +10043,7 @@ function planeStartPose() {
   if (PLANE.kind === 'cub') return endPose(RUNWAY, end);
   return WIND.cur?.speed > 0 ? endPose(RUNWAY, end, JET_INSET) : flyer().stand;
 }
-function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; FLIGHT_SAID.clear(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
+function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; resetFlightSayings(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
 function boardPlane(kind = 'cub') {
