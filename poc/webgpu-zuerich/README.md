@@ -293,6 +293,17 @@ ground behind the wall. For the ground across the road they keep their own heigh
 `tests/poc-zuerich-cuttings-data.test.mjs` rebuilds it and turns red when it is stale. Without the file every answer is empty and
 the page behaves as it did before.
 
+## Ground beside the rail tracks
+
+A track's seat is the raw terrain smoothed along the track, so where the 4 m grid climbs beside it the ground stood over the rails
+(#2503, `js/zuerich-rail-bed.js`). There the grid points are **lowered**: a strip 3 m either side of the centre line at the seat, then
+a 1:1 bank. Streets keep their ground, and so does a higher track beside a lower one. The hill over a rail
+tunnel stays high enough to be drawn. Nine places are left where a street or a higher track holds the ground; the patrol lists them as *Gelände über Gleis*.
+
+**`data/rail-bed.json` is baked** for the same reason as the portals: `node poc/webgpu-zuerich/tools/rail-bed.mjs` after every re-tile
+and after re-baking the portals. `tests/poc-zuerich-rail-bed-data.test.mjs` turns red when it is stale. Without the file the ground stays
+as it was.
+
 ## Zebra crossings (#1902)
 
 The OSM crossings with stripes — `highway=crossing` nodes tagged `crossing=zebra` or `marked`, or `crossing:markings=zebra|yes`
@@ -424,6 +435,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
   | Strasse im Tunnel sichtbar | a drawn ground road or track inside a tunnel tube (#1590): half or more of the 10 m around a sample runs along the tube | 10 m from a portal |
+  | Gelände über Gleis | the drawn ground over a ground track's seat, two samples in a row or more (#2503; raised and hidden samples left out) | 0.3 m at the centre line, 0.5 m at a sleeper end |
   | Auto stürzt | the car lands lower than where it left the ground | 1 m |
   | Auto im Gelände | the drawn ground over the car | 1 m |
   | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as it is drawn -- the roll to the ground's cross slope of the driving car included -- and at its drawn height (ride height 0.06 m, #1547, #1864) | 0.25 m |
