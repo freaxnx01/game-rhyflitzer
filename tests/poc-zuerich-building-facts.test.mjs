@@ -3,11 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MIN_HEIGHT, MAX_RIDGE_RISE, ridgeRise, drawnHeight, isGableDrawn, ringCentre, groundRange, footprintSamples, plinthBase, PLINTH_MARGIN,
+  MIN_HEIGHT, MAX_RIDGE_RISE, ridgeRise, drawnHeight, drawnRise, isGableDrawn, ringCentre, groundRange, footprintSamples, plinthBase, PLINTH_MARGIN,
   buildingFacts, nearestBuilding, buildingLines
 } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
+const RING = [[10, 20], [18, 20], [18, 32], [10, 32]];                      // 8 x 12 m
+const HIP = { n: [40, 40, 30, 40, 80, 30], t: [0, 1, 4, 1, 2, 5, 1, 5, 4, 2, 3, 5, 3, 0, 4, 3, 4, 5] };   // ridge (14,24)-(14,28), 3 m
 const gable = { id: 7, h: 9, rh: 12.5, roof: 'gable', hsrc: 'dsm', ring: square, rect: [5, 5, 10, 8, 0] };
 const flat = { id: 8, h: 1, roof: 'flat', ring: [[20, 0], [30, 0], [30, 10], [20, 10]] };
 
@@ -65,6 +67,20 @@ test('buildingFacts_gableOnSlope_eavesRidgeAndGwr', () => {
   assert.ok(Math.abs(facts.rise - ridgeRise(8)) < 1e-9);
   assert.ok(Math.abs(facts.ridge - (409 + ridgeRise(8))) < 1e-9);
   assert.deepEqual([facts.year, facts.era, facts.category], [1894, 'gruenderzeit', 'residential']);
+});
+
+test('drawnRise_MeshTakesRr_GableTheRectRule_FlatZero', () => {
+  assert.equal(drawnRise({ roof: 'hipped', rr: 3.4, rm: HIP, ring: RING }), 3.4);
+  assert.equal(drawnRise({ roof: 'gable', rect: [0, 0, 12, 8, 0] }), ridgeRise(8));
+  assert.equal(drawnRise({ roof: 'hipped', rr: 3.4, ring: RING }), 0);        // no mesh: drawn flat, as today
+});
+
+test('buildingFacts_MeshedRoof_RidgeIsEavesPlusRr', () => {
+  const meshed = { id: 9, h: 9, roof: 'hipped', rr: 3.4, rm: HIP, ring: RING };
+  const facts = buildingFacts(meshed, 400, { gwr: {}, ground: () => 400 });
+  assert.equal(facts.rise, 3.4);
+  assert.equal(facts.ridge, 412.4);
+  assert.equal(facts.gable, true);
 });
 
 test('buildingFacts_flatRoofWithoutGwr_noRiseAndUnknownEra', () => {

@@ -419,6 +419,33 @@ def test_roofs_take_a_colour_per_building_in_one_mesh(poc_page):
     assert errors == []
 
 
+@fresh_page
+@BOTH_BACKENDS
+def test_baked_roof_meshes_are_drawn_on_level_eaves(poc_page):
+    """#1661 part 2: a building with a baked roof mesh (`rm`) draws that roof on level eaves, its gable walls rising to it
+    (js/zuerich-roof-mesh.js). Hand-made pyramid meshes, one per four-point house of the Zoo tile, routed into the page."""
+    zoo = jump_pose("Zoo Zürich")
+    home = tile_of(tile_index(), zoo["x"], zoo["z"])
+    tile = json.loads(json.dumps(tile_file(home)))            # a copy: tile_file caches
+    meshed = [b for b in tile["buildings"] if len(b["ring"]) == 4]
+    for b in meshed:
+        cx = sum(p[0] for p in b["ring"]) / 4 - b["ring"][0][0]
+        cz = sum(p[1] for p in b["ring"]) / 4 - b["ring"][0][1]
+        b.update(roof="hipped", rr=3.0, rs="sb3d", rm={"n": [round(cx * 10), round(cz * 10), 30], "t": [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]})
+    assert len(meshed) >= 5, len(meshed)
+    poc_page.route(f"**/data/tiles/{home}.json", lambda route: route.fulfill(json=tile))
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    assert poc_page.evaluate("(pose) => window.__poc.setPose(pose)", zoo) is not None
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["roofShapes"].get("hipped", 0) >= len(meshed) - 2, state["roofShapes"]   # a landmark may replace a house
+    assert state["roofMeshGap"] < 0.01, state["roofMeshGap"]
+    assert set(state["roofMeshes"]) <= {"villageRoof", "industrialRoof"}, state["roofMeshes"]
+    if poc_page.backend == "webgpu":
+        assert poc_page.evaluate(f"{TILES}.stats().maxStepMs") <= 25
+    assert errors == []
+
+
 LANDMARKS = "window.__poc.landmarks"
 LANDMARK_DIR = Path(__file__).resolve().parents[1] / "poc/webgpu-zuerich/assets/landmarks"
 LANDMARKS_SETTLED = f"() => Object.values({LANDMARKS}.state()).every((s) => s.status !== 'loading')"

@@ -19,7 +19,7 @@ import { markWaterCrossings } from '../poc/webgpu-zuerich/js/zuerich-crossings.j
 import { prepareRail, sleeperSpots } from '../poc/webgpu-zuerich/js/zuerich-rail.js';
 import { drawnHeight, ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
-import { cutWorld, GROUND_MARGIN, TREE_KEEP_OUT_REACH } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
+import { cutWorld, farBox, GROUND_MARGIN, TREE_KEEP_OUT_REACH } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { PAVE_RADIUS } from '../poc/webgpu-zuerich/js/zuerich-pavement.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
@@ -194,6 +194,14 @@ test('cut_missingLandmarkFails', () => {
   const landmarks = [...LANDMARKS, { name: 'Nirgendturm', id: 1, address: 'Nirgendwo 1' }];
   assert.throws(() => cutWorld(inputs(), FIXTURE_GRID, { landmarks }), /Nirgendturm/);
   assert.throws(() => cutWorld(inputs({ places: [{ name: 'Nirgendplatz', osm: 'n1' }] }), FIXTURE_GRID, { landmarks: LANDMARKS }), /Nirgendplatz/);
+});
+
+test('farBox_MeshedRoof_TopIncludesRr', () => {
+  // #1661 part 2: a baked roof mesh (rm) counts its rr in the box top; without the mesh the house is drawn flat, as today
+  const ring = [[10, 20], [18, 20], [18, 32], [10, 32]];
+  const rm = { n: [40, 40, 30, 40, 80, 30], t: [0, 1, 4, 1, 2, 5, 1, 5, 4, 2, 3, 5, 3, 0, 4, 3, 4, 5] };
+  assert.equal(farBox({ id: 7, h: 9, roof: 'hipped', rr: 3.4, rm, ring }, () => 400)[6], 412.4);
+  assert.equal(farBox({ id: 7, h: 9, roof: 'hipped', rr: 3.4, ring }, () => 400)[6], 409);
 });
 
 test('far_oneBoxPerBuilding', () => {

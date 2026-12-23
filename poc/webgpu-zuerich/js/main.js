@@ -1109,6 +1109,8 @@ async function initApp() {
         derivedCount: built.derivedCount,
         gwrMatchRate: matchRate(),
         roofKinds: roofKinds(),
+        roofShapes: roofShapes(),
+        roofMeshGap: roofMeshGap(),
         roofMeshes: [...new Set([...buildingGroups()].flatMap((group) => group.children.filter((mesh) => /Roof$/.test(mesh.name)).map((mesh) => mesh.name)))],
         time: look.time,
         wet: look.wet,
@@ -1173,6 +1175,19 @@ async function initApp() {
       for (const [kind, n] of Object.entries(group.userData.roofKinds)) kinds[kind] = (kinds[kind] ?? 0) + n;
     }
     return kinds;
+  }
+  // #1661: how many baked roof meshes (rm) each roof name drew over the loaded tiles, and the largest |roofBase - wallTop| among them
+  function roofShapes() {
+    const shapes = {};
+    for (const group of buildingGroups()) {
+      for (const [shape, n] of Object.entries(group.userData.roofShapes)) shapes[shape] = (shapes[shape] ?? 0) + n;
+    }
+    return shapes;
+  }
+  function roofMeshGap() {
+    let gap = 0;
+    for (const group of buildingGroups()) gap = Math.max(gap, group.userData.roofMeshGap ?? 0);
+    return gap;
   }
 
   setStatus('Erstes Bild …');
