@@ -1008,7 +1008,8 @@ function waterPolys() {
   }
 }
 // #2111: only the Hochrhein world with a tour has the crossings; never the 1952 strips (fieldMeshes' second caller)
-const FIELD_BANDS = L && !REGION.generated && tourFor(REGION) ? RHINE_CROSSINGS.flatMap((c) => crossingFieldBands(c)) : [];
+const REGION_CROSSINGS = L && tourFor(REGION) ? RHINE_CROSSINGS : [];   // #2550: the crossings are Hochrhein coordinates -- in another region the same numbers lie in its woods
+const FIELD_BANDS = REGION_CROSSINGS.flatMap((c) => crossingFieldBands(c));
 // #2111: one parcel's triangles ([[x, y, z] x 3]) as a drawable geometry -- the attributes are the same as before the split
 // (#2200: only a parcel a crossing band touches still goes this way; the rest take fieldArrays, bit-identical)
 function fieldGeo(tris, cx, cz, dir, base) {
@@ -1958,12 +1959,12 @@ function futureCableCar() {
 const CROSS = { solids: [], signs: [] };   // #1686: the parapet colliders of both crossings, a slice of FUTURE.solids; #1740: crossing B's no-car signs
 // #1686: a tree this close to a planned crossing would be cleared for it, so it belongs to today only -- it goes into
 // PRESENT_TREES instead of the world's tree lists and is hidden while the future state is on
-const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => !!L && RHINE_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
+const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => REGION_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
 // the trees the two crossings clear: their own meshes and colliders, shown exactly when the future state is off
 const PRESENT_TREES = { group: new THREE.Group(), bills: [], solids: [] };
 // #1754: and a building whose footprint the lane touches goes the same way -- #1738 put a 33 x 26 m building straight
 // across crossing B's approach, which walled the new road off: the car could not reach the deck at all
-const crossingClears = (b) => !!L && !!b.rect && RHINE_CROSSINGS.some((c) => crossingClearsRect(c, b.rect));
+const crossingClears = (b) => !!b.rect && REGION_CROSSINGS.some((c) => crossingClearsRect(c, b.rect));
 // a forest tree just outside treeClear still stands: inside the lane itself its trunk lets the car through, as a pontoon's does
 const inCrossingCorridor = (x, z) => FUTURE.on && crossingNear(x, z, 2);
 function futureCrossings() {

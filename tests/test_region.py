@@ -105,6 +105,7 @@ def test_ehrendingen_has_its_osm_woods(server):
         on_road = page.evaluate("() => window.__mm.treesOnRoad()")
         b.close()
     assert f["polys"] == len(forests), f
+    assert f["cleared"] == 0, f  # #2550: the planned Rhine crossings are Hochrhein's; none of Ehrendingen's trees gives way to one
     assert f["trees"] > 5000 and f["solid"] == f["trees"] and f["thinned"] == 0, f
     assert on_road == 0
 
