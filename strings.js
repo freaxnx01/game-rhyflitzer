@@ -427,6 +427,19 @@ const en = {
   hudOn: 'HUD shown',
   monoOn: 'Black and white · Ctrl+B for colour',   // #530
   monoOff: 'Colour',   // #530
+  menuMono: 'Black and white',   // #2562
+  tmAuto: 'Autopilot',   // #2562: short phone-menu labels, the desktop texts (key hints included) stay in keyAuto ...
+  tmNavi: 'Navigation',
+  tmHeli: 'Helicopter: take off · land',
+  tmPontoon: 'Pontoon bridge',
+  tmBounds: 'Municipal borders on · off',
+  tmBorders: 'National borders on · off',
+  tmPhoto: 'Save photo',
+  tmMute: 'Sound off · on',
+  tmWireframe: 'Wireframe',
+  tmRecord: 'Record: start · stop',
+  menuStateOn: 'on',
+  menuStateOff: 'off',
   keyMono: 'black and white like an old photo, and back',   // #530
   wireOn: 'Wireframe: everything is triangles · Ctrl+G for the normal view',   // #2438
   wireOff: 'Normal view',
@@ -1663,6 +1676,19 @@ const de = {
   hudOn: 'HUD eingeblendet',
   monoOn: 'Schwarzweiss · Ctrl+B für Farbe',   // #530
   monoOff: 'Farbe',   // #530
+  menuMono: 'Schwarzweiss',   // #2562
+  tmAuto: 'Autopilot',   // #2562
+  tmNavi: 'Navi',
+  tmHeli: 'Helikopter: abheben · landen',
+  tmPontoon: 'Pontonbrücke',
+  tmBounds: 'Gemeindegrenzen ein · aus',
+  tmBorders: 'Landesgrenzen ein · aus',
+  tmPhoto: 'Foto speichern',
+  tmMute: 'Ton aus · an',
+  tmWireframe: 'Drahtgitter',
+  tmRecord: 'Aufnahme: starten · stoppen',
+  menuStateOn: 'an',
+  menuStateOff: 'aus',
   keyMono: 'Schwarzweiss wie ein altes Foto, und zurück',   // #530
   wireOn: 'Drahtgitter: alles besteht aus Dreiecken · Ctrl+G für die normale Ansicht',   // #2438
   wireOff: 'Normale Ansicht',
