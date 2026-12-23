@@ -254,16 +254,38 @@ export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null,
   return out.map(({ id, road, hw, side, pts, free }) => ({ id, road, hw, side, pts, free }));
 }
 
-const WALL_LINES = new WeakMap();
+const LINES = new WeakMap();
+
+// The three lines a cutting is drawn and cut along, mitred at the bends so neighbouring steps share their corners: `far` the far
+// carriageway edge, `wall` the foot of the wall, `rim` the back of its coping.
+function linesOf(cutting) {
+  let lines = LINES.get(cutting);
+  if (!lines) {
+    const centre = cutting.pts.map(([x, z]) => [x, z]);
+    const line = (lat) => offsetPolyline(centre, cutting.side * lat);
+    const wall = cutting.hw + CUTTING.kerb;
+    lines = { far: line(-cutting.hw), wall: line(wall), rim: line(wall + CUTTING.copingDepth) };
+    LINES.set(cutting, lines);
+  }
+  return lines;
+}
 
 /** The foot of the wall at sample `k` of a cutting: its centre line offset by `side * (hw + kerb)`, mitred at the bends. */
-export function wallPoint(cutting, k) {
-  let line = WALL_LINES.get(cutting);
-  if (!line) {
-    line = offsetPolyline(cutting.pts.map(([x, z]) => [x, z]), cutting.side * (cutting.hw + CUTTING.kerb));
-    WALL_LINES.set(cutting, line);
-  }
-  return line[k];
+export const wallPoint = (cutting, k) => linesOf(cutting).wall[k];
+
+// Twice the signed area of the plan triangle (a, b, c).
+const turnOf = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+// The outline of a step in plan. On the inside of a bend tighter than the corridor is wide the mitred quad folds over itself (its
+// floor would face down): that step keeps its own square ends, which overlap the neighbour's there.
+function outlineOf({ cutting, k, ax, az, bx, bz, nx, nz }) {
+  const { far, wall, rim } = linesOf(cutting);
+  const folds = Math.min(turnOf(far[k], far[k + 1], wall[k + 1]) * cutting.side, turnOf(far[k], wall[k + 1], wall[k]) * cutting.side) <= 1e-6;
+  if (!folds) return { farA: far[k], farB: far[k + 1], footA: wall[k], footB: wall[k + 1], rimA: rim[k], rimB: rim[k + 1] };
+  const [atA, atB] = [(lat) => [ax + nx * lat, az + nz * lat], (lat) => [bx + nx * lat, bz + nz * lat]];
+  const foot = cutting.hw + CUTTING.kerb;
+  return { farA: atA(-cutting.hw), farB: atB(-cutting.hw), footA: atA(foot), footB: atB(foot),
+    rimA: atA(foot + CUTTING.copingDepth), rimB: atB(foot + CUTTING.copingDepth) };
 }
 
 // One sample step of a cutting, from sample k to k + 1: the centre line piece, the unit normal towards the wall, the foot of
@@ -275,6 +297,7 @@ function stepOf(cutting, k) {
   const nx = (cutting.side * -(bz - az)) / length;
   const nz = (cutting.side * (bx - ax)) / length;
   return { cutting, k, ax, az, bx, bz, nx, nz, length, floorA, floorB, topA, topB,
+    ...outlineOf({ cutting, k, ax, az, bx, bz, nx, nz }),
     wallA: wallPoint(cutting, k), wallB: wallPoint(cutting, k + 1),
     wall: Math.max(topA - floorA, topB - floorB) };
 }
@@ -298,21 +321,25 @@ function hitOn(step, x, z) {
   };
 }
 
+// Where (x, z) lies in the wedge at the joint of a step and the next one -- past the end of the one, before the start of the other,
+// on the outside of the bend -- as a hit at the shared sample; null anywhere else.
+function hitAtJoint(step, next, x, z) {
+  if (!next) return null;
+  const [dx, dz] = [x - step.bx, z - step.bz];
+  if (dx * (step.bx - step.ax) + dz * (step.bz - step.az) <= 0) return null;
+  if (dx * (next.bx - next.ax) + dz * (next.bz - next.az) >= 0) return null;
+  const [one, other] = [dx * step.nx + dz * step.nz, dx * next.nx + dz * next.nz];
+  return { step, u: 1, lat: Math.abs(one) > Math.abs(other) ? one : other, floor: step.floorB, top: step.topB };
+}
+
 // The collision ring of a step: CUTTING.ring thick, behind the wall, so the car stops at the wall instead of climbing the bank.
 const wallRing = (step) => [step.wallA, step.wallB,
   [step.wallB[0] + step.nx * CUTTING.ring, step.wallB[1] + step.nz * CUTTING.ring],
   [step.wallA[0] + step.nx * CUTTING.ring, step.wallA[1] + step.nz * CUTTING.ring]];
 
 // The corridor of a step as two triangles: the ground between the far carriageway edge and the wall line is cut away there.
-function corridorShapes(step) {
-  const { cutting } = step;
-  const at = (end, lat) => [end === 0 ? step.ax + step.nx * lat : step.bx + step.nx * lat,
-    end === 0 ? step.az + step.nz * lat : step.bz + step.nz * lat];
-  const innerA = at(0, -cutting.hw);
-  const innerB = at(1, -cutting.hw);
-  const outerA = at(0, cutting.hw + CUTTING.kerb);
-  const outerB = at(1, cutting.hw + CUTTING.kerb);
-  return [{ ring: [innerA, innerB, outerB], drops: dropsAlways }, { ring: [innerA, outerB, outerA], drops: dropsAlways }];
+function corridorShapes({ farA, farB, footA, footB }) {
+  return [{ ring: [farA, farB, footB], drops: dropsAlways }, { ring: [farA, footB, footA], drops: dropsAlways }];
 }
 
 const dropsAlways = () => true;
@@ -365,12 +392,14 @@ export function createCuttingIndex(cuttings = []) {
     gridAdd(wallGrid, ...ringBox(ring), ring);
   }
 
+  const nextOf = new Map(steps.map((step, i) => [step, steps[i + 1]?.cutting === step.cutting ? steps[i + 1] : null]));
+
   const hitsAt = (x, z) => {
     const here = stepCells.get(cellKey(x, z));
     if (!here) return NOTHING;
     const out = [];
     for (const step of here) {
-      const hit = hitOn(step, x, z);
+      const hit = hitOn(step, x, z) ?? hitAtJoint(step, nextOf.get(step), x, z);
       if (hit) out.push(hit);
     }
     return out;
