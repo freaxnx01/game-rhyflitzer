@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WIRE, isWireKey, drawsTriangles, createWireView } from '../wireframe.js';
+import { commandEventInit } from '../helpfilter.js';
+import { translate } from '../strings.js';
 
 const mat = (o = {}) => ({ visible: true, opacity: 1, depthTest: true, fog: true, ...o });
 const mesh = (material) => ({ isMesh: true, material });
@@ -68,4 +70,15 @@ test('wireView_Off_RemovesItsHooks', () => {
 
 test('WIRE_FogIsShortAndOrdered', () => {
   assert.ok(WIRE.near > 0 && WIRE.far > WIRE.near && WIRE.far <= 1000);
+});
+
+test('wireframeMenuCommand_IsTheWireKey', () => {
+  assert.equal(isWireKey(commandEventInit('ctrl+KeyG')), true);
+});
+
+test('wireframeStrings_BothLanguages_OnNamesTheKey', () => {
+  for (const lang of ['en', 'de']) {
+    for (const k of ['wireOn', 'wireOff', 'keyWireframe']) assert.notEqual(translate(lang, k), k, `${lang}.${k}`);
+    assert.match(translate(lang, 'wireOn'), /Ctrl\+G/);
+  }
 });
