@@ -1,12 +1,16 @@
-"""#2458: one client process per shared GPU browser. The lease itself is Linux-only (the shared browsers' clients run there)."""
+"""#2458: one client process per shared GPU browser. The lease itself is Linux-only (the shared browsers' clients run
+there) -- skipped per test, not with a module-level importorskip: the CI shards request every test as an explicit node
+id, and a module that skips during collection leaves those ids without a collector (a red shard)."""
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
 
+import gpu_lease
 import pytest
 
-pytest.importorskip("fcntl")
-import gpu_lease  # noqa: E402
+pytestmark = pytest.mark.skipif(importlib.util.find_spec("fcntl") is None,
+                               reason="the lease is an flock: Linux only, where the shared browsers' clients run")
 
 URL = "http://gpu:9223"
 
