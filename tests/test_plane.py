@@ -553,6 +553,28 @@ def test_a_held_pull_loops_and_a_held_bank_key_rolls_the_cub(server):
 
 
 @needs_world
+def test_releasing_the_bank_key_upside_down_keeps_the_cub_inverted(server):
+    """#2580: → let go on its back stays there, ↓ then lowers the nose, → again rolls it upright."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=300, v=45, throttle=0.8)
+        plane_sim(page, 2.9, ["ArrowRight"])           # about 173° of roll
+        inverted = plane_sim(page, 5)
+        pulled = plane_sim(page, 0.5, ["ArrowDown"])
+        plane_sim(page, 1.3, ["ArrowRight"])
+        upright = plane_sim(page, 5)
+        b.close()
+    assert abs(abs(inverted["roll"]) - math.pi) < 0.1, inverted
+    assert inverted["ground"] is False and inverted["agl"] > 200, inverted
+    assert pulled["pitch"] < inverted["pitch"] - 0.2, pulled
+    assert abs(upright["roll"]) < 0.1, upright
+    assert errors == []
+
+
+@needs_world
 def test_a_bank_key_leaves_a_loop(server):
     """#2374 (replaces #2339's roll inside the loop): left/right during a loop ends it and banks the Cub that way."""
     errors = []

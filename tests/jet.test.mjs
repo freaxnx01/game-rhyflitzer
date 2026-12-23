@@ -151,3 +151,14 @@ test('gearDown_BetweenDownAndUp_KeepsItsState', () => {
   assert.equal(gearDown(false, false, 12), false);
 });
 test('GEAR_Hysteresis_15Up10Down', () => { assert.deepEqual(GEAR, { up: 15, down: 10 }); });
+
+test('JET: a bank key released upside down stays inverted, a pull there lowers the nose (#2580)', () => {
+  assert.equal(JET.invertedBand, PLANE.invertedBand);
+  let s = { x: 0, z: 0, y: 400, th: 0, v: 100, vy: 0, pitch: JET.trim, roll: 0, throttle: 0.6, ground: false, stalled: false };
+  const fly = (input, secs) => { for (let i = 0; i < Math.round(secs * 60); i++) s = stepPlane(s, input, DT, 0, JET); };
+  fly({ throttle: 0, bank: 1, pitch: 0 }, 2.9);
+  fly({ throttle: 0, bank: 0, pitch: 0 }, 6);
+  assert.ok(s.inverted && Math.PI - Math.abs(s.roll) < 0.05, `on its back: ${s.roll}`);
+  fly({ throttle: 0, bank: 0, pitch: 1 }, 0.5);
+  assert.ok(s.inverted && s.pitch < JET.trim - 0.3, `towards the ground: ${s.pitch}`);
+});
