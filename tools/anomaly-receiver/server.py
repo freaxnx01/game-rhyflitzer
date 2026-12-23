@@ -5,7 +5,7 @@ Contract (see the PoC README and docs/superpowers/specs/2026-12-21-zuerich-anoma
 
 - ``POST /report`` with ``Content-Type: application/json`` and one envelope ``{"stem": ..., "png": <base64>,
   "report": {...}}``: a set is stored whole or not at all. Checks in order: bearer token 401, content type 415,
-  body at most 8 MiB 413, the stem's shape, the PNG (base64, magic bytes, at most 6 MiB), the report sheet
+  body at most 8 MiB 413 (from Content-Length, before any read), the stem's shape, the PNG (base64, magic bytes, at most 6 MiB), the report sheet
   (kind/schema, finite position, the camera/look/tile/build objects, repro and savedAt strings, at most 64 KiB)
   400 with the reason, a stem already stored 409. Success: ``<stem>.png`` and ``<stem>.json`` in the storage
   dir, written through a temp file and a rename, answered with 201 ``{"stem": ...}``.
@@ -29,10 +29,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-STEM_RE = re.compile(r"anomalie-zuerich-\d{8}-\d{6}")
+STEM_RE = re.compile(r"anomalie-zuerich-[0-9]{8}-[0-9]{6}")   # ASCII digits only: \d would match other scripts' digits
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 BODY_LIMIT = 8 * 1024 * 1024       # the whole JSON envelope, base64 PNG included
-DRAIN_LIMIT = 32 * 1024 * 1024     # a body over this is not even read: answered 413 and the connection closed
 PNG_LIMIT = 6 * 1024 * 1024        # the decoded PNG
 REPORT_LIMIT = 64 * 1024          # the report sheet, re-serialized
 DEFAULT_HTTPS_ORIGINS = ("rhyflitzer.ch", "github.freaxnx01.ch")
@@ -168,14 +167,14 @@ class AnomalyHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             return self._refuse(400, "bad Content-Length")
-        if length > DRAIN_LIMIT:
+        if length < 0:
+            return self._refuse(400, "bad Content-Length")
+        if length > BODY_LIMIT:   # decided from the header alone: not one body byte is read
             return self._refuse(413, "body too large")
         body = self.rfile.read(length) if length > 0 else b""
-        if length > BODY_LIMIT:
-            return self._json(413, {"error": "body too large"})
         try:
             envelope = json.loads(body)
-        except ValueError:
+        except (ValueError, RecursionError):
             return self._json(400, {"error": "not JSON"})
         if not isinstance(envelope, dict):
             return self._json(400, {"error": "not an object"})

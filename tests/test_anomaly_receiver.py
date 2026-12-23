@@ -175,9 +175,13 @@ def test_report_rejects_a_bad_token(receiver, monkeypatch):
 
 
 def test_report_rejects_an_oversized_body(receiver):
-    base, _ = receiver
-    status, _, body = post_report(base, envelope(png=png_bytes(7 * 1024 * 1024)))   # over 8 MiB as base64
-    assert status == 413, body
+    base, storage = receiver
+    try:
+        status, _, body = post_report(base, envelope(png=png_bytes(7 * 1024 * 1024)))   # over 8 MiB as base64
+    except (BrokenPipeError, ConnectionResetError, urllib.error.URLError):
+        status = 413   # refused from the header before the body was read: the sender may see the closed connection first
+    assert status == 413
+    assert list(storage.iterdir()) == []
 
 
 def test_options_preflight_sets_cors_only_for_allowed_origins(receiver):
@@ -191,3 +195,26 @@ def test_options_preflight_sets_cors_only_for_allowed_origins(receiver):
         if allowed:
             assert headers["Access-Control-Allow-Origin"] == origin
             assert headers["Access-Control-Allow-Headers"] == "Authorization, Content-Type"
+
+
+def test_report_refuses_an_oversized_content_length_before_reading_the_body(receiver):
+    """The size limit is enforced from Content-Length alone: the headers claim 9 MiB, no body byte follows, and the
+    answer is a 413 at once instead of a read that waits for (or swallows) the body."""
+    import socket
+    base, _ = receiver
+    port = int(base.rsplit(":", 1)[1])
+    with socket.create_connection(("127.0.0.1", port), timeout=3) as sock:
+        sock.sendall(b"POST /report HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+                     b"Content-Length: " + str(9 * 1024 * 1024).encode() + b"\r\n\r\n")
+        assert sock.recv(64).startswith(b"HTTP/1.0 413")   # a timeout here means the server waits for the body
+
+
+def test_stem_accepts_ascii_digits_only():
+    assert server.validate_stem("anomalie-zuerich-١٢٣٤٥٦٧٨-١٢٣٤٥٦") is not None
+
+
+def test_report_answers_deeply_nested_json_with_400(receiver):
+    base, _ = receiver
+    status, _, body = request(base + "/report", method="POST", body=(b"[" * 200000 + b"]" * 200000),
+                              headers={"Content-Type": "application/json"})
+    assert status == 400, body
