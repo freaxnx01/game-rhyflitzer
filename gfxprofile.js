@@ -26,6 +26,13 @@ export function pickProfile({ query, stored, loadingLeft, ua, platform, maxTouch
   return { profile: 'full', reason: 'default' };
 }
 
+// #2435: may the hint offer the full profile? Only on iOS, where light is a guess (Safari does not tell the memory), and
+// only while the player has not chosen. The reason alone is not enough: 'device' is also a low-memory Android tablet.
+export function offerFull({ reason, stored, ua, platform, maxTouchPoints }) {
+  if (reason !== 'device' || stored === 'light' || stored === 'full') return false;
+  return isIos({ ua, platform, maxTouchPoints });
+}
+
 // #2200: ?px=0.75 renders at that pixel ratio instead of the profile's -- a measurement switch for the Tab A8, to tell a
 // fill-rate bound frame from the rest; 0.25..2, anything else is ignored
 export function pixelOverride(query) {

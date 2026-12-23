@@ -122,7 +122,7 @@ import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, co
 import { MODES, lastModeFrom, startModeFrom, modeTextKey, timeTravelShown, hasCheckpoints, editionText, worldsKeyAction, bestKeyFor } from './startscreen.js';
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
-import { pickProfile, profileSettings, pixelOverride, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
+import { pickProfile, offerFull, profileSettings, pixelOverride, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile; #2435: offerFull for the iOS hint
 import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';   // #2200: the world's data files, all requested at once
 import { thinList, keepAt, THIN_SALT } from './thin.js';   // #2203: deterministic position-hash thinning for the light profile
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
@@ -6113,7 +6113,7 @@ function setHintsOn(on) { HINTS_S.on = on; try { localStorage.setItem(HINTS_ON_K
 function resetHints() { HINTS_S.store = {}; HINTS_S.reset = true; try { localStorage.removeItem(HINTS_KEY); } catch (e) { } }
 // #1093 part b: the card. hint = what is up, t = how long it has been up, sess = what this visit has seen, near = the
 // spots in reach (recomputed every 0.25 s, like the HUD's water and road names).
-const HINT_CARD = { hint: null, t: 0, sess: newHintSession(), near: [], nearT: 0 };
+const HINT_CARD = { hint: null, t: 0, sess: newHintSession(), near: [], nearT: 0, offerFull: false };
 // the card never sits over a dialog, the pause menu, the full map or the start screen; #result rides inside #overlay
 function hintsBlocked() {
   return PAUSE.on || !$('overlay').hidden || R.state === 'ready' || CARSEL.on || SETTINGS.on || WORLDS.on || ABOUT.on
@@ -6135,10 +6135,12 @@ const HINT_SPOTS = {
   freight: () => !$('freightpad').hidden,
 };
 const hintNear = () => Object.keys(HINT_SPOTS).filter(id => HINT_SPOTS[id]());
-const hintCtx = () => ({ mode: R.mode, multiplayer: !!NET.session, racing: !!NET.race, coarse: TUT_COARSE,   /* #1280: a session shows its own hints (the flare), a race inside it none */ region: REGION.generated ? null : REGION.id, hideoutFound: !!HIDE?.found, near: HINT_CARD.near, playTime: HINTS_S.play });
+// #2435: GFX.reason stays what it was at page load, so the stored choice is read live
+const fullOffered = () => offerFull({ reason: GFX.reason, stored: gfxChoice(), ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints });
+const hintCtx = () => ({ mode: R.mode, multiplayer: !!NET.session, racing: !!NET.race, coarse: TUT_COARSE,   /* #1280: a session shows its own hints (the flare), a race inside it none */ region: REGION.generated ? null : REGION.id, hideoutFound: !!HIDE?.found, near: HINT_CARD.near, playTime: HINTS_S.play, offerFull: HINT_CARD.offerFull });
 function stepHints(dt) {
   const blocked = hintsBlocked();
-  if (HINTS_S.on && HINTS_S.store && performance.now() - HINT_CARD.nearT > 250) { HINT_CARD.nearT = performance.now(); HINT_CARD.near = hintNear(); }
+  if (HINTS_S.on && HINTS_S.store && performance.now() - HINT_CARD.nearT > 250) { HINT_CARD.nearT = performance.now(); HINT_CARD.near = hintNear(); HINT_CARD.offerFull = fullOffered(); }
   HINT_CARD.sess = hintTick(HINT_CARD.sess, dt, { cruising: R.mode === 'cruise' && !NET.race && !blocked, near: HINT_CARD.near });
   if (HINT_CARD.hint) { stepShownHint(dt, blocked); return; }
   if (!HINTS_S.on || blocked) return;
@@ -6173,13 +6175,17 @@ function endHint(how) {
   HINTS_S.store = hintStoreAfter(HINTS_S.store, hint, how); saveHintStore();
   HINT_CARD.sess = hintSessionAfter(HINT_CARD.sess, hint);
 }
+// #2435: a run is paused before Settings opens (as in showAbout), so Back leads to the pause menu. The select is not
+// focused: iOS may open its picker.
+function openGraphicsSettings() { openPause(); openSettings('pause'); $('setgfx').closest('.st-row').scrollIntoView({ block: 'center' }); }
+const HINT_ACTS = { graphics: openGraphicsSettings };
 // the card is gone before the action runs, so it never sits over the dialog its own tap opens
 function tapHint() {
   if (!HINT_CARD.hint) return;
   const act = hintTap(HINT_CARD.hint, TUT_COARSE);
   endHint(act ? 'acted' : 'closed');
   if (!act) return;
-  if (act.via === 'key') pressKey(act.cmd); else document.querySelector(act.sel).click();
+  if (act.via === 'act') HINT_ACTS[act.act](); else if (act.via === 'key') pressKey(act.cmd); else document.querySelector(act.sel).click();
 }
 function switchHintsOff() { setHintsOn(false); HINT_CARD.hint = null; $('hintcard').hidden = true; renderSettings(); }
 document.getElementById('hintcard').addEventListener('click', tapHint);   // $ is declared further down (TDZ at module load)
@@ -8068,7 +8074,7 @@ $('setshuffle').onclick = () => { RADIO.setShuffle(!RADIO.state().shuffle); rend
 $('setstation').onchange = (e) => { RADIO.setStation(e.target.value); renderSettings(); };
 $('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode, e.target.value); } catch (e2) { } renderSettings(); revertModeText(); if (NET.role === 'H' && NET.lobby) { renderLobby(); netHostBroadcast(); } };   // #1117 #1285
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
-$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); } catch (e2) { } renderSettings(); };   // #2146
+$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); } catch (e2) { } if (HINT_CARD.hint?.id === 'gfxFull') endHint('acted'); renderSettings(); };   // #2146; #2435: the waiting hint has done its job
 $('setgfxreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('gfx'); location.assign(u); };   // #2161: a plain reload keeps a stale ?gfx= override and reproduces the same mismatch forever; dropping it lets the stored choice take effect
 // #2146: the stored graphics choice, or null without one (an unset or junk value) -- the Settings row shows this
 // over the running profile, so a temporary ?gfx= override or a crash's forced light does not look like a choice
