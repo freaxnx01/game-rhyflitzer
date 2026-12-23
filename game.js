@@ -73,7 +73,7 @@ import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
 import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
-import { CARRIER } from './carrier.js';   // #2140: the Rhine aircraft carrier -- pure deck frame, hit boxes, hook and wires
+import { CARRIER, onDeck, deckY, carrierBoxes } from './carrier.js';   // #2140: the Rhine aircraft carrier -- pure deck frame, hit boxes, hook and wires
 import { buildCarrier } from './carriermesh.js';   // #2140: its meshes, built the first time a plane is boarded
 import { FLYERS, gearDown, JET_INSET } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
 import { DIALS, dialLabels, needleAngle } from './speedo.js';   // #2015: the HUD dial's scales
@@ -9807,7 +9807,9 @@ function boardDepot(id) {
 }
 // ---------- #1430: the Super Cub at Flugplatz Schupfart -- board with E on the apron, fly, land; a crash puts it back on its stand ----------
 // P is the plane while boarded (map, compass, speedometer follow); the car stays where it was parked, PLANE.car is that pose
-function planeGround(x, z) { return WV.skyGroundAt(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
+// #2140: the carrier is in the world only while a plane is flown, and never in 1952 or the future
+function carrierActive() { return !!PLANE.carrier && PLANE.on && !ERA.on && !FUTURE.on; }
+function planeGround(x, z) { return carrierActive() && onDeck(x, z) ? deckY(CARRIER.water) : WV.skyGroundAt(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
 // #1677: the strip is the style's own grass (map and colour as the terrain), its vertex shades make it the mown, lighter lane pattern
 function runwayMaterial() {
   const m = STYLES[styleKey].mat('grass'), mx = (RUNWAY.a[0] + RUNWAY.b[0]) / 2, mz = (RUNWAY.a[1] + RUNWAY.b[1]) / 2;
@@ -9968,7 +9970,7 @@ function seatInPlane(kind) {
   if (FOOT.on) endFoot();
   if (kind === 'venom' && !PLANE.groups.venom) ERA.group.add(PLANE.groups.venom = buildVenomJet());   // #530: not there in 1952, like the display one
   if (!PLANE.carrier) ERA.group.add(PLANE.carrier = buildCarrier(CARRIER.water));   // #2140: the carrier comes with the first plane, and goes with 1952 like the planes
-  PLANE.carrier.visible = true;
+  PLANE.carrier.visible = !ERA.on && !FUTURE.on;
   PLANE.kind = kind; PLANE.group = PLANE.groups[kind]; PLANE.group.visible = true;
   stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; planeToStand();   // #1948: the plane's nitro is endless — no tank to fill
   if (R.state === 'racing' || R.state === 'armed') R.planed = true;
@@ -9978,6 +9980,7 @@ function seatInPlane(kind) {
 function endPlane() {
   if (!PLANE.on) return;
   showCockpit(PLANE.group, false); camera.up.set(0, 1, 0); setCameraNear(CAM_NEAR.out);   // #1676: the Cub whole again and the horizon level, whatever view was on; #1866: the near plane back out
+  if (PLANE.carrier) PLANE.carrier.visible = false;   // #2140: the carrier leaves with the plane
   const c = PLANE.car; PLANE.on = false; PLANE.car = null; PLANE.cam = null;
   PLANE.boost = false; showPlaneFlame(false);   // #1867: no flame on the parked Cub, whatever N was doing
   if (PLANE.kind !== 'cub') PLANE.group.visible = false;   // #1946: the flying twin goes out of sight; the display Venom never left its mount
@@ -10016,7 +10019,7 @@ function stepPlaneMode(dt) {
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
     // #1868: the strip, or any road wide enough for the heading the plane came down with
-    PLANE.last = touchdown(s, onStrip(s.x, s.z, cfg) || !!onRoad(WV.roadSegmentsNear(s.x, s.z, ROAD_LAND.reach), s.x, s.z, s.th), cfg);
+    PLANE.last = touchdown(s, onStrip(s.x, s.z, cfg) || !!onRoad(WV.roadSegmentsNear(s.x, s.z, ROAD_LAND.reach), s.x, s.z, s.th) || (carrierActive() && onDeck(s.x, s.z)), cfg);   // #2140: the deck is a strip too
     if (PLANE.last === 'crash') { planeCrash(); return; }
     if (PLANE.last === 'hard') toast(tr('planeHard'));   // #2139: the Cub's good landing says something, the Venom keeps the old toast
     else if (PLANE.kind === 'cub') say('cubLanding') || toast(tr('planeLanded'));
@@ -10027,7 +10030,7 @@ function stepPlaneMode(dt) {
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
   if (airBefore < PLANE_HOP && PLANE.airT >= PLANE_HOP) say(PLANE.kind === 'venom' ? 'venomTakeoff' : 'cubTakeoff');   // #2139
   PLANE.hitT = Math.max(0, PLANE.hitT - dt);
-  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders], s.x, s.z, s.y, cfg);
+  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders, ...(carrierActive() ? carrierBoxes(CARRIER.water) : [])], s.x, s.z, s.y, cfg);
   if (hit) {
     if (hitOutcome(hit, s.ground) === 'crash') { planeCrash(); return; }
     if (PLANE.hitT === 0) {   // #1868: one hit per cooldown, damage and sound by the car's formula
@@ -10122,9 +10125,9 @@ window.__mm.plane = () => {
 // #2140: the Rhine carrier as the test sees it -- built yet, in sight, its wires and parked jets, and the planks' top as world y
 window.__mm.carrier = () => {
   const g = PLANE.carrier;
-  if (!g) return { built: false, shown: false };
+  if (!g) return { built: false, shown: false, active: false };
   let shown = true; for (let o = g; o && shown; o = o.parent) shown = o.visible;
-  return { built: true, shown, wires: g.userData.wires.length, parked: g.userData.parked.length, deckY: g.position.y + g.userData.deckTop, drawCalls: drawnMeshes(g) };
+  return { built: true, shown, active: carrierActive(), wires: g.userData.wires.length, parked: g.userData.parked.length, deckY: g.position.y + g.userData.deckTop, drawCalls: drawnMeshes(g) };
 };
 // the meshes a subtree really draws: a hidden group hides its children, so counting every visible mesh would count them too
 function drawnMeshes(o) {
