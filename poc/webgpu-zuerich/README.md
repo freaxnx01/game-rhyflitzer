@@ -527,6 +527,8 @@ The page loads `data/` (`./data/`) instead of one world file: a 17 x 13 grid of 
 
 **Road surfaces** (#2442): a tile road record can carry `sf`, the material its OSM way is made of — `0` asphalt, `1` sett, `2` paving, `3` gravel, `4` grass, `5` soil. **Absent means asphalt**: the id is written only when it is not 0, and an untagged way counts as asphalt too. `pipeline/surface_osm.py` patches the ids onto the tiles in place by the road's `origId` and writes the closed paved areas (pedestrian squares, parking, pitches, playgrounds, landuse) to `data/surfaces.json` (format `SFC1`, the bake's OSM prior; the page does not load it). Nothing draws the materials yet (parts 4 and 5 of #2439).
 
+**Ground maps** (#2444): `pipeline/aerial_bake.py` bakes two maps per tile from the SWISSIMAGE aerial photo (© swisstopo) — `data/tiles/<i>_<j>.gc.webp`, the ground colour as the photo shows it with cars, markings, shadows and tree crowns filtered out, and `data/tiles/<i>_<j>.gm.png`, one material id per texel (`0` asphalt, `1` sett, `2` paving, `3` gravel, `4` grass, `5` soil, `255` building, the ids of the road surfaces above). Both are **512 x 512 with their texel centres on the tile box edges** (pitch 500 / 511 m), so two neighbouring tiles carry the same colour on their shared edge and nothing has to be gutter-padded. `data/ground-coarse.webp` is the whole frame at 8 m for the coarse ground. `index.json` then holds `ground: { px, materials }` and `gnd: 1` per tile with maps, and `meta.json` names SWISSIMAGE as a source. The colour comes from the per-pixel median of every survey year the photo has (2019, 2022, 2025 over this frame) that shows the pixel neither in shadow nor under green; where no year does, the brightest one is lifted by the tile's lit/shadow gain. The material comes from OSM where OSM knows it (road ribbons by `sf`, `surfaces.json` areas, park ground, forests) and from the photo elsewhere. The run writes `build/ground-report.json`: per tile the share of ground the light reaches and the confusion matrix of the photo rule against the OSM prior, which is what the thresholds get tuned on. The page does not read the maps yet (part 4 of #2439).
+
 **Measured on the real data** (raw / gzip level 9): tiles/*.json 34.77 MB / 9.08 MB, tiles/*.zth 7.03 MB / 4.90 MB, jump.json 2.42 / 0.60 MB, far.json 1.23 / 0.45 MB, map.json 0.85 / 0.20 MB, global.json 0.62 / 0.16 MB, coarse.zth 0.28 / 0.23 MB, index.json 0.04 / 0.01 MB. Everything except `jump.json` is loaded as needed; the first frame needs only the files near the start.
 
 Tiles within reach of a spot, counted as buildings in the tiles whose box lies within the distance (tiles / buildings):
@@ -575,7 +577,13 @@ node poc/webgpu-zuerich/tools/portals.mjs
 node poc/webgpu-zuerich/tools/cuttings.mjs
 python pipeline/crossings_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/crossings.json
 python pipeline/surface_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/surfaces.json --tiles poc/webgpu-zuerich/data/tiles
+python pipeline/aerial_bake.py tiles --tiles poc/webgpu-zuerich/data/tiles --meta poc/webgpu-zuerich/data/meta.json \
+  --index poc/webgpu-zuerich/data/index.json --surfaces poc/webgpu-zuerich/data/surfaces.json
 ```
+
+The aerial bake reads about 3.2 GB of ranges off `data.geo.admin.ch` and takes 40-90 minutes; it skips tiles whose
+maps are already there, so a stopped run resumes with the same command (`--force` bakes them again, `--ids 8_6 9_6`
+bakes single tiles).
 
 The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
 
