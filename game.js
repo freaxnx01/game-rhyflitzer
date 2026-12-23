@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, seasonFor, isBare } from './trees.js';
+import { SPECIES, treeSpecies, treeParts, treeColour, billShape, billTints, treeHash, lodTier, isBare, SEASONS, SEASON_STORE, seasonChoiceFrom, seasonFromQuery } from './trees.js';
 import { snowFor, snowMix, snowGround, snowTreeHSL, K } from './snow.js';
 import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, gridItems, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, plateEdge, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
@@ -330,9 +330,10 @@ function makeTex(w, h, draw, opts = {}) { const c = document.createElement('canv
 // r: where the speckle comes from -- rr() (the world seed) by default; a local LCG for a texture that must not move the seeded world (#1340)
 function noise(g, w, h, base, amt, n = 1800, r = rr) { g.fillStyle = base; g.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { const v = Math.floor(r(-amt, amt)); g.fillStyle = `rgba(${128 + v},${128 + v},${128 + v},.35)`; g.fillRect(r(0, w), r(0, h), r(2, 8), r(2, 8)); } }
 // #1062/#1302: the season, once at world build -- September to November the deciduous crowns wear autumn colours, December to
-// February they stand bare and the ground is dull. ?season=autumn|winter|green overrides the date, for screenshots. It lives
+// February they stand bare and the ground is dull. ?season=autumn|winter|green overrides for screenshots, then the stored
+// Settings choice (#2581, mm.season via trees.js seasonChoiceFrom) wins, else the date decides (seasonFor). It lives
 // above the texture build: the winter tree texture and atlas (below TEX.tree) are drawn only when it is winter.
-const SEASON = (() => { const q = new URLSearchParams(location.search).get('season'); return q === 'autumn' || q === 'winter' || q === 'green' ? q : seasonFor(new Date()); })();
+const SEASON = seasonFromQuery(location.search, new Date(), (() => { try { return localStorage.getItem(SEASON_STORE); } catch (e) { return null; } })());
 // #1318: snow on a minority of winter days, decided once here beside SEASON. ?snow=1|0 forces it in any season;
 // an explicit ?season= (test/screenshot pages) blocks the auto hash so those pages stay reproducible.
 const SNOW = (() => { const q = new URLSearchParams(location.search); return snowFor(new Date(), SEASON, { seasonForced: q.has('season'), snow: q.get('snow') }); })();
@@ -8211,6 +8212,9 @@ function renderSettings() {
   const sc = $('setcourse'); sc.replaceChildren(new Option(tr('setCourseTurn'), 'turn'), new Option(tr('setCourseRandom'), 'random')); sc.value = courseMode();   // #1117
   const sg = $('setgfx'), gfxVal = gfxChoice() ?? GFX.profile; sg.replaceChildren(new Option(tr('setGfxFull'), 'full'), new Option(tr('setGfxLight'), 'light')); sg.value = gfxVal;
   $('setgfxcap').textContent = tr('setGfxCap'); $('setgfxreload').hidden = gfxVal === GFX.profile;   // #2146: a changed choice needs a reload to take effect
+  const sn = $('setseason'), seasonVal = seasonChoice();   // #2581: the stored choice, 'auto' without one -- shown even while ?season= overrides the world
+  sn.replaceChildren(new Option(tr('setSeasonAuto'), 'auto'), ...SEASONS.map((s) => new Option(tr(SEASON_LABEL[s]), s))); sn.value = seasonVal;
+  $('setseasonreload').hidden = seasonFromQuery('', new Date(), seasonVal) === SEASON;   // #2581: the world would change with this choice -- it applies after a reload
 }
 function openSettings(from) { SETTINGS.on = true; SETTINGS.from = from; for (const k in keys) keys[k] = false; closeHelp(); $(from === 'pause' ? 'pause' : 'overlay').hidden = true; $('settings').hidden = false; renderSettings(); $('settingsback').focus(); }
 function closeSettings() { if (!SETTINGS.on) return; SETTINGS.on = false; $('settings').hidden = true; const back = SETTINGS.from === 'pause'; $(back ? 'pause' : 'overlay').hidden = false; $(back ? 'pausesettings' : 'settingsbtn').focus(); }
@@ -8229,9 +8233,14 @@ $('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode,
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
 $('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); } catch (e2) { } renderSettings(); };   // #2146
 $('setgfxreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('gfx'); location.assign(u); };   // #2161: a plain reload keeps a stale ?gfx= override and reproduces the same mismatch forever; dropping it lets the stored choice take effect
+$('setseason').onchange = (e) => { try { localStorage.setItem(SEASON_STORE, e.target.value); } catch (e2) { } renderSettings(); };   // #2581
+$('setseasonreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('season'); u.searchParams.delete('snow'); location.assign(u); };   // #2581: drop the link's season and snow too, else a stale ?season= or ?snow=1 keeps overriding the stored choice after the reload
 // #2146: the stored graphics choice, or null without one (an unset or junk value) -- the Settings row shows this
 // over the running profile, so a temporary ?gfx= override or a crash's forced light does not look like a choice
 function gfxChoice() { let v = null; try { v = localStorage.getItem(GFX_STORE.choice); } catch (e) { } return v === 'light' || v === 'full' ? v : null; }
+// #2581: the stored season choice, 'auto' without one (an unset or junk value) -- the Settings row shows this, not the running season
+function seasonChoice() { let v = null; try { v = localStorage.getItem(SEASON_STORE); } catch (e) { } return seasonChoiceFrom(v); }
+const SEASON_LABEL = { green: 'setSeasonGreen', autumn: 'setSeasonAutumn', winter: 'setSeasonWinter' };   // #2581: "Summer" is the season 'green'
 window.__mm.settings = () => ({ open: SETTINGS.on, from: SETTINGS.from, sound: SFX.sound(), music: (({ on, menuOn, vol, shuffle }) => ({ on, menuOn, vol, shuffle }))(RADIO.state()), course: courseMode(), gfx: gfxChoice() ?? GFX.profile });
 // #2146: once the world is built, one frame has rendered and the start car is ready or failed, the crash-loop guard's
 // flag is cleared -- a kill before this point is still found as a crash on the next load (A11)

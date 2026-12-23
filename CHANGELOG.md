@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 22:37` In den **Einstellungen** wählst Du jetzt die **Jahreszeit**: Automatisch (nach dem Datum), Sommer, Herbst oder Winter. Dein Gerät merkt sich die Wahl; sie gilt nach dem Neuladen.
+  - en: **Settings** now let you choose the **season**: Automatic (by date), Summer, Autumn or Winter. Your device remembers the choice; it applies after a reload.
 - `2026-12-23 21:27` Im **Lieferdienst** gehen Bestellungen jetzt auch an **Kirchen** und **Kapellen**, etwa die Kirche Bruder Klaus in Stein oder die Fridolinskapelle in Sisseln.
   - en: In the **delivery job** orders now also go to **churches** and **chapels**, such as the Bruder Klaus church in Stein or the Fridolinskapelle in Sisseln.
 - `2026-12-23 18:39` Das **Regionsschild** im Hauptmenü erscheint erst, wenn es gefüllt ist, und blendet dann weich ein, statt beim Laden als leerer Platzhalter zu stehen.

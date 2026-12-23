@@ -1273,6 +1273,11 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <select id="setgfx" class="btn small" aria-labelledby="setgfxlabel"></select>
         <button id="setgfxreload" class="btn small" type="button" data-i18n="setGfxReload" hidden>Reload now</button>
         <p id="setgfxcap" class="st-cap"></p></div>
+      <!-- #2581: the season, decided once at the world build (trees.js seasonFromQuery), so a change needs a reload -->
+      <div class="st-row"><span class="st-label" id="setseasonlabel" data-i18n="setSeason">Season</span>
+        <select id="setseason" class="btn small" aria-labelledby="setseasonlabel"></select>
+        <button id="setseasonreload" class="btn small" type="button" data-i18n="setGfxReload" hidden>Reload now</button>
+        <p class="st-cap" data-i18n="setSeasonCap">automatic: follows the date · applies after a reload</p></div>
     </section>
     <!-- #1117: the race course -- the five courses in turn, or a random one -->
     <section class="st-sec"><h2 data-i18n="setRace">Race</h2>

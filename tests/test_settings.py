@@ -7,7 +7,7 @@ ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-
 READY = "() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent"
 
 
-def boot(p, server, locale="en-US", viewport=(1280, 720), args=ARGS):
+def boot(p, server, locale="en-US", viewport=(1280, 720), args=ARGS, query=""):
     b = p.chromium.launch(args=args)
     ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, locale=locale)
     page = ctx.new_page()
@@ -15,7 +15,7 @@ def boot(p, server, locale="en-US", viewport=(1280, 720), args=ARGS):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
     page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
-    page.goto(f"{server}/index.html")
+    page.goto(f"{server}/index.html{query}")
     page.wait_for_function(READY, timeout=240000)
     return b, page, errors
 
@@ -257,4 +257,36 @@ def test_opens_from_the_pause_menu_and_back_returns_there(server):
     assert opened["caption"] == "Car radio", opened                  # in a run the Music row is the car radio
     assert opened["settings"]["music"]["on"] is True, opened
     assert after == {"settings": False, "pauseShown": True, "paused": True, "focus": "pausesettings"}, after   # Esc goes back, it does not resume
+    assert errors == []
+
+
+def test_season_choice_applies_after_the_reload(server):
+    """#2581: the season row. ?season=winter pins the first world, so the test does not depend on today's date."""
+    row = """() => ({ value: document.getElementById('setseason').value,
+      labels: [...document.querySelectorAll('#setseason option')].map(o => o.textContent),
+      reload: !document.getElementById('setseasonreload').hidden, stored: localStorage.getItem('mm.season') })"""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server, query="?season=winter&snow=1&advent=0")
+        page.click("#settingsbtn")
+        first = page.evaluate(row)
+        page.select_option("#setseason", "winter")
+        same = page.evaluate(row)
+        page.select_option("#setseason", "green")
+        changed = page.evaluate(row)
+        page.evaluate("() => window.ggSetLang('de')")
+        german = page.evaluate(row)
+        page.click("#setseasonreload")
+        page.wait_for_function("() => window.__mm && window.__mm.season === 'green'", timeout=240000)   # the old page says winter
+        page.wait_for_function(READY, timeout=240000)
+        after = page.evaluate("() => ({ snow: window.__mm.snow, search: location.search })")
+        page.click("#settingsbtn")
+        kept = page.evaluate(row)
+        b.close()
+    assert first["value"] == "auto" and first["stored"] is None, first
+    assert first["labels"] == ["Automatic", "Summer", "Autumn", "Winter"], first
+    assert same["stored"] == "winter" and same["reload"] is False, same      # winter is what is running
+    assert changed["stored"] == "green" and changed["reload"] is True, changed
+    assert german["value"] == "green" and german["labels"] == ["Automatisch", "Sommer", "Herbst", "Winter"], german
+    assert after == {"snow": False, "search": "?advent=0"}, after            # the old link's season and snow are gone
+    assert kept["value"] == "green" and kept["reload"] is False, kept
     assert errors == []
