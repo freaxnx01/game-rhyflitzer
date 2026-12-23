@@ -284,6 +284,10 @@ and a concrete wall with a 0.35 m coping stands on the wall line (`cuttings` til
 portals' concrete). The road ribbon and its lamps lie on the cutting floor, the car's ground in the corridor is the floor and on
 the bench the top, and a wall is a collision ring, so the car cannot climb the bank; a bridge deck over a cutting still wins.
 
+The hole, the floor and the wall share **one outline, mitred at the bends** (#2391), so nothing is open where two samples meet; a step
+in a bend tighter than the corridor is wide keeps its square ends. The grid points inside the corridor count as lifted only for the
+ground behind the wall. For the ground across the road they keep their own height (`seatAt`), so the lift does not tilt it.
+
 **`data/cuttings.json` is baked** for the same reason as the portals, from the committed tiles and in seconds:
 `node poc/webgpu-zuerich/tools/cuttings.mjs` after every re-tile (and after re-baking the portals: the bake reads their batter).
 `tests/poc-zuerich-cuttings-data.test.mjs` rebuilds it and turns red when it is stale. Without the file every answer is empty and
