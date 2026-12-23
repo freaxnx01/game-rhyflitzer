@@ -52,8 +52,11 @@ def test_command_search_opens_it_on_the_start_screen_and_in_a_run(server):
         back = page.is_visible("#overlay")
         page.click("#startbtn")
         page.wait_for_function("() => document.querySelector('#overlay').hidden", timeout=T)
-        page.keyboard.press("F1")
-        page.click('#help [data-cmd="action:pedia"]')
+        page.keyboard.press("Control+KeyP")
+        page.wait_for_function("() => !document.getElementById('help').hidden", timeout=T)
+        page.fill("#helpq", "encyclopedia")
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
         run = page.evaluate("() => ({ from: window.__mm.pedia().from, paused: window.__mm.pause().on })")
         b.close()
     assert start["open"] and start["from"] == "start", start
