@@ -15,6 +15,8 @@ older entries written before this rule show unchanged in both languages.
 
 - `2026-12-23 06:01` Zürich fährt jetzt per **Touch**: auf Tablet und Handy lenkt der **Joystick** links, rechts sind Gas ▲ und Bremse ▼, und ↺ stellt das Auto zurück auf die Strasse.
   - en: Zürich can now be driven by **touch**: on tablets and phones the **joystick** on the left steers, gas ▲ and brake ▼ are on the right, and ↺ puts the car back on the road.
+- `2026-12-22 14:31` <kbd>X</kbd> meldet eine **Anomalie**: der Schnappschuss und ein Faktenblatt (Position, LV95/WGS84, Richtung, Tageszeit, Wetter, Kachel, Versionen) gehen an den **Meldedienst** im Homelab — ausserhalb des LANs werden sie als Download gespeichert, die Meldung geht nie verloren. Jede Meldung trägt einen **Repro-Link** (`?at=…`), der Positur und Blick auf jeder Zürich-Seite wiederherstellt.
+  - en: <kbd>X</kbd> reports an **anomaly**: the snapshot and a fact sheet (position, LV95/WGS84, heading, time of day, weather, tile, versions) go to the **report service** in the homelab — outside the LAN they are saved as downloads instead, the report is never lost. Every report carries a **repro link** (`?at=…`) that restores the pose and look on any Zürich page.
 
 ### Fixed
 

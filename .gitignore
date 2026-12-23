@@ -35,3 +35,6 @@ __pycache__/
 # generated at deploy time by the release workflow (#1918), never committed
 release-notes.json
 poc/webgpu-zuerich/release-notes.json
+
+# anomaly receiver (#2419): the token and port live in an untracked .env
+tools/anomaly-receiver/.env

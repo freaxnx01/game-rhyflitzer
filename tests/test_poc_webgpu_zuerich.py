@@ -11,6 +11,7 @@ fallback or software adapter or on a page that rendered through WebGL2.
 A software renderer (SwiftShader, llvmpipe) fails every rendering test at once, so a run never falls back to it silently:
 set PW_CDP_ENDPOINT (GPU browser); there is no software opt-out.
 """
+import base64
 import io
 import json
 import math
@@ -585,6 +586,29 @@ def test_dry_roads_have_no_standing_water_at_golden_hour(poc_page):
     assert errors == []
 
 
+# #2419: a repro pose the car stands on: the Niederdorfstrasse spot of data/index.json, rounded as reproLink rounds it
+# (x and z one decimal, th two -- 106.4,-446.7,-1.59 round-trips through poseFromSearch). An arbitrary point can lie
+# inside a building footprint (100,200 is inside 36916418); a road point nothing pushes the car off stays where ?at= put it.
+AT_LINK_POSE = {"x": 106.4, "z": -446.7, "th": -1.59}
+
+
+@fresh_page
+def test_at_link_restores_pose_and_look(poc_page):
+    """#2419: ?at=<x>,<z>,<th> puts the car at that pose with its heading, and &time / &wet go with it -- the repro link
+    every anomaly report carries."""
+    errors = watch_console_errors(poc_page)
+    pose = AT_LINK_POSE
+    poc_page.goto(poc_page.poc_url + f"?webgl=1&rt=1000&rb=1000&at={pose['x']},{pose['z']},{pose['th']}&time=midnight&wet=1")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
+    state = poc_page.evaluate("window.__poc.state()")
+    position = state["position"]
+    assert abs(position["x"] - pose["x"]) < 2 and abs(position["z"] - pose["z"]) < 2, position
+    assert abs(state["heading"] - pose["th"]) < 0.1, state["heading"]
+    assert state["time"] == "midnight" and state["wet"] is True
+    assert errors == []
+
+
 @pytest.mark.parametrize("key", ["KeyW", "Space"])
 def test_drive_keys_move_the_car(poc_page, key):
     # Wait for the car to arrive, not for a stretch of wall time: the loop clamps dt to 0.05 s and SwiftShader draws
@@ -890,6 +914,100 @@ def test_record_key_records_the_canvas_and_downloads_a_file(poc_page):
     assert poc_page.evaluate("window.__poc.state().recordingsSaved") == 1
     assert poc_page.is_hidden("#rec")
     assert errors == []
+
+
+# #2419: key X reports an anomaly -- a canvas snapshot and a JSON fact sheet -- to the receiver service; the routes below
+# answer it, nothing real is called. A dev receiver on this machine: http on localhost is a service URL the page accepts.
+ANOMALY_SERVICE = "http://localhost:8788"
+ANOMALY_STEM = r"anomalie-zuerich-\d{8}-\d{6}"
+# the label as a plain expression: the waits below wrap it in ONE arrow (`() => (...)`). With a function value here the
+# wait would be `() => () => ...`, which wait_for_function CALLS and -- the inner arrow being truthy -- returns at once.
+ANOMALY_LABEL = "document.querySelector('#spot-label').textContent"
+
+
+@fresh_page
+def test_anomaly_key_posts_to_service(poc_page):
+    """#2419: X POSTs one JSON envelope -- stem, base64 PNG, report -- to <service>/report; the fading label names the
+    stem. Nothing is downloaded."""
+    errors = watch_console_errors(poc_page)
+    posted = []
+
+    def answer(route):
+        posted.append(route.request)
+        route.fulfill(status=201, content_type="application/json", body="{}")
+
+    poc_page.route("**/report", answer)
+    downloads = []
+    poc_page.on("download", lambda d: downloads.append(d.suggested_filename))
+    open_rendered_page(poc_page)
+    poc_page.evaluate("(s) => localStorage.setItem('zuerich-report-service', s)", ANOMALY_SERVICE)
+    poc_page.keyboard.press("KeyX")
+    poc_page.wait_for_function(f"() => ({ANOMALY_LABEL}).includes('Anomalie gemeldet')", timeout=60000)
+    assert len(posted) == 1, len(posted)
+    request = posted[0]
+    assert request.url == f"{ANOMALY_SERVICE}/report", request.url
+    assert request.headers["content-type"] == "application/json"
+    body = json.loads(request.post_data)
+    assert re.fullmatch(ANOMALY_STEM, body["stem"]), body["stem"]
+    from PIL import Image   # as the screenshot test: the PNG must be a drawn frame, not a blank canvas
+    png = base64.b64decode(body["png"])
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 2048
+    image = Image.open(io.BytesIO(png)).convert("RGB")
+    assert image.getcolors(maxcolors=2) is None   # more than one colour: the canvas was drawn
+    report = body["report"]
+    assert report["kind"] == "zuerich-anomaly" and report["schema"] == 1
+    assert "?at=" in report["repro"], report["repro"]
+    assert report["build"]["backend"] in ("webgpu", "webgl2")
+    assert re.search(rf"Anomalie gemeldet: {ANOMALY_STEM}$", poc_page.evaluate(ANOMALY_LABEL))
+    assert downloads == []   # sent, not saved
+    assert errors == []
+
+
+@fresh_page
+def test_anomaly_key_unreachable_falls_back_to_download(poc_page):
+    """#2419: the service unreachable (outside the LAN), the same press saves the pair as two downloads instead and the
+    label says so."""
+    errors = watch_console_errors(poc_page)
+    poc_page.route("**/report", lambda route: route.abort())
+    downloads = []
+    poc_page.on("download", lambda d: downloads.append(d.suggested_filename))
+    open_rendered_page(poc_page)
+    poc_page.evaluate("(s) => localStorage.setItem('zuerich-report-service', s)", ANOMALY_SERVICE)
+    poc_page.keyboard.press("KeyX")
+    poc_page.wait_for_function(f"() => ({ANOMALY_LABEL}).includes('nicht erreichbar')", timeout=60000)
+    assert len(downloads) == 2, downloads
+    names = [n for n in downloads if n.endswith(".png")], [n for n in downloads if n.endswith(".json")]
+    assert len(names[0]) == 1 and len(names[1]) == 1, downloads
+    assert re.fullmatch(ANOMALY_STEM, names[0][0][: -len(".png")]), names[0][0]
+    assert names[1][0][: -len(".json")] == names[0][0][: -len(".png")], downloads   # one set, two files
+    label = poc_page.evaluate(ANOMALY_LABEL)
+    assert "Meldedienst nicht erreichbar, als Download gespeichert: " in label, label
+    assert [e for e in errors if "net::ERR_FAILED" not in e] == [], errors   # the aborted POST is the premise
+
+
+@fresh_page
+def test_anomaly_key_401_asks_token_once(poc_page):
+    """#2419: a 401 asks for the token once (prompt; kept in localStorage, never in the repo), the one retry carries it
+    and is answered with a 201."""
+    errors = watch_console_errors(poc_page)
+    posted = []
+
+    def answer(route):
+        posted.append(route.request)
+        route.fulfill(status=401 if len(posted) == 1 else 201, content_type="application/json", body="{}")
+
+    poc_page.route("**/report", answer)
+    poc_page.on("dialog", lambda dialog: dialog.accept("secret") if dialog.type == "prompt" else dialog.dismiss())
+    open_rendered_page(poc_page)
+    poc_page.evaluate("(s) => localStorage.setItem('zuerich-report-service', s)", ANOMALY_SERVICE)
+    poc_page.keyboard.press("KeyX")
+    poc_page.wait_for_function(f"() => ({ANOMALY_LABEL}).includes('Anomalie gemeldet')", timeout=60000)
+    assert len(posted) == 2, len(posted)   # the one retry, not a loop
+    assert "authorization" not in posted[0].headers   # the first press had no token
+    assert posted[1].headers["authorization"] == "Bearer secret"
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-token')") == "secret"
+    assert re.search(rf"Anomalie gemeldet: {ANOMALY_STEM}$", poc_page.evaluate(ANOMALY_LABEL))
+    assert [e for e in errors if "401 (Unauthorized)" not in e] == [], errors   # the asking 401 is the premise
 
 
 def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
