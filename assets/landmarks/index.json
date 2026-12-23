@@ -50,6 +50,101 @@
         ]
       },
       "attribution": "© swisstopo"
+    },
+    "gemeindehaus-sisseln": {
+      "name": "Gemeindehaus Sisseln",
+      "file": "gemeindehaus-sisseln.glb",
+      "bounds": {
+        "min": [
+          1471.26,
+          20.25,
+          -217.02
+        ],
+        "max": [
+          1505.7,
+          34.11,
+          -203.66
+        ]
+      },
+      "attribution": "© swisstopo",
+      "wall": "#d8d6d2",
+      "roof": "#847668"
+    },
+    "schulhaus-sisseln": {
+      "name": "Schulhaus Sisseln",
+      "file": "schulhaus-sisseln.glb",
+      "bounds": {
+        "min": [
+          1416.35,
+          19.14,
+          -209.33
+        ],
+        "max": [
+          1466.45,
+          36.22,
+          -165.7
+        ]
+      },
+      "attribution": "© swisstopo",
+      "wall": "#eeeeec",
+      "roof": "#7f6b60"
+    },
+    "neues-schulhaus-sisseln": {
+      "name": "Neues Schulhaus Sisseln",
+      "file": "neues-schulhaus-sisseln.glb",
+      "bounds": {
+        "min": [
+          1414.01,
+          21.44,
+          -174.11
+        ],
+        "max": [
+          1446.41,
+          33.49,
+          -150.18
+        ]
+      },
+      "attribution": "© swisstopo",
+      "wall": "#aaa392",
+      "roof": "#826859"
+    },
+    "turnhalle-sisseln": {
+      "name": "Turnhalle Sisseln",
+      "file": "turnhalle-sisseln.glb",
+      "bounds": {
+        "min": [
+          1456.8,
+          21.06,
+          -201.59
+        ],
+        "max": [
+          1479.71,
+          33.65,
+          -159.85
+        ]
+      },
+      "attribution": "© swisstopo",
+      "wall": "#e3d5b7",
+      "roof": "#98a0aa"
+    },
+    "kindergarten-sisseln": {
+      "name": "Kindergarten Sisseln",
+      "file": "kindergarten-sisseln.glb",
+      "bounds": {
+        "min": [
+          1486.68,
+          20.81,
+          -160.48
+        ],
+        "max": [
+          1506.25,
+          29.89,
+          -138.1
+        ]
+      },
+      "attribution": "© swisstopo",
+      "wall": "#9c9a95",
+      "roof": "#908270"
     }
   },
   "origin": {

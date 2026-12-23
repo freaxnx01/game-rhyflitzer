@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 10:48` Das **Schulhaus**, die **Turnhalle**, der Kindergarten und das Gemeindehaus in Sisseln stehen jetzt in ihrer echten Form und mit ihren echten Farben da; die Turnhalle ist nicht mehr flach.
+  - en: The **school**, the **gym**, the kindergarten and the municipal building in Sisseln now stand in their real shape and colours; the gym is no longer flat.
 - `2026-12-23 08:07` <kbd>Ctrl</kbd>+<kbd>G</kbd> (am Tablet: im Menü ☰) zeigt die ganze Welt als **Drahtgitter**: Häuser, Boden und Fahrzeuge bestehen aus lauter **Dreiecken**. Nochmals drücken bringt Dir die normale Ansicht zurück.
   - en: <kbd>Ctrl</kbd>+<kbd>G</kbd> (on a tablet: in the ☰ menu) shows the whole world as a **wireframe**: houses, ground and vehicles are all made of **triangles**. Press it again for the normal view.
 - `2026-12-23 05:29` Neu gibt es ein **Lexikon** im Spiel: Es erklärt das grüne **Venom-HUD** Teil für Teil, dazu Starten und Landen, Looping und Rolle, Strömungsabriss, die Instrumente, Nitro und die Spielmodi. Du findest es im **Pausenmenü** und mit <kbd>F1</kbd>.

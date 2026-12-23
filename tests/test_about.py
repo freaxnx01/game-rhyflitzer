@@ -63,7 +63,7 @@ def test_links_point_to_the_listed_sites_and_open_in_a_new_tab(server):
 def test_every_credit_moved_from_the_help_to_about(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
-        keys = page.evaluate("async () => Object.keys((await import('/strings.js')).STRINGS.en).filter(k => /^credit[A-Z]/.test(k))")
+        keys = page.evaluate("async () => Object.keys((await import('/strings.js')).STRINGS.en).filter(k => /^credit[A-Z]/.test(k) && k !== 'creditLine')")   # #2492: creditLine is the always-visible OSM line, not an About credit
         in_help = page.evaluate("() => document.querySelectorAll('#help [data-i18n^=\"credit\"]').length")
         in_about = page.evaluate("() => [...document.querySelectorAll('#about [data-i18n^=\"credit\"]')].map(e => e.dataset.i18n)")
         b.close()

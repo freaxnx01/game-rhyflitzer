@@ -9,6 +9,12 @@ export const REPLACES = {
   // #715: Reformierte Kirche, Gartenstrasse 9, Stein (w88836292): not in the world file (#716), so no box to replace; rect = its
   // collider, the OSM footprint through pipeline world_buildings.roof() (world frame [cx, cz, w, d, rot])
   'reformierte-kirche-stein': { osm: null, region: 'hochrhein', rect: [-1177.97, 795.86, 34.75, 26.71, -2.7343] },
+  // #2508: the Sisseln school quarter; one landmark may replace several OSM ways (osm = the main one, also = the rest)
+  'gemeindehaus-sisseln': { osm: 171822808, region: 'hochrhein' },
+  'schulhaus-sisseln': { osm: 171822721, also: [199616274], region: 'hochrhein' },   // swisstopo's building includes the wing OSM maps apart
+  'neues-schulhaus-sisseln': { osm: 282842878, region: 'hochrhein' },
+  'turnhalle-sisseln': { osm: 171822870, region: 'hochrhein' },
+  'kindergarten-sisseln': { osm: 282842923, region: 'hochrhein' },
 };
 
 export function landmarkOffset(lm, world, base) {
@@ -21,8 +27,18 @@ export function chLandmarksFor(index, regionId, world, base) {
   return Object.entries(index.landmarks).flatMap(([id, lm]) => {
     const r = REPLACES[id];
     if (!r || r.region !== regionId) return [];
-    return [{ id, file: lm.file, offset, top: lm.bounds.max[1] + offset.y, osm: r.osm, ...(r.rect ? { rect: r.rect } : {}) }];
+    return [{ id, file: lm.file, offset, top: lm.bounds.max[1] + offset.y, osm: r.osm, ...(r.also ? { also: r.also } : {}), ...(r.rect ? { rect: r.rect } : {}), ...(lm.wall ? { wall: lm.wall } : {}), ...(lm.roof ? { roof: lm.roof } : {}) }];
   });
+}
+
+// #2508: every OSM way id a placement replaces: the main one plus the extras (a landmark without an OSM box has none)
+export function replacedOsmIds(c) { return [c.osm, ...(c.also || [])].filter(id => id != null); }
+
+// #2508: the wall and roof colours a model is painted in: the index entry's own '#rrggbb' when set, else the defaults
+export const LANDMARK_DEFAULT_COLORS = { wall: '#ece6da', roof: '#5d4a40' };
+export function landmarkColors(entry) {
+  const ok = v => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+  return { wall: ok(entry && entry.wall) ? entry.wall : LANDMARK_DEFAULT_COLORS.wall, roof: ok(entry && entry.roof) ? entry.roof : LANDMARK_DEFAULT_COLORS.roof };
 }
 
 // a face whose normal points up more than ~20 degrees from vertical walls is roof

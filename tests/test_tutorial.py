@@ -80,7 +80,7 @@ def test_first_visit_preselects_the_tutorial_and_a_returning_player_gets_cruise(
         again = page2.evaluate("() => ({ focus: document.activeElement.id, glow: document.querySelector('#tutorialbtn').classList.contains('first') })")
         b2.close()
     assert flag is None
-    assert first["focus"] == "tutorialbtn" and first["mode"] == "tutorial" and first["glow"] is True and first["label"] == "Tutorial", first
+    assert first["focus"] == "tutorialbtn" and first["mode"] == "tutorial" and first["glow"] is True and first["label"] == "First steps", first   # #2492: the menu's text link reads "First steps"
     assert first["text"].startswith("New here?"), first
     assert again == {"focus": "cruisebtn", "glow": False}, again
     assert errors == [] and errors2 == []
