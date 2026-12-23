@@ -178,6 +178,7 @@ import { stepSamples, isKerb, isEdge, launchVy, crossesLip, rampKick } from './v
 import { HUNT, SURPRISES, presentCandidates, deckFootprints, pickPresentSpots, seededRng, nextSurprise, tickSurprises, gravityScale, nearestPresent, canCollect, isNewHuntBest, confettiBurst, stepConfetti } from './presents.js';
 import { UW, pierBase, bedDepth, submerged, underwaterCamY, bedSamples, shuffled, spreadSchools, makeSchool, schoolPose, surfaceLook } from './underwater.js';
 import { LAMP, lampState } from './lights.js';
+import { REVERSE_LAMPS, reverseLampSpot, BEEPER, hasBeeper, beeperStep, isReversing } from './reversing.js';   // #2437: the reversing lights' places and the beeper's beat
 import { HATCHBACK, wheelPlan } from './hatchback.js';   // #236: the first glTF car
 import { MODEL_T } from './modelt.js';   // #521: Tin Lizzie, a glTF car
 import { RUMBLE } from './rumble.js';   // #864: Rhy Rumble, a glTF vintage roadster
@@ -3935,7 +3936,7 @@ function drawConfetti(dt) { if (!confetti.parts.length) { confetti.pts.visible =
 await loadStage('cars');
 // ---------- vehicles (#5): one entry per vehicle, physical units (m, m/s, m/s², rad/s, Hz, km/h); compact = the stand-in while a glTF car loads (#830, no longer selectable) ----------
 // model: builder id in MODELS (gltf: reserved for a glTF file, not loaded yet); wheels: [x, z] in model metres, each mirrored to ±z
-// mass: only the crash response (speed loss and damage / mass); collision: circle radius in model metres (OBB for long vehicles: #6)
+// mass: the crash response (speed loss and damage / mass) and #2437's beeper (mass >= 5: bus, tanker, drinks truck, mixer, fire engine, harvester); collision: circle radius in model metres (OBB for long vehicles: #6)
 //   ; engineAt (#105): where the wreck smokes, model metres (x forward, y up, z right) — a vehicle without it smokes from [collision.r, 1, 0]
 // camera: chase distances in world metres, cockpit/bumper eyes in model metres (x forward, y up, side + = right), scaled with the car; drone: world metres too, not tied to the car's size (#93)
 // sound.crash (#104): weight stretches the crash, thump = the body's note in Hz, noise = the lowpass corner in Hz, gain = its level next to the other sounds
@@ -4025,6 +4026,10 @@ const car = new THREE.Group(); car.rotation.order = 'YZX'; scene.add(car);   // 
 const WRECK_S = { on: false, t: 0, acc: 0 }, NO_INPUT = {};   // #105: a wreck runs from 100 % damage until the new car; NO_INPUT = the keys and touch buttons a wreck ignores
 const flames = new THREE.Group(); flames.visible = false; flames.userData.nitroFlames = true;
 const BLINK = { left: new THREE.Group(), right: new THREE.Group() }; BLINK.left.visible = BLINK.right.visible = false;
+// #2437: the reversing lights — two warm-white boxes in one persistent group beside the blinkers, refilled by every
+// build (addReverseLamps) and shown or hidden by applyLamps from LIGHTS.reversing. A trailer vehicle's group hangs
+// on its trailer node, so its lamps swing with it (the #1122 shape of the nitro flames).
+const REVERSE_LAMP = new THREE.Group(); REVERSE_LAMP.visible = false; REVERSE_LAMP.userData.reverseLamps = true;
 // #270: procedural cars with local lamp materials (the DeLorean's, the mini's) collect one { head, tail } entry per build
 // here, so applyLamps can recolour them whatever car is on the road. buildCar empties it before each rebuild.
 const LOCAL_LAMPS = [];
@@ -4341,9 +4346,21 @@ const SHARED_CAR_MATS = new Set(Object.values(carMats));   // shared across buil
 // match a shared material and the array would then be disposed as if it were one
 function freeCar() { const mats = new Set(); car.traverse(o => { if (!o.userData.sharedGeo) o.geometry?.dispose(); for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m && !SHARED_CAR_MATS.has(m)) mats.add(m); }); for (const m of mats) { m.map?.dispose(); m.dispose(); } }
 let CAR_SIZE = null;   // #124: body box measured once per build (buildCar), so readers never touch the car
-function measureCar() { const rot = car.rotation.clone(); car.rotation.set(0, 0, 0); car.updateMatrixWorld(true); const box = new THREE.Box3(); for (const o of car.children) if (o !== flames && o !== car.userData.chair) box.expandByObject(o, true); car.rotation.copy(rot); car.updateMatrixWorld(true); const s = box.getSize(new THREE.Vector3()); return { l: s.x, w: s.z, h: s.y }; }   // #69: body box in world metres (mirrors in, nitro flames out; #463: the roof armchair too -- the size checks see the bare Mini); precise, so spinning wheels don't inflate it
+function measureCar() { const rot = car.rotation.clone(); car.rotation.set(0, 0, 0); car.updateMatrixWorld(true); const box = new THREE.Box3(); for (const o of car.children) if (o !== flames && o !== REVERSE_LAMP && o !== car.userData.chair) box.expandByObject(o, true); car.rotation.copy(rot); car.updateMatrixWorld(true); const s = box.getSize(new THREE.Vector3()); return { l: s.x, w: s.z, h: s.y }; }   // #69: body box in world metres (mirrors in, nitro flames and the reversing lamps out; #463: the roof armchair too -- the size checks see the bare Mini); precise, so spinning wheels don't inflate it
+// #2437: fill REVERSE_LAMP for the car that was just built — two boxes 0.08 x 0.10 x 0.18, warm white, mirrored to ±z.
+// The place comes from the model file's measured spot (reversing.js); a primitives car (gltfId null, so no entry) sits
+// them 0.24 m inboard of its rear blinker — the right side's rearmost box, the same corner every blinker table ends at.
+// A trailer vehicle's group hangs on its trailer node (trailer metres, so the tanker's sit at its tail) and swings with
+// it; the add() takes the group back from an old trailer on the next build.
+function addReverseLamps() {
+  const rear = BLINK.right.children.reduce((a, b) => !a || b.position.x < a.position.x ? b : a, null);
+  const [x, y, z] = reverseLampSpot(car.userData.gltfId, rear.position.toArray());
+  const m = new THREE.MeshBasicMaterial({ color: 0xfff8ec });
+  for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, 0.18), m); b.position.set(x, y, s * z); REVERSE_LAMP.add(b); }
+  (car.userData.trailer?.node ?? car).add(REVERSE_LAMP);
+}
 function buildCar() { if (WRECK_S.on) endWreck(); freeCar(); VEH_OFFSETS = capsuleOffsets(VEH.collision).map(d => d * VEH.scale);   // #473: the new car's collision circles (a circle: [0])
- for (const grp of [car, flames, BLINK.left, BLINK.right]) grp.clear(); car.userData.doors = []; car.userData.gltfId = null; GLTF_LAMPS.head = GLTF_LAMPS.tail = []; LOCAL_LAMPS.length = 0; car.scale.setScalar(VEH.scale); car.add(flames, BLINK.left, BLINK.right); MODELS[VEH.model](car, VEH); car.traverse(o => { o.castShadow = true; }); applyChair(); CAR_SIZE = measureCar(); bakeShadow(CAR_SIZE); }
+  for (const grp of [car, flames, BLINK.left, BLINK.right, REVERSE_LAMP]) grp.clear(); car.userData.doors = []; car.userData.gltfId = null; car.userData.trailer = null; GLTF_LAMPS.head = GLTF_LAMPS.tail = []; LOCAL_LAMPS.length = 0; car.scale.setScalar(VEH.scale); car.add(flames, BLINK.left, BLINK.right); MODELS[VEH.model](car, VEH); addReverseLamps(); car.traverse(o => { o.castShadow = true; }); applyChair(); CAR_SIZE = measureCar(); bakeShadow(CAR_SIZE); }
 // fail fast, before anything is swapped: procedural builders and circle or capsule collision (#473) exist so far
 function checkVehicle(def) { if (!Object.hasOwn(MODELS, def.model)) throw new Error(`Unknown vehicle model '${def.model}'`); if (!def.collision) throw new Error(`Vehicle '${def.model}' has no collision entry (expected { shape: 'circle', r })`); if (def.collision.shape !== 'circle' && def.collision.shape !== 'capsule') throw new Error(`Vehicle collision shape '${def.collision.shape}' is not supported, only 'circle' or 'capsule'`); if (def.collision.shape === 'capsule' && !(Number.isFinite(def.collision.r) && def.collision.r > 0 && Number.isFinite(def.collision.hl) && def.collision.hl > 0)) throw new Error(`Vehicle '${def.model}' capsule collision needs a positive r and hl`); checkSound(def.sound); checkCrash(def.sound.crash); }
 let TIP_S = TIP_UP;   // the Rhy Wobbler's tip-over (tipover.js): only a vehicle with a `tip` table ever leaves 'up'
@@ -5201,7 +5218,12 @@ window.__mm.lift = () => ({ deck: drawn(LIFT_DECKS[liftStopAt(LEVELS.id) || 'bot
 // HUD state (#20): car hidden (V), turn signal (Comma/Period, #535), odometer total persisted per browser; Gemeinde boundaries (G, #48)
 const HUD = { carHidden: false, bounds: false, borders: false, blinker: null, water: '', waterT: 0, road: '', dial: null };
 // #270: the car lights switch — head + tail together, session only (not persisted). #271 (hazard) and #230 (brake) share this state.
-const LIGHTS = { head: false, hazard: false, braking: false };
+// #2437: reversing — set in stepCar from the forward speed and the gas, reset in every other step and in resetCar.
+const LIGHTS = { head: false, hazard: false, braking: false, reversing: false };
+// #2437: the reversing beeper's beat — t is the time since its last beep (null while silent, stepped in stepCar), n counts
+// the beeps since load (the test reads it). Each beep is a one-shot through SFX.hornAt, so a swap, a pause or getting
+// out silences it by itself; a remote car keeps its own t on its NETCARS entry.
+const BEEP = { t: null, n: 0 };
 function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a floor (0 = EG) and D the roof; consumed before the walk keys, so D does not sidestep
   if (!INT.pad || !FOOT.on) return false;
   const m = /^(?:Digit|Numpad)([0-9])$/.exec(e.code), k = m ? Number(m[1]) : e.code === 'KeyD' ? 10 : null;
@@ -5589,7 +5611,7 @@ function stepWreck(dt) {
   }
   stepSmoke(dt);
 }
-function resetCar() { applyPendingSwap(); /* #236 */ resetProps(); /* #415, #416 */ if (WRECK_S.on) endWreck(); stopAuto('reset'); endTrain(); endFoot(); endPlane(); /* #1430 */ FLY.on = false; P.x = P.safe[0]; P.z = P.safe[1]; P.th = P.safe[2]; P.vx = P.vz = P.vy = 0; P.y = WV.groundAt(P.x, P.z, -Infinity); P.splash = 0; P.hinted = false; WHEEL_STATE.yaw = 0; { const t = car.userData.trailer; if (t) { t.phi = 0; t.node.rotation.y = 0; } } TIP_S = TIP_UP; car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); restShadow(); }   // safe spots are never on a bridge, so ask for the ground under any OSM deck
+function resetCar() { applyPendingSwap(); /* #236 */ resetProps(); /* #415, #416 */ if (WRECK_S.on) endWreck(); stopAuto('reset'); endTrain(); endFoot(); endPlane(); /* #1430 */ FLY.on = false; P.x = P.safe[0]; P.z = P.safe[1]; P.th = P.safe[2]; P.vx = P.vz = P.vy = 0; P.y = WV.groundAt(P.x, P.z, -Infinity); P.splash = 0; P.hinted = false; WHEEL_STATE.yaw = 0; LIGHTS.reversing = false; /* #2437: back at the safe spot the car stands, and the main menu's lamps go out with it */ { const t = car.userData.trailer; if (t) { t.phi = 0; t.node.rotation.y = 0; } } TIP_S = TIP_UP; car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0); restShadow(); }   // safe spots are never on a bridge, so ask for the ground under any OSM deck
 // #18 autopilot: O picks a destination (J landmarks + streets), the car drives there along an A* route (route.js). The graph is built on first use
 const AUTOP = { on: false, graph: null, graphs: { today: null, era: null }, streets: [], dest: null, goals: [], st: null, last: null, ownBlinker: false };
 function autoGraph() {   // #530: one graph per state of the layer, built on first use; AUTOP.graph / .streets point at the current one
@@ -6529,6 +6551,7 @@ function clampHover() {
 function stepOnFoot(dt) {
   if (LIFT_RIDE.busy) { P.vx = P.vz = 0; FOOT.mv = null; return; }   // #489: the walker rides like the car: no input during the ride
   LIGHTS.braking = false;
+  LIGHTS.reversing = false;   // #2437: a car left rolling backwards shows no lamps while its driver walks away
   updateInterior();   // #411: area, indoors, bodyOff, floor, the door target -- before the step moves the walker
   let s = stepFoot({ x: P.x, z: P.z, y: P.y, th: P.th, vy: FOOT.vy, hover: FOOT.hover, ...FOOT.mv }, STUDIO.run && STUDIO.foot ? STUDIO.foot : footInput(keys, touch), dt, footFloorAt);
   const ceil = walkwayCeiling(walks(), s.x, s.z, s.y);   // #412: the storey above stops a jump (or a rise) through it; #1241: walks() -- no ceiling of a gone hall
@@ -6618,7 +6641,7 @@ function adoptPontoon(ds) {
 // #1190: the host's pontoon state to everyone in the session -- at a lay, a take and the drive's start (A2: late joiners)
 function netBroadcastPontoon() { for (const peerId of NET.slots.keys()) netSendPontoon(peerId); }
 function netSendPontoon(peerId) { NET.link.send(peerId, { type: 'pontoon', op: 'sync', ...(PONTOON.decks.size ? { ds: [...PONTOON.decks].map(([o, e]) => ({ o, ...deckToWire(e.deck) })) } : {}) }); }
-function stepFly(dt) { LIGHTS.braking = false; const ground = WV.heliGroundAt(P.x, P.z), floor = heliFloor(ground, WV.collidersNear(P.x, P.z, HELI.rotorMargin + 2), P.x, P.z), room = WV.levels.isSurface() ? null : currentRoom(), input = heliInput(keys, touch);
+function stepFly(dt) { LIGHTS.braking = false; LIGHTS.reversing = false; const ground = WV.heliGroundAt(P.x, P.z), floor = heliFloor(ground, WV.collidersNear(P.x, P.z, HELI.rotorMargin + 2), P.x, P.z), room = WV.levels.isSurface() ? null : currentRoom(), input = heliInput(keys, touch);
   const s = stepHeli({ x: P.x, z: P.z, y: P.y, th: P.th, v: FLY.v, u: FLY.u, vy: FLY.vy, pitch: FLY.pitch, roll: FLY.roll, assist: FLY.assist }, input, dt, ground, floor, HELI, room ? roomFlyCeiling(room.fly, room.y) : ground + HELI.maxAgl);
   P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v - Math.sin(s.th) * s.u; P.vz = Math.sin(s.th) * s.v + Math.cos(s.th) * s.u; FLY.v = s.v; FLY.u = s.u; FLY.vy = s.vy; FLY.pitch = s.pitch; FLY.roll = s.roll; FLY.assist = s.assist; FLY.t += dt; FLY.load = heliLoad(s.v, s.vy, input);
   if (room) { const c = roomFlyClamp(P.x, P.y, P.z, room); P.x = c.x; P.z = c.z; P.y = c.y; }
@@ -6656,7 +6679,7 @@ window.__mm.heading = () => P.th;
 window.__mm.keysDown = () => Object.keys(keys).filter(k => keys[k]);   // the J dialog must not record a game key (#41)
 window.__mm.hud = () => { const b = bearing(); return { help: !$('help').hidden, compass: `${COMPASS_PTS[Math.round(b / 45) % 8]} ${Math.round(b)}°`, trip: +P.trip.toFixed(3), total: +P.odo.toFixed(3), carVisible: car.visible, bounds: HUD.bounds, shadowVisible: shadowMesh.visible, blinker: HUD.blinker, water: HUD.water, road: HUD.road, dial: HUD.dial?.max ?? null, labels: [...$('speedolabels').children].map(t => t.textContent), needle: $('needle').getAttribute('transform') }; };
 window.__mm.altitude = () => (REAL ? altitudeAsl(P.y, REAL.hdr.base) : null);   // #539: the metres the HUD shows
-window.__mm.lights = () => ({ ...LIGHTS, ...lampState({ head: LIGHTS.head, hazard: LIGHTS.hazard, blinker: HUD.blinker, braking: LIGHTS.braking, flashOn: Math.floor(performance.now() / 350) % 2 === 0 }) });
+window.__mm.lights = () => ({ ...LIGHTS, ...lampState({ head: LIGHTS.head, hazard: LIGHTS.hazard, blinker: HUD.blinker, braking: LIGHTS.braking, reversing: LIGHTS.reversing, flashOn: Math.floor(performance.now() / 350) % 2 === 0 }) });
 // #463: the local lamp materials of the built car (read-only, for the test) -- these are what applyLamps recolours
 window.__mm.carLamps = () => LOCAL_LAMPS.map(l => ({ head: [l.head.color.r, l.head.color.g, l.head.color.b], tail: [l.tail.color.r, l.tail.color.g, l.tail.color.b] }));
 window.__mm.boundaries = () => ({ on: HUD.bounds, lines: L ? L.boundaries.length : 0, verts: BOUNDS.children[0]?.geometry.attributes.position.count || 0, groupVisible: BOUNDS.visible, color: BOUNDS.children[0]?.material.color.getHexString() || '' });
@@ -7151,6 +7174,11 @@ window.__mm.flames = () => { car.updateMatrixWorld(true); const t = car.userData
 window.__mm.nitroFlames = () => flames.children.map(f => f.position.toArray());   // read-only: where each nitro flame sits, car-local
 window.__mm.scanner = () => car.userData.scan?.mats.map(m => m.emissiveIntensity) ?? null;   // read-only: each scanner segment's glow, left to right
 window.__mm.trailer = () => { const t = car.userData.trailer; return t ? { phi: t.phi, wheelTurn: t.spin, rotY: t.node.rotation.y } : null; };   // read-only: the trailer's angle (> 0 = to the right) and how far its wheels have rolled
+window.__mm.reversing = () => {   // #2437: read-only, for the tests — on is LIGHTS.reversing, visible the lamp group's own flag (one frame behind on, applyLamps writes it)
+  let depotLamps = 0;
+  for (const b of DEPOT_S.built.values()) b.mesh.traverse(o => { if (o.userData.reverseLamps) depotLamps++; });
+  return { on: LIGHTS.reversing, visible: REVERSE_LAMP.visible, lamps: REVERSE_LAMP.children.map(b => b.position.toArray()), beeps: BEEP.n, parent: REVERSE_LAMP.parent?.name ?? null, depotLamps };
+};
 window.__mm.spin = () => (car.userData.spin ?? []).map(s => ({ node: s.node.name, turned: s.turned }));   // read-only: what turns on the car and how far
 window.__mm.driveSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; let worst = Infinity, roll = 0; for (let i = 0; i < secs * 60; i++) { stepCar(1 / 60); drawWheels(); worst = Math.min(worst, wheelClearance()); roll = Math.max(roll, Math.abs(car.rotation.x)); } for (const k of hold) keys[k] = false; return { worst, roll, speed: Math.hypot(P.vx, P.vz) }; };
 window.__mm.carPose = () => ({ rot: [car.rotation.x, car.rotation.y, car.rotation.z], pos: [car.position.x, car.position.y, car.position.z], visible: car.visible });   // #124: read-only, for the test
@@ -7197,6 +7225,7 @@ const STEER_FADE = 2;   // m/s
 function collide(r) { const under = caveInside(); const reach = VEH.collision.shape === 'capsule' ? r + VEH.collision.hl * VEH.scale : r; for (const o of [...WV.collidersNear(P.x, P.z, reach + 2), ...POSTAUTO.colliders]) { if (under && !o.secret) continue; if (o.off) continue; /* #415: a knocked-over lamp or hydrant */ if (Math.abs(o.x - P.x) > o.hw + o.hd + reach + 2 || Math.abs(o.z - P.z) > o.hw + o.hd + reach + 2) continue; if (o.bridge && P.y < (o.y0 ?? 0.4)) continue; if (o.low && P.y >= o.h - 0.2) continue; if (buriedSolid(o, WV.heightAt(P.x, P.z))) continue; /* #1200: its top is under the ground here */ if (o.liftDoor && LIFT_RIDE.doorAt(o.liftDoor) >= 0.9) continue; /* #361: an open lift door is no obstacle */ if (o.forest && (inCrossingCorridor(P.x, P.z) || [...PONTOON.decks.values()].some((e) => pontoonCorridor(e.deck, P.x, P.z)))) continue; /* #100: the pontoon's ends lie in the woods; #1686: so do a planned Rhine crossing's */ const best = deepestHit(o, carCircles(), r, colliderPush); /* from where the last push left the car, like the single circle before */ if (!best) continue; const { wx, wz, pen } = best.hit; P.x += wx * pen; P.z += wz * pen; const vn = P.vx * wx + P.vz * wz; if (vn < 0) { P.vx -= wx * vn * 1.25; P.vz -= wz * vn * 1.25; const keep = 1 - Math.min(0.5, -vn * 0.025 / VEH.mass); P.vx *= keep; P.vz *= keep; { const s = impactStrength(-vn); crashHit(s); SFX.crash(s); } } const d = VEH_OFFSETS[best.i]; if (d !== 0) P.th += wallYaw(d, P.th, wx, wz, pen, YAW_GAIN, YAW_CLAMP); } }
 function stepCar(dt) {
   LIGHTS.braking = false;   // #230: reset every step so it never sticks (airborne, flying, coasting)
+  LIGHTS.reversing = false;   // #2437: the same reset — only the !air branch below sets it again
   if (LIFT_RIDE.busy) { P.vx = P.vz = P.vy = 0; car.position.set(P.x, P.y, P.z); return; }   // #277: input is locked for the ride
   if (netHeld()) { P.vx = P.vz = 0; car.position.set(P.x, P.y, P.z); return; }   // #837: held on the grid until T0
   const fx = Math.cos(P.th), fz = Math.sin(P.th), rx = -fz, rz = fx; let vf = P.vx * fx + P.vz * fz, vs = P.vx * rx + P.vz * rz; const speed = Math.hypot(P.vx, P.vz);
@@ -7212,7 +7241,8 @@ function stepCar(dt) {
   for (const s of car.userData.spin ?? []) { s.node.rotateX(s.rate * dt); s.turned += s.rate * dt; }   // e.g. the mixer's drum, always turning
   stepScanner(dt); stepSiren(dt);
   const D = giftDrive(VEH.drive, NET.session ? ZERO_GIFT : GIFT), th0 = P.th;   // #1422: the Advent gifts lift the drive values, never in a session
-  if (!air) { const top = (P.nitro ? D.topNitro : D.top) * (wet ? UW.topFactor : 1); if (gas) vf += (P.nitro ? D.accelNitro : D.accel) * (1 - Math.max(0, vf) / top) * dt; LIGHTS.braking = !!((brake || hb) && vf > 0.5); if (brake) { if (vf > 0.5) vf -= D.brake * dt; else vf -= D.reverse * dt * (vf > -D.reverseMax ? 1 : 0); } vf -= vf * (rollingDrag(wet, UW.drag, FOREST.inside(P.x, P.z), roadDist(P.x, P.z), D.drag) + (dead ? WRECK.coast : 0)) * dt + Math.sign(vf) * 0.6 * dt; const sl = (WV.groundAt(P.x + fx * 3, P.z + fz * 3, P.y) - WV.groundAt(P.x - fx * 3, P.z - fz * 3, P.y)) / 6; vf -= 9.81 * sl / Math.sqrt(1 + sl * sl) * dt; if (Math.abs(vf) < 0.3 && !gas && !brake) vf = 0; const grip = hb ? D.gripHandbrake : D.grip; if (!down) vs *= Math.exp(-grip * dt);   /* on its side no tyre holds it: it slides sideways */ const sf = clamp(speed / 6, 0, 1) * (1 / (1 + speed / 30)); P.th += steer * D.steerRate * sf * dt * clamp(vf / STEER_FADE, -1, 1) + (hb ? steer * 1.2 * clamp(speed / 20, 0, 1) * dt : 0); } else { P.th += steer * D.airSteer * dt; }
+  if (!air) { const top = (P.nitro ? D.topNitro : D.top) * (wet ? UW.topFactor : 1); if (gas) vf += (P.nitro ? D.accelNitro : D.accel) * (1 - Math.max(0, vf) / top) * dt; LIGHTS.braking = !!((brake || hb) && vf > 0.5); if (brake) { if (vf > 0.5) vf -= D.brake * dt; else vf -= D.reverse * dt * (vf > -D.reverseMax ? 1 : 0); } vf -= vf * (rollingDrag(wet, UW.drag, FOREST.inside(P.x, P.z), roadDist(P.x, P.z), D.drag) + (dead ? WRECK.coast : 0)) * dt + Math.sign(vf) * 0.6 * dt; const sl = (WV.groundAt(P.x + fx * 3, P.z + fz * 3, P.y) - WV.groundAt(P.x - fx * 3, P.z - fz * 3, P.y)) / 6; vf -= 9.81 * sl / Math.sqrt(1 + sl * sl) * dt; if (Math.abs(vf) < 0.3 && !gas && !brake) vf = 0; LIGHTS.reversing = !dead && !down && isReversing(vf, gas);   /* #2437: after the last change of vf — rolling backwards downhill lights them too; the gas condition keeps a bounce off a wall dark */ const grip = hb ? D.gripHandbrake : D.grip; if (!down) vs *= Math.exp(-grip * dt);   /* on its side no tyre holds it: it slides sideways */ const sf = clamp(speed / 6, 0, 1) * (1 / (1 + speed / 30)); P.th += steer * D.steerRate * sf * dt * clamp(vf / STEER_FADE, -1, 1) + (hb ? steer * 1.2 * clamp(speed / 20, 0, 1) * dt : 0); } else { P.th += steer * D.airSteer * dt; }
+  { const s = beeperStep(BEEP.t, dt, LIGHTS.reversing && hasBeeper(VEH)); BEEP.t = s.t; if (s.beep) { SFX.hornAt(BEEPER.tone, 1); BEEP.n++; } }   // #2437: the large vehicles' reversing beeper, once per step — a one-shot, so nothing has to stop it
   P.vx = vf * fx + vs * rx; P.vz = vf * fz + vs * rz;
   if (VEH.tip) stepTipping(dt, air ? 0 : lateralAccel(vf, th0, P.th, dt));
   P.x += P.vx * dt; P.z += P.vz * dt;
@@ -8169,18 +8199,18 @@ const photoFailed = (id) => Boolean(VEHICLES[id].gltf) && gltfState(id) === 'fai
 // #553: run fn with the stage car rebuilt as that vehicle in that paint; afterwards the driven car, its paint, its lamps
 // and its pose come back exactly as they were (the same save / restore a gallery photo always did, now shared with the depot)
 function withStageVehicle(id, paint, fn) {
-  const keep = { veh: VEH, paint: CHOICE.paint, tip: TIP_S, siren: SIREN_S.on, pos: car.position.clone(), rot: car.rotation.clone(), shown: [flames.visible, BLINK.left.visible, BLINK.right.visible, car.visible] };
+  const keep = { veh: VEH, paint: CHOICE.paint, tip: TIP_S, siren: SIREN_S.on, pos: car.position.clone(), rot: car.rotation.clone(), shown: [flames.visible, BLINK.left.visible, BLINK.right.visible, REVERSE_LAMP.visible, car.visible] };
   setVehicle(VEHICLES[id]); applyPaint(paint);
   try { fn(car); } finally {
     scene.add(car); setVehicle(keep.veh); applyPaint(keep.paint); TIP_S = keep.tip; SIREN_S.on = keep.siren;
-    car.position.copy(keep.pos); car.rotation.copy(keep.rot); [flames.visible, BLINK.left.visible, BLINK.right.visible, car.visible] = keep.shown;
+    car.position.copy(keep.pos); car.rotation.copy(keep.rot); [flames.visible, BLINK.left.visible, BLINK.right.visible, REVERSE_LAMP.visible, car.visible] = keep.shown;
   }
 }
 function photoVehicle(id) {
   let url = null;
   withStageVehicle(id, galleryPaint(id), () => {
-    car.position.set(0, 0, 0); car.rotation.set(0, 0, 0); flames.visible = BLINK.left.visible = BLINK.right.visible = false; car.visible = true;
-    CAR_GALLERY.studio.add(car); car.updateMatrixWorld(true); const box = new THREE.Box3(); const fp = flames.parent; flames.removeFromParent(); for (const o of car.children) if (o !== flames) box.expandByObject(o, true); fp.add(flames);   // #1122: the flames may hang on the trailer: out of the box
+    car.position.set(0, 0, 0); car.rotation.set(0, 0, 0); flames.visible = BLINK.left.visible = BLINK.right.visible = REVERSE_LAMP.visible = false; car.visible = true;
+    CAR_GALLERY.studio.add(car); car.updateMatrixWorld(true); const box = new THREE.Box3(); const fp = flames.parent, rp = REVERSE_LAMP.parent; flames.removeFromParent(); REVERSE_LAMP.removeFromParent(); for (const o of car.children) if (o !== flames) box.expandByObject(o, true); fp.add(flames); rp.add(REVERSE_LAMP);   // #1122: the flames may hang on the trailer: out of the box; #2437: the reversing lamps too, wherever they hang
     const v = thumbView({ min: box.min.toArray(), max: box.max.toArray() }); CAR_GALLERY.cam.position.set(...v.eye); CAR_GALLERY.cam.lookAt(...v.at);
     const pr = renderer.getPixelRatio(); renderer.setViewport(0, 0, THUMB.w / pr, THUMB.h / pr); renderer.setScissor(0, 0, THUMB.w / pr, THUMB.h / pr); renderer.setScissorTest(true); renderer.render(CAR_GALLERY.studio, CAR_GALLERY.cam); renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
     const gl = renderer.domElement; CAR_GALLERY.shot.getContext('2d').drawImage(gl, 0, gl.height - THUMB.h, THUMB.w, THUMB.h, 0, 0, THUMB.w, THUMB.h); url = CAR_GALLERY.shot.toDataURL('image/jpeg', 0.85);
@@ -9242,6 +9272,7 @@ function buildNetCar(entry) {
   scene.add(mesh); entry.mesh = mesh;
   entry.lamps = built.lamps; entry.trailer = rigTrailer(mesh, def);
   entry.blink = built.blink; entry.flames = built.flames;
+  entry.reverse = built.reverse; entry.beepT = null;   // #2437: the cloned reversing-lamp group (a remote clone keeps it, hidden) and the beeper's beat
   entry.wheels = built.wheels; entry.spin = 0; entry.wheelAt = null;   // #1108: the cloned wheel groups and their roll state
   entry.beacon = built.beacon.filter(Boolean); for (const m of entry.beacon) m.emissiveIntensity = beaconGlow(0); entry.sirenT = 0; entry.siren = null;   // #1279: the Rhy Blaze's blue lights, dark until the siren runs
   entry.roof = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).y;   // part c: the tag floats above the roof
@@ -9282,7 +9313,7 @@ function stepRemoteWheels(entry, pose) {
 // ---------- #1112: hearing the other player ----------
 // netGainTo — the distance falloff to a remote car, measured from the own car (on foot P is the walker) to the remote
 // car's sampled position; 0 while the model is not built (nothing is heard from a car this device cannot see).
-const NETHEARD = { horn: 0, knock: 0, siren: 0, last: null };
+const NETHEARD = { horn: 0, knock: 0, siren: 0, beep: 0, last: null };
 const netGainTo = (id) => { const e = NETCARS.get(id); return e && e.mesh ? hearGain(Math.hypot(e.mesh.position.x - P.x, e.mesh.position.z - P.z)) : 0; };
 function netHearHorn(entry, id) { const g = netGainTo(id); if (g < 0.02) return; SFX.hornAt(VEHICLES[entry.car]?.sound?.horn || VEH.sound.horn, g); NETHEARD.horn++; NETHEARD.last = { kind: 'horn', id, g }; }
 function netHearKnock(id, s, l) { const g = netGainTo(id); if (g < 0.02) return; SFX.knock(s, l * g); NETHEARD.knock++; NETHEARD.last = { kind: s, id, g }; }
@@ -9431,6 +9462,13 @@ function stepNetCars() {
     for (const m of entry.lamps.tail) m.emissiveIntensity = lv.tailLevel;
     if (entry.blink.left) entry.blink.left.visible = l.left;
     if (entry.blink.right) entry.blink.right.visible = l.right;
+    // #2437: the other player's reversing lights — derived from the sampled speed alone (the gas is not on the wire,
+    // so a car that bounces off a wall can flash them for a moment), never from an invisible car. The beeper rides the
+    // same beat as the own car's, through the distance falloff and the Sound switch like the remote horn.
+    const reversing = entry.mesh.visible && isReversing(forwardSpeed(pose.vx, pose.vz, pose.ry));
+    if (entry.reverse) entry.reverse.visible = reversing;
+    { const s = beeperStep(entry.beepT, dt, reversing && hasBeeper(VEHICLES[entry.car])); entry.beepT = s.t;
+      if (s.beep) { const g = netGainTo(id); if (g >= 0.02) { SFX.hornAt(BEEPER.tone, g); NETHEARD.beep++; NETHEARD.last = { kind: 'beep', id, g }; } } }
     if (entry.flames) {   // #1116: the sender's nitro, flickering like the driven car's but on wall clock (a remote car has no sim clock)
       entry.flames.visible = !!(pose.flags & FLAG.nitro);
       if (entry.flames.visible) { const flick = 0.7 + 0.5 * Math.abs(Math.sin(performance.now() * 0.04)); for (const f of entry.flames.children) f.scale.y = flick; }
@@ -9618,7 +9656,7 @@ window.__mm.netRace = () => ({ cps: CPS.map((c) => [c.x, c.z]), finish: [FINISH.
 window.__mm.netMarkCpDone = (i) => { const c = cpObjs[i]; if (c && !c.done) { c.done = true; c.pillar.material = cpMatDone; c.ring.visible = false; R.done++; updatePips(); } };   // #1022 test hook: a local pass the host has not (yet) accepted — the race-the-near-window case netReopenCp must revert
 window.__mm.netSend = (peerId, msg) => { if (NET.link) NET.link.send(peerId, msg); };   // test hook: a message the peer's parseMessage must refuse (#834)
 window.__mm.netBoardPreview = (n) => { NET.race = n ? { board: Array.from({ length: n }, (_, i) => ({ id: i, name: `Player ${i + 1}`, times: [], st: 'run', mask: 0 })), over: false } : null; NET.you = 0; renderNetBoard(); };   // #1351 test hook: a standings plate of n rows without a live session, to measure what it covers
-window.__mm.netCars = () => [...NETCARS].map(([id, e]) => ({ id, car: e.car, built: !!e.mesh, visible: !!e.mesh && e.mesh.visible, pos: e.mesh ? e.mesh.position.toArray() : null, tag: e.tag ? { visible: e.tag.visible, name: e.name } : { visible: false, name: e.name }, lamps: e.lamp, flames: e.flames ? { n: e.flames.children.length, visible: e.flames.visible } : null, wheels: e.mesh ? { spin: e.spin, yaw: e.wheels.filter(w => w.front).map(w => w.steer.rotation.y), rear: e.wheels.filter(w => !w.front).map(w => w.steer.rotation.y), n: e.wheels.length } : null, siren: !!e.siren, beacons: e.beacon ? e.beacon.map(m => m.emissiveIntensity) : null }));   // #835: read-only, for the test; #1116: the flames group; #1108: the wheels; #1279: the siren voice and the beacon lights
+window.__mm.netCars = () => [...NETCARS].map(([id, e]) => ({ id, car: e.car, built: !!e.mesh, visible: !!e.mesh && e.mesh.visible, pos: e.mesh ? e.mesh.position.toArray() : null, tag: e.tag ? { visible: e.tag.visible, name: e.name } : { visible: false, name: e.name }, lamps: e.lamp, reversing: !!(e.reverse && e.reverse.visible), flames: e.flames ? { n: e.flames.children.length, visible: e.flames.visible } : null, wheels: e.mesh ? { spin: e.spin, yaw: e.wheels.filter(w => w.front).map(w => w.steer.rotation.y), rear: e.wheels.filter(w => !w.front).map(w => w.steer.rotation.y), n: e.wheels.length } : null, siren: !!e.siren, beacons: e.beacon ? e.beacon.map(m => m.emissiveIntensity) : null }));   // #835: read-only, for the test; #1116: the flames group; #1108: the wheels; #1279: the siren voice and the beacon lights; #2437: the reversing lamps
 window.__mm.pressFlare = () => pressFlare(); window.__mm.flares = () => FLARES.map(f => ({ id: f.id, color: f.color, age: (performance.now() - f.t0) / 1000 })); window.__mm.flarePings = () => FLARE_PINGS.map(p => ({ id: p.id, color: p.color }));   // #1280 test hooks: the real key path, the live flares and the map pings
 window.__mm.netHeard = () => ({ ...NETHEARD }); window.__mm.netKnock = (s, l) => netSendKnock(s, l);   // #1112 test hooks: what a remote horn/knock this device actually played (after the gain gate), and the real sender path
 window.__mm.netContacts = () => netContacts().map(({ id, hit }) => ({ id, pen: hit.pen }));   // #836: the overlaps the own car has now
@@ -9847,7 +9885,7 @@ function showPlaneFlame(on) {
 }
 // one fixed step: the input (bank overridden past the world's edge), the flight model, the touchdown verdict and the obstacle check
 function stepPlaneMode(dt) {
-  LIGHTS.braking = false; flames.visible = false;
+  LIGHTS.braking = false; LIGHTS.reversing = false; flames.visible = false;
   const prev = PLANE.st, input = planeInput(keys, touch), turn = prev.ground ? null : boundsTurn(prev);
   if (turn !== null && !PLANE.edge) toast(tr('planeEdge'));
   PLANE.edge = turn !== null;
@@ -9992,11 +10030,12 @@ function stagePaint(g, def) {
 // a parked mesh that goes frees its own geometry and its cloned materials -- never the shared glTF geometry (userData.sharedGeo)
 // nor a material's map (each clone shares it with the stage build and the glTF cache)
 function disposeParked(g) { g.traverse(o => { if (!o.isMesh) return; if (!o.userData.sharedGeo) o.geometry.dispose(); for (const m of [].concat(o.material)) m.dispose(); }); }
-// #553 / #835 / #1116: a standalone copy of the stage car as `id` in `paint`, with its own materials, plus the body
-// colour it came out in. Shared by the depot's parked cars and the multiplayer's remote cars -- a depot clone carries
-// neither the nitro flames nor the blinkers, while a remote clone (remote) keeps both and records the cloned lamp
-// materials so its head, brake and blinker lamps can follow the pose flags, and its flames group so #1116 can show
-// the sender's nitro.
+// #553 / #835 / #1116 / #2437: a standalone copy of the stage car as `id` in `paint`, with its own materials, plus the body
+// colour it came out in. Shared by the depot's parked cars, the rally hall's podium and the multiplayer's remote cars — a depot
+// or podium clone carries neither the nitro flames, the blinkers nor the reversing lamps, while a remote clone (remote)
+// keeps all three and records the cloned lamp materials so its head, brake and blinker lamps can follow the pose flags,
+// its flames group so #1116 can show the sender's nitro, and its reversing-lamp group (hidden until it backs up) so
+// #2437 can show them.
 function cloneStageVehicle(id, paint, remote) {
   const def = VEHICLES[id];
   let mesh = null, bodyPaint = null;
@@ -10005,6 +10044,7 @@ function cloneStageVehicle(id, paint, remote) {
   const beacon = [];
   let wheels = [];
   let flameGroup = null;
+  let reverse = null;
   withStageVehicle(id, paint, (stage) => {
     const drop = new Set();   // a remote clone keeps the flames and BLINK.left/right; a depot or podium clone drops them
     if (!remote) { drop.add(flames); drop.add(BLINK.left); drop.add(BLINK.right); }
@@ -10017,6 +10057,7 @@ function cloneStageVehicle(id, paint, remote) {
     if (remote && fi >= 0) { flameGroup = g.children[fi]; flameGroup.visible = false; }
     { const nested = []; g.traverse(o => { if (o.userData.nitroFlames && o.parent !== g) nested.push(o); }); if (remote && nested.length) { flameGroup = nested[0]; flameGroup.visible = false; } else for (const o of nested) o.removeFromParent(); }   // #1122: a trailer vehicle's flames hang under its trailer node: a remote clone keeps them there (they swing with its trailer), a depot or podium clone drops them
     for (const i of dropIdx.sort((a, b) => b - a)) g.remove(g.children[i]);
+    { const nested = []; g.traverse(o => { if (o.userData.reverseLamps) nested.push(o); }); if (remote && nested.length) { reverse = nested[0]; reverse.visible = false; } else for (const o of nested) o.removeFromParent(); }   // #2437: the reversing lamps ride along like the flames — found by the userData tag, because the tanker's hang under the cloned trailer node; after the dropIdx removal and the blink reads, so no index shifts
     const headMats = new Set([carMats.lampHead, ...GLTF_LAMPS.head]);
     const tailMats = new Set([carMats.lampTail, ...GLTF_LAMPS.tail]);
     g.traverse(o => { if (!o.isMesh) return; const src = Array.isArray(o.material) ? o.material : [o.material]; o.material = src.map(m => { const c = m.clone(); if (headMats.has(m)) lamps.head.push(c); if (tailMats.has(m)) lamps.tail.push(c); if (Number.isInteger(m.userData.beacon)) beacon[m.userData.beacon] = c; return c; }); if (src.length === 1) o.material = o.material[0]; });
@@ -10024,7 +10065,7 @@ function cloneStageVehicle(id, paint, remote) {
     if (blink.right) blink.right.visible = false;
     bodyPaint = stagePaint(g, def); mesh = g;
   });
-  return { mesh, paint: bodyPaint, lamps, blink, flames: flameGroup, wheels, beacon };
+  return { mesh, paint: bodyPaint, lamps, blink, flames: flameGroup, wheels, beacon, reverse };
 }
 function buildDepotSlot(s) {
   const def = VEHICLES[s.id];
@@ -11105,7 +11146,7 @@ const DMG_FMT = new Intl.NumberFormat(navigator.language, { style: 'percent' });
 function showDamage() { const pct = Math.round((PLANE.on ? PLANE.dmg : P.dmg) * 100); if (pct === HUD.dmgPct) return; HUD.dmgPct = pct; $('dmg').firstElementChild.style.width = pct + '%'; $('dmg').classList.toggle('crit', pct >= 75); $('dmg').setAttribute('aria-valuenow', String(pct)); $('dmgpct').textContent = DMG_FMT.format(pct / 100); }
 // #270: applies the shared lamp state (#270 head/tail, #271 hazard, #230 brake) to the compact's shared materials and the DeLorean's
 // local lamp materials, and drives the blinker boxes + HUD arrows. Called from hud() every frame, where the blinker block used to live.
-function applyLamps() { const flashOn = Math.floor(simNow() / 350) % 2 === 0; const s = lampState({ head: LIGHTS.head, hazard: LIGHTS.hazard, blinker: HUD.blinker, braking: LIGHTS.braking, flashOn }); carMats.lampHead.emissiveIntensity = s.headLevel; carMats.lampTail.emissiveIntensity = s.tailLevel; for (const m of GLTF_LAMPS.head) m.emissiveIntensity = s.headLevel; for (const m of GLTF_LAMPS.tail) m.emissiveIntensity = s.tailLevel; for (const l of LOCAL_LAMPS) { l.head.color.setHex(0xfff6d0).multiplyScalar(s.headLevel / LAMP.head.off); l.tail.color.setHex(0xe0322d).multiplyScalar(s.tailLevel / LAMP.tail.off); } $('blL').className = s.left ? 'on' : ''; $('blR').className = s.right ? 'on' : ''; BLINK.left.visible = s.left; BLINK.right.visible = s.right; }
+function applyLamps() { const flashOn = Math.floor(simNow() / 350) % 2 === 0; const s = lampState({ head: LIGHTS.head, hazard: LIGHTS.hazard, blinker: HUD.blinker, braking: LIGHTS.braking, flashOn, reversing: LIGHTS.reversing }); carMats.lampHead.emissiveIntensity = s.headLevel; carMats.lampTail.emissiveIntensity = s.tailLevel; for (const m of GLTF_LAMPS.head) m.emissiveIntensity = s.headLevel; for (const m of GLTF_LAMPS.tail) m.emissiveIntensity = s.tailLevel; for (const l of LOCAL_LAMPS) { l.head.color.setHex(0xfff6d0).multiplyScalar(s.headLevel / LAMP.head.off); l.tail.color.setHex(0xe0322d).multiplyScalar(s.tailLevel / LAMP.tail.off); } $('blL').className = s.left ? 'on' : ''; $('blR').className = s.right ? 'on' : ''; BLINK.left.visible = s.left; BLINK.right.visible = s.right; REVERSE_LAMP.visible = s.reverse; }
 // #773: the fader -- game time, so a slow tab and the __mm.hudFade hook agree; the sampled values are what the player sees
 const FADER = createFader(0), KEYBAR_FADE = createKeybar(0);
 function fadeValues() {

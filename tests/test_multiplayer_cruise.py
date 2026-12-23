@@ -242,6 +242,37 @@ def test_remote_siren_lights_and_sounds_the_other_players_car(pair):
     assert errors == []
 
 
+def test_remote_bus_shows_reversing_lights_and_beeps(pair):
+    """#2437: the guest sees the host's bus back up — the white rear lamps show, the beeper sounds through the distance
+    falloff — and both stop when the host drives off. The lamps come from the sampled speed alone: the wire format is
+    unchanged (all eight flag bits were taken)."""
+    host, guest, errors = pair
+    connect(host, guest)
+    ready_both(host, guest, car="bus")
+    host.bring_to_front()   # the host takes a real key below: front it before the start, while hiding still cannot pause
+    host.click("#mpgo")
+    for page in (host, guest):
+        page.wait_for_function(
+            "() => window.__mm.net().session && document.querySelector('#mplobby').hidden", timeout=T)
+    guest.wait_for_function("() => window.__mm.net().offset !== null", timeout=T)
+    guest.wait_for_function(
+        "() => window.__mm.netCars().some(c => c.id === 0 && c.built && c.visible)", timeout=T)
+    assert net_car(guest, 0)["reversing"] is False    # before the host moves: a standing car shows no lamps
+    host.keyboard.down("KeyS")
+    guest.wait_for_function(
+        "() => { const c = window.__mm.netCars().find(c => c.id === 0);"
+        " return c && c.reversing && window.__mm.netHeard().beep >= 1; }",
+        polling=250, timeout=T)
+    host.keyboard.up("KeyS")
+    host.keyboard.down("KeyW")
+    guest.wait_for_function(
+        "() => { const c = window.__mm.netCars().find(c => c.id === 0); return c && !c.reversing; }",
+        polling=250, timeout=T)
+    host.keyboard.up("KeyW")
+    assert net(host)["bad"] == 0 and net(guest)["bad"] == 0
+    assert errors == []
+
+
 def test_a_player_who_leaves_disappears_on_the_other_device(pair):
     """The guest goes back to the main menu: the session ends there and its car is gone on the host."""
     host, guest, errors = pair
