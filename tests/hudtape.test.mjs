@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tapeTicks, headingTicks, hudLayout } from '../hudtape.js';
+import { JET_COCKPIT, CAM_FOV, ndcY } from '../jetcockpit.js';
 
 const close = (a, b, eps, msg = '') => assert.ok(Math.abs(a - b) <= eps, `${msg} ${a} vs ${b}`);
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -36,13 +37,13 @@ test('headingTicks: wraps 360 to 0, so 355 shows 0 and 5 right of centre', () =>
   assert.deepEqual(north.map(t => t.value), [345, 350, 355, 0, 5, 10, 15, 20], 'across north both ways');
 });
 
-test('hudLayout: everything inside y 27%..64% of the height, nothing overlapping, tapes beside the symbol', () => {
+test('hudLayout: everything inside y 24%..64% of the height, nothing overlapping, tapes beside the symbol', () => {
   for (const [w, h] of [[1280, 720], [390, 844], [844, 390]]) {
     const L = hudLayout(w, h), names = Object.keys(L);
     assert.equal(names.length, 7, 'speed, alt, heading, symbol, g, vs, thr');
     for (const [k, r] of Object.entries(L)) {
       assert.ok(r.x >= 0 && r.x + r.w <= w && r.y >= 0 && r.y + r.h <= h, `${w}x${h} ${k} stays on the screen`);
-      assert.ok(r.y >= 0.27 * h - 1e-9 && r.y + r.h <= 0.64 * h + 1e-9, `${w}x${h} ${k} inside the y band 27%..64%`);
+      assert.ok(r.y >= 0.24 * h - 1e-9 && r.y + r.h <= 0.64 * h + 1e-9, `${w}x${h} ${k} inside the y band 24%..64%`);
     }
     for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
       assert.ok(!overlap(L[names[i]], L[names[j]]), `${w}x${h} ${names[i]} overlaps ${names[j]}`);
@@ -51,4 +52,18 @@ test('hudLayout: everything inside y 27%..64% of the height, nothing overlapping
     assert.ok(L.alt.x > L.symbol.x + L.symbol.w, `${w}x${h} the altitude tape sits right of the symbol`);
     assert.ok(L.heading.y + L.heading.h <= L.symbol.y, `${w}x${h} the heading tape stays above the symbol`);
   }
+});
+
+test('hudLayout: between the windscreen frame and the hood, the heading tape clear of the frame at 16:9', () => {
+  const L = hudLayout(1600, 900), y = (px) => 1 - 2 * px / 900;
+  const { probe, hood, canopy } = JET_COCKPIT;
+  for (const [k, r] of Object.entries(L)) {
+    assert.ok(y(r.y) < ndcY(...probe.topRail), `${k} is under the frame's top`);
+    assert.ok(y(r.y + r.h) > ndcY(hood.x0, hood.y1), `${k} is over the hood`);
+  }
+  close(L.heading.y, 0.24 * 900, 1e-9, 'the heading tape uses the sky the bow has left');
+  const edge = 2 * (L.heading.x + L.heading.w) / 1600 - 1, tan = Math.tan(CAM_FOV / 2 * Math.PI / 180);
+  const beside = canopy.rings[0].filter(([dx, dy, z]) => z > 0 && ndcY(dx, dy) < y(L.heading.y) + 0.1 && ndcY(dx, dy) > y(L.heading.y + L.heading.h) - 0.1);
+  assert.ok(beside.length >= 2, 'the frame has points beside the tape');
+  for (const [dx, , z] of beside) assert.ok(z / dx / tan / (16 / 9) > edge + 0.03, 'the post passes outside the tape');
 });

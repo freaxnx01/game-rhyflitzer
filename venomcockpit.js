@@ -3,15 +3,17 @@
 // this file only turns them into geometry, with planemesh.js's own helpers, so the dials, the decks and the frame bars
 // are the Super Cub's pieces in the jet's shapes.
 //
-// Seven draw calls, the same mechanism as the Cub's cabin: one vertex-coloured opaque mesh (panel with its four dials,
-// glareshield and hood, the gunsight's housing, the nose deck, the wing tops, the seat, the consoles and the floor), one
-// tinted glass mesh for every pane (the raked windscreen, the two quarter lights and the gunsight's reflector), the
-// sight's own unlit reticle, and the four needles the game turns each step (tickCockpit).
+// #2594: seven draw calls, the same mechanism as the Cub's cabin: one vertex-coloured opaque mesh (panel with its four
+// dials, glareshield and hood, the gunsight's housing, the nose deck, the wing tops, the seat, the consoles and the
+// floor), one tinted glass mesh for the bubble canopy with its slim windscreen frame and the gunsight's reflector, the
+// sight's own unlit reticle, and the four needles the game turns each step (tickCockpit). The canopy's light tint and
+// the reflector's heavier one are two opacities in the one glass mesh: the alpha rides in the vertex colours.
 //
-// A5: the repo has no photo or drawing of this cockpit and the restaurant's own photos may not be copied, so this is a
-// stylised single-seat Venom cockpit -- reflector gunsight, one raked flat windscreen, dark panel, side-hinged bubble
-// canopy -- scaled to the exterior canopy venom.js measured (x 2.3, 1.7 long, 0.75 wide, 0.5 high).
-// Spec: docs/superpowers/specs/2026-12-19-venom-cockpit-design.md
+// The repo has no photo or drawing of this cockpit and the restaurant's own photos may not be copied (the 2026-12-19
+// spec's A5), so this is a stylised single-seat Venom cockpit -- reflector gunsight, dark panel, bubble canopy --
+// scaled to the exterior canopy venom.js measured (x 2.3, 1.7 long, 0.75 wide, 0.5 high).
+// Spec: docs/superpowers/specs/2026-12-24-venom-bubble-canopy-design.md (#2594; the cabin's own numbers and dials:
+// docs/superpowers/specs/2026-12-19-venom-cockpit-design.md, #2132)
 import * as THREE from 'three';
 import { VENOM } from './venom.js';
 import { JET_EYE } from './jet.js';
@@ -32,11 +34,43 @@ function swept({ sweep, ...part }) {
   return g;
 }
 // one flat pane from its four corners, two triangles wound the same way round; the material draws both sides
-function pane(corners, hex) {
+function pane(corners) {
   const [a, b, c, d] = corners, g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
   g.computeVertexNormals();
-  return painted(g, hex);
+  return g;
+}
+// #2594: a geometry's tint with its own alpha: like painted, but the colour attribute carries the alpha as a fourth
+// value, which three.js reads on a transparent material with vertex colours -- so the one glass mesh draws both the
+// canopy's light tint and the reflector's heavier one
+function tinted(geo, hex, alpha) {
+  const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) { a[i * 4] = c.r; a[i * 4 + 1] = c.g; a[i * 4 + 2] = c.b; a[i * 4 + 3] = alpha; }
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 4));
+  return geo;
+}
+// the windscreen pane: a flat fan over the frame ring, which lies in one plane, from its first point (the port foot)
+function windscreen(ring) {
+  const g = new THREE.BufferGeometry(), idx = [];
+  for (let i = 1; i < ring.length - 1; i++) idx.push(0, i, i + 1);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(ring.flat(), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+// the bubble canopy: the rings lofted into one surface, the rings' points as shared vertices and two triangles per
+// cell. It must be indexed while the normals are computed or every triangle keeps its own and the bubble shows facets;
+// merged() un-indexes it afterwards and keeps the normals
+function bubble(rings) {
+  const g = new THREE.BufferGeometry(), idx = [];
+  for (let k = 1; k < rings.length; k++) for (let i = 1; i < rings[k].length; i++) {
+    const a = (k - 1) * rings[k].length + i - 1, b = a + 1, c = a + rings[k].length, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(rings.flat(2), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 // the gunsight's reflector: a flat pane leaning back towards the pilot by `tilt` degrees about its own centre
 function reflector({ at: [x, y, z], h, w, tilt }) {
@@ -57,11 +91,18 @@ function redline(g, hex) {
 
 // the opaque cabin, one vertex-coloured geometry: the dark panel with its four dials and the airspeed redline, the black
 // glareshield with the anti-glare hood on its front edge, the gunsight's housing, the low nose deck out to the pod's
-// nose, the two swept wing tops, the canopy's frame bars round the glass, and the seat, consoles, walls and floor a
-// look around finds
+// nose, the two swept wing tops, the slim windscreen hoop and the sill bars along the glass's foot, and the seat,
+// consoles, walls and floor a look around finds
 function cabin(c, colours) {
-  const { panel, glare, hood, sight, noseDeck, wingTops, walls, consoles, seat, headrest, floor, gauges, bow, posts, rails, sills, arch, barR } = c;
+  const { panel, glare, hood, sight, noseDeck, wingTops, walls, consoles, seat, headrest, floor, gauges, canopy, barR } = c;
   const airspeed = gauges.find(g => g.k === 'airspeed');
+  // #2594: the frame is one hoop round the windscreen (a bar between each two neighbouring points of the first ring)
+  // and the sill on each side (a bar between the feet of each two neighbouring rings) -- nothing else above the sill
+  const frame = [];
+  for (let i = 1; i < canopy.rings[0].length; i++) frame.push([canopy.rings[0][i - 1], canopy.rings[0][i]]);
+  for (let k = 1; k < canopy.rings.length; k++) for (const j of [0, canopy.rings[k].length - 1]) {
+    frame.push([canopy.rings[k - 1][j], canopy.rings[k][j]]);
+  }
   return merged([
     painted(box(panel.x0, panel.x1, panel.y0, panel.y1, panel.w), PAINT.panel),
     painted(box(glare.x0, glare.x1, glare.y0, glare.y1, glare.w), PAINT.dark),
@@ -76,16 +117,17 @@ function cabin(c, colours) {
     painted(box(floor.x0, floor.x1, floor.y0, floor.y1, floor.w), PAINT.dark),
     ...gauges.flatMap(gaugeFace),
     ...redline(airspeed, colours.red),
-    ...[bow, arch, ...posts, ...rails, ...sills].map(([a, b]) => painted(bar(a, b, barR), colours.body)),
+    ...frame.map(([a, b]) => painted(bar(a, b, barR), colours.body)),
   ]);
 }
-// every pane in one mesh: the raked flat windscreen, the two quarter lights beside the pilot in the canopy tint, and the
-// gunsight's reflector in its own green. They are what the horizon is seen through, so none of them writes depth.
+// every pane in one mesh: the bubble canopy with its windscreen in the light canopy tint, and the gunsight's reflector
+// in its own green -- the two opacities ride in the vertex colours (#2594). They are what the horizon is seen through,
+// so none of them writes depth.
 function panes(c) {
   return merged([
-    pane(c.screen, PAINT.glass),
-    ...c.quarters.map(q => pane(q, PAINT.glass)),
-    pane(reflector(c.sight.glass), PAINT.reflector),
+    tinted(windscreen(c.canopy.rings[0]), PAINT.glass, 0.08),
+    tinted(bubble(c.canopy.rings), PAINT.glass, 0.08),
+    tinted(pane(reflector(c.sight.glass)), PAINT.reflector, 0.22),
   ]);
 }
 // the ring and dot the gunsight throws onto its reflector -- unlit, so it reads as projected light and not as metal
@@ -106,7 +148,7 @@ export function buildJetCockpit(cfg = VENOM) {
   const needles = Object.fromEntries(c.gauges.map(gauge => [gauge.k, needle(gauge)]));
   const shell = new THREE.Mesh(cabin(c, cfg.colours), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
   shell.name = 'venomjet-cabin-shell';
-  const glass = new THREE.Mesh(panes(c), new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15 }));
+  const glass = new THREE.Mesh(panes(c), new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15 }));   // #2594: the alphas live in the vertex colours now
   glass.name = 'venomjet-cabin-glass';
   group.add(shell, glass, reticle(c.sight.reticle), ...Object.values(needles));
   return { group, needles };
