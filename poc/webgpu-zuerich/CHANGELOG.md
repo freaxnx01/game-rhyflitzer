@@ -24,6 +24,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-24 00:27` Zürich zeichnet die **Ferne** nur noch dort, wo die Kamera hinschaut: Die grauen Häuser hinter dem Auto kosten keine **Leistung** mehr.
+  - en: Zürich now draws the **far city** only where the camera looks: the grey houses behind the car no longer cost **performance**.
 - `2026-12-22 20:46` Die **Tunnelmünder des Schienenverkehrs** sind wieder offen: Die **Böschung** an der Abschlusswand hob den Boden durch die Interpolation der 4-m-Zellen auch **vor** der Mundlinie, bis zu 5 m hoch, und begrub die **Gleise** — beim **Riesbachtunnel** endete das Gleis rund 5 m zu früh. Die Punkte am Mund fallen für Eisenbahnmünder weg, das Gleis läuft wieder in den Tunnel.
   - en: The **rail tunnel mouths** are open again: the **bank** at the closing wall lifted the ground through the interpolation of the 4 m cells **in front of** the mouth line too, up to 5 m high, and buried the **tracks** — at the **Riesbachtunnel** the track ended about 5 m early. The points at the mouth are dropped for rail portals, and the track runs into the tunnel again.
 - `2026-12-23 09:31` Die **Gleise** liegen jetzt frei: an **Tunnelportalen** und an Hängen deckt das Gelände Schwellen und Schienen nicht mehr zu. Die **Patrouille** meldet Stellen, an denen der Boden noch über dem Gleis steht.

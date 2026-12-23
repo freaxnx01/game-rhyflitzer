@@ -370,6 +370,26 @@ def test_far_city_leaves_out_the_boxes_of_landmark_buildings(poc_page):
     assert box(prime_tile, prime_k) is True
 
 
+def draw_calls_after(page, frames=3):
+    """The renderer's draw calls in one frame, read after `frames` new ones."""
+    seen = page.evaluate("window.__poc.frames")
+    page.wait_for_function("(n) => window.__poc.frames >= n", arg=seen + frames, timeout=60000)
+    return page.evaluate(f"{TILES}.render().drawCalls")
+
+
+def test_far_city_out_of_view_is_not_drawn(poc_page):
+    # #2593: about 290 far tiles are shown around the start, about 50 of them in view
+    open_rendered_page(poc_page)
+    culled = draw_calls_after(poc_page)
+    poc_page.evaluate(f"{TILES}.cullFar(false)")
+    try:
+        everything = draw_calls_after(poc_page)
+    finally:
+        poc_page.evaluate(f"{TILES}.cullFar(true)")
+    assert culled > 0
+    assert everything - culled >= 150, (culled, everything)
+
+
 def test_facade_mode_reaches_tiles_loaded_after_the_switch(poc_page):
     # #1551 (Task 17 ruling): the page registers every finished buildings layer with the facade switch, so a tile that
     # loads after Shift+F draws the mode in force (photo: its photo walls group shows)
