@@ -290,6 +290,7 @@ const en = {
   pauseEndTour: 'End tour',
   eraNoFuture: 'No 1952 during the tour',
   /* #1090 discovery hints: one short sentence per feature, shown while the game runs. The card puts the key cap next to it. */
+  hintGfxFull: 'Your device may manage full graphics too – try it in Settings',   /* #2435 */
   hintHeli: 'There is a helicopter — it takes off right where you stand',
   hintJumpTo: 'Jump straight to any place in the world',
   hintAutopilot: 'The autopilot (O) drives you to an address, the navi (I) shows the way',
@@ -1471,6 +1472,7 @@ const de = {
   pauseEndTour: 'Tour beenden',
   eraNoFuture: 'Kein 1952 während der Tour',
   /* #1090 Hinweise */
+  hintGfxFull: 'Dein Gerät schafft vielleicht auch die volle Grafik – probier es in den Einstellungen',   /* #2435 */
   hintHeli: 'Es gibt einen Helikopter — er hebt dort ab, wo Du stehst',
   hintJumpTo: 'Spring direkt zu jedem Ort der Welt',
   hintAutopilot: 'Der Autopilot (O) fährt Dich zu einer Adresse, das Navi (I) zeigt den Weg',

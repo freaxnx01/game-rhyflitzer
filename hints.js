@@ -8,6 +8,8 @@ export const HINTS_KEY = 'mm.hints', HINTS_ON_KEY = 'mm.hintsOn', PLAY_TIME_KEY 
 // kind: 'time' (after some Cruise minutes, in catalogue order) | 'mode' | 'event' (sess.events holds `event`) |
 //       'place' (the player is at the spot: ctx.near holds the id) | 'wink' (the one hideout nudge) |
 //       'mp' (#1280: only in a shared drive, where no other kind shows)
+//       'device' (#2435: only while ctx.offerFull -- iOS picked the light graphics profile by itself)
+// act: what a tap does when it is neither a key nor a button; game.js maps the name to a function.
 // keys: what the card shows as a cap; empty = a statement, nothing to press. tap: false for a key that must be held.
 // touch: false while the action has no touch route at all (nitro, full map -- #1091).
 // touchSel: the on-screen button a tap clicks instead of pressing the key. region / hideout: where the spot is.
@@ -17,6 +19,7 @@ const entry = (kind, id, keys, o) => ({
   tap: o.tap !== false,
   touch: o.touch !== false,
   touchSel: o.touchSel ?? null,
+  act: o.act ?? null,
   region: o.region ?? null,
   hideout: !!o.hideout,
   event: o.event ?? null,
@@ -27,6 +30,7 @@ const entry = (kind, id, keys, o) => ({
 const place = (id, keys, o) => entry('place', id, keys, { region: 'hochrhein', ...o });
 
 export const HINTS = [
+  entry('device', 'gfxFull', [], { act: 'graphics', icon: '✨' }),   // #2435: before the timed ones; no keys, so one showing is enough
   entry('time', 'heli', ['KeyF'], { icon: '🚁' }),   // #1091: the heli flies on touch again -- a tap on the card presses F
   entry('time', 'jumpTo', ['KeyJ'], { icon: '📍' }),
   entry('time', 'autopilot', ['KeyO'], { icon: '🧭' }),
@@ -112,6 +116,7 @@ export function hintAllowed(hint, ctx, scope) {
   if (scope === 'mp' && ctx.racing) return false;                 // free drive only: a race (countdown or running) keeps the screen
   if (scope === 'place' && (hint.kind !== 'place' || hint.keys.length > 0 || hint.hideout)) return false;
   if (ctx.coarse && !hint.touch) return false;
+  if (hint.kind === 'device' && !ctx.offerFull) return false;
   if (hint.region && hint.region !== ctx.region) return false;
   if (hint.hideout && !ctx.hideoutFound) return false;
   if (hint.kind === 'wink' && (ctx.hideoutFound || ctx.playTime < HINT_CFG.winkPlayS)) return false;
@@ -131,7 +136,7 @@ export function pickHint(store, sess, ctx) {
   const happened = open.find(h => h.kind === 'event' && sess.events.includes(h.event));
   if (happened) return happened;
   if (sess.cruiseS >= HINT_CFG.firstS) {
-    const told = open.find(h => h.kind === 'time' || h.kind === 'mode');
+    const told = open.find(h => h.kind === 'device' || h.kind === 'time' || h.kind === 'mode');
     if (told) return told;
   }
   return open.find(h => h.kind === 'wink') ?? null;
@@ -139,6 +144,7 @@ export function pickHint(store, sess, ctx) {
 
 // ---------- the card's two readings: what a tap does, and what the key cap says ----------
 export function hintTap(hint, coarse) {
+  if (hint.act) return { via: 'act', act: hint.act };
   if (coarse && hint.touchSel) return { via: 'click', sel: hint.touchSel };
   if (!hint.tap || hint.keys.length === 0) return null;
   return { via: 'key', cmd: hint.keys[0] };

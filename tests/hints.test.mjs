@@ -18,7 +18,7 @@ const after = (id, how, st = {}) => hintStoreAfter(st, H(id), how)[id];
 test('HINTS_OrderTextsTouch', () => {
   eq(HINTS.find(h => h.kind === 'time').id, 'heli');
   for (const h of HINTS) for (const k of [h.text, h.touchText].filter(Boolean)) for (const l of ['en', 'de']) assert.notEqual(translate(l, k), k);
-  assert.deepEqual(HINTS.filter(h => h.touch).map(h => h.id).sort(), ['advent', 'autopilot', 'bodenacker', 'camera', 'crash', 'depot', 'foot', 'freight', 'heli', 'holz', 'jumpTo', 'loco', 'modes', 'ostriches', 'photo', 'plattform', 'pontoon', 'postauto', 'radio', 'wink']);   // #1422: the Advent tree; #1091: heli and loco fly and drive on touch again
+  assert.deepEqual(HINTS.filter(h => h.touch).map(h => h.id).sort(), ['advent', 'autopilot', 'bodenacker', 'camera', 'crash', 'depot', 'foot', 'freight', 'gfxFull', 'heli', 'holz', 'jumpTo', 'loco', 'modes', 'ostriches', 'photo', 'plattform', 'pontoon', 'postauto', 'radio', 'wink']);   // #1422: the Advent tree; #1091: heli and loco fly and drive on touch again
   for (const [id, a] of [['jumpTo', 'jump'], ['camera', 'camera'], ['autopilot', 'autopilot'], ['photo', 'photo'], ['nitro', 'nitro'], ['fullMap', 'fullMap']])
     eq(H(id).touch, !!entriesFor('car').find(e => e.action === a).touch, id);
 });
@@ -90,4 +90,21 @@ test('the Advent tree has a place hint on E, Hochrhein only (#1422)', () => {
   eq(h.touchSel, '#tE');
   assert.deepEqual(h.keys, ['KeyE']);
   eq(h.text, 'hintAdvent');
+});
+
+// #2435: on iOS the light profile is a guess -- one hint says that full can be tried
+test('pickHint_OfferFull_FirstInCruiseOnly', () => {
+  const on = { offerFull: true, coarse: true };
+  eq(pick(on), 'gfxFull'); eq(pick({ coarse: true }), 'heli');
+  eq(pick(on, ripe({ cruiseS: HINT_CFG.firstS - 1 })), null);
+  eq(pick(on, ripe({ sinceLast: HINT_CFG.paceS - 1 })), null);
+  eq(pick({ ...on, near: ['crash'] }), 'crash');                 // a spot the player stands at still comes first
+  eq(pick({ ...on, multiplayer: true }), null);
+  for (const mode of ['view', 'hunt', 'trial', 'tutorial']) eq(pick({ ...on, mode }), null);
+});
+test('OfferFull_ShowsOnce_TapOpensGraphics', () => {
+  for (const how of ['timeout', 'closed', 'acted']) eq(after('gfxFull', how).seen, true, how);
+  eq(pick({ offerFull: true }, ripe(), { gfxFull: { shown: 1, seen: true } }), 'heli');
+  for (const coarse of [true, false]) assert.deepEqual(hintTap(H('gfxFull'), coarse), { via: 'act', act: 'graphics' });
+  eq(hintCap(H('gfxFull')), null);
 });
