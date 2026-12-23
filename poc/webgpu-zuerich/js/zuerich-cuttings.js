@@ -19,6 +19,9 @@ export const CUTTING = Object.freeze({
   smooth: 2,        // samples either side the floor and the top are averaged over
   houseGap: 0.5,    // m: no wall sample this close to a building footprint
   minWall: 0.3,     // m: a lower wall is neither drawn nor a collision ring
+  runIn: 12,        // m over which a free end's top fades in from the ground (#2123, #2404)
+  runInCuttings: Object.freeze(['25956729:-1:0']), // cuttings whose dead ends fade as well (the Wasserwerkstrasse one, #2123)
+  runInSkip: Object.freeze([]),   // cuttings kept plain per end where the fade looks wrong (#2404's look gate)
   coping: 0.35,     // m the wall stands over the ground on top
   copingDepth: 0.4, // m the coping's top face reaches behind the wall
   ring: 0.4,        // m: thickness of the collision ring behind a wall
@@ -31,6 +34,7 @@ export const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 't
 
 const INNER_LIFT = 4;       // m inside the wall line grid points are still lifted: their triangles straddle it (see liftAt)
 const SHAPE_PAD = 4;        // m a shape's box is grown by in its grid: the terrain asks at a triangle's centroid, up to that far in
+const SEAT_SLACK = 0.005;   // m: a point the clip put on the corridor's outline counts as beside it (the outline is rounded to mm)
 const SPAN = 1e6;           // a cell (i, j) of a keyed grid as one number: i * SPAN + j
 const NOTHING = Object.freeze([]);
 
@@ -182,16 +186,45 @@ function cuttingsOnSide(lane, side, context) {
   // the sample before and after a run joins it where the run ended on a low bank, so the wall falls to the ground there instead
   // of ending as a block; where it ended on a dropped sample there is nothing to fall onto and the wall stops dead
   const reach = (k, step) => (dropped[k + step] === false ? k + step : k);
+  // #2123: the run-in (see runIn below): the ground at the wall's foot can read below the road's floor (a dip, a culvert), so the
+  // faded value is held to the floor like every top here is. A run keeps that ground per sample until its id is known.
+  const groundAtWall = (i) => heightAt(wall[i][0], wall[i][1]);
   return runsOf(bank, dropped).map(([start, end]) => {
     const from = reach(start, -1);
     const to = reach(end, 1);
     const pointsOf = [];
+    const grounds = [];
     for (let i = from; i <= to; i++) {
       const edge = i === from || i === to;
-      const top = Math.max(floors[i], edge ? heightAt(wall[i][0], wall[i][1]) : tops[i]);
-      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(top)]);
+      grounds.push(groundAtWall(i));
+      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i]))]);
     }
-    return { road: lane.road, hw, side, pts: pointsOf };
+    return { road: lane.road, hw, side, pts: pointsOf, grounds, free: [from < start, to > end] };
+  });
+}
+
+/**
+ * #2123 / #2404: the run-in -- the top of a cutting fades in from the ground at the wall at its ends to full over
+ * CUTTING.runIn m, per end. An end is FREE when the road runs on past it on the ground (`cutting.free[e]`, the bake
+ * widened it to every free end in #2404); a DEAD end stops against something (a tunnel mouth, a house, another road, the
+ * end of the road) and fades only when the cutting is on `runInCuttings` (the Wasserwerkstrasse one, whose region B of
+ * #2123 needs it), and a cutting on `runInSkip` (#2404's look gate) stays plain. A cutting shorter than 2 x CUTTING.runIn
+ * fades over half its length, so its top still reaches full at its middle and never inverts (top >= floor holds as
+ * everywhere: the ground at the wall's foot can read below the road's floor there, a dip, a culvert). The wall, the
+ * bench behind it and the lift liftAt gives all read the baked top, so all three rise out of the ground together; at a
+ * plain mouth the bench used to jump out within one sample and the clip left shards of it standing (the Milchbuck ramp,
+ * between portals 37 and 44).
+ */
+function fadeIn(cutting, runInCuttings, runInSkip) {
+  const n = cutting.pts.length;
+  const length = (n - 1) * CUTTING.sample;
+  const fades = [0, 1].map((e) => (cutting.free?.[e] || runInCuttings.includes(cutting.id)) && !runInSkip.includes(cutting.id));
+  if (!fades[0] && !fades[1]) return;
+  const D = Math.min(CUTTING.runIn, length / (fades[0] && fades[1] ? 2 : 1));
+  cutting.pts = cutting.pts.map(([x, z, floor, top], i) => {
+    const ground = cutting.grounds[i];
+    const f = Math.min(1, Math.min(...fades.map((on, e) => (on ? Math.abs(i - (e === 0 ? 0 : n - 1)) * CUTTING.sample / D : Infinity))));
+    return [x, z, floor, round2(Math.max(floor, ground + (top - ground) * f))];
   });
 }
 
@@ -199,9 +232,12 @@ function cuttingsOnSide(lane, side, context) {
  * The cuttings of the frame: one per run of a road side whose bank reaches CUTTING.rise, sorted by road, then side, then the
  * first x, and named `${road}:${side}:${k}` in that order. `roads` are the tiles' roads (joined, so a road is one polyline, and
  * a way that leaves the frame and comes back may appear as two), `buildings` their rings, `heightAt(x, z)` the 4 m terrain and
- * `tunnels` the tunnel index (#1590/#1940), whose tubes and hill portals are left out.
+ * `tunnels` the tunnel index (#1590/#1940), whose tubes and hill portals are left out. `runInCuttings` are the cuttings whose
+ * dead ends fade as well (CUTTING.runInCuttings), `runInSkip` those kept plain (#2404's look gate); every FREE end fades
+ * regardless. The output keeps `free` per cutting (the patrol check reads it, zuerich-patrol-checks.js); `grounds` stays out.
  */
-export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null }) {
+export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null, runInCuttings = CUTTING.runInCuttings,
+  runInSkip = CUTTING.runInSkip }) {
   const lanes = roads.filter(isDrivable).map((road) => ({
     road: road.id, hw: halfWidth(road), pts: lineSamples(road.pts, CUTTING.sample).map((s) => [round2(s.x), round2(s.z)])
   })).filter((lane) => lane.pts.length >= 2);
@@ -214,20 +250,43 @@ export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null 
     const k = counts.get(key) ?? 0;
     counts.set(key, k + 1);
     cutting.id = `${key}:${k}`;
+    fadeIn(cutting, runInCuttings, runInSkip);
   }
-  return out.map(({ id, road, hw, side, pts }) => ({ id, road, hw, side, pts }));
+  return out.map(({ id, road, hw, side, pts, free }) => ({ id, road, hw, side, pts, free }));
 }
 
-const WALL_LINES = new WeakMap();
+const LINES = new WeakMap();
+
+// The three lines a cutting is drawn and cut along, mitred at the bends so neighbouring steps share their corners: `far` the far
+// carriageway edge, `wall` the foot of the wall, `rim` the back of its coping.
+function linesOf(cutting) {
+  let lines = LINES.get(cutting);
+  if (!lines) {
+    const centre = cutting.pts.map(([x, z]) => [x, z]);
+    const line = (lat) => offsetPolyline(centre, cutting.side * lat);
+    const wall = cutting.hw + CUTTING.kerb;
+    lines = { far: line(-cutting.hw), wall: line(wall), rim: line(wall + CUTTING.copingDepth) };
+    LINES.set(cutting, lines);
+  }
+  return lines;
+}
 
 /** The foot of the wall at sample `k` of a cutting: its centre line offset by `side * (hw + kerb)`, mitred at the bends. */
-export function wallPoint(cutting, k) {
-  let line = WALL_LINES.get(cutting);
-  if (!line) {
-    line = offsetPolyline(cutting.pts.map(([x, z]) => [x, z]), cutting.side * (cutting.hw + CUTTING.kerb));
-    WALL_LINES.set(cutting, line);
-  }
-  return line[k];
+export const wallPoint = (cutting, k) => linesOf(cutting).wall[k];
+
+// Twice the signed area of the plan triangle (a, b, c).
+const turnOf = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+// The outline of a step in plan. On the inside of a bend tighter than the corridor is wide the mitred quad folds over itself (its
+// floor would face down): that step keeps its own square ends, which overlap the neighbour's there.
+function outlineOf({ cutting, k, ax, az, bx, bz, nx, nz }) {
+  const { far, wall, rim } = linesOf(cutting);
+  const folds = Math.min(turnOf(far[k], far[k + 1], wall[k + 1]) * cutting.side, turnOf(far[k], wall[k + 1], wall[k]) * cutting.side) <= 1e-6;
+  if (!folds) return { farA: far[k], farB: far[k + 1], footA: wall[k], footB: wall[k + 1], rimA: rim[k], rimB: rim[k + 1] };
+  const [atA, atB] = [(lat) => [ax + nx * lat, az + nz * lat], (lat) => [bx + nx * lat, bz + nz * lat]];
+  const foot = cutting.hw + CUTTING.kerb;
+  return { farA: atA(-cutting.hw), farB: atB(-cutting.hw), footA: atA(foot), footB: atB(foot),
+    rimA: atA(foot + CUTTING.copingDepth), rimB: atB(foot + CUTTING.copingDepth) };
 }
 
 // One sample step of a cutting, from sample k to k + 1: the centre line piece, the unit normal towards the wall, the foot of
@@ -239,6 +298,7 @@ function stepOf(cutting, k) {
   const nx = (cutting.side * -(bz - az)) / length;
   const nz = (cutting.side * (bx - ax)) / length;
   return { cutting, k, ax, az, bx, bz, nx, nz, length, floorA, floorB, topA, topB,
+    ...outlineOf({ cutting, k, ax, az, bx, bz, nx, nz }),
     wallA: wallPoint(cutting, k), wallB: wallPoint(cutting, k + 1),
     wall: Math.max(topA - floorA, topB - floorB) };
 }
@@ -262,21 +322,25 @@ function hitOn(step, x, z) {
   };
 }
 
+// Where (x, z) lies in the wedge at the joint of a step and the next one -- past the end of the one, before the start of the other,
+// on the outside of the bend -- as a hit at the shared sample; null anywhere else.
+function hitAtJoint(step, next, x, z) {
+  if (!next) return null;
+  const [dx, dz] = [x - step.bx, z - step.bz];
+  if (dx * (step.bx - step.ax) + dz * (step.bz - step.az) <= 0) return null;
+  if (dx * (next.bx - next.ax) + dz * (next.bz - next.az) >= 0) return null;
+  const [one, other] = [dx * step.nx + dz * step.nz, dx * next.nx + dz * next.nz];
+  return { step, u: 1, lat: Math.abs(one) > Math.abs(other) ? one : other, floor: step.floorB, top: step.topB };
+}
+
 // The collision ring of a step: CUTTING.ring thick, behind the wall, so the car stops at the wall instead of climbing the bank.
 const wallRing = (step) => [step.wallA, step.wallB,
   [step.wallB[0] + step.nx * CUTTING.ring, step.wallB[1] + step.nz * CUTTING.ring],
   [step.wallA[0] + step.nx * CUTTING.ring, step.wallA[1] + step.nz * CUTTING.ring]];
 
 // The corridor of a step as two triangles: the ground between the far carriageway edge and the wall line is cut away there.
-function corridorShapes(step) {
-  const { cutting } = step;
-  const at = (end, lat) => [end === 0 ? step.ax + step.nx * lat : step.bx + step.nx * lat,
-    end === 0 ? step.az + step.nz * lat : step.bz + step.nz * lat];
-  const innerA = at(0, -cutting.hw);
-  const innerB = at(1, -cutting.hw);
-  const outerA = at(0, cutting.hw + CUTTING.kerb);
-  const outerB = at(1, cutting.hw + CUTTING.kerb);
-  return [{ ring: [innerA, innerB, outerB], drops: dropsAlways }, { ring: [innerA, outerB, outerA], drops: dropsAlways }];
+function corridorShapes({ farA, farB, footA, footB }) {
+  return [{ ring: [farA, farB, footB], drops: dropsAlways }, { ring: [farA, footB, footA], drops: dropsAlways }];
 }
 
 const dropsAlways = () => true;
@@ -310,6 +374,8 @@ function stepBox(step) {
  * The baked cuttings as an index:
  * - `floorAt(x, z)` the cutting floor inside a corridor (from the far carriageway edge out to the wall line), else null
  * - `liftAt(x, z, y)` the ground height lifted to the top of the wall from one grid cell inside the wall out to the probe
+ * - `seatAt(x, z, corners, grounds)` the heights the triangle's `corners` (`[x, y, z]`, y as the grid holds it) count with for the
+ *   ground at (x, z) -- `grounds` their unlifted heights; null where (x, z) is not beside a corridor
  * - `groundAt(x, z, heightAt)` what a car stands on: the floor in the corridor, the top on the bench behind the wall, else null
  * - `wallsNear(x, z, r)` the collision rings of the walls around the point
  * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops }` as zuerich-tunnels.js gives them
@@ -329,12 +395,14 @@ export function createCuttingIndex(cuttings = []) {
     gridAdd(wallGrid, ...ringBox(ring), ring);
   }
 
+  const nextOf = new Map(steps.map((step, i) => [step, steps[i + 1]?.cutting === step.cutting ? steps[i + 1] : null]));
+
   const hitsAt = (x, z) => {
     const here = stepCells.get(cellKey(x, z));
     if (!here) return NOTHING;
     const out = [];
     for (const step of here) {
-      const hit = hitOn(step, x, z);
+      const hit = hitOn(step, x, z) ?? hitAtJoint(step, nextOf.get(step), x, z);
       if (hit) out.push(hit);
     }
     return out;
@@ -379,6 +447,32 @@ export function createCuttingIndex(cuttings = []) {
     return top === null ? y : Math.max(y, top);
   }
 
+  // What lies at (x, z), for seatAt: whether it is ground beside a corridor at all (`beside`), and the cuttings whose wall it is behind.
+  function sidesAt(x, z) {
+    const behind = [];
+    let beside = false;
+    for (const { step: { cutting }, lat } of hitsAt(x, z)) {
+      if (lat <= SEAT_SLACK - cutting.hw) beside = true;
+      if (lat < cutting.hw + CUTTING.kerb - SEAT_SLACK || lat > cutting.hw + CUTTING.probe) continue;
+      beside = true;
+      behind.push(cutting);
+    }
+    return { beside, behind };
+  }
+
+  // The height of the grid point `corner` as the ground on the far side of the corridor (`behind` empty) or behind a wall reads it.
+  function cornerAs([x, y, z], ground, behind) {
+    const inside = hitsAt(x, z).filter(({ step: { cutting }, lat }) => lat >= -cutting.hw && lat <= cutting.hw + CUTTING.kerb);
+    if (inside.length === 0) return y;
+    const tops = inside.filter(({ step }) => behind.includes(step.cutting)).map(({ top }) => top);
+    return Math.max(ground, topOver(x, z, behindWall) ?? ground, ...tops);
+  }
+
+  function seatAt(x, z, corners, grounds) {
+    const { beside, behind } = sidesAt(x, z);
+    return beside ? corners.map((corner, k) => cornerAs(corner, grounds[k], behind)) : null;
+  }
+
   function inBox(box) {
     const out = [];
     for (const step of steps) {
@@ -395,6 +489,7 @@ export function createCuttingIndex(cuttings = []) {
     steps,
     floorAt,
     liftAt,
+    seatAt,
     groundAt,
     inBox,
     wallsNear: (x, z, r) => [...gridQuery(wallGrid, x, z, r)],

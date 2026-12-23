@@ -1,5 +1,7 @@
 # Zürich roof shapes from swissBUILDINGS3D — design (#1661)
 
+> **Superseded 2026-12-22** by `docs/superpowers/specs/2026-12-22-zuerich-roof-shapes-design.md` (level eaves, straight-skeleton roofs baked into the tiles, mansard). Kept for history; do not implement from this file.
+
 ## Intent
 
 From the air the Zürich PoC shows "red flat roofs": where the data has no roof shape a house is drawn flat, and in the

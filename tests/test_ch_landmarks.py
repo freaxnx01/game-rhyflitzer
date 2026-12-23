@@ -68,14 +68,43 @@ def test_chapel_model_stands_on_its_footprint_and_terrain(server):
 
 @needs_world
 def test_flat_osm_box_is_replaced(server):
-    """The flat OSM boxes 171822707 and 407386050 draw nothing (the models stand in their place) and keep their colliders as their rings."""
+    """The flat OSM boxes (the chapel, Bruder Klaus and the five ways of the Sisseln school quarter in the world file, #2508) draw nothing (the models stand in their place) and keep their colliders as their rings."""
     with sync_playwright() as p:
         b, page = open_world(p, server)
         try:
             replaced = page.evaluate("() => window.__mm.counts.chLandmarks.replaced")
         finally:
             b.close()
-    assert sorted(replaced) == [171822707, 407386050]
+    assert sorted(replaced) == sorted([171822707, 407386050, 171822808, 171822721, 282842878, 171822870, 282842923])   # way 199616274 (the Schulhaus wing) is not in the world file, so only REPLACES names it
+
+
+E0, N0 = 2639781.3458206826, 1266787.080520644   # world origin, LV95
+SCHOOL = {   # #2508: id -> (select point E, N of landmarks.yaml, tallest roof above the ground: measuredHeight +-2.5 m)
+    "gemeindehaus-sisseln": (2641488.89, 1267212.26, 10.72), "schulhaus-sisseln": (2641423.04, 1267196.24, 13.18),
+    "neues-schulhaus-sisseln": (2641429.09, 1267161.53, 8.88), "turnhalle-sisseln": (2641468.76, 1267181.01, 9.39),
+    "kindergarten-sisseln": (2641496.39, 1267150.02, 5.64)}
+
+
+@needs_world
+def test_school_quarter_models_stand_on_their_footprints_and_terrain(server):
+    """#2508: each model's box contains the yaml point of its OSM footprint (the Schulhaus box also spans its wing), on the terrain, and as tall as measured."""
+    with sync_playwright() as p:
+        b, page = open_world(p, server)
+        try:
+            page.wait_for_function(f"() => {list(SCHOOL)}.every(id => (window.__mm.counts.chLandmarks?.placed || []).includes(id))", timeout=120000)
+            out = {}
+            for lm in SCHOOL:
+                box = page.evaluate(f"() => window.__mm.landmarkBox('{lm}')")
+                cx, cz = (box["min"][0] + box["max"][0]) / 2, (box["min"][2] + box["max"][2]) / 2
+                out[lm] = (cx, cz, box, page.evaluate(f"() => window.__mm.ground({cx}, {cz})"))
+        finally:
+            b.close()
+    for lm, (cx, cz, box, ground) in out.items():
+        e, n, height = SCHOOL[lm]
+        px, pz = e - E0, -(n - N0)
+        assert box["min"][0] - 3 <= px <= box["max"][0] + 3 and box["min"][2] - 3 <= pz <= box["max"][2] + 3, (lm, box, px, pz)
+        assert abs(box["max"][1] - ground - height) < 2.5, (lm, box, ground)
+        assert box["min"][1] <= ground + 0.5, (lm, box, ground)
 
 
 CHURCHES = {"kirche-bruder-klaus-stein": (-1201.67, 696.04), "reformierte-kirche-stein": (-1177.97, 795.86)}   # rect centres
@@ -146,3 +175,25 @@ def test_car_stops_at_the_chapel(server):
     assert r["speed"] < 1, r
     assert not _inside(ring, r["x"], r["z"]), r
     assert _ring_dist(ring, r["x"], r["z"]) <= rad + 0.5, (r, rad)   # stopped at the chapel, not anywhere in the lane
+
+
+FACADE_MIN = {   # #2558: id -> (min windows, min doors, cladding mesh expected)
+    "gemeindehaus-sisseln": (40, 1, False), "schulhaus-sisseln": (40, 1, False), "neues-schulhaus-sisseln": (25, 1, True),
+    "turnhalle-sisseln": (10, 1, False), "kindergarten-sisseln": (4, 1, True)}
+
+
+@needs_world
+def test_school_quarter_facades_have_windows_doors_and_cladding(server):
+    """#2558: every school landmark carries a facade group: windows, a door, battens where the style says so; the overlay adds no collider."""
+    with sync_playwright() as p:
+        b, page = open_world(p, server)
+        try:
+            page.wait_for_function(f"() => {list(FACADE_MIN)}.every(id => window.__mm.landmarkFacade(id))", timeout=120000)
+            out = {lm: page.evaluate(f"() => window.__mm.landmarkFacade('{lm}')") for lm in FACADE_MIN}
+        finally:
+            b.close()
+    for lm, (windows, doors, clad) in FACADE_MIN.items():
+        f = out[lm]
+        assert f["windows"] >= windows and f["doors"] >= doors, (lm, f)
+        assert (f"{lm}-clad" in f["meshes"]) == clad, (lm, f["meshes"])
+        assert f["triangles"] < 12000, (lm, f["triangles"])   # tiny: iPad 7 (#2200)

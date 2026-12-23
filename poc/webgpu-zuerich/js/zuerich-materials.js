@@ -53,7 +53,8 @@ const cityUniforms = {
   uSkySunDir: uniform(new THREE.Vector3(-0.66, 0.34, -0.67).normalize()),
   uInteriorGlow: uniform(0.78),
   uRoadWetness: uniform(0.38),
-  uCanyonBounce: uniform(0.52)
+  uCanyonBounce: uniform(0.52),
+  uMetreGrid: uniform(0)
 };
 
 // Fast deterministic 2D -> 1D hash in TSL
@@ -124,6 +125,37 @@ function roadWetMasks(field, drainage = 0.0, wetness = cityUniforms.uRoadWetness
   const puddle = smoothstep(level, level.add(0.022), field).mul(smoothstep(0.1, 0.22, w));
   const film = smoothstep(0.2, 0.8, w);
   return vec3(damp, puddle, film);
+}
+
+/**
+ * #2418: 1 at the integer lines of `cell`, anti-aliased over `fw` (the cell's fwidth, in cell units per pixel).
+ * World x/z cells keep the grid continuous across tile seams, so a step there shows as a kink in the line.
+ */
+const gridLine = Fn(([cell, fw]) => {
+  const d = abs(fract(cell.sub(0.5)).sub(0.5)).div(fw);
+  return float(1).sub(min(min(d.x, d.y), 1));
+});
+
+/**
+ * #2418: the debug metre grid, an emissive add (not a recoloured albedo, which lighting and wet roads would tint) on
+ * the two materials that draw the ground. Thin cyan lines every 1 m, stronger amber lines every 10 m; both fade out
+ * once a pixel covers more than their spacing, so distant terrain turns calm instead of shimmering. Braced on
+ * uMetreGrid (K / the debug window set its .value only -- no rebuild), with the derivative calls outside the branch.
+ */
+function metreGridEmissive() {
+  const cThin = color(0x00e5ff).mul(0.9);
+  const cStrong = color(0xffb000).mul(1.6);
+  return Fn(() => {
+    const fw = fwidth(positionWorld.xz).toVar();
+    const px = length(fw).toVar();
+    const out = vec3().toVar();
+    If(cityUniforms.uMetreGrid.greaterThan(0.5), () => {
+      const thin = gridLine(positionWorld.xz, fw).mul(smoothstep(0.5, 0.25, px));
+      const strong = gridLine(positionWorld.xz.div(10), fw.div(10)).mul(smoothstep(5, 2.5, px));
+      out.assign(max(cThin.mul(thin), cStrong.mul(strong)));
+    });
+    return out;
+  })();
 }
 
 /**
@@ -208,7 +240,7 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness) {
     const roadFresnel = pow(clamp(float(1.0).sub(abs(viewDir.y)), 0.0, 1.0), 2.3);
     const skyMirror = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, 0.40).mul(0.10);
     const canyonBounce = cCanyonBounce.mul(cityUniforms.uCanyonBounce).mul(CANYON_FILL);
-    return skyMirror.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(cityUniforms.uInteriorGlow).mul(0.07).add(canyonBounce);
+    return skyMirror.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(cityUniforms.uInteriorGlow).mul(0.07).add(canyonBounce).add(metreGridEmissive());
   })();
 
   return mat;
@@ -254,6 +286,16 @@ const crossingPaintOutput = Fn(() => {
 function createCrossingMaterial() {
   const mat = createPaintMaterial(MARKING_COLOURS.crossing);
   mat.outputNode = crossingPaintOutput();
+  return mat;
+}
+
+/**
+ * #2412: the tram rails set into the pavement -- dark steel (a Rillenschiene's head seen from the street). Fully rough:
+ * the paint's 0.75 let the sky's specular wash a thin strip out to pale blue-grey at a low camera.
+ */
+function createTramRailMaterial() {
+  const mat = createPaintMaterial(MARKING_COLOURS.tramRail);
+  mat.roughness = 1;
   return mat;
 }
 
@@ -419,6 +461,7 @@ function createTerrainMaterial() {
     const wetPavement = mix(float(1.0), float(0.7), attribute('paved', 'float').mul(smoothstep(0.2, 0.8, cityUniforms.uRoadWetness)));
     return attribute('color', 'vec3').mul(furrow).mul(patch).mul(wetPavement);
   })();
+  mat.emissiveNode = metreGridEmissive();
   return mat;
 }
 
@@ -497,6 +540,7 @@ export {
   createTunnelFloorMaterial,
   createRoadMarkingMaterial,
   createCrossingMaterial,
+  createTramRailMaterial,
   createPlasterFacadeMaterial,
   createIndustrialWallMaterial,
   createRoofMaterial,

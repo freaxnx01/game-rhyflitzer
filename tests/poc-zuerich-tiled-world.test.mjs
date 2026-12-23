@@ -357,6 +357,16 @@ test('addTileSteps_withoutTreeRows_streetTreesIsEmpty', () => {
   assert.deepEqual(tiledWith(['1_1']).tile('1_1').data.streetTrees, []);
 });
 
+// #2412: the baked tram ways -- global like the crossings, answered by view.tram; an empty index draws none
+test('tram_answeredByTheView_emptyWithoutTheParameter', () => {
+  const box = { x0: -10, x1: 10, z0: -10, z1: 10 };
+  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID,
+    tram: [[[-10, 0], [20, 0]]] });
+  assert.deepEqual(view.tram.ways, [[[-10, 0], [20, 0]]]);
+  assert.deepEqual(view.tram.inBox(box), [[[-10, 0], [10, 0]]]);
+  assert.deepEqual(tiledWith(['1_1']).tram.inBox(box), [], 'without the parameter nothing is drawn');
+});
+
 test('groundAt_withoutCuttings_isTheChainAsItWas', () => {
   const view = tiledWith(ALL_IDS);
   const random = seeded(1989);

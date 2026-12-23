@@ -23,5 +23,7 @@ test('lightFit_atItsNodes_isFullsFitLoweredOnly', () => {
   }
   assert.ok(shared > 100000, `too few shared fit nodes (${shared})`);
   assert.ok(worstOver <= CM, `a light node stands ${worstOver.toFixed(2)} m over full's fit`);
-  assert.ok(equal / shared >= 0.9, `only ${(100 * equal / shared).toFixed(1)} % of light's nodes are full's fit`);
+  // 0.85, not 0.9: since full's band lies at the profile (no sag), an 8 m triangle over a bend or crown stands over it more
+  // often; light leaves up to 15 cm (LIGHT_POKE) and lowers the rest
+  assert.ok(equal / shared >= 0.85, `only ${(100 * equal / shared).toFixed(1)} % of light's nodes are full's fit`);
 });

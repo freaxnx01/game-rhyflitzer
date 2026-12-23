@@ -21,6 +21,11 @@ export const ATTRACT_SCENES = [
   { id: 'boxer-nitro', vehicle: 'boxer', layer: 'modern', seconds: 7 },
   { id: 'tanker-suedspange', vehicle: 'tanker', layer: 'modern', seconds: 7 },
   { id: 'harvester-field', vehicle: 'harvester', layer: 'modern', seconds: 7 },
+  { id: 'venom-valley', vehicle: 'venom', layer: 'modern', seconds: 10 },   // #2399: the Venom low along the Eikerstrasse valley, three hard-cut shots -- the middle one from its cockpit with the green HUD
+  { id: 'landscape-views', vehicle: 'none', layer: 'modern', seconds: 15 },   // #2440: the country the tour drives through, three hard-cut drone shots
+  { id: 'landmarks-sisseln', vehicle: 'none', layer: 'modern', seconds: 9 },   // #2429: the landmark scenes -- the camera glides around the buildings we modelled ourselves, hard cut to hard cut
+  { id: 'landmarks-industrie', vehicle: 'none', layer: 'modern', seconds: 13.5 },
+  { id: 'landmarks-stein', vehicle: 'none', layer: 'modern', seconds: 14.5 },
 ];
 
 // minDip: the shortest dip to black between two scenes -- the real one lasts until the next scene is placed (ready-gated).
@@ -102,8 +107,13 @@ export function attractStep(state, dt, ctx) {
   const t = state.t + dt;
   if (state.phase === 'play' || state.phase === 'out') {
     if (t < scene.seconds) return { state: { ...state, t, phase: t >= scene.seconds - ATTRACT_TIMING.fadeOut ? 'out' : 'play' }, action: null };
-    const next = (state.index + 1) % state.order.length;
-    return { state: { ...advance(state, next), phase: 'dip', t: 0, placed: false }, action: null };
+    const next = state.resume ?? (state.index + 1) % state.order.length;
+    const owed = state.order.findIndex((s) => state.skipped.has(s.id) && ctx.runnable(s));
+    if (owed !== -1) {   // a skipped scene that can run now (its glTF has landed) comes next, then the loop goes on where it was
+      const skipped = new Set([...state.skipped].filter((id) => id !== state.order[owed].id));
+      return { state: { ...state, index: owed, resume: next, skipped, phase: 'dip', t: 0, placed: false }, action: null };
+    }
+    return { state: { ...advance(state, next), resume: undefined, phase: 'dip', t: 0, placed: false }, action: null };
   }
   if (!state.placed) {
     if (!ctx.runnable(scene)) {

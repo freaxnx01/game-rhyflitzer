@@ -15,6 +15,8 @@ import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
+import { CUTTING, wallPoint } from './zuerich-cuttings.js';
+import { groundOverSeat } from './zuerich-rail-bed.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
 export const KIND_LABELS = {
@@ -33,10 +35,12 @@ export const KIND_LABELS = {
   stuck: 'Auto steckt fest',
   pierTilt: 'Pfeiler schief',
   waterOverRail: 'Wasser über Gleis',
+  terrainOverRail: 'Gelände über Gleis',
   waterSliver: 'Wasser auf trockenem Boden',
   landmarkFloat: 'Landmark schwebt',
   landmarkBuried: 'Landmark im Gelände',
-  houseInTube: 'Haus ragt in Tunnelröhre'
+  houseInTube: 'Haus ragt in Tunnelröhre',
+  cuttingEnd: 'Einschnitt endet mit Stufe'
 };
 
 export const THRESHOLDS = {
@@ -56,8 +60,11 @@ export const THRESHOLDS = {
   pierTilt: 0.3,     // m a pier's top ring may stand sideways of its bottom ring (#1791 / PR#1916, #1941)
   pierSide: 2.5,     // m the widest side a plan square column may have (a wider one is a slab, #1791 / PR#1916, #1941)
   waterOverRail: 0.05, // m the water level may stand over a ground track's seat (#1589 / PR#1886, #1941)
+  terrainOverRail: 0.3,   // m the drawn ground may stand over a ground track's seat at its centre line (#2503)
+  terrainOverSleeper: 0.5, // m it may at a sleeper end, 1.3 m beside it (#2503)
   landmarkFloat: 0.5,  // m a landmark's foot may stand over the lowest drawn ground under it (PR#1938, #1941)
-  landmarkBuried: 15   // m the landmark's top may stand under the highest drawn ground under it (PR#1938, #1941)
+  landmarkBuried: 15,  // m the landmark's top may stand under the highest drawn ground under it (PR#1938, #1941)
+  cuttingEnd: 1.0     // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a free end (#2404)
 };
 
 const MODE_LABELS = { photo: 'Foto', derived: 'Abgeleitet', procedural: 'Prozedural' };   // main.js FACADE_LABELS
@@ -80,6 +87,8 @@ const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
 const TUBE_STEP = 10;            // m between the samples of a line that are tested against the tunnels
 const TUBE_WINDOW = 10;          // m of the line around a sample whose share in a tube decides
 const TUBE_SHARE = 0.5;          // of that window in the tube: the line runs in it (zuerich-rail.js TUNNEL_SHARE)
+const RAIL_RUN = 2;              // samples in a row the ground must stand over a track before it is a finding (#2503)
+const CUTTING_END_WINDOW = 12;   // m from a cutting's end the patrol measures the bench's rise over (#2404)
 
 const m1 = (value) => Math.abs(value).toFixed(1);
 const cellId = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -416,6 +425,44 @@ export function checkLamp(spot, roads) {
   return { kind: 'lamp', id, x: spot.x, z: spot.z, value: depth, text: `Laterne ${m1(depth)} m auf der Fahrbahn${name}` };
 }
 
+/**
+ * #2404: a cutting's end (`end` 0 or 1, `cutting.pts` as zuerich-cuttings.js bakes them) whose bench steps out of the
+ * ground: the steepest rise of the baked top over the ground at the wall foot, per metre, along the first
+ * CUTTING_END_WINDOW m in from that end, over THRESHOLDS.cuttingEnd -- the bench jumps out of the ground within one
+ * sample at a plain mouth. A FREE end (the road runs on past it on the ground) fades its bench in over CUTTING.runIn;
+ * the bake marks it `cutting.free[end]`, and data without the mark falls back to the end sample's own top standing on
+ * the ground (a wall under CUTTING.minWall is none at all). A DEAD end stops against something (a tunnel mouth, a
+ * house, another road, the end of the road) and is skipped: its step is by design. `ground` is the terrain
+ * (view.heightAt).
+ */
+export function checkCuttingEnd(cutting, end, ground) {
+  const pts = cutting.pts;
+  const n = pts.length;
+  const k = end === 0 ? 0 : n - 1;
+  const free = cutting.free?.[end] ?? pts[k][3] - ground(...wallPoint(cutting, k)) <= CUTTING.minWall;
+  if (!free) return null;
+  let worst = null;
+  let dist = 0;
+  let prev = pts[k][3] - ground(...wallPoint(cutting, k));
+  for (let i = 1; i < n; i++) {
+    const a = end === 0 ? i - 1 : n - i;
+    const b = end === 0 ? i : n - 1 - i;
+    const step = Math.hypot(pts[b][0] - pts[a][0], pts[b][1] - pts[a][1]);
+    dist += step;
+    if (dist > CUTTING_END_WINDOW) break;
+    const rise = pts[b][3] - ground(...wallPoint(cutting, b));
+    const slope = Math.abs(rise - prev) / (step || 1);
+    if (!worst || slope > worst.slope) worst = { slope, rise, dist };
+    prev = rise;
+  }
+  if (!worst || worst.slope <= THRESHOLDS.cuttingEnd) return null;
+  const [x, z] = pts[k];
+  return {
+    kind: 'cuttingEnd', id: `cuttingEnd:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: worst.slope,
+    text: `Einschnitt endet mit Stufe: ${m1(worst.slope)} m pro m, ${m1(worst.rise)} m Wand auf ${Math.round(worst.dist)} m`
+  };
+}
+
 /** #1590: the mouths of the tunnels -- the end of every tube with a real portal. An "edge" end (the frame box cut the tunnel
  * there) and a joint with the next tunnel are no mouths: a line drawn there is inside the tube.
  */
@@ -476,6 +523,33 @@ export function checkWaterOverRail(track, water) {
   if (!worst) return null;
   const id = `rail:${track.index}:${cellId(worst.x, worst.z)}`;
   return { kind: 'waterOverRail', id, x: worst.x, z: worst.z, value: worst.value, text: `Wasser ${m1(worst.value)} m über dem Gleis` };
+}
+
+/**
+ * #2503: a ground track the drawn ground stands over -- RAIL_RUN samples in a row or more where it rises over the seat by more than
+ * THRESHOLDS.terrainOverRail at the centre line or THRESHOLDS.terrainOverSleeper at a sleeper end. `raised` samples (a slab carries
+ * them), `hidden` ones (inside a house) and those where `ground(x, z)` is null (no fine ground loaded) end a run. One finding per
+ * track, at the sample furthest over its threshold; `value` is the rise there.
+ */
+export function checkTerrainOverRail(track, ground) {
+  let worst = null;
+  let run = [];
+  const endRun = () => {
+    if (run.length >= RAIL_RUN) worst = [worst, ...run].filter(Boolean).reduce((a, b) => (b.excess > a.excess ? b : a));
+    run = [];
+  };
+  for (let i = 0; i < track.pts.length; i++) {
+    const over = track.raised[i] || track.hidden[i] ? null : groundOverSeat(track, i, ground);
+    const atCentre = over ? over.centre - THRESHOLDS.terrainOverRail : -Infinity;
+    const atSleeper = over ? over.sleeper - THRESHOLDS.terrainOverSleeper : -Infinity;
+    const excess = Math.max(atCentre, atSleeper);
+    if (excess > 0) run.push({ excess, value: atCentre >= atSleeper ? over.centre : over.sleeper, x: track.pts[i][0], z: track.pts[i][1] });
+    else endRun();
+  }
+  endRun();
+  if (!worst) return null;
+  const { x, z, value } = worst;
+  return { kind: 'terrainOverRail', id: `rail:${track.index}:${cellId(x, z)}`, x, z, value, text: `Gelände ${m1(value)} m über dem Gleis` };
 }
 
 /**
@@ -804,7 +878,8 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   // #1590: the tile's tracks against the tunnels as well -- a track the tiler cut before the tunnels were known
   for (const track of (data.rail?.tracks ?? []).filter((piece) => piece.kind === 'ground')) {
     const [x, z] = halfway(track.pts);
-    entries.push({ x, z, check: () => [checkTunnelRoad(track.pts, view.tunnels, mouths), checkWaterOverRail(track, view.water)] });
+    entries.push({ x, z, check: () => [checkTunnelRoad(track.pts, view.tunnels, mouths), checkWaterOverRail(track, view.water),
+      checkTerrainOverRail(track, view.detailAt)] });
     if (count()) yield flush('rail');
   }
   yield flush('rail');
@@ -814,6 +889,18 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
     if (count()) yield flush('lamps');
   }
   yield flush('lamps');
+  // #2404: the cutting ends -- a free end fades its bench into the ground (zuerich-cuttings.js); one that steps out of
+  // it is a finding. Two entries per cutting, at its two end samples, homed in the tile that holds its middle.
+  for (const cutting of (view.cuttings?.cuttings ?? [])) {
+    const mid = cutting.pts[Math.floor((cutting.pts.length - 1) / 2)];
+    if (!insideBox(box, mid[0], mid[1])) continue;
+    for (const end of [0, 1]) {
+      const [x, z] = end === 0 ? cutting.pts[0] : cutting.pts[cutting.pts.length - 1];
+      entries.push({ x, z, check: () => [checkCuttingEnd(cutting, end, ground)] });
+    }
+    if (count()) yield flush('cuttings');
+  }
+  yield flush('cuttings');
   return entries.map((entry) => whereDetailed(view.detailAt, entry));
 }
 

@@ -801,27 +801,43 @@ export function fitRoad(r, h0, margin) {
 // where that reaches 0 inside `outer`, else linearly to 0 at `outer` (a steeper face, as a deep cutting's wall is):
 // continuous either way, so no crack against the mesh.
 function fitDelta(f, d, t, m, margin, x, z) {
-  // the band is cut `sag` under the profile: the patch lattice is grid-aligned, so a vertex reads the profile up to one
-  // sub-cell diagonal (margin - 0.5) further along the road than the ribbon above it does, and on a grade that much
-  // higher -- without the allowance the drawn ground stands over the road surface at a road's end (#1152 AC 9)
-  const h = f.h(t), reach = margin - 0.5;   // the sub-cell diagonal: how far along the road a lattice vertex can look
-  const sag = Math.max(Math.abs(f.h(Math.min(t + reach, f.len)) - h), Math.abs(h - f.h(Math.max(t - reach, 0))));
-  const y = f.at ? f.at(t, x, z, d) : h;   // #1231: a carriageway paired with another lies on their shared crossfall
-  const need = y - sag - m, over = Math.max(0, d - f.hw - margin), span = f.outer - f.hw - margin;
+  // the band lies at the profile itself: an allowance `sag` under it (#1152 AC 9, the profile's change over one sub-cell
+  // diagonal) left the ground up to 0.6 m under a road's edges on a 10 % grade; where a lattice triangle still rises over
+  // the carriageway (at most ~0.2 m, at road ends), ribbonLift (#290) lifts the strip over it
+  const y = f.at ? f.at(t, x, z, d) : f.h(t);   // #1231: a carriageway paired with another lies on their shared crossfall
+  const need = y - m, over = Math.max(0, d - f.hw - margin), span = f.outer - f.hw - margin;
   const mag = Math.min(Math.abs(need) - over / FIT.bank, Math.abs(need) * (1 - over / (span || 1)));
   return Math.sign(need) * Math.max(0, mag);
 }
 // the lowest of the roads reaching this point wins, as a grade cut does (gradedH): where two profiled roads at different
 // heights share a cell, the ground goes to the lower one, so neither road is covered by the terrain beside the other
+// A road counts only with segments where (x, z) is locally nearest to it: around a bend on a grade a segment further along
+// reaches with its station's lower profile too, and the lowest-wins rule took it (the ground up to 1 m under the carriageway
+// on the Sisseln Hauptstrasse). Both legs of a hairpin are local minima, so there the lower leg still wins.
+function segFoot(f, i, x, z) {
+  const [ax, az] = f.pts[i], [bx, bz] = f.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+  const u = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
+  return { d: Math.hypot(x - ax - u * dx, z - az - u * dz), t: f.cum[i] + u * Math.sqrt(L2) };
+}
+function nearerNeighbour(f, i, x, z, d) {
+  return (i > 0 && segFoot(f, i - 1, x, z).d < d - 1e-9) || (i + 2 < f.pts.length && segFoot(f, i + 1, x, z).d < d - 1e-9);
+}
+// #2488: a road ramped up to a lifted deck stands on its own embankment along the ramp (f.embankEnds: which ends ramp, RAMPED;
+// f.embankLen m from such an end): within its flat band there its fit wins over a lower road's bank (the Sissle bridge ramp
+// at the Smile roundabout: the roundabout's own bank pulled the ramp's side 1.3 m down on light). A lower road's flat band
+// still wins: there that road keeps its ground (the Zürcherstrasse beside the A3's ramped bank roads).
+const onEmbankment = (f, t) => !!f.embankEnds && f.embankEnds.some((atStart) => (atStart ? t : f.len - t) <= f.embankLen);
 export function roadFitAt(cands, x, z, m, margin) {
-  let best = 0, any = false;
+  let best = 0, any = false, bank = null, otherBand = Infinity;
   for (const { f, i } of cands) {
-    const [ax, az] = f.pts[i], [bx, bz] = f.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
-    const u = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0, d = Math.hypot(x - ax - u * dx, z - az - u * dz);
-    if (d >= f.outer) continue;
-    const delta = fitDelta(f, d, f.cum[i] + u * Math.sqrt(L2), m, margin, x, z);
+    const { d, t } = segFoot(f, i, x, z);
+    if (d >= f.outer || nearerNeighbour(f, i, x, z, d)) continue;
+    const delta = fitDelta(f, d, t, m, margin, x, z);
     if (!any || delta < best) { best = delta; any = true; }
+    if (d <= f.hw + margin && onEmbankment(f, t)) bank = bank === null ? delta : Math.max(bank, delta);
+    else if (d <= f.hw + margin) otherBand = Math.min(otherBand, delta);
   }
+  if (bank !== null && otherBand >= bank) return bank;
   return any ? best : 0;
 }
 // #1231: OSM draws a dual carriageway's two one-way ways closer than their drawn widths (the A3: axes 11.4 m apart, each
@@ -1151,15 +1167,16 @@ export function rowHouseTile(b) { const w = Math.max(b.rect[2], b.rect[3]), h = 
 // (wallPlate), a box (landmark, degenerate ring) the façade of the drawn box that faces it. roadAt(x, z, st) gives the nearest
 // point of the street named st -- the address's own street, when the data has it -- or of any road, as [x, z] or null (then the
 // +z side). foot = the ring the base height comes from (null for a landmark, which stands on the terrain at its centre).
-export function addrLabels(buildings, landmarks = {}, roadAt = () => null) {
-  const plate = (t, x, z, w, d, rot, foot, st, ring, modern) => {
+// #2349: place(b, road) puts a building's plate clear of its windows as { x, z, y, rotY, k } (houseplate.js), or null for the spot above.
+export function addrLabels(buildings, landmarks = {}, roadAt = () => null, place = () => null) {
+  const plate = (t, x, z, w, d, rot, foot, st, ring, modern, b = null) => {
     const road = roadAt(x, z, st);
-    return { t, ...(wallPlate(ring, x, z, road) || facingFacade(x, z, rot, w, d, road)), foot, ...(modern ? { modern: true } : {}) };   // #530: modern = newer than 1952
+    return { t, ...((b && place(b, road)) || wallPlate(ring, x, z, road) || facingFacade(x, z, rot, w, d, road)), foot, ...(modern ? { modern: true } : {}) };   // #530: modern = newer than 1952
   };
-  return [...buildings.filter(b => b.addr).map(b => plate(b.addr, ...b.rect, b.ring, b.st, b.ring, b.modern)),
+  return [...buildings.filter(b => b.addr).map(b => plate(b.addr, ...b.rect, b.ring, b.st, b.ring, b.modern, b)),
           ...Object.values(landmarks).filter(l => l.addr).map(l => plate(l.addr, l.x, l.z, ...l.size, l.rot || 0, null, undefined, null))];
 }
-const PLATE_OFF = 0.06, PLATE_IN = 1;   // m off the wall (clear of z-fighting); m in from the façade's right corner
+export const PLATE_OFF = 0.06, PLATE_IN = 1;   // m off the wall (clear of z-fighting); m in from the façade's right corner
 // as in Switzerland: near the right edge of the façade as seen from outside, not in its middle; the face itself is #901's facingFace
 function facingFacade(x, z, rot, w, d, road) {
   const faces = facadeLabels(x, z, rot, w, d, PLATE_OFF), lengths = [w, d, w, d];
@@ -1168,9 +1185,9 @@ function facingFacade(x, z, rot, w, d, road) {
   return { x: f.x + nz * shift, z: f.z - nx * shift, rotY: f.rotY };
 }
 const MIN_WALL = 3;   // m: shorter ring edges (stair notches, porch sides) are not walls for a plate unless nothing else faces the street
-// #557: a plate on the real footprint: the ring edge facing `target` (nearest, outward normal towards it, >= MIN_WALL), PLATE_OFF off
-// the wall, PLATE_IN in from the edge's right end as seen from outside (middle on a short edge). null target = the +z side.
-export function wallPlate(ring, cx, cz, target) {
+// #557: the wall a plate goes on: the ring edge facing `target` (nearest, outward normal towards it, >= MIN_WALL) as { ax, az, dx, dz,
+// len, ox, oz }, (ox, oz) the outward normal. null target = the +z side; null on a degenerate ring.
+export function plateEdge(ring, cx, cz, target) {
   if (!ring || ring.length < 3) return null;
   const n = ring.length; let area = 0;
   for (let i = 0; i < n; i++) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % n]; area += ax * bz - bx * az; }
@@ -1186,7 +1203,13 @@ export function wallPlate(ring, cx, cz, target) {
   if (!pool.length) pool = edges.filter(e => facing(e) > 0);
   if (!pool.length) pool = edges;
   if (!pool.length) return null;
-  const e = pool.reduce((a, b) => (dist(b) < dist(a) - 1e-9 ? b : a));
+  return pool.reduce((a, b) => (dist(b) < dist(a) - 1e-9 ? b : a));
+}
+// #557: a plate on the real footprint: PLATE_OFF off plateEdge's wall, PLATE_IN in from its right end as seen from outside (middle on
+// a short edge). #2349: only where houseplate.js knows no window grid or finds no free spot.
+export function wallPlate(ring, cx, cz, target) {
+  const e = plateEdge(ring, cx, cz, target);
+  if (!e) return null;
   const rightIsB = e.dx * e.oz - e.dz * e.ox >= 0, inset = Math.min(PLATE_IN, e.len / 2), s = rightIsB ? e.len - inset : inset;
   return { x: e.ax + e.dx / e.len * s + e.ox * PLATE_OFF, z: e.az + e.dz / e.len * s + e.oz * PLATE_OFF, rotY: Math.atan2(e.ox, e.oz) };
 }

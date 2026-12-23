@@ -17,6 +17,7 @@ import { landmarksInBox } from './zuerich-landmark-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { createFacadeSwitch } from './zuerich-facade-switch.js';
 import { createCar, createDriveInput } from './zuerich-car.js';
+import { createTouchControls, NO_TOUCH, touchStrings } from './zuerich-touch.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
 import { spotPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
@@ -28,6 +29,7 @@ import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { isGridKey, gridStrings } from './zuerich-metre-grid.js';
 import { streetViewTarget, isStreetViewKey, streetViewStrings, currentLang } from './zuerich-streetview.js';
 import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
@@ -92,13 +94,14 @@ const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, railBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
     loadOptionalJson(`${DATA_URL}tunnels.json`), loadOptionalJson(`${DATA_URL}portals.json`),
-    loadOptionalJson(`${DATA_URL}cuttings.json`), loadOptionalJson(`${DATA_URL}crossings.json`),
+    loadOptionalJson(`${DATA_URL}cuttings.json`), loadOptionalJson(`${DATA_URL}crossings.json`), loadOptionalJson(`${DATA_URL}tram.json`),
+    loadOptionalJson(`${DATA_URL}rail-bed.json`),
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`)
@@ -106,7 +109,7 @@ async function loadFrame(setStatus) {
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
     tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
-    crossings: crossings.crossings ?? [],
+    crossings: crossings.crossings ?? [], tram: tram.ways ?? [], railBed: railBed.points ?? [],
     landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
   };
 }
@@ -239,7 +242,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, railBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
   const grid = index.tile;
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
@@ -257,7 +260,7 @@ async function initApp() {
   // the water cover the whole frame from the start, the streamer swaps tiles in and out around the focus.
   setStatus('Gelände, See und Limmat …');
   await breathe();
-  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings });
+  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings, tram, railBed });
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
@@ -488,7 +491,7 @@ async function initApp() {
     root: document.getElementById('jump'), input: document.getElementById('jump-q'), list: document.getElementById('jump-list'),
     chips: document.getElementById('jump-chips'), title: document.getElementById('jump-title'), filterLine: document.getElementById('jump-filter'),
     loadIndex: loadJumpIndex,
-    onOpen: () => input.clear(),   // a drive key still held when the dialog opens must not stay "down"
+    onOpen: () => { input.clear(); touch.clear(); },   // a drive key or thumb still held when the dialog opens must not stay "down"
     onPick: (entry) => {
       jumpTo(entry).then((pose) => showSpotLabel(pose ? (entry.title ?? entry.label) : 'Hier kann nicht gesprungen werden'));
     }
@@ -502,6 +505,22 @@ async function initApp() {
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
   const flight = createFlight({ car, view });
+  // #2217: touch driving on a tablet or phone -- the stick steers, ▲ gives gas, ▼ brakes and reverses, ↺ does what R does.
+  // The CSS shows the controls on a coarse pointer only; carTouch() keeps the parked car still and silent while flying (#1779).
+  const touch = createTouchControls({
+    stick: document.getElementById('tStick'), gas: document.getElementById('tG'),
+    brake: document.getElementById('tB'), reset: document.getElementById('tR'), onReset: resetCar
+  });
+  const carTouch = () => (flight.on ? NO_TOUCH : touch.state);
+  function applyTouchStrings() {
+    const strings = touchStrings(currentLang());
+    for (const [id, name] of [['tStick', strings.stick], ['tG', strings.gas], ['tB', strings.brake], ['tR', strings.reset]]) {
+      document.getElementById(id)?.setAttribute('aria-label', name);
+    }
+  }
+  applyTouchStrings();
+  window.addEventListener('gg-langchange', applyTouchStrings);
+  window.addEventListener('blur', () => touch.clear());   // a hold the page never sees end must not stay pressed
   // #1551: the nearest building comes from the tiles (`view.buildingsNear`), its facts from the GWR rows of the tile it is homed in
   const gwrFor = (building) => {
     const [cx, cz] = ringCentre(building.ring);
@@ -519,8 +538,28 @@ async function initApp() {
     origin: meta.origin ?? index.origin, view, gwrFor, tileInfo, car: flight.viewpoint, renderer, scene, camera,
     // #1783: the Kreise and Quartiere come with jump.json (fetched on the first J, or here on the first open of the window)
     districts: () => jumpIndex?.districts ?? null, loadDistricts: () => { loadJumpIndex().catch(() => {}); },
-    landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base)
+    landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base),
+    onGrid: setMetreGrid
   });
+  // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
+  // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
+  // switch and the note follow. Default off at every load; resetCar and __poc.reset leave it alone.
+  let gridOn = false;
+  function setMetreGrid(on) {
+    gridOn = Boolean(on);
+    cityUniforms.uMetreGrid.value = gridOn ? 1 : 0;
+    debug.setGrid(gridOn);
+    showSpotLabel(gridStrings(currentLang())[gridOn ? 'on' : 'off']);
+  }
+  const gridHint = document.getElementById('hint-grid');
+  const gridLabel = document.getElementById('debug-grid-label');
+  function applyGridStrings() {
+    const strings = gridStrings(currentLang());
+    if (gridHint) gridHint.querySelector('span').textContent = strings.hint;
+    if (gridLabel) gridLabel.textContent = strings.label;
+  }
+  applyGridStrings();
+  window.addEventListener('gg-langchange', applyGridStrings);
   // #2162: the Street View link -- the button and G open the panorama at the car's (while flying, the camera's) position and
   // heading in one named tab: a second press updates that tab instead of opening another one
   const streetViewBtn = document.getElementById('streetview-btn');
@@ -590,7 +629,7 @@ async function initApp() {
   if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
   const sound = createSound(car, () => {
-    const drive = driveInput(flight.on ? flight.idle : input);
+    const drive = driveInput(flight.on ? flight.idle : input, carTouch());
     return { gas: drive.gas, nitro: drive.nitro, off: flight.on };   // #1779: no engine noise from the parked car while flying
   });
 
@@ -631,7 +670,8 @@ async function initApp() {
     else if (event.code === 'KeyJ') {
       event.preventDefault();   // the J must not be typed into the search field it opens
       return jump.open();
-    } else if (event.code === 'KeyM') return maps.toggle();
+    } else if (isGridKey(event)) return setMetreGrid(!gridOn);
+    else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
     else if (event.code === 'KeyV') {
@@ -753,6 +793,7 @@ async function initApp() {
     if (debug.on) debug.toggle();
     recorder.stop();
     input.clear();
+    touch.clear();
     document.activeElement?.blur();
     window.scrollTo(0, 0);
     document.body.classList.remove('clean-view');
@@ -868,6 +909,8 @@ async function initApp() {
       for (let node = mesh; node; node = node.parent) if (!node.visible) return false;
       return /^(walls|photo) /.test(mesh.name);
     }).map((mesh) => mesh.name),
+    /** #2217: what the touch controls hold right now ({ x stick, y stick, g ▲, b ▼ }); all zero when nothing is touched. */
+    touch: () => ({ ...touch.state }),
     /** #1547: the car body's pitch and roll as drawn, and how far the car is from the nearest drivable road (R's target). */
     tilt: () => car.tilt,
     roadGap: () => {
@@ -942,6 +985,9 @@ async function initApp() {
     },
     /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */
     record: (on) => (on ? recorder.start() : recorder.stop()),
+    /** #2418: the debug metre grid -- K or the debug window's switch; starts off at every load. */
+    get grid() { return gridOn; },
+    set grid(on) { setMetreGrid(on); },
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
@@ -1069,7 +1115,7 @@ async function initApp() {
 
     flight.step(dt, input);
     const pilot = patrol.drive ?? (driving ? drivePilot : null);
-    car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1));
+    car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1), carTouch());
     patrol.observe(dt);
     if (flight.on) flight.applyCamera(camera, dt, input);
     else car.applyCamera(camera, dt);

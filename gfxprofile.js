@@ -5,9 +5,10 @@ import { isIos } from './iosinstall.js';
 export const GFX_STORE = Object.freeze({ choice: 'mm.gfx', loading: 'mm.worldLoading' });
 
 // #2203: light trims the view (fog/forest cull), the tree/prop density and drops the shadow map; full is unchanged.
+// #2200: light also skips drawing what lies wholly in its fog (fogcull.js), and draws its big role meshes as tiles (tiles.js).
 const PROFILES = Object.freeze({
-  light: Object.freeze({ fitN: 2, fieldRefine: false, shadows: false, shadowMap: 1024, pixelRatio: 1, view: 0.6, treeCull: 1000, treeKeep: 0.5, propKeep: 0.5 }),
-  full: Object.freeze({ fitN: 4, fieldRefine: true, shadows: true, shadowMap: 2048, pixelRatio: null, view: 1, treeCull: Infinity, treeKeep: 1, propKeep: 1 }),
+  light: Object.freeze({ fitN: 2, fieldRefine: false, shadows: false, shadowMap: 1024, pixelRatio: 1, view: 0.6, treeCull: 1000, treeKeep: 0.5, propKeep: 0.5, fogCull: true, tiles: true }),
+  full: Object.freeze({ fitN: 4, fieldRefine: true, shadows: true, shadowMap: 2048, pixelRatio: null, view: 1, treeCull: Infinity, treeKeep: 1, propKeep: 1, fogCull: false, tiles: false }),
 });
 
 export function profileSettings(profile) {
@@ -23,4 +24,11 @@ export function pickProfile({ query, stored, loadingLeft, ua, platform, maxTouch
   if (stored === 'light' || stored === 'full') return { profile: stored, reason: 'choice' };
   if (isIos({ ua, platform, maxTouchPoints }) || deviceMemory < 4) return { profile: 'light', reason: 'device' };
   return { profile: 'full', reason: 'default' };
+}
+
+// #2200: ?px=0.75 renders at that pixel ratio instead of the profile's -- a measurement switch for the Tab A8, to tell a
+// fill-rate bound frame from the rest; 0.25..2, anything else is ignored
+export function pixelOverride(query) {
+  const m = /[?&]px=([0-9.]+)\b/.exec(query || ''), v = m ? Number(m[1]) : NaN;
+  return v >= 0.25 && v <= 2 ? v : null;
 }

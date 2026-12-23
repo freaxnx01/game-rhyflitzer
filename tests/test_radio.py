@@ -82,10 +82,11 @@ def test_menu_music_starts_during_loading(server):
         assert any("pulsing-arpeggio.mp3" in u for u in music), music     # fetched at load start, autoplay allowed
         page.keyboard.press("Shift")
         page.wait_for_function("() => window.__mm.radio().playing.menu", timeout=T)
-        page.click("#musicbtn")
+        page.click("#settingsbtn")   # #2492: the Music switch lives in Settings, the start screen has none
+        page.click("#setmusic")
         page.wait_for_function("() => !window.__mm.radio().menuOn", timeout=T)
         assert page.evaluate("() => localStorage.getItem('mm.menuMusic')") == "0"
-        assert page.get_attribute("#musicbtn", "aria-checked") == "false"
+        assert page.get_attribute("#setmusic", "aria-checked") == "false"
         assert errors == [], errors
         b.close()
 
@@ -175,7 +176,7 @@ def test_radio_off_ends_the_menu_song_at_the_run_start(server):
 
 
 def test_music_button_on_the_result_screen_switches_the_radio_and_says_so(server):
-    """#1118: after a finish the run is still on, so #musicbtn flips the radio; its label must follow."""
+    """#1118: after a finish the run is still on, so the Settings music switch (#setmusic, #2492) flips the radio; it must follow."""
     with sync_playwright() as p:
         b, page, errors, music = open_game(p, server)
         start_run(page)
@@ -183,12 +184,13 @@ def test_music_button_on_the_result_screen_switches_the_radio_and_says_so(server
         page.wait_for_function("() => !window.__mm.radio().on", timeout=T)
         page.evaluate("() => window.__mm.finishNow()")
         page.wait_for_function("() => !document.getElementById('overlay').hidden", timeout=T)
-        btn = lambda: page.evaluate("() => ({ checked: document.getElementById('musicbtn').getAttribute('aria-checked') })")
+        page.click("#settingsbtn")
+        btn = lambda: page.evaluate("() => ({ checked: document.getElementById('setmusic').getAttribute('aria-checked') })")
         assert btn() == {"checked": "false"}
-        page.click("#musicbtn")
+        page.click("#setmusic")
         page.wait_for_function("() => window.__mm.radio().on && window.__mm.radio().playing.fm", timeout=T)
         assert btn() == {"checked": "true"}
-        page.click("#musicbtn")
+        page.click("#setmusic")
         page.wait_for_function("() => !window.__mm.radio().on", timeout=T)
         assert btn() == {"checked": "false"}
         assert errors == [], errors

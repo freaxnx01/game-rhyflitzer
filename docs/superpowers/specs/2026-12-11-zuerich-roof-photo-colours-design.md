@@ -1,5 +1,7 @@
 # Zürich roof colours from the SWISSIMAGE aerial photo (#1630)
 
+> **Superseded 2026-12-22** for data access, sampling and the plan by `docs/superpowers/specs/2026-12-22-zuerich-aerial-ground-roofs-design.md` and `docs/superpowers/plans/2026-12-22-zuerich-roof-photo-shared-bake.md` (shared bake with #2439). The page rules of the spec still hold.
+
 ## Intent
 
 From the air the Zürich WebGPU PoC (`poc/webgpu-zuerich/`) reads "very Roman and too uniform": every roof colour is a

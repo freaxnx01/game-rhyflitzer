@@ -88,3 +88,40 @@ test('plateBuildings_realHochrhein_dropsOnlyThePlacedLandmarks', async () => {
   assert.ok(!kept.some(b => b.id === 407386050), 'Kirche Bruder Klaus has no plate');
   assert.equal(kept.length, world.buildings.length - byOsm.size, 'every other building stays');
 });
+
+import { replacedOsmIds, landmarkColors, LANDMARK_DEFAULT_COLORS } from '../chlandmarks.js';
+
+test('landmarkColors_entryWithColours_usesThem', () => {
+  assert.deepEqual(landmarkColors({ wall: '#e3d5b7', roof: '#98a0aa' }), { wall: '#e3d5b7', roof: '#98a0aa' });
+});
+
+test('landmarkColors_noColoursOrBadValue_fallsBackToTheDefaults', () => {
+  assert.deepEqual(landmarkColors({}), LANDMARK_DEFAULT_COLORS);
+  assert.deepEqual(landmarkColors(undefined), LANDMARK_DEFAULT_COLORS);
+  assert.deepEqual(landmarkColors({ wall: 'red', roof: '#12345' }), LANDMARK_DEFAULT_COLORS);
+  assert.deepEqual(landmarkColors({ wall: '#aaa392' }), { wall: '#aaa392', roof: '#5d4a40' });
+});
+
+test('REPLACES_SchoolQuarter_replacesTheSixOsmWays', () => {
+  const ids = Object.entries(REPLACES).filter(([id]) => /^(gemeindehaus|schulhaus|neues-schulhaus|turnhalle|kindergarten)-sisseln$/.test(id));
+  assert.equal(ids.length, 5);
+  assert.ok(ids.every(([, r]) => r.region === 'hochrhein'));
+  assert.deepEqual(ids.flatMap(([, r]) => replacedOsmIds(r)).sort(),
+    [171822808, 171822721, 199616274, 282842878, 171822870, 282842923].sort());
+});
+
+test('replacedOsmIds_mainPlusAlso_andNoneForARectOnlyLandmark', () => {
+  assert.deepEqual(replacedOsmIds({ osm: 1, also: [2, 3] }), [1, 2, 3]);
+  assert.deepEqual(replacedOsmIds({ osm: 1 }), [1]);
+  assert.deepEqual(replacedOsmIds({ osm: null }), []);
+});
+
+test('chLandmarksFor_indexColours_arePassedThrough_andAbsentOnesStayAbsent', () => {
+  const idx = { origin: LM, landmarks: {
+    'turnhalle-sisseln': { file: 't.glb', bounds: { min: [0, 0, 0], max: [1, 9, 1] }, wall: '#e3d5b7', roof: '#98a0aa' },
+    'schulhaus-sisseln': { file: 's.glb', bounds: { min: [0, 0, 0], max: [1, 9, 1] } } } };
+  const [t, s] = chLandmarksFor(idx, 'hochrhein', WORLD, 284);
+  assert.equal(t.wall, '#e3d5b7'); assert.equal(t.roof, '#98a0aa');
+  assert.equal('wall' in s, false);
+  assert.deepEqual(s.also, [199616274]);
+});

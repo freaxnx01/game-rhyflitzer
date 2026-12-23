@@ -374,7 +374,8 @@ def test_credits_lists_the_three_landmark_churches_and_swissboundaries_1716():
     t = (ROOT / "CREDITS.md").read_text(encoding="utf-8")
     assert "swissBUILDINGS3D" in t
     for name in ("Fridolinskapelle Sisseln", "Kath. Kirche Hl. Bruder Klaus Stein",
-                 "Reformierte Kirche Stein"):
+                 "Reformierte Kirche Stein", "Gemeindehaus Sisseln", "Schulhaus Sisseln",
+                 "Neues Schulhaus Sisseln", "Turnhalle Sisseln", "Kindergarten Sisseln"):
         assert name in t, f"CREDITS names {name}"
     assert "swissBOUNDARIES3D" in t and "swisstopo" in t, "new swissBOUNDARIES3D line"
     assert "vasa" in t and "asphalt" in t and "own work" in t, "own-work line for vasa + asphalt"

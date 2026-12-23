@@ -2117,6 +2117,67 @@ test('#1152 roadFitAt: a deep cut keeps the band at the profile and banks back s
   assert.ok(Math.abs(roadFitAt(cands(f), 50, f.outer - 1e-9, 40, mg)) < 1e-6);
 });
 
+// a road climbing 10 % around a right-angle bend: (0,0) -> (20,0) -> (20,40)
+const BEND_ROAD = { pts: [[0, 0], [20, 0], [20, 40]], w: 6, zp: Array.from({ length: 16 }, (_, k) => k * 0.4), zpFrom: 0, zpLen: 60 };
+
+test('roadFitAt_PointBesideALaterSegment_FitsToTheNearestSegmentNotALowerOneAroundTheBend', () => {
+  const m = 12, mg = fitMargin(4), f = fitRoad(BEND_ROAD, () => m, mg);
+  // (21, 6) is 1 m off the second leg (station 26) and 6 m from the bend vertex (station 20, 0.6 m lower)
+  assert.equal(roadFitAt(cands(f), 21, 6, m, mg), roadFitAt([{ f, i: 1 }], 21, 6, m, mg));
+  const first = fitRoad({ ...BEND_ROAD, pts: BEND_ROAD.pts.slice(0, 2), zp: BEND_ROAD.zp.slice(0, 6), zpLen: 20 }, () => m, mg);   // the first leg alone
+  assert.ok(roadFitAt(cands(f), 21, 6, m, mg) > roadFitAt(cands(first), 21, 6, m, mg) + 0.5);
+});
+
+test('roadFitAt_PointOutsideTheBend_StillFitted', () => {
+  const m = 12, mg = fitMargin(4), f = fitRoad(BEND_ROAD, () => m, mg);
+  // both legs' nearest point is the bend vertex itself
+  assert.equal(roadFitAt(cands(f), 23, -3, m, mg), roadFitAt([{ f, i: 0 }], 23, -3, m, mg));
+  assert.ok(roadFitAt(cands(f), 23, -3, m, mg) < 0);
+});
+
+test('roadFitAt_HairpinWithBothLegsInReach_LowerLegWins', () => {
+  const m = 12, mg = fitMargin(4), road = { pts: [[0, 0], [50, 0], [50, 8], [0, 8]], w: 6, zp: Array.from({ length: 28 }, (_, k) => Math.min(k * 4, 108) * 0.05), zpFrom: 0, zpLen: 108 };
+  const f = fitRoad(road, () => m, mg), lower = roadFitAt([{ f, i: 0 }], 25, 4, m, mg), upper = roadFitAt([{ f, i: 2 }], 25, 4, m, mg);
+  assert.ok(lower < upper);
+  assert.equal(roadFitAt(cands(f), 25, 4, m, mg), lower);
+});
+
+// a ramp lifted to a deck (RAMPED: embankEnds) at 12 m along z = 0, and a lower road at 8 m along z = 18 whose bank (not its
+// flat band) reaches back to the ramp's side
+const RAMP = { pts: [[0, 0], [60, 0]], w: 7, zp: Array.from({ length: 16 }, () => 12), zpFrom: 0, zpLen: 60 };
+const LOW = { pts: [[0, 18], [60, 18]], w: 7, zp: Array.from({ length: 16 }, () => 8), zpFrom: 0, zpLen: 60 };
+
+test('roadFitAt_BesideARampWithinItsBand_TheRampIsTheEmbankmentNotTheLowerRoadsBank', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 100 }, low = fitRoad(LOW, () => m, mg);
+  const all = [...cands(ramp), ...cands(low)];
+  assert.ok(roadFitAt(cands(low), 30, 5, m, mg) < 12 - m - 0.5);          // the lower road's bank alone would cut the ramp's side
+  assert.equal(roadFitAt(all, 30, 5, m, mg), roadFitAt(cands(ramp), 30, 5, m, mg));
+  assert.equal(roadFitAt(all, 30, 5, m, mg), 12 - m);                      // the ramp's flat band, 1.5 m off its edge
+});
+
+test('roadFitAt_InALowerRoadsBand_TheLowerRoadStillWins', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 100 }, near = fitRoad({ ...LOW, pts: [[0, 8], [60, 8]] }, () => m, mg);
+  // 6 m from the ramp's axis (inside its band) and 2 m from the lower road's: in both bands, the lower one keeps its ground
+  assert.equal(roadFitAt([...cands(ramp), ...cands(near)], 30, 6, m, mg), 8 - m);
+});
+
+test('roadFitAt_InAHigherRoadsBand_TheRampStillIsTheEmbankment', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 100 }, high = fitRoad({ ...LOW, pts: [[0, 8], [60, 8]], zp: LOW.zp.map(() => 13) }, () => m, mg);
+  assert.equal(roadFitAt([...cands(ramp), ...cands(high)], 30, 3, m, mg), 12 - m);
+});
+
+test('roadFitAt_AlongTheRoadPastItsRamp_LowestWinsAsBefore', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 20 }, low = fitRoad(LOW, () => m, mg);
+  // station 40 is 20 m past the 20 m ramp at the road's start: an ordinary road there
+  assert.equal(roadFitAt([...cands(ramp), ...cands(low)], 40, 5, m, mg), Math.min(roadFitAt(cands(ramp), 40, 5, m, mg), roadFitAt(cands(low), 40, 5, m, mg)));
+});
+
+test('roadFitAt_PastTheRampsBand_LowestWinsAsBefore', () => {
+  const m = 10, mg = fitMargin(4), ramp = { ...fitRoad(RAMP, () => m, mg), embankEnds: [true], embankLen: 100 }, low = fitRoad(LOW, () => m, mg);
+  const x = 30, z = ramp.hw + mg + 1;
+  assert.equal(roadFitAt([...cands(ramp), ...cands(low)], x, z, m, mg), Math.min(roadFitAt(cands(ramp), x, z, m, mg), roadFitAt(cands(low), x, z, m, mg)));
+});
+
 test('#1152 yieldWeight: 0 in and next to a yield cell, ramps to 1', () => {
   const G = { x0: 0, z0: 0, dx: 16, dz: 16, nx: 100, nz: 100 }, cells = new Set(['10,10']);
   assert.equal(yieldWeight(cells, G, 168, 168), 0);
@@ -2141,12 +2202,12 @@ test('#1152 roadFitAt: two roads at different heights -> the ground takes the lo
   assert.equal(roadFitAt(both, 50, 0, 12, mg), -2);
 });
 
-test('#1152 roadFitAt: on a grade the band is cut one sub-cell diagonal of fall deeper', () => {
+test('roadFitAt_OnAGrade_BandLiesAtTheProfile', () => {
+  // the band used to be cut a sub-cell diagonal of fall deeper (#1152 AC 9): 0.57 m on 10 %, the ground under a road's edges
   const mg = fitMargin(4), up = { pts: [[0, 0], [100, 0]], w: 6, zpFrom: 0, zpLen: 100, zp: Array.from({ length: 26 }, (_, k) => 10 + 0.1 * 4 * k) };
-  const f = fitRoad(up, (x) => 20, mg), t = 50, sag = 0.1 * (mg - 0.5);
-  assert.ok(Math.abs(roadFitAt(cands(f), t, 0, 20, mg) - (10 + 0.1 * t - sag - 20)) < 1e-9);
-  const flat = fitRoad(FLAT_ROAD, () => 12, mg);                    // no grade, no sag
-  assert.equal(roadFitAt(cands(flat), 50, 0, 12, mg), -2);
+  const f = fitRoad(up, (x) => 20, mg), t = 50;
+  assert.ok(Math.abs(roadFitAt(cands(f), t, 0, 20, mg) - (10 + 0.1 * t - 20)) < 1e-9);
+  assert.ok(Math.abs(roadFitAt(cands(f), t, f.hw + 0.5, 20, mg) - (10 + 0.1 * t - 20)) < 1e-9);   // half a metre past the edge too
 });
 
 import { flatRoofLevels, buriedSolid } from '../world.js';

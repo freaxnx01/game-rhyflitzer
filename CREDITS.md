@@ -1,7 +1,7 @@
 # Credits
 
 - Siegfried map and SWISSIMAGE HIST 1946 © swisstopo (https://www.swisstopo.admin.ch), tracing reference only for `era.houses`, no imagery is shipped
-- swissBUILDINGS3D 3.0 © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht — landmark models in `assets/landmarks/` (Fridolinskapelle Sisseln, Kath. Kirche Hl. Bruder Klaus Stein, Reformierte Kirche Stein); the Holzbrücke is a Blender scale cage, not shipped from this data
+- swissBUILDINGS3D 3.0 © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht — landmark models in `assets/landmarks/` (Fridolinskapelle Sisseln, Kath. Kirche Hl. Bruder Klaus Stein, Reformierte Kirche Stein, Gemeindehaus Sisseln, Schulhaus Sisseln, Neues Schulhaus Sisseln, Turnhalle Sisseln, Kindergarten Sisseln); the Holzbrücke is a Blender scale cage, not shipped from this data
 - swissBOUNDARIES3D © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht: Swiss border and Gemeinde names in the region editor
 - swissTLM3D © swisstopo (https://www.swisstopo.admin.ch), Open Government Data, Quellenangabe Pflicht: bridge and underpass heights
 - Landwirtschaftliche Nutzungsflächen © Kanton Aargau via geodienste.ch (https://geodienste.ch/services/lwb_nutzungsflaechen), frei erhältlich / Open Data, Quellenangabe Pflicht

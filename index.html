@@ -131,7 +131,7 @@ body:has(#overlay:not([hidden])) #patrol,body:has(#worlds:not([hidden])) #patrol
 #debug{padding-right:36px;box-sizing:border-box;max-width:calc(100vw - 32px)}#debugtext>div{white-space:pre-wrap}#debughelp{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;font:inherit;line-height:18px;color:#b6ff7a;background:#14171d;border:2px solid #3a404b;cursor:pointer}
 /* the open legend must not push the panel (and its ? button) off screen: the panel is a column capped at the room its anchor leaves (below),
    and the legend is the one part that gives, so it scrolls instead of the panel growing past the screen edge (#415, #439) */
-#debug{display:flex;flex-direction:column;max-height:calc(100vh - 236px - env(safe-area-inset-bottom,0px))}#debug[hidden]{display:none}#debugtext,#debuglinks,#debugjump,#debugcampath,#knockreset,#debuggrid{flex:none}#debuggrid[aria-pressed="true"]{border-color:#b6ff7a}
+#debug{display:flex;flex-direction:column;max-height:calc(100vh - 236px - env(safe-area-inset-bottom,0px));overflow-y:auto}#debug[hidden]{display:none}#debugtext,#debuglinks,#debugjump,#debugcampath,#knockreset,#debuggrid{flex:none}#debuggrid[aria-pressed="true"]{border-color:#b6ff7a}
 #debugcampath{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;white-space:normal}#debugcampath button{font:inherit;color:#8fd8e8;background:none;border:1px solid #3a404b;padding:1px 6px;cursor:pointer}
 @media (max-width:900px){#debug{max-height:calc(100vh - 166px - env(safe-area-inset-bottom,0px))}}
 @media (min-width:901px){#debug{max-width:min(508px,calc(50vw - 180px))}}   /* #965: stay left of the centred key toast (322 px wide at 1280) */
@@ -242,16 +242,19 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 .btn.small:focus-within,label.btn:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 /* #346 start screen: tags, logo + edition plate, the one text slot, the sticker, the steel bar and the footer */
 .start{min-height:100%;display:flex;flex-direction:column;color:var(--cream)}
-.tags{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:24px 32px 0}
-.start .sub,.tag{padding:6px 14px;background:rgba(20,23,29,.75);border:2px solid #4a515e;font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l)}
-.tag i{display:inline-block;width:10px;height:10px;margin-right:8px;background:var(--sun);box-shadow:0 0 8px var(--sun);vertical-align:1px}
 .logo{display:flex;flex-direction:column;align-items:center;gap:14px;padding:28px 16px 0;text-align:center}
 .start h1{margin:0;font-family:Bungee,sans-serif;font-weight:400;font-size:clamp(56px,11vw,150px);line-height:.9;letter-spacing:-2px;color:var(--sun);transform:skewX(-9deg);-webkit-text-stroke:3px var(--charcoal);text-shadow:4px 4px 0 var(--signal),8px 8px 0 var(--burnt),12px 12px 0 #6b2400,16px 16px 0 var(--charcoal),0 0 60px rgba(255,122,26,.55)}
 .edition{display:flex;align-items:center;gap:14px}
 .edition i{height:4px;width:120px;background:linear-gradient(90deg,rgba(255,198,26,0),var(--sun))}.edition i:last-child{background:linear-gradient(90deg,var(--sun),rgba(255,198,26,0))}
-.edition span{padding:6px 20px;background:linear-gradient(#3a3f4b,#1c1f26);border:3px solid;border-color:#8d96a3 #2a2e38 #2a2e38 #8d96a3;font-size:22px;font-weight:800;font-style:italic;letter-spacing:3px;text-transform:uppercase;color:var(--sun)}
+/* #2492: the Edition plate is the world picker -- same plate look, now a button with the ▾ caret */
+.edition button{display:inline-flex;align-items:center;gap:10px;padding:6px 20px;background:linear-gradient(#3a3f4b,#1c1f26);border:3px solid;border-color:#8d96a3 #2a2e38 #2a2e38 #8d96a3;font-family:inherit;font-size:22px;font-weight:800;font-style:italic;letter-spacing:3px;text-transform:uppercase;color:var(--sun);cursor:pointer}
+.edition button:hover:not(:disabled){background:linear-gradient(#4a5060,#262b34)}
+.edition button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.edition button:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88}
+.edition button b{font-size:15px;font-weight:400;font-style:normal}
 .mid{flex:1;position:relative;display:flex;align-items:flex-end;padding:24px 32px}
 .slot{max-width:560px;padding:12px 16px;background:rgba(20,23,29,.78);border:3px solid;border-color:#4a515e var(--ink) var(--ink) #4a515e}
+#ovtext:empty{display:none}   /* #2492: a slot with nothing to say takes no space */
 .slot p{margin:0;font-size:19px;font-weight:600;line-height:1.35}
 /* the loading screen (loading.js): centred over the start screen while the world is built, the usual text slot hidden until then */
 #loadbox{display:none}#overlay.loading .slot{visibility:hidden}
@@ -271,9 +274,8 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 #attractstills img.shown{opacity:1}
 #attractstills img.ken{animation:attract-ken 4s linear forwards}
 @keyframes attract-ken{from{transform:translate(var(--fx),var(--fy)) scale(var(--fs))}to{transform:translate(var(--tx),var(--ty)) scale(var(--ts))}}
-/* #2288: the stills are position:absolute and paint over the bar's own non-positioned content, but #timegroup (#2261)
-   and the music switch's .sw-track are position:relative, so they paint on top of the stills instead -- 1952, Zukunft
-   and the music toggle floated visibly over the loading screen. Hide the bar outright while the world is built.
+/* #2288: the stills are position:absolute and paint over the bar's own non-positioned content, so a positioned child of the
+   menu would float visibly over the loading screen. Hide the menu rows outright while the world is built.
    #2307: only while it is built -- the last still is then held over the finished menu until the tour's first scene
    plays, and the player must be able to press a start button during that hold. */
 #overlay.loading:has(#attractstills.on) .bar{visibility:hidden}
@@ -293,29 +295,48 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 /* #2256: a result in the slot is read and clicked -- its buttons and links are the only way on from the closing screen,
    and the tour is over by then anyway, so the slot comes back whole and not just while a bar button is pointed at */
 #overlay.touring .slot:has(#result:not([hidden])){opacity:1;pointer-events:auto}
-#overlay.touring .bar{background:linear-gradient(rgba(102,112,126,.42),rgba(35,39,47,.3));box-shadow:none;border-top-color:rgba(158,167,179,.6)}
 #overlay.touring .foot{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+/* #2399: during the tour's cockpit shot the menu chrome ghosts to 15 % so the green HUD reads over the picture
+   without the logo or the buttons colliding with it -- opacity, not visibility, so the buttons stay clickable */
+#overlay.cockpit .start{opacity:.15;transition:opacity .25s}
 @media (prefers-reduced-motion:reduce){#overlay.touring .slot{transition:none}}
 @media (prefers-reduced-motion:reduce){#attractstills img.ken{animation:none;transform:scale(1.04)}}
 #sticker{position:absolute;right:10%;bottom:30%;max-width:260px;padding:12px 18px;transform:rotate(-7deg);background:var(--sun);border:5px solid var(--charcoal);box-shadow:8px 8px 0 var(--charcoal);color:var(--charcoal);font-size:20px;font-weight:800;font-style:italic;line-height:1.05;text-transform:uppercase;text-align:center}#sticker[hidden]{display:none}
-.bar{padding:18px 32px 14px;background:linear-gradient(#66707e,#3a404b 40%,#23272f);border-top:5px solid #9ea7b3;box-shadow:0 -12px 30px rgba(0,0,0,.5)}
-.bar .row{justify-content:center;gap:16px}.bar .row.secondary{margin-top:12px;gap:10px}
-html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none}   /* #1076 */
-#ytbtn{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;text-decoration:none;text-transform:none}#ytbtn b{color:#ff0033}   /* the freax.games channel; the NFZ article names only rhyflitzer.ch */
-.bar .row:not(.secondary) .btn{min-width:180px}
-/* #1969: one Time travel item -- the 1952 and Future buttons; the pair is as wide as one bar button and sits on its baseline */
-#timegroup{align-self:flex-end}#timegroup[hidden]{display:none}
-.bar #timegroup .row{gap:10px;flex-wrap:nowrap;justify-content:center}.bar .row:not(.secondary) #timegroup .btn{min-width:0;flex:0 0 auto;padding:0 16px;font-size:20px}   /* #2173/#2261: no label to grow #timegroup past the other buttons' height and skew the row's shared baseline */
+/* #2492 the calm menu over the intro: the old steel bar is gone, the tiles and their sub-row float over the scene,
+   each in its own translucent panel, so the Intro stays visible behind them */
+.bar{padding:18px 32px 6px}
+html:not(.installed) #pausereload{display:none}   /* #1076 */
+/* the open group's buttons sit right above the tiles, in one translucent dark panel */
+.subrow{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:0 auto 14px;padding:10px 12px;background:rgba(20,23,29,.78);border:3px solid;border-color:#4a515e var(--ink) var(--ink) #4a515e}
+.subrow[hidden]{display:none}
+.subrow .btn{min-width:0;flex:0 0 auto;padding:0 16px;font-size:20px}   /* as wide as its text, so five buttons fit beside the tiles */
+/* four tiles in one centred row; the group tiles carry the ▸/▾ caret and a selected look while their sub-row is open */
+.tiles{display:flex;justify-content:center;flex-wrap:wrap;gap:16px}
+.tiles .btn{min-width:180px}
+/* the open/closed arrow is ::before moved behind the label (order), so ::after stays free for the NEW chip (#2051) */
+#challengesbtn,#timebtn{display:inline-flex;align-items:center;justify-content:center}
+#challengesbtn::before,#timebtn::before{order:2;margin-left:.35em}
+#challengesbtn[aria-expanded=false]::before,#timebtn[aria-expanded=false]::before{content:"\25B8"}
+#challengesbtn[aria-expanded=true]::before,#timebtn[aria-expanded=true]::before{content:"\25BE"}
+#challengesbtn::after,#timebtn::after{order:1}
+.tiles .btn[aria-expanded=true]{background:linear-gradient(#ffe27a,#ffc61a 45%,#ff9a1a);border-color:#fff2b8 #a04a00 #a04a00 #fff2b8}   /* the open tile reads as selected */
+/* one text-link row under the tiles: First steps · About · Settings */
+.links{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 18px;margin-top:10px}
+.links .btn{height:auto;min-height:44px;padding:2px 10px;background:none;border:0;box-shadow:none;color:var(--steel-l);font-size:17px;font-weight:700;text-transform:none;text-decoration:underline;text-decoration-color:transparent}
+.links .btn:hover:not(:disabled){background:none;border:0;box-shadow:none;color:var(--cream);text-decoration-color:var(--steel-l)}
+.links .btn:disabled{background:none;border:0;box-shadow:none;color:#5f6673}
 .btn:hover:not(:disabled){background:linear-gradient(#ffe27a,#ffc61a 45%,#ff9a1a);border-color:#fff2b8 #a04a00 #a04a00 #fff2b8}
 .btn:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88;box-shadow:none}
 .foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:8px 32px calc(64px + env(safe-area-inset-bottom,0px))}
-.foot p{margin:0}#loadtime{flex-basis:100%;font-size:12px;color:var(--steel-l);opacity:.7}#blurb{font-size:14px;color:var(--steel-l)}.foot .status{flex-basis:100%;font-size:13px;color:var(--steel-l)}
-/* #2071: the credits are one line, "Sources ▸", that opens in place */
-.sources{flex-basis:100%}.sources summary{display:inline-block;padding:2px 10px;cursor:pointer;list-style:none;font-size:14px;font-weight:700;letter-spacing:1px;color:var(--steel-l);background:rgba(20,23,29,.75);border:2px solid #4a515e}
-.sources summary::-webkit-details-marker{display:none}.sources summary::after{content:" \25B8"}.sources[open] summary::after{content:" \25BE"}
-.sources summary:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
-.sources[open]>p{padding:6px 10px;background:rgba(20,23,29,.82)}.sources[open]>p:first-of-type{margin-top:6px}
-.mmhline{flex-basis:100%;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot p{margin:0}
+/* #2492: the OSMF attribution bottom left (always visible, a link into About › Sources), the load-time line bottom right */
+#credit{font-size:12px;font-weight:600;color:var(--steel-l);opacity:.75;text-decoration:none}
+#credit:hover,#credit:focus-visible{color:var(--cream);opacity:1;text-decoration:underline}
+#credit:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+#loadtime{margin-left:auto;font-size:12px;color:var(--steel-l);opacity:.7}.foot .status{font-size:13px;color:var(--steel-l)}
+/* #2492: the blurb and the terrain line left the menu visually; screen readers and the tests still read them */
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;clip:rect(0 0 0 0);clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.mmhline{margin:2px 0 0}
 #ioshint{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--sun)}   /* #1080: below the sticky bar, never moves the buttons */
 #ioshint[hidden],html.installed #ioshint{display:none}
 #ioshintx{min-width:44px;min-height:44px;padding:0;font:inherit;font-size:24px;line-height:1;color:var(--cream);background:none;border:0;cursor:pointer}
@@ -410,8 +431,9 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
  #about a{color:#8fd8e8}
 .ab-foot{margin:0;padding-top:10px;border-top:3px solid var(--steel);color:var(--steel-l)}
 /* #842 Settings: the frame like #about, one stacked section now (Audio); #546 appends .st-sec blocks later */
-#settings{position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;gap:16px;padding:16px 24px 24px;box-sizing:border-box;overflow:hidden;background:var(--ink);color:#f5efe0}
-#settings[hidden]{display:none}
+/* #2448 the encyclopedia: the same frame */
+#settings,#pedia{position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;gap:16px;padding:16px 24px 24px;box-sizing:border-box;overflow:hidden;background:var(--ink);color:#f5efe0}
+#settings[hidden],#pedia[hidden]{display:none}
 .st-panels{flex:1;min-height:0;overflow-y:auto}
 .st-sec h2{margin:0 0 8px;font-size:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel)}
 .st-row{display:grid;grid-template-columns:minmax(120px,1fr) auto minmax(160px,2fr) auto;gap:12px 16px;align-items:center;padding:14px 0;border-bottom:3px solid var(--steel)}
@@ -421,22 +443,47 @@ html:not(.installed) #reloadbtn,html:not(.installed) #pausereload{display:none} 
 #settings input[type=range]{width:100%;height:44px;accent-color:var(--sun);margin:0}
 #settings input[type=range]:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 @media (max-width:600px){.st-row{grid-template-columns:1fr auto}.st-row input{grid-column:1/-1}}
+/* #2448 the encyclopedia: the entry list left, the entry itself right, each scrolls on its own */
+#pediabody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:24px}
+#pedialist,#pediaentry{overflow-y:auto}
+#pedialist h2{margin:0 0 8px;font-size:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel)}
+#pedialist h2:not(:first-child){margin-top:20px}
+#pedialist button{display:block;width:100%;min-height:44px;padding:8px 10px;text-align:left;font:inherit;font-size:17px;color:var(--cream);background:none;border:none;cursor:pointer;overflow-wrap:anywhere}
+#pedialist button[aria-current=true]{color:var(--sun)}
+#pedialist button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+#pediaentry{max-width:65ch;font-size:19px;line-height:1.45}
+#pediaentry h2{margin:0 0 10px;font-size:26px;font-weight:800;font-style:italic;letter-spacing:1px;text-transform:uppercase;color:var(--sun)}
+#pediaentry p{margin:0 0 14px}
+#pediaentry dl{margin:16px 0 0;overflow-wrap:anywhere}
+#pediaentry dt{margin-top:12px;font-weight:800}
+#pediaentry dd{margin:0}
+.pd-fig{position:relative;overflow:hidden;max-width:640px;background:#14171d;margin:0 0 20px}
+.pd-fig canvas{position:absolute;left:0;width:100%}
+.pd-mark{position:absolute;width:22px;height:22px;border-radius:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;background:var(--sun);color:var(--ink);font-size:13px;font-weight:800}
+@media (max-width:600px){
+  #pediabody{display:block;overflow-y:auto}
+  #pedialist,#pediaentry{overflow:visible}
+  #pedialist{display:grid;grid-template-columns:1fr 1fr;column-gap:8px}
+  #pedialist h2{grid-column:1/-1}
+  .pd-mark{width:16px;height:16px;font-size:11px}
+}
 /* the speedo, clock, map and driving buttons mean nothing on the start screen or while choosing a world; #toast and #debug stay */
 body:has(#overlay:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
 body:has(#worlds:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
 body:has(#about:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
 body:has(#settings:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
-body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])) #tc>:not(#toast),body:has(#about:not([hidden])) #tc>:not(#toast),body:has(#settings:not([hidden])) #tc>:not(#toast){display:none}
+body:has(#pedia:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
+body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])) #tc>:not(#toast),body:has(#about:not([hidden])) #tc>:not(#toast),body:has(#settings:not([hidden])) #tc>:not(#toast),body:has(#pedia:not([hidden])) #tc>:not(#toast){display:none}
 @media (max-width:600px){
-  .tags{padding:10px 12px 0}.start .sub,.tag{font-size:11px;padding:4px 8px;letter-spacing:1px}
   .logo{padding:14px 12px 0;gap:8px}.start h1{font-size:48px;letter-spacing:-1px;text-shadow:3px 3px 0 var(--signal),6px 6px 0 var(--burnt),9px 9px 0 var(--charcoal)}
-  .edition i{width:28px}.edition span{font-size:15px;padding:4px 10px}
+  .edition i{width:28px}.edition button{font-size:15px;padding:4px 10px;gap:6px}.edition button b{font-size:11px}
   .mid{padding:12px 12px 10px}.slot{padding:8px 10px}.slot p{font-size:15px}#sticker{display:none}
-  .bar{position:sticky;bottom:0;padding:10px 12px}
-  .bar .row:not(.secondary){display:grid;grid-template-columns:1fr 1fr;gap:8px}.bar .row:not(.secondary) .btn{min-width:0;height:48px;padding:0 8px;font-size:20px}#cruisebtn{grid-column:1/-1}#viewbtn:not([hidden])~#carbtn{grid-column:1/-1}#tutorialbtn:not([hidden])~#carbtn{grid-column:auto}#mpbtn{grid-column:1/-1}#timegroup{grid-column:1/-1}   /* #1969: the Time travel pair gets a row of its own */   /* #551: cruise spans the full first row, trial/blitz/hunt/car keep their 2x2; #508: hunt + view share a row, the car button gets the full next row; #534: tutorial + car share the last row */
-  .bar .row.secondary{gap:8px}#worldbtn{flex-basis:calc(100% - 128px)}.bar .row.secondary #ytbtn{flex:0 0 120px;justify-content:center}   /* the link shares the World row, the bar keeps its two rows (#1071) */.bar .row.secondary .btn{flex:1;padding:0 8px;font-size:15px}
-  .bar .row.secondary{column-gap:4px}.bar .row.secondary .sw-btn{gap:3px;padding:0 2px;border-width:2px;font-size:14px}   /* #1061: label + 44 px track still fit the second row beside Style, About and Settings (#1071 keeps the bar at two rows) */
-  .foot{padding:8px 12px calc(16px + env(safe-area-inset-bottom,0px))}#blurb{font-size:13px}
+  .bar{position:sticky;bottom:0;padding:10px 12px 4px}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}   /* #2492: the four tiles form a 2x2 grid, no horizontal scroll */
+  .tiles .btn{min-width:0;height:48px;padding:0 8px;font-size:20px}
+  .subrow{margin:0 0 8px;gap:8px;padding:8px 10px}.subrow .btn{padding:0 12px}   /* the open sub-row wraps above the grid */
+  .links{margin-top:8px;gap:2px 12px}.links .btn{min-height:44px;font-size:15px}
+  .foot{padding:8px 12px calc(16px + env(safe-area-inset-bottom,0px))}
   #worlds{padding:12px 16px 0;gap:10px}.ws-sub{display:none}.ws-body{flex-direction:column;flex:none}.ws-list{flex:none}.ws-preview{box-shadow:none;padding:10px 12px}.ws-name{font-size:26px}#worldsdesc{display:none}
   #about{padding:12px 16px 16px;gap:12px}.ab-car{width:48px;height:24px}.ab-rope{width:16px}.ab-tabs [role=tab]{flex-basis:40%;padding:0 8px;letter-spacing:1px}.ab-people,.ab-credits{grid-template-columns:minmax(0,1fr)}
   .ws-foot{margin:0 -16px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px))}.ws-source{display:none}.ws-foot .btn{flex:1}
@@ -523,16 +570,16 @@ body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and T
 #tMenuList button:active{background:rgba(125,133,147,.22);border-color:var(--steel-l)}
 #tMenuList .t-menu-icon{flex:0 0 28px;width:28px;text-align:center;font-size:18px;line-height:1.25;user-select:none}
 #tMenuList .t-menu-label{flex:1 1 auto;min-width:0}
-#touch:not([data-ctx=car]):not([data-ctx=plane]) :is(#tB,#tH){display:none}   /* brake and handbrake are the car's; on foot Gas is the jump */
-#touch[data-ctx=plane] #tH{display:none}   /* #1430: in the plane ▲ ▼ are the throttle, the stick banks and pitches */
-#touch:is([data-ctx=heli],[data-ctx=train]) :is(#tStick,#tG){display:none}   /* helicopter and loco: the menu (Z is in it, #1181), dedicated controls are a follow-up */
+#touch:not([data-ctx=car]) #tH{display:none}   /* the handbrake is the car's (#1430 hides it in the plane too) */
+#touch:not(:is([data-ctx=car],[data-ctx=plane],[data-ctx=heli],[data-ctx=train])) #tB{display:none}   /* ▼: brake in the car, throttle in the plane (#1430), sink in the heli, brake/reverse in the loco (#1091); on foot Gas is the jump */
+#touch[data-ctx=train] #tStick{display:none}   /* #1091: the loco runs on rails -- the switches are Q / E in the ☰ menu */
 #touch[data-ctx=cable] :is(#tStick,#tG,#tB,#tH,#tE,#tMenu,#tMenuList){display:none}   /* #1478: the cabin carries the walker -- look by dragging, pause on #pausebtn */
 #keybar{max-width:min(560px,calc(100vw - 32px));margin-bottom:6px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;padding:5px 12px;box-sizing:border-box;background:rgba(20,23,29,.72);color:var(--cream);font-size:15px;font-weight:700;letter-spacing:1px;pointer-events:none;user-select:none}   /* #535: first row of #tc (top centre), so it moves down with the mirror and never meets the speedometer or the minimap */
 #keybar[hidden]{display:none}
 #keybar kbd{font:inherit;font-weight:800;color:var(--sun);border:2px solid var(--steel);padding:0 5px}
 #keybar .ctx{color:var(--ink);background:var(--sun);padding:0 6px}#keybar .ctx kbd{color:var(--ink);border-color:var(--ink)}
 @media (pointer:coarse){#keybar,#setkeybarrow{display:none!important}}
-body:has(#carsel:not([hidden])) #keybar,body:has(#pause:not([hidden])) #keybar,body:has(#abandon:not([hidden])) #keybar,body:has(#help:not([hidden])) #keybar,body:has(#jump:not([hidden])) #keybar,body:has(#borderinfo:not([hidden])) #keybar,body:has(#timetable:not([hidden])) #keybar,body:has(#advent:not([hidden])) #keybar,body:has(#studio:not([hidden])) #keybar{display:none}
+body:has(#carsel:not([hidden])) #keybar,body:has(#pause:not([hidden])) #keybar,body:has(#abandon:not([hidden])) #keybar,body:has(#help:not([hidden])) #keybar,body:has(#jump:not([hidden])) #keybar,body:has(#borderinfo:not([hidden])) #keybar,body:has(#timetable:not([hidden])) #keybar,body:has(#advent:not([hidden])) #keybar,body:has(#sisselnos:not([hidden])) #keybar,body:has(#studio:not([hidden])) #keybar{display:none}
 /* #1093: the hint card -- looks like the key bar, and like it a row of #tc, so on a desktop it sits under the bar and
    moves down with the mirror. stepHints hides it behind every dialog, so no :has() rule is needed here. */
 #hintcard{max-width:min(560px,calc(100vw - 32px));margin-bottom:6px;display:flex;align-items:flex-start;gap:8px;padding:6px 10px;box-sizing:border-box;background:rgba(20,23,29,.82);border:3px solid var(--sun);color:var(--cream);font-size:16px;font-weight:700;line-height:1.25;text-align:left;pointer-events:auto;cursor:pointer}
@@ -599,6 +646,35 @@ table.ttgrid td.next,table.ttgrid th.next{border-color:var(--sun);background:rgb
 table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid #4a515e;padding:0 6px;cursor:pointer}table.ttgrid button:disabled{opacity:.35;cursor:default}table.ttgrid button:hover:not(:disabled),table.ttgrid button:focus-visible{border-color:var(--sun);color:var(--sun);outline:none}
 #timetable .foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}#ttlines{display:flex;gap:6px;flex-wrap:wrap}
 #ttlines button,#ttclose{flex:none;font:inherit;font-size:16px;color:#f5efe0;background:none;border:2px solid #4a515e;padding:0 7px;line-height:24px;cursor:pointer}#ttlines button:hover,#ttlines button:focus-visible,#ttclose:hover,#ttclose:focus-visible{border-color:var(--sun);color:var(--sun);outline:none}
+/* #2129: SisselnOS -- a small retro desktop on the grey box at the info boards: teal screen, one desktop icon,
+   the app as its own window, a taskbar with a Start button and that button's menu above it */
+#sisselnos{position:fixed;inset:0;z-index:22;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:rgba(0,0,0,.4)}#sisselnos[hidden]{display:none}
+#sisselnos .pc{position:relative;width:620px;max-width:calc(100vw - 32px);height:440px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-sizing:border-box;background:linear-gradient(#125a54,#0b3f3b 70%);border:4px solid;border-color:#4a515e #0b0d12 #0b0d12 #4a515e;box-shadow:5px 5px 0 var(--ink);color:#fff}
+#sisselnos .pc-head{flex:none;display:flex;justify-content:space-between;align-items:center;padding:3px 10px;background:rgba(8,20,20,.95);font-weight:800;letter-spacing:2px;text-transform:uppercase;font-size:15px;color:#8fd8e8}
+#sisselnos .pc-desktop{flex:1;min-height:0;padding:12px;overflow:auto}
+#icicon{display:flex;flex-direction:column;align-items:center;gap:4px;width:96px;padding:8px 4px;background:none;border:2px solid transparent;font:inherit;color:#fff;cursor:pointer}#icicon[hidden]{display:none}
+#icicon span{font-size:30px;line-height:1}#icicon small{font-size:13px;font-weight:700;letter-spacing:1px}
+#icicon:hover,#icicon:focus-visible{border-color:#8fd8e8;background:rgba(143,216,232,.12);outline:none}
+#icpane{display:flex;flex-direction:column;gap:10px;height:100%;box-sizing:border-box;padding:2px;overflow:auto}#icpane[hidden]{display:none}
+#icpane h2{margin:0;font-size:18px;letter-spacing:2px;text-transform:uppercase;color:#8fd8e8}
+#sisselnos .ic-lines{display:flex;flex-direction:column;gap:6px}
+#sisselnos .ic-lines label{display:flex;gap:8px;align-items:center;font-weight:700}
+#sisselnos .ic-lines span{width:4.5em;flex:none;color:#cfe9e6;font-size:14px;letter-spacing:1px}
+#sisselnos .ic-lines input{flex:1;min-width:0;padding:6px 8px;font:inherit;font-weight:700;letter-spacing:1px;color:#ffe7a3;background:#07100f;border:2px solid #2a5a55}
+#sisselnos .ic-colors{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-weight:700}
+#sisselnos .ic-colors>span{color:#cfe9e6;font-size:14px;letter-spacing:1px}
+#iccolors{display:inline-flex;gap:12px;flex-wrap:wrap;align-items:center}
+#sisselnos .ic-colors label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+#sisselnos .ic-colors i{width:22px;height:14px;border:2px solid #07100f;display:inline-block}
+#sisselnos .ic-buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+#sisselnos .ic-buttons button{padding:6px 12px;font:inherit;font-weight:800;letter-spacing:1px;color:#07100f;background:#8fd8e8;border:2px solid;border-color:#cfe9e6 #23534f #23534f #cfe9e6;cursor:pointer}
+#sisselnos .ic-buttons button:hover,#sisselnos .ic-buttons button:focus-visible{background:#a8e6f2;outline:none}
+#icstartmenu{position:absolute;left:8px;bottom:48px;display:flex;flex-direction:column;min-width:170px;padding:4px;background:#114f4a;border:2px solid #23534f;box-shadow:4px 4px 0 rgba(0,0,0,.4);z-index:1}#icstartmenu[hidden]{display:none}
+#icstartmenu button{display:block;padding:8px 12px;font:inherit;font-weight:700;color:#fff;background:none;border:0;text-align:left;cursor:pointer}
+#icstartmenu button:hover,#icstartmenu button:focus-visible{background:#8fd8e8;color:#07100f;outline:none}
+#sisselnos .pc-taskbar{flex:none;display:flex;align-items:center;padding:6px 8px;background:rgba(8,20,20,.95)}
+#icstartbtn{padding:4px 14px;font:inherit;font-weight:800;letter-spacing:1px;color:#07100f;background:#8fd8e8;border:2px solid;border-color:#cfe9e6 #23534f #23534f #cfe9e6;cursor:pointer}
+#icstartbtn:hover,#icstartbtn:focus-visible{background:#a8e6f2;outline:none}
 /* #1422: the Advent calendar on the Christmas tree -- the timetable's box look, a 4 x 6 grid of doors */
 #advent{position:fixed;inset:0;z-index:22;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}#advent[hidden]{display:none}
 #advent .box{width:460px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-sizing:border-box;padding:14px 18px 16px;background:rgba(20,23,29,.92);border:4px solid;border-color:#4a515e #0b0d12 #0b0d12 #4a515e;box-shadow:5px 5px 0 var(--ink);color:#fff;font-weight:700;font-size:17px;line-height:1.3}
@@ -612,6 +688,8 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 #adventfoot{display:block;margin-top:12px;color:var(--steel-l);font-size:15px;font-weight:600}
 #pause .col,#abandon .col,#studio .col{display:flex;flex-direction:column;gap:12px}
 #pause .btn,#abandon .btn,#studio .btn{width:100%;height:auto;min-height:56px;padding:8px 14px;font-size:clamp(18px,5.5vw,26px);white-space:normal;overflow-wrap:anywhere}
+/* #2448: nine buttons on a short phone screen -- lower buttons keep the title and Resume on it */
+@media (max-height:700px){#pause .col{gap:6px}#pause .btn{min-height:44px;padding:2px 14px;line-height:1.1}}
 #abandon h1{font-size:clamp(26px,9vw,44px);overflow-wrap:anywhere}
 #pause small,#abandon small{font-size:15px;font-weight:600;color:var(--steel-l)}
 /* #834 multiplayer part 1: the connect dialog and the lobby -- the pause menu's frame and dim over the start screen */
@@ -786,6 +864,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyEnter">on foot, at a glowing door: enter</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyHop">Plattform Sisslerfeld: at the door up to the deck, on the deck at the stair down to the door</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyTimetable">at a PostAuto stop's board: the timetable (on foot or in the car)</span>
+      <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyComputer">at the grey box beside the Sisseln info boards: the computer that writes on them (on foot or in the car)</span>
       <kbd data-cmd="none">W · N · S · Q · E · H · A · D</kbd><span data-i18n="keyTrain">in the steam loco (Z at Bahnhof Sisseln): W steam, N nitro, S brake / reverse, Q · E the next switch left · right, H whistle, C view (Shift: backwards), R back to the station, A · D turn on the turntable</span>
       <kbd data-cmd="none">↓ ↑ · Space · Alt</kbd><span data-i18n="keyPlane">in the plane (E at Schupfart): ↓ · S nose up, ↑ · W nose down, ← → · A D tilt and the bank stays (opposite key tilts back, held at full bank rolls), Q · E rudder, Space more throttle, Alt less throttle (at idle: brake), N nitro, R back to the stand, E get out</span>
       <kbd data-cmd="KeyE">E</kbd><span data-i18n="keyLeave">inside a building: straight out, in front of the entrance</span>
@@ -808,10 +887,12 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <kbd data-cmd="KeyP">Esc · P</kbd><span data-i18n="keyPause">pause: resume · restart race · main menu</span>
       <kbd data-cmd="ctrl+KeyH">Ctrl · H</kbd><span data-i18n="keyHud">hide or show the HUD (speedometer, map, buttons)</span>
       <kbd data-cmd="ctrl+KeyB">Ctrl · B</kbd><span data-i18n="keyMono">show the 3D view in black and white</span>
+      <kbd data-cmd="ctrl+KeyG">Ctrl · G</kbd><span data-i18n="keyWireframe">wireframe: show the triangles the world is made of, and back</span>
       <kbd data-cmd="ctrl+KeyY">Ctrl · Y</kbd><span data-i18n="keyEra">the villages as they stood in 1952, and back</span>
       <kbd data-cmd="ctrl+KeyD">Ctrl · D</kbd><span data-i18n="keyDebug">debug: coordinates, building heights, map links (click the panel to copy · ?debug in the URL)</span>
       <kbd data-cmd="none">Ctrl · P</kbd><span data-i18n="keyCmdSearch">command search: type, ↑ ↓ choose, Enter runs it</span>
       <kbd data-cmd="action:about">ⓘ</kbd><span data-i18n="keyAbout">About Rhyflitzer: dedication, credits, how it is built</span>
+      <kbd data-cmd="action:pedia">☰</kbd><span data-i18n="keyPedia">encyclopedia: the Venom HUD, flying, gauges and modes explained</span>
       <kbd data-cmd="none">F1 · ?</kbd><span data-i18n="keyHelp">this help</span>
     </div>
     <div id="helpnone" hidden data-i18n="helpNone">No command matches</div></div>
@@ -895,13 +976,9 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
   <div id="attractstills" aria-hidden="true"><img alt=""><img alt=""></div>
   <div id="attractdip" aria-hidden="true"></div>
   <div class="start">
-    <div class="tags">
-      <div class="sub">Map Madness · <span id="subversion"></span></div>
-      <div id="cartag" class="tag" aria-hidden="true"><i></i><span id="cartagname"></span></div>
-    </div>
     <div class="logo">
       <h1>Rhyflitzer</h1>
-      <div class="edition"><i></i><span id="edition"></span><i></i></div>
+      <div class="edition"><i></i><button id="editionbtn" type="button" disabled data-i18n-aria="editionPick" aria-label="Choose world"><span id="edition"></span><b aria-hidden="true">▾</b></button><i></i></div>   <!-- #2492: the plate is the world picker now; disabled while the world is built (game.js frees it in endLoading) -->
     </div>
     <div class="mid">
       <div class="slot">
@@ -916,43 +993,39 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <div id="sticker" hidden aria-hidden="true"></div>
       <div id="loadbox" role="status" aria-live="polite"><h2 data-i18n="loadTitle">Building the world</h2><p id="loadmsg">Loading …</p><div class="loadbar"><i id="loadfill"></i></div><p id="loadstep"></p></div>
     </div>
+    <!-- #2492 the calm menu over the intro: one centred row of four tiles, the open group's sub-row right above
+         them, and one text-link row below. The sub-row buttons are the old bar buttons with their ids and handlers. -->
     <div class="bar">
-      <div class="row">
-        <button id="cruisebtn" class="btn primary" type="button" disabled>Cruise</button>
+      <div class="subrow" id="sub-challenges" role="group" aria-label="Challenges" data-i18n-aria="tileChallenges" hidden>
         <button id="startbtn" class="btn" type="button" disabled>Time trial</button>
         <button id="blitzbtn" class="btn" type="button" disabled>Blitz</button>
         <button id="huntbtn" class="btn" type="button" disabled data-i18n="hunt">Surprise hunt</button>
         <button id="viewbtn" class="btn" type="button" disabled data-i18n="view">Viewpoints</button>
-        <button id="tutorialbtn" class="btn" type="button" disabled data-i18n="tutorial">Tutorial</button>
-        <div id="timegroup" role="group" data-i18n-aria="timeTravel" aria-label="Time travel">
-          <div class="row">
-            <button id="erabtn" class="btn" type="button" disabled data-i18n="era1952">1952</button>
-            <button id="futurebtn" class="btn" type="button" disabled data-i18n="futureShort">Future</button>
-          </div>
-        </div>
         <button id="deliverybtn" class="btn" type="button" disabled data-i18n="startDelivery">Delivery</button>
-        <button id="carbtn" class="btn" type="button" data-i18n="chooseCar">Choose car</button>
-        <button id="mpbtn" class="btn" type="button" data-i18n="mpBtn">Race friends</button>
       </div>
-      <div class="row secondary">
-        <button id="worldbtn" class="btn small" type="button"></button>
-        <a id="ytbtn" class="btn small" href="https://www.youtube.com/@freax-games" target="_blank" rel="noopener" data-i18n-title="ytChannel" title="Our videos on YouTube"><b>▶</b> YouTube</a>
-        <button id="stylebtn2" class="btn small" type="button">Style: Original</button>
-        <button id="aboutbtn" class="btn small" type="button" data-i18n="aboutBtn" style="text-transform:none">About</button>
-        <button id="settingsbtn" class="btn small" type="button" data-i18n="settingsBtn" style="text-transform:none">Settings</button>
-        <button id="musicbtn" class="btn small sw-btn" type="button" role="switch" aria-checked="true" style="text-transform:none"><span data-i18n="setMusic">Music</span><span class="sw-track" aria-hidden="true"><span class="sw-knob"></span></span></button>
-        <button id="reloadbtn" class="btn small" type="button" data-i18n="reloadBtn" style="text-transform:none">Reload</button>
+      <div class="subrow" id="sub-time" role="group" aria-label="Time travel" data-i18n-aria="tileTime" hidden>
+        <button id="erabtn" class="btn" type="button" disabled data-i18n="era1952">1952</button>
+        <button id="futurebtn" class="btn" type="button" disabled data-i18n="futureShort">Future</button>
+      </div>
+      <div class="tiles">
+        <button id="cruisebtn" class="btn primary" type="button" disabled data-i18n="tileDrive">Drive</button>
+        <button id="challengesbtn" class="btn" type="button" disabled aria-expanded="false" aria-controls="sub-challenges" data-i18n="tileChallenges">Challenges</button>
+        <button id="timebtn" class="btn" type="button" disabled aria-expanded="false" aria-controls="sub-time" data-i18n="tileTime">Time travel</button>
+        <button id="mpbtn" class="btn" type="button" data-i18n="tileFriends">With friends</button>
+      </div>
+      <div class="links">
+        <button id="tutorialbtn" class="btn" type="button" disabled data-i18n="firstSteps">First steps</button>
+        <button id="aboutbtn" class="btn" type="button" data-i18n="aboutBtn">About</button>
+        <button id="settingsbtn" class="btn" type="button" data-i18n="settingsBtn">Settings</button>
       </div>
     </div>
     <div class="foot">
+      <a id="credit" href="#" data-i18n="creditLine">© OpenStreetMap contributors · swisstopo</a>   <!-- #2492: OSMF attribution, always visible; opens About on the Sources tab -->
       <p id="loadtime" hidden></p>
       <p id="kbhint" hidden><span data-i18n="kbHint">Best played on a computer with a keyboard. You can still play here.</span><button id="kbhintshare" class="btn small" type="button" data-i18n="kbHintShare" style="text-transform:none">Share link</button><button id="kbhintx" type="button" data-i18n-aria="kbHintClose" aria-label="Dismiss">×</button></p>
       <p id="ioshint" hidden><span data-i18n="iosHint">Play as an app: Share ⬆ → Add to Home Screen</span><button id="ioshintx" type="button" data-i18n-aria="iosHintClose" aria-label="Dismiss">×</button></p>
-      <details id="sources" class="sources">   <!-- #2071: the credits fold to one line so the attract tour behind the menu has room; one click opens them, the attribution stays reachable -->
-        <summary data-i18n="sourcesLink">Sources</summary>
-        <p id="blurb">Layout traced from OpenStreetMap by hand. Timer starts when you move.</p>
-      </details>
-      <p class="status mmhline"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>   <!-- #2071: outside the fold, one line: the terrain state stays in view (full credits in the fold and in About) -->
+      <p id="blurb" class="sr-only">Layout traced from OpenStreetMap by hand. Timer starts when you move.</p>   <!-- #2492: the fold left the menu (About › Sources carries the credits); the text stays for screen readers and the tests -->
+      <p class="status mmhline sr-only"><span id="mmhstatus">Terrain: made up (smooth hills, not measured)</span></p>   <!-- #2492: the terrain state lives in About and the debug panel now; kept readable for the tests -->
     </div>
   </div>
 </div>
@@ -1199,6 +1272,13 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
   <p class="ab-foot"><span data-i18n="setHint">Esc: back</span></p>
 </div>
 
+<!-- #2448 the encyclopedia: entries from pedia.js, filled by renderPedia(). Framed like #settings; opened from the pause menu (#pausepedia) and the command search (action:pedia). -->
+<div id="pedia" hidden role="dialog" aria-modal="true" aria-labelledby="pediatitle">
+  <div class="ws-head"><h1 id="pediatitle" data-i18n="pediaBtn">Encyclopedia</h1><span class="ws-sub" data-i18n="pediaSub">How the complicated things work</span>
+    <button id="pediaback" class="btn" type="button" data-i18n="carselBack">‹ Back</button></div>
+  <div id="pediabody"><nav id="pedialist" data-i18n-aria="pediaList" aria-label="Entries"></nav><article id="pediaentry" tabindex="0"></article></div>
+</div>
+
 <!-- #7 car selection: the stage is a see-through cut-out onto the live scene (the real car turns on it); the subtitle is the current mode -->
 <div id="carsel" hidden role="dialog" aria-modal="true" aria-labelledby="carseltitle">
   <div class="cs-head"><h1 id="carseltitle" data-i18n="carselTitle">Choose car</h1><div id="carselmode" class="cs-sub"></div></div>
@@ -1320,6 +1400,8 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <button id="pauseabout" class="btn" type="button" data-i18n="aboutBtn">About</button>
       <!-- #842: Settings after About, like the start screen -->
       <button id="pausesettings" class="btn" type="button" data-i18n="settingsBtn">Settings</button>
+      <!-- #2448: the encyclopedia, right after Settings -->
+      <button id="pausepedia" class="btn" type="button" data-i18n="pediaBtn">Encyclopedia</button>
       <!-- #2074: the video studio plays a written scene on its own and records it; hidden in a shared drive -->
       <button id="pausestudio" class="btn" type="button" data-i18n="studioBtn">Video studio</button>
       <button id="pauserestart" class="btn" type="button" data-i18n="pauseRestart">Restart race</button>
@@ -1345,6 +1427,33 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
   <div class="head"><div id="tttitle"></div><div id="ttdirs"></div><div id="ttclock"></div></div>
   <div id="ttbody"></div>
   <div class="foot"><span id="ttlines"></span><button id="ttclose" type="button">✕ Esc</button></div>
+</div></div>
+<!-- #2129: SisselnOS -- the retro desktop on the grey box at the Sisseln info boards; its texts come from
+     renderInfoPc(), the LED colour radios are built from infoboard.js's LED_COLORS -->
+<div id="sisselnos" hidden role="dialog" aria-modal="true" aria-labelledby="icstart"><div class="pc">
+  <div class="pc-head"><b id="icstart">SisselnOS</b></div>
+  <div class="pc-desktop">
+    <button id="icicon" class="pc-icon" type="button"><span aria-hidden="true">🖥️</span><small id="icappname">Infotafel</small></button>
+    <form id="icpane" hidden>
+      <h2 id="icapptitle">Infotafel</h2>
+      <div class="ic-lines">
+        <label><span id="icline0lbl"></span><input id="icline0" maxlength="20" autocomplete="off"></label>
+        <label><span id="icline1lbl"></span><input id="icline1" maxlength="20" autocomplete="off"></label>
+        <label><span id="icline2lbl"></span><input id="icline2" maxlength="20" autocomplete="off"></label>
+      </div>
+      <div class="ic-colors"><span id="iccolorlbl"></span><span id="iccolors"></span></div>
+      <div class="ic-buttons">
+        <button id="ic-send" type="button">Senden</button>
+        <button id="ic-reset" type="button">Tafel zurücksetzen</button>
+        <button id="ic-close" type="button">Schliessen</button>
+      </div>
+    </form>
+  </div>
+  <div id="icstartmenu" hidden>
+    <button id="icmenuapp" type="button">Infotafel</button>
+    <button id="icmenuclose" type="button">Schliessen</button>
+  </div>
+  <div class="pc-taskbar"><button id="icstartbtn" type="button">Start</button></div>
 </div></div>
 <!-- #1422: the Advent calendar on the Christmas tree; the doors are filled by renderAdvent() -->
 <div id="advent" hidden role="dialog" aria-modal="true" aria-labelledby="adventtitle"><div class="box">
@@ -1388,9 +1497,9 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
   /* Wider screens keep the nav (the language toggle lives in it) but drop it to the
      bottom edge while the start/result dialog is open, clear of that dialog's buttons. */
   body:has(#overlay:not([hidden])) #game-nav { bottom: calc(8px + env(safe-area-inset-bottom,0px)) !important; }
-  @media (max-width: 600px) { body:has(#overlay:not([hidden])) #game-nav, body:has(#worlds:not([hidden])) #game-nav, body:has(#about:not([hidden])) #game-nav, body:has(#carsel:not([hidden])) #game-nav, body:has(#pause:not([hidden])) #game-nav, body:has(#abandon:not([hidden])) #game-nav { display: none !important; } }
+  @media (max-width: 600px) { body:has(#overlay:not([hidden])) #game-nav, body:has(#worlds:not([hidden])) #game-nav, body:has(#about:not([hidden])) #game-nav, body:has(#carsel:not([hidden])) #game-nav, body:has(#pause:not([hidden])) #game-nav, body:has(#abandon:not([hidden])) #game-nav, body:has(#pedia:not([hidden])) #game-nav { display: none !important; } }
   /* #776, #773: the footer is for dialogs only; while driving it is clutter (and on a phone it lay over the minimap) */
-  body:not(:has(:is(#overlay,#worlds,#about,#carsel,#pause,#abandon):not([hidden]))) #game-nav { display: none !important; }
+  body:not(:has(:is(#overlay,#worlds,#about,#carsel,#pause,#abandon,#pedia):not([hidden]))) #game-nav { display: none !important; }
 </style>
 <script src="./version.js"></script>
 <script src="./i18n.js"></script>

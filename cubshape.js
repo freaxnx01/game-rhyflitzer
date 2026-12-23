@@ -104,6 +104,9 @@ export const COCKPIT = {
 // #1866: the gauge scales -- airspeed in km/h, the altimeter one needle turn per altPerTurn metres, rpm from the throttle
 export const GAUGE = { sweep: 270, vMax: 200, altPerTurn: 1000, rpmIdle: 600, rpmRange: 2000, rpmMax: 3000 };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// the rim ticks a dial carries, as eighths of a turn clockwise from 12 o'clock: the swept dials (airspeed, rpm) leave out
+// 6 o'clock -- their needles run 7:30 to 4:30 and never point there; the altimeter and the compass go full circle
+export const dialTicks = (k) => [0, 1, 2, 3, 4, 5, 6, 7].filter(i => i !== 4 || (k !== 'airspeed' && k !== 'rpm'));
 // a dial's needle angle for a fraction of its scale: degrees clockwise from 12 o'clock, the sweep centred on 12 o'clock
 const sweep = (frac, scale) => -scale.sweep / 2 + scale.sweep * clamp(frac, 0, 1);
 // the compass bearing of a heading, as game.js's bearing(): 0 north, 90 east

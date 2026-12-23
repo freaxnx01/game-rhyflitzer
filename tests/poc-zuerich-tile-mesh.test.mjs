@@ -252,6 +252,28 @@ test('buildTile_cycleRoads_getABikeLaneGroup', () => {
   assert.ok(!step.value.children.some((child) => child.name === 'bike-lane'), 'a bike-lane group without cycle roads');
 });
 
+// #2412: the markings stage lays the tram rails after the bike lane -- a `tram` group with one `tram-rails` mesh on
+// the dark steel tram material, set into the ribbon the roads stage drew. A view without tram ways adds none.
+test('buildTile_tramWays_getATramGroupAfterTheBikeLane', () => {
+  const road = view.tile('1_1').data.roads.find((r) => !r.bridge && (r.w ?? 0) >= 4);
+  const tramView = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tram: [road.pts] });
+  tramView.addTile('1_1', out.tiles.get('1_1'));
+  const steps = buildTile(tramView.tile('1_1'), tramView, stubCache(), ['roads', 'markings'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const names = step.value.children.map((child) => child.name);
+  assert.ok(names.includes('bike-lane'), `${names}: no bike-lane group`);
+  assert.ok(names.includes('tram'), `${names}: no tram group`);
+  assert.ok(names.indexOf('tram') > names.indexOf('bike-lane'), 'the tram group comes after the bike-lane group');
+  const tram = step.value.children.find((child) => child.name === 'tram');
+  assert.deepEqual(tram.children.map((mesh) => mesh.name), ['tram-rails']);
+  assert.equal(tram.children[0].material.key, 'tram');
+  assert.ok(tram.children[0].geometry.getAttribute('position').count > 0, 'no rail vertices');
+
+  // the shared view has no tram ways: no tram group anywhere
+  assert.ok(!build('1_1', stubCache(), ['roads', 'markings']).children.some((child) => child.name === 'tram'));
+});
+
 // #1590: the frame's tunnels are global, like the water -- the view answers them and every tile builds the pieces meeting its box.
 // Tile 0_2 holds the Ulmbergtunnel's tube and its southwestern portal. #1940: the portal walls come from the baked portals, which
 // tools/portals.mjs writes from the tiles; here they are built over the fixture's own terrain.

@@ -101,26 +101,40 @@ export function adventWeek(date) {
 }
 
 const ADVENT_PAGE = { kind: 'advent' };
-export const pagesFor = (date) => inAdvent(date) ? [...PAGES, ADVENT_PAGE] : PAGES;
+// #2129: the page a child writes at the SisselnOS box -- first in the rotation until reset, on both boards at once
+const CUSTOM_PAGE = { kind: 'custom' };
+export const pagesFor = (date, custom = null) => custom ? [CUSTOM_PAGE, ...(inAdvent(date) ? [...PAGES, ADVENT_PAGE] : PAGES)] : inAdvent(date) ? [...PAGES, ADVENT_PAGE] : PAGES;
 
-export const pageIndex = (t, date, cfg = BOARD) => Math.floor(t / cfg.page) % pagesFor(date).length;
+export const pageIndex = (t, date, custom = null, cfg = BOARD) => Math.floor(t / cfg.page) % pagesFor(date, custom).length;
 
-export function pageLines(index, date) {
-  const page = pagesFor(date)[index];
+export function pageLines(index, date, custom = null) {
+  const page = pagesFor(date, custom)[index];
   if (page.kind === 'clock') return [clockDate(date), clockTime(date)];
   if (page.kind === 'advent') return [];                  // drawn by infoboardart.js, not written as lines
+  if (page.kind === 'custom') return custom.lines;
   return page.lines;
 }
 
 // what the canvas depends on: the page count and the page, plus the minute while the clock page shows -- so it
-// redraws on a page change, once a minute, and the day the Advent page joins or leaves the rotation
-export function boardKey(index, date) {
-  const pages = pagesFor(date);
+// redraws on a page change, once a minute, and the day the Advent page joins or leaves the rotation; with a custom
+// page, its lines and colour are in the key too, so a new text redraws once and nothing redraws per frame
+export function boardKey(index, date, custom = null) {
+  const pages = pagesFor(date, custom);
   const head = `${pages.length}:${index}`;
-  return pages[index].kind === 'clock' ? `${head}:${clockTime(date)}` : head;
+  if (pages[index].kind === 'clock') return `${head}:${clockTime(date)}`;
+  return pages[index].kind === 'custom' ? `${head}:${custom.lines.join('|')}:${custom.color}` : head;
 }
 
-export const pageColors = (kind) => {
+// #2129: the four LED colours the SisselnOS app offers for a custom page
+export const LED_COLORS = [
+  { id: 'amber', hex: '#ffb000' },
+  { id: 'green', hex: '#39ff6a' },
+  { id: 'red', hex: '#ff3b30' },
+  { id: 'cyan', hex: '#4fd8ff' },
+];
+
+export const pageColors = (kind, custom = null) => {
   if (kind === 'advent') return { bg: '#7a1f1f', fg: '#ffe7a3' };   // warm and lit, unlike the dark LCD pages
+  if (kind === 'custom') return { bg: '#050607', fg: custom?.color ?? LED_COLORS[0].hex };
   return { bg: '#050607', fg: kind === 'clock' ? '#f2f2f2' : '#ffb000' };
 };

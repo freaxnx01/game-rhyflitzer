@@ -163,6 +163,17 @@ test('contextKeyAction_TimetableOnlyWhenNothingElseIsUp', () => {   // #801
   assert.equal(translate('en', 'ttIn', 5), "in 5'");
 });
 
+test('contextKeyAction_ComputerOnlyWhenNothingElseIsUp', () => {   // #2129
+  assert.equal(contextKeyAction({ computerPrompt: true }), 'computer');
+  assert.equal(contextKeyAction({ stopPrompt: true, computerPrompt: true }), 'timetable');   // the two never overlap in practice
+  assert.equal(contextKeyAction({ boardPrompt: true, computerPrompt: true }), 'board');
+  assert.equal(contextKeyAction({ doorPrompt: true, computerPrompt: true }), 'enter');
+  assert.equal(contextKeyAction({}), null);
+  assert.equal(contextKeyAction({ computerPrompt: false }), null);
+  assert.equal(contextLabel('computer'), 'barComputer');
+  for (const l of ['en', 'de']) assert.notEqual(translate(l, 'barComputer'), 'barComputer', l);
+});
+
 test('contextKeyAction_LiftWinsOverLeave_LeaveOverEnter', () => {
   assert.equal(contextKeyAction({ liftPrompt: true, indoors: true, doorPrompt: true }), 'lift');
   assert.equal(contextKeyAction({ liftPrompt: false, indoors: true, doorPrompt: true }), 'leave');
@@ -312,4 +323,13 @@ test('menuEntries_IconIsASingleGlyphOrShortEmoji_ClampedWidth (#2390)', () => {
     assert.ok(cps.length >= 1 && cps.length <= 2, `${c} ${e.action} icon length: ${e.icon}`);
     assert.ok(e.icon.length <= 8, `${c} ${e.action} icon byte length: ${e.icon.length}`);
   }
+});
+
+test('menuEntries_Wireframe_InEveryRunContext (#2438)', () => {
+  for (const c of ['car', 'foot', 'indoors', 'heli', 'train', 'plane']) {
+    const e = menuEntries(c).find(x => x.action === 'wireframe');
+    assert.equal(e?.cmd, 'ctrl+KeyG', c);
+    for (const lang of ['en', 'de']) assert.notEqual(translate(lang, e.label), e.label, `${lang} ${e.label}`);
+  }
+  assert.equal(actionFor('car', 'KeyG'), 'bounds');   // a bare G is unchanged
 });

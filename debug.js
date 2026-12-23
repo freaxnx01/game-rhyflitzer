@@ -80,6 +80,9 @@ export function mapLines(widthM, depthM) {
 
 // #1069: frame rate, renderer.info counts and JS heap, for debugging on phones
 export function fpsLine(fps, ms) { return `fps ${Math.round(fps)} · ${ms.toFixed(1)} ms`; }
+// #2200: the frame line with its mean ms split into where they go -- the game's steps (sim) + the render call (draw) + what is
+// left (rest: waiting on the GPU, the browser, GC); as long as fpsLine, so the panel does not wrap and push its buttons down
+export function frameSplitLine(fps, sim, draw, frame) { return `fps ${Math.round(fps)} · ${Math.round(sim)}+${Math.round(draw)}+${Math.max(0, Math.round(frame - sim - draw))} ms`; }
 const count = n => n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} k` : `${n}`;
 export function gpuLine(info) { return `gpu ${info.render.calls} calls · ${count(info.render.triangles)} tris · ${info.memory.geometries} geo · ${info.memory.textures} tex`; }
 export function memLine(mem) {

@@ -16,6 +16,7 @@ import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
 import { cuttingTileSteps } from './zuerich-cutting-mesh.js';
 import { crossingTileSteps } from './zuerich-crossing-mesh.js';
 import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
+import { tramTileSteps } from './zuerich-tram-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -34,7 +35,7 @@ const BUILT_UP_TINT = 0.7;
  * cuttings' lift of the grid points behind a wall. The common answer is one of the two lists itself: the terrain asks per
  * triangle, tens of thousands of times a tile, and nearly all of them lie nowhere near either.
  */
-const cutOf = (view) => ({
+export const cutOf = (view) => ({
   shapesAt(x, z) {
     const tubes = view.tunnels.shapesAt(x, z);
     const walls = view.cuttings.shapesAt(x, z);
@@ -42,7 +43,8 @@ const cutOf = (view) => ({
     if (tubes.length === 0) return walls;
     return [...tubes, ...walls];
   },
-  liftAt: view.cuttings.liftAt
+  liftAt: view.cuttings.liftAt,
+  seatAt: view.cuttings.seatAt
 });
 
 // The tile's bridges (its own pieces and deck areas, baked), made once and shared by the roads and the bridges stage.
@@ -87,7 +89,7 @@ export const STAGES = {
   // where it runs over the bank), on the same ground where no ribbon lies. #2378: the Velostreifen lines of the tile's
   // cycle-marked roads, laid the same way, after the crossings -- their dash filter asks only the crossings near the
   // tile (inBox, as the crossings stage), the box grown by the clear distance a zebra replaces dashes from, so one just
-  // past the edge still does
+  // past the edge still does. #2412: the tile's part of each tram way, laid the same way, after the bike lane
   *markings(context) {
     const { tile, view, materials, lib, group } = context;
     const crossings = yield* crossingTileSteps(view.crossings, tile.box, roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
@@ -96,6 +98,8 @@ export const STAGES = {
     const nearBox = { x0: box.x0 - CROSSING_CLEAR, x1: box.x1 + CROSSING_CLEAR, z0: box.z0 - CROSSING_CLEAR, z1: box.z1 + CROSSING_CLEAR };
     const bikeLane = yield* bikeLaneTileSteps(tile.data.roads, view.crossings.inBox(nearBox), roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
     if (bikeLane) group.add(bikeLane);
+    const tram = yield* tramTileSteps(view.tram.inBox(tile.box), roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
+    if (tram) group.add(tram);
   },
   *rail(context) {
     const { tile, view, materials, lib, group } = context;

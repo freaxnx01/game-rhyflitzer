@@ -15,9 +15,9 @@ more of the chase view for a visual review. Per mode it writes findings.json, th
 uses (patrol.showAt), marks it with the red column and takes a shot; replay.json and a contact sheet go into --out.
 
 PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it a local Chromium under SwiftShader is far too slow
-for a whole patrol, so the script refuses a software renderer unless PW_ALLOW_SOFTWARE_GL=1. The page takes the WebGL2 path
+for a whole patrol, so the script refuses a software renderer, always. The page takes the WebGL2 path
 (?webgl=1) on a LAN http origin; --webgpu (#1708) opens it on the routed https origin of tests/poc_backends.py instead and refuses a
-fallback or software WebGPU adapter, or a page that rendered through WebGL2, whatever PW_ALLOW_SOFTWARE_GL says. ffmpeg must be on the PATH. Run it in the foreground. --budget caps the wall time per mode (the patrol stops there
+fallback or software WebGPU adapter, or a page that rendered through WebGL2, always. ffmpeg must be on the PATH. Run it in the foreground. --budget caps the wall time per mode (the patrol stops there
 and findings.json says how far it got); --warp runs the car's simulation that many times faster than real time.
 """
 import argparse
@@ -43,7 +43,6 @@ READY = "() => window.__poc?.ready === true"
 STATE = """() => { const p = window.__poc.patrol; const s = window.__poc.state();
   return { running: p.running, paused: p.paused, progress: p.progress, findings: p.findings, counts: p.counts,
            car: { ...s.position, heading: s.heading } }; }"""
-SWIFTSHADER = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 POLL_MS = 400
 SETTLE_MS = 700        # after a beam: the chase camera snaps on the next frame, the shadows and SSR take a few more
 SHEET = "scale=480:-1,tile=4x4"
@@ -104,9 +103,8 @@ def open_page(browser, url, args):
 
 def open_browser(p, endpoint):
     if endpoint:
-        return p.chromium.connect_over_cdp(endpoint, timeout=gpu_browser.CONNECT_TIMEOUT_MS)
-    print("PW_CDP_ENDPOINT is not set or not reachable: local SwiftShader, refused unless PW_ALLOW_SOFTWARE_GL=1", flush=True)
-    return p.chromium.launch(args=SWIFTSHADER)
+        return gpu_browser.connect(p.chromium, endpoint, os.environ)   # #2458: leased, with the tests' fallbacks
+    raise Refused("PW_CDP_ENDPOINT is not set or not reachable: a local SwiftShader Chromium is never started")
 
 
 def shoot(page, out, name):
@@ -257,8 +255,9 @@ def main(argv=None):
     summary = {}
     try:
         with sync_playwright() as p:
-            browser = open_browser(p, endpoint)
+            browser = None
             try:
+                browser = open_browser(p, endpoint)
                 if args.from_list:
                     replay(browser, base, args.out, args)
                     return 0
@@ -269,7 +268,8 @@ def main(argv=None):
                 print(f"refused: {refused}", file=sys.stderr)
                 return 3
             finally:
-                browser.close()
+                if browser:
+                    browser.close()
     finally:
         httpd.shutdown()
     (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")

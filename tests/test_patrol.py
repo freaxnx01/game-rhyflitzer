@@ -102,10 +102,10 @@ class FakeRendererPage:
         return self.renderer
 
 
-def test_software_refusal_swiftshader_isRefusedUnlessAllowed():
+def test_software_refusal_swiftshader_isAlwaysRefused():
     page = FakeRendererPage("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))")
     assert "SwiftShader" in patrol.software_refusal(page, {})
-    assert patrol.software_refusal(page, {"PW_ALLOW_SOFTWARE_GL": "1"}) is None
+    assert patrol.software_refusal(page, {"PW_ALLOW_SOFTWARE_GL": "1"}) is not None
 
 
 def test_software_refusal_hardwareRenderer_isNone():

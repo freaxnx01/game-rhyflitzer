@@ -11,9 +11,14 @@ ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-
 needs_world = pytest.mark.skipif(not WORLD.exists(), reason="run pipeline/osm.py build first")
 
 
-def open_world(p, server):
+def open_world(p, server, touch=False):
+    """#1091: touch=True opens a coarse-pointer context (so #touch shows) with the de-CH locale, like open_phone
+    in test_touch_controls.py: has_touch without is_mobile, and one shared PTR/BOXES pair is copied from there."""
     b = p.chromium.launch(args=ARGS)
-    page = b.new_page(viewport={"width": 960, "height": 540})
+    if touch:
+        page = b.new_context(viewport={"width": 960, "height": 540}, has_touch=True, locale="de-CH").new_page()
+    else:
+        page = b.new_page(viewport={"width": 960, "height": 540})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
@@ -21,6 +26,19 @@ def open_world(p, server):
     page.wait_for_function("() => window.__mm && window.__mm.train && document.querySelector('#worldstatus')?.textContent", timeout=240000)
     page.click("#startbtn")
     return b, page, errors
+
+
+PTR = """([sel, type, id, dx, dy]) => { const el = document.querySelector(sel), r = el.getBoundingClientRect();
+  el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, bubbles: true, cancelable: true,
+    clientX: r.left + r.width / 2 + dx, clientY: r.top + r.height / 2 + dy })); }"""
+
+BOXES = """(sels) => { const out = {}; for (const s of sels) { const el = document.querySelector(s);
+    const st = getComputedStyle(el), b = el.getBoundingClientRect();
+    out[s] = st.display === 'none' || !b.width ? null : [b.left, b.top, b.right, b.bottom]; } return out; }"""
+
+
+def ptr(page, sel, kind, pointer_id, dx=0, dy=0):
+    page.evaluate(PTR, [sel, kind, pointer_id, dx, dy])
 
 
 def board(page):
@@ -272,6 +290,31 @@ def test_c_cycles_five_loco_views_and_shift_c_goes_back(server):
     assert errors == []
     assert seen == ["chase", "cab", "near", "high", "drone", "chase"], seen
     assert back == "drone", back
+
+
+@needs_world
+def test_touch_buttons_steam_and_brake_the_loco(server):
+    """#1091: ▲ steams and ▼ brakes on a phone; no stick (the loco is on rails) and no handbrake."""
+    with sync_playwright() as p:
+        b, page, errors = open_world(p, server, touch=True)
+        board(page)
+        ctx = page.evaluate("() => window.__mm.touch().ctx")
+        boxes = page.evaluate(BOXES, ["#tStick", "#tG", "#tB", "#tH", "#tMenu"])
+        labels = [page.get_attribute(s, "aria-label") for s in ("#tG", "#tB")]
+        ptr(page, "#tG", "pointerdown", 1)
+        t1 = page.evaluate("() => window.__mm.trainSim(10)")
+        ptr(page, "#tG", "pointerup", 1)
+        ptr(page, "#tB", "pointerdown", 2)
+        t2 = page.evaluate("() => window.__mm.trainSim(3)")
+        ptr(page, "#tB", "pointerup", 2)
+        b.close()
+    assert errors == []
+    assert ctx == "train", ctx
+    assert boxes["#tStick"] is None and boxes["#tH"] is None, boxes
+    assert boxes["#tG"] and boxes["#tB"] and boxes["#tMenu"], boxes
+    assert labels == ["Dampf", "bremsen"], labels                  # de-CH barSteam / barBrake
+    assert t1["kmh"] > 5, t1
+    assert t2["kmh"] < t1["kmh"], (t1, t2)
 
 
 @needs_world

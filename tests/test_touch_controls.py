@@ -94,6 +94,38 @@ def test_z_from_the_menu_gets_out_and_the_controls_switch_to_foot(server):
     assert abs(walked - before) > 1, (before, walked)                # the stick walked him, with no key held
 
 
+def test_heli_flies_with_the_stick_and_climbs_with_the_buttons(server):
+    """#1091: F from the ☰ menu takes off; then the stick flies (up = forward, x = turn) and ▲/▼ climb and sink."""
+    with sync_playwright() as p:
+        b, page, errors = open_phone(p, server)
+        x, z = ROAD
+        page.evaluate(f"() => window.__mm.place({x}, {z}, 0)")
+        page.tap("#tMenu"); page.tap("#tMenuList button[data-cmd=KeyF]")
+        page.wait_for_function("() => window.__mm.fly().on", timeout=T)
+        page.evaluate("() => window.__mm.flySim(10)")             # let the take-off climb finish
+        ctx = page.evaluate("() => window.__mm.touch().ctx")
+        boxes = page.evaluate(BOXES, CONTROLS)
+        labels = [page.get_attribute(s, "aria-label") for s in ("#tG", "#tB")]
+        f0 = page.evaluate("() => window.__mm.fly()")
+        ptr(page, "#tStick", "pointerdown", 1); ptr(page, "#tStick", "pointermove", 1, dx=40, dy=-56)
+        ptr(page, "#tG", "pointerdown", 2)
+        f1 = page.evaluate("() => window.__mm.flySim(2)")
+        ptr(page, "#tG", "pointerup", 2); ptr(page, "#tStick", "pointerup", 1)
+        ptr(page, "#tB", "pointerdown", 3)
+        f2 = page.evaluate("() => window.__mm.flySim(2)")
+        ptr(page, "#tB", "pointerup", 3)
+        released = page.evaluate("() => window.__mm.touch()")
+        b.close()
+    assert errors == []
+    assert ctx == "heli", ctx
+    assert boxes["#tStick"] and boxes["#tG"] and boxes["#tB"] and boxes["#tMenu"], boxes
+    assert boxes["#tH"] is None, boxes
+    assert labels == ["steigen", "sinken"], labels                  # de-CH barClimb / barSink
+    assert f1["v"] > 5 and f1["y"] > f0["y"] and f1["th"] != f0["th"], (f0, f1)   # forward, up, turned
+    assert f2["y"] < f1["y"], (f1, f2)                                              # ▼ sinks
+    assert released["g"] == 0 and released["b"] == 0 and released["x"] == 0, released
+
+
 def test_context_button_appears_at_a_glowing_door(server):
     with sync_playwright() as p:
         b, page, errors = open_phone(p, server)
@@ -181,3 +213,22 @@ def test_controls_are_small_translucent_and_fade_when_idle(server):
         assert alpha <= 0.3 and v["border"] == "2px", (s, v)
     assert abs(float(faded) - 0.3) < 0.02, faded
     assert lit is False                                              # a pointerdown anywhere brings them back at once
+
+
+def test_menu_toggles_the_wireframe_view(server):
+    """#2438: the class demo may run on a tablet, so the ☰ row alone has to do it, both ways."""
+    row = '#tMenuList button[data-cmd="ctrl+KeyG"]'
+    with sync_playwright() as p:
+        b, page, errors = open_phone(p, server)
+        page.tap("#tMenu")
+        page.wait_for_selector("#tMenuList", state="visible", timeout=T)
+        label = page.text_content(f"{row} .t-menu-label")
+        page.tap(row)
+        page.wait_for_function("() => window.__mm.wire().on && window.__mm.wire().lines > 0", timeout=T)
+        page.tap("#tMenu")
+        page.wait_for_selector("#tMenuList", state="visible", timeout=T)
+        page.tap(row)
+        page.wait_for_function("() => !window.__mm.wire().on", timeout=T)
+        b.close()
+    assert errors == []
+    assert label.startswith("Drahtgitter"), label
