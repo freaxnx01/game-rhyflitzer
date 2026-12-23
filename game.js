@@ -9,6 +9,7 @@ import { edgeGaps, gapStats, gridSegments, stiltSegments, gapLine } from './grou
 import { splitTiles, createTopologyKeeper } from './tiles.js';
 import { WIRE, isWireKey, createWireView } from './wireframe.js';   // #2438
 import { fogReach, sphereBeyond } from './fogcull.js';
+import { freezeStatic, freezeContainers, matrixWalk } from './staticfreeze.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
 import { FUTURE_TOUR, tourFor, tourDone, tourAwaitsRide, tourLegHint, tourHintSeconds, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone; #1751: tourLegHint; #2109: tourHintSeconds; #2112: tourAwaitsRide
@@ -2696,6 +2697,10 @@ function freeCpuCopy(m) {
 // geometry's. Built before the first upload, while normal/uv/colour are still on the CPU; the role mesh's copies are then
 // dropped at once, as its upload would have.
 const TILE_SIZE = 512, TILE_MIN = 50000, NEVER_DRAWN = new THREE.Sphere(new THREE.Vector3(0, -1e7, 0), 0), TILE_STATS = { roles: 0, tiles: 0 };
+// #2200: light composes the matrices of what never moves once (staticfreeze.js) -- at the Sisslerfeld ~5 400 of the ~7 700
+// objects three.js recomposed every frame are forest and ground tiles. FREEZE_STATS.frozen: how many are frozen
+const FREEZE_STATS = { frozen: 0 };
+function freezeLight(roots) { if (GFX.freeze) FREEZE_STATS.frozen += freezeStatic(roots); }
 const TOPOLOGY = createTopologyKeeper(TILE_SIZE);   // #2438: brings the tiles' dropped index arrays back while the wireframe view is on
 function tileRoleMesh(m) {
   const g = m.geometry, others = Object.entries(g.attributes).filter(([name]) => name !== 'position'), attrs = {}, tiles = [];
@@ -2711,7 +2716,7 @@ function tileRoleMesh(m) {
     m.add(tile); TILE_STATS.tiles++;
   }
   TOPOLOGY.add(g, tiles);
-  m.boundingSphere = NEVER_DRAWN; TILE_STATS.roles++;
+  m.boundingSphere = NEVER_DRAWN; TILE_STATS.roles++; freezeLight([m]);   // the role mesh and its tiles never move
   for (const [, a] of others) a.array = null;
 }
 // #1065: a role is drawn indexed when that is smaller (terrain and junction discs share ~5 corners per vertex), with
@@ -3739,6 +3744,9 @@ ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA
 // ground, road and water roles are global and never in stage 2, so the direct MESH.x accesses to them need no twin.
 const MESH2 = {}; ERA.mesh2 = {}; ERA.pastMesh2 = {}; FUTURE.mesh2 = {}; PRESENT.mesh2 = {}; CLEARED.mesh2 = {};
 const MESH_SETS = [[parts, MESH, MESH2, scene], [partsModern, ERA.mesh, ERA.mesh2, ERA.group], [partsPast, ERA.pastMesh, ERA.pastMesh2, ERA.past], [partsFuture, FUTURE.mesh, FUTURE.mesh2, FUTURE.group], [partsPresent, PRESENT.mesh, PRESENT.mesh2, PRESENT.group], [partsCleared, CLEARED.mesh, CLEARED.mesh2, CLEARED.group]];
+// #2200: the scene and the time layers' groups never move; recomposed every frame, each would force a matrix update on all
+// it holds and undo every freeze below it (staticfreeze.js). What they hold keeps updating itself.
+if (GFX.freeze) freezeContainers([scene, ...new Set(MESH_SETS.map(([, , , parent]) => parent))]);
 // #2200: a stage-2 role is merged in chunks -- every slice merges and compacts what it built (chunkStage2), the last one
 // only joins those few compact pieces (mergeStage2Role), so finishing no longer stalls a frame on thousands of small
 // parts. The same mesh as mergeRole over the whole list: the indexed choice is made on the same totals, a chunk is
@@ -3928,11 +3936,18 @@ const treeBill = new THREE.Mesh(mergeGeometries(treeGeos, false)); treeBill.user
 // built from the same draws in the same order (so today's woods look exactly as before), shown only while the future is off
 const treeJitter = window.__TREES.map(() => [rnd(), rnd()]);
 const treePick = (want) => { const list = [], jit = []; window.__TREES.forEach((t, i) => { if (!!t[5] === want) { list.push(t); jit.push(treeJitter[i]); } }); return [list, TREE_GEO.single, jit]; };
-const TREE_SOLID = speciesMeshes(...treePick(false), true); scene.add(...TREE_SOLID);
+const TREE_SOLID = speciesMeshes(...treePick(false), true); scene.add(...TREE_SOLID); freezeLight([treeBill, ...TREE_SOLID]);
 if (presentGeos.length) { const m = new THREE.Mesh(mergeGeometries(presentGeos, false)); m.userData.role = 'tree'; PRESENT_TREES.bills.push(m); PRESENT_TREES.group.add(m); }
 for (const im of speciesMeshes(...treePick(true), true)) { PRESENT_TREES.solids.push(im); PRESENT_TREES.group.add(im); }
 // #13: forest trees per 512 m tile -- one InstancedMesh per tile, species and part, so three.js culls whole tiles; 14..28 triangles per tree, no shadows
 const FOREST_MESHES = [];
+// #2200: light bundles a forest tile's meshes in one frozen group (staticfreeze.js), so three.js walks one object a frame
+// instead of a dozen, and skips the whole tile once it is culled; full adds them to the scene as before. Returns the group or null.
+function forestTileGroup(bill, coarse) {
+  if (!GFX.freeze) { scene.add(bill, ...coarse); return null; }
+  const group = new THREE.Group(); group.userData.lightTile = true; group.add(bill, ...coarse); scene.add(group); freezeLight([group]);
+  return group;
+}
 { const tiles = new Map(); for (const t of window.__FOREST) { t[3] = lidGround(t[0], t[1]); const k = tileKey(t[0], t[1], FOREST_BUDGET.tile); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(t); }
   const fbill = mergeGeometries([0, Math.PI / 2].map(r => { const g = new THREE.PlaneGeometry(0.9, 1); g.translate(0, 0.5, 0); g.rotateY(r); return g; }), false); colorize(fbill, col('#ffffff'));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), frnd = rng(31);
@@ -3957,16 +3972,16 @@ const FOREST_MESHES = [];
       bill.computeBoundingSphere();
       const coarse = speciesMeshes(list, TREE_GEO.forest, jitter, false);
       if (cleared) { PRESENT_TREES.bills.push(bill); PRESENT_TREES.solids.push(...coarse); PRESENT_TREES.group.add(bill, ...coarse); continue; }
-      scene.add(bill); scene.add(...coarse);
+      const group = forestTileGroup(bill, coarse);
       let cx = 0, cz = 0; for (const t of list) { cx += t[0]; cz += t[1]; } cx /= list.length; cz /= list.length;
-      FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter });   // #734: fine is built when the tile first comes within LOD.fineIn
+      FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter, group });   // #734: fine is built when the tile first comes within LOD.fineIn
     }
   }
   if (window.__mm.counts.forest) window.__mm.counts.forest.tiles = tiles.size;
 }
-scene.add(PRESENT_TREES.group);   // #1686: shown exactly while the future state is off (setFuture)
+scene.add(PRESENT_TREES.group); freezeLight([PRESENT_TREES.group]);   // #1686: shown exactly while the future state is off (setFuture)
 // #734: the fine tier of one tile, built once, added hidden (stepTreeLod shows it)
-function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; scene.add(...fine); return fine; }
+function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; if (f.group) { f.group.add(...fine); freezeLight([f.group]); } else scene.add(...fine); return fine; }
 const TREES_ON = { solid: false, bill: false };
 // #734/#2203: per frame, each tile shows the tier for its distance to the camera (lodTier's hysteresis keeps a tile
 // from flickering). The early return only skips the solid cone tiers: the light profile's treeCull also hides a
@@ -3978,6 +3993,7 @@ function stepTreeLod() {
     f.tier = tier; if (tier === 'fine' && !f.fine && TREES_ON.solid) f.fine = fineTile(f);
     for (const im of f.coarse) im.visible = TREES_ON.solid && tier === 'coarse'; for (const im of f.fine || []) im.visible = TREES_ON.solid && tier === 'fine';
     f.bill.visible = TREES_ON.bill && tier !== 'gone';
+    if (f.group) f.group.visible = tier !== 'gone';   // #2200: light skips a culled tile's meshes in one step
   }
 }
 window.__mm.treeLod = () => { const r = { fineTiles: 0, coarseTiles: 0, goneTiles: 0, fineTrees: 0, coarseTrees: 0, goneTrees: 0, visibleSolid: 0 }; for (const f of FOREST_MESHES) { r[f.tier + 'Tiles']++; r[f.tier + 'Trees'] += f.list.length; if (f.coarse[0].visible || (f.fine && f.fine[0].visible)) r.visibleSolid++; } return r; };
@@ -11289,6 +11305,7 @@ function setGroundGrid(on) { GGRID.on = !!on; $('debuggrid').setAttribute('aria-
 $('debuggrid').setAttribute('aria-pressed', String(GGRID.on));
 $('debuggrid').addEventListener('click', e => { e.stopPropagation(); setGroundGrid(!GGRID.on); e.currentTarget.blur(); });
 window.__mm.tiles = () => ({ on: !!GFX.tiles, ...TILE_STATS });   // #2200
+window.__mm.frozen = () => ({ on: !!GFX.freeze, ...FREEZE_STATS, ...matrixWalk(scene) });   // #2200: objects whose matrices light composed once; how many of all one frame's matrix update visits
 window.__mm.fogCull = () => ({ on: !!GFX.fogCull, hidden: FOGCULL.hidden.size, reach: FOGCULL.reach });   // #2200
 window.__mm.groundGrid = () => ({ on: GGRID.on, shown: GGRID.posts.visible, stats: GGRID.stats, edges: GGRID.posts.visible ? GGRID.edges.length : 0, segments: GGRID.grid.visible ? GGRID.grid.geometry.attributes.position.count / 2 : 0 });
 window.__mm.setGroundGrid = setGroundGrid;
