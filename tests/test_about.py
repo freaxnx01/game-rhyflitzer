@@ -63,7 +63,7 @@ def test_links_point_to_the_listed_sites_and_open_in_a_new_tab(server):
 def test_every_credit_moved_from_the_help_to_about(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
-        keys = page.evaluate("async () => Object.keys((await import('/strings.js')).STRINGS.en).filter(k => /^credit[A-Z]/.test(k))")
+        keys = page.evaluate("async () => Object.keys((await import('/strings.js')).STRINGS.en).filter(k => /^credit[A-Z]/.test(k) && k !== 'creditLine')")   # #2492: creditLine is the always-visible OSM line, not an About credit
         in_help = page.evaluate("() => document.querySelectorAll('#help [data-i18n^=\"credit\"]').length")
         in_about = page.evaluate("() => [...document.querySelectorAll('#about [data-i18n^=\"credit\"]')].map(e => e.dataset.i18n)")
         b.close()
@@ -149,7 +149,7 @@ def test_pause_menu_opens_about_and_back_returns_to_the_pause_menu(server):
         page.keyboard.press("Escape")
         after = page.evaluate("() => ({ about: window.__mm.about().open, pauseShown: !document.getElementById('pause').hidden, paused: window.__mm.pause().on, focus: document.activeElement.id })")
         b.close()
-    assert order == ["pauseresume", "pausevehicle", "pausestyle", "pausetimetable", "pauseabout", "pausesettings", "pauserestart", "pauselobby", "pausemenu", "pausereload", "pausetutorial", "pausetour"], order   # every button in the markup, Settings after About (#842); hidden ones the mode never shows included: Change mode (#1110), Reload (#1076, installed app only), End tour (#582)
+    assert order == ["pauseresume", "pausevehicle", "pausestyle", "pausetimetable", "pauseabout", "pausesettings", "pausepedia", "pausestudio", "pauserestart", "pauselobby", "pausemenu", "pausereload", "pausetutorial", "pausetour"], order   # every button in the markup, Settings after About (#842), the encyclopedia after Settings (#2448); hidden ones the mode never shows included: Change mode (#1110), Reload (#1076, installed app only), End tour (#582), the video studio (#2074)
     assert opened == {"about": {"open": True, "from": "pause"}, "pause": False}, opened
     assert after == {"about": False, "pauseShown": True, "paused": True, "focus": "pauseabout"}, after   # Esc goes back, it does not resume
     assert errors == []

@@ -47,6 +47,8 @@ export function terrainSurface(terrain, box, cut = null) {
  * by dropping whole 4 m triangles. New vertices are appended after the grid's, so the skirt (withSkirts) and heightAt are untouched.
  * #1989: `cut.liftAt(x, z, y)` (optional) raises a grid vertex before the triangles are built, so the ground behind a street
  * cutting's retaining wall lies level at the top of the wall instead of sagging into the cutting.
+ * #2391: `cut.seatAt(x, z, corners, grounds)` (optional) then moves every point the split adds onto the ground of its own side of
+ * the corridor, so the lift does not tilt the ground across the road (see seating).
  */
 export function* terrainSurfaceSteps(terrain, box, cut = null) {
   const { xs, zs } = terrainLines(terrain.hdr, box);
@@ -69,8 +71,8 @@ export function* terrainSurfaceSteps(terrain, box, cut = null) {
     for (let i = 0; i < columns - 1; i++) {
       const a = j * columns + i;
       const b = a + columns;
-      addTriangle(mesh, cut, a, b, a + 1);
-      addTriangle(mesh, cut, b, b + 1, a + 1);
+      addTriangle(mesh, terrain, cut, a, b, a + 1);
+      addTriangle(mesh, terrain, cut, b, b + 1, a + 1);
       // the cut is the dear part and it falls on a handful of cells, so its work is reported per cell rather than per row
       if (mesh.tests + mesh.splits > 0) {
         const full = spendPair('clipTest', mesh.tests, 'clipSplit', mesh.splits);
@@ -111,11 +113,11 @@ const cornerOf = (mesh, index) => [mesh.grid[index * 3], mesh.grid[index * 3 + 1
 const centroidOf = (triangle) => [0, 1, 2].map((axis) => (triangle[0][axis] + triangle[1][axis] + triangle[2][axis]) / 3);
 
 /**
- * The triangle (a, b, c) written whole where no shape is near it, else split along every shape and the dropped pieces left out.
- * The whole-triangle path is indexed and allocates nothing: it runs for every one of a tile's 40'000 triangles, and all but a few
- * hundred of them lie nowhere near a tunnel.
+ * The triangle (a, b, c) written whole where no shape is near it, else split along every shape and the dropped pieces left out;
+ * the points the split adds are seated by `seating` first (#2391). The whole-triangle path is indexed and allocates nothing: it
+ * runs for every one of a tile's 40'000 triangles, and all but a few hundred of them lie nowhere near a tunnel.
  */
-function addTriangle(mesh, cut, a, b, c) {
+function addTriangle(mesh, terrain, cut, a, b, c) {
   const x = (mesh.grid[a * 3] + mesh.grid[b * 3] + mesh.grid[c * 3]) / 3;
   const z = (mesh.grid[a * 3 + 2] + mesh.grid[b * 3 + 2] + mesh.grid[c * 3 + 2]) / 3;
   const near = cut === null ? NO_SHAPES : cut.shapesAt(x, z);
@@ -132,9 +134,35 @@ function addTriangle(mesh, cut, a, b, c) {
   for (const [point, index] of [[corners[0], a], [corners[1], b], [corners[2], c]]) {
     mesh.shared.set(`${point[0]} ${point[1]} ${point[2]}`, index);
   }
+  const seated = cut.seatAt ? seating(terrain, cut, corners) : (point) => point;
   for (const piece of keptPieces(corners, shapes)) {
-    for (const point of piece) mesh.indices.push(vertexOf(mesh, point));
+    for (const point of piece) mesh.indices.push(vertexOf(mesh, seated(point)));
   }
+}
+
+// The weights of the plan point (x, z) on the corners of the triangle (a, b, c).
+function weightsOn([a, b, c], x, z) {
+  const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+  const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
+  const v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
+  return [u, v, 1 - u - v];
+}
+
+/**
+ * #2391: moves a point the cut added to the triangle onto the ground of its own side of the corridor (`cut.seatAt`): a grid point
+ * inside the corridor counts as lifted for the ground behind the wall and as not lifted for the ground across the road. The triangle's own
+ * corners stay. The new height depends on the point and the corners it lies between only, so two triangles sharing an edge agree.
+ */
+function seating(terrain, cut, corners) {
+  const grounds = corners.map(([x, , z]) => heightAt(terrain, x, z));
+  return (point) => {
+    const [x, , z] = point;
+    if (corners.some((corner) => corner[0] === x && corner[2] === z)) return point;
+    const heights = cut.seatAt(x, z, corners, grounds);
+    if (heights === null) return point;
+    const weights = weightsOn(corners, x, z);
+    return [x, weights.reduce((sum, weight, k) => sum + weight * heights[k], 0), z];
+  };
 }
 
 const NO_SHAPES = Object.freeze([]);

@@ -147,13 +147,32 @@ test('#108: the surprise hunt has its texts in both languages', () => {
   assert.match(translate('de', 'presentToast', 2, 5, 'x'), /^Geschenk 2\/5/);
 });
 
+test('start menu tile texts exist in both languages (#2492)', () => {
+  assert.equal(translate('en', 'tileDrive'), 'Drive');
+  assert.equal(translate('de', 'tileDrive'), 'Losfahren');
+  assert.equal(translate('en', 'tileChallenges'), 'Challenges');
+  assert.equal(translate('de', 'tileChallenges'), 'Herausforderungen');
+  assert.equal(translate('en', 'tileTime'), 'Time travel');
+  assert.equal(translate('de', 'tileTime'), 'Zeitreise');
+  assert.equal(translate('en', 'tileFriends'), 'With friends');
+  assert.equal(translate('de', 'tileFriends'), 'Mit Freunden');
+  assert.equal(translate('en', 'firstSteps'), 'First steps');
+  assert.equal(translate('de', 'firstSteps'), 'Erste Schritte');
+  assert.equal(translate('en', 'creditLine'), '© OpenStreetMap contributors · swisstopo');
+  assert.equal(translate('de', 'creditLine'), '© OpenStreetMap-Mitwirkende · swisstopo');
+  assert.equal(translate('en', 'editionPick'), 'Choose world');
+  assert.equal(translate('de', 'editionPick'), 'Welt wählen');
+  for (const k of ['tileChallengesText', 'tileTimeText', 'tileFriendsText'])
+    assert.ok(translate('en', k) && translate('de', k), k);
+  for (const gone of ['chooseCar', 'worldBtn', 'mpBtn', 'ytChannel', 'sourcesLink', 'timeTravel', 'carTag'])
+    assert.equal(translate('en', gone), gone, `${gone} is gone`);   // removed with the menu tiles (#2492)
+});
+
 test('car selection texts exist in both languages (#7)', () => {
-  assert.equal(translate('en', 'chooseCar'), 'Choose car');
   assert.equal(translate('en', 'carselCount', 2, 3), 'Car 2 of 3');
   assert.equal(translate('en', 'garageLabel', 1), 'Garage · 1 vehicle');
   assert.equal(translate('en', 'garageLabel', 3), 'Garage · 3 vehicles');
   assert.equal(translate('en', 'veh_compact_name'), 'Sissle Speedster');
-  assert.equal(translate('de', 'chooseCar'), 'Auto wählen');
   assert.equal(translate('de', 'carselCount', 2, 3), 'Auto 2 von 3');
   assert.equal(translate('de', 'garageLabel', 1), 'Garage · 1 Fahrzeug');
   assert.equal(translate('de', 'garageLabel', 3), 'Garage · 3 Fahrzeuge');

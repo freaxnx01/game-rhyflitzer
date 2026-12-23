@@ -67,5 +67,85 @@
     ],
     "zmax": 315.46,
     "resolved_at": "2026-11-07T18:21:00+00:00"
+  },
+  "gemeindehaus-sisseln": {
+    "mode": "block",
+    "output": "assets/landmarks/gemeindehaus-sisseln.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2024_1049-33",
+        "asset": "swissbuildings3d_3_0_2024_1049-33_2056_5728.citygml.zip",
+        "multihash": "1220BFC4FABACF19FAF316B5532994F9D13086F1DBB281A7E721A7653BE5AA94A255"
+      }
+    ],
+    "gml_ids": [
+      "ID_369A2A22-EF5D-4275-9F21-C413017D025E"
+    ],
+    "zmax": 314.11,
+    "resolved_at": "2026-12-22T20:31:27+00:00"
+  },
+  "schulhaus-sisseln": {
+    "mode": "block",
+    "output": "assets/landmarks/schulhaus-sisseln.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2024_1049-33",
+        "asset": "swissbuildings3d_3_0_2024_1049-33_2056_5728.citygml.zip",
+        "multihash": "1220BFC4FABACF19FAF316B5532994F9D13086F1DBB281A7E721A7653BE5AA94A255"
+      }
+    ],
+    "gml_ids": [
+      "ID_9ADDC14D-D05C-4F5F-9B5C-3DA2CD2A98BF"
+    ],
+    "zmax": 316.22,
+    "resolved_at": "2026-12-22T20:31:41+00:00"
+  },
+  "neues-schulhaus-sisseln": {
+    "mode": "block",
+    "output": "assets/landmarks/neues-schulhaus-sisseln.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2024_1049-33",
+        "asset": "swissbuildings3d_3_0_2024_1049-33_2056_5728.citygml.zip",
+        "multihash": "1220BFC4FABACF19FAF316B5532994F9D13086F1DBB281A7E721A7653BE5AA94A255"
+      }
+    ],
+    "gml_ids": [
+      "ID_D745C223-7497-4B52-83E1-74F15A3EB611"
+    ],
+    "zmax": 313.49,
+    "resolved_at": "2026-12-22T20:31:57+00:00"
+  },
+  "turnhalle-sisseln": {
+    "mode": "block",
+    "output": "assets/landmarks/turnhalle-sisseln.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2024_1049-33",
+        "asset": "swissbuildings3d_3_0_2024_1049-33_2056_5728.citygml.zip",
+        "multihash": "1220BFC4FABACF19FAF316B5532994F9D13086F1DBB281A7E721A7653BE5AA94A255"
+      }
+    ],
+    "gml_ids": [
+      "ID_20A9AD2D-4AB2-4248-93DE-C728B1A1FEA6"
+    ],
+    "zmax": 313.65,
+    "resolved_at": "2026-12-22T20:32:11+00:00"
+  },
+  "kindergarten-sisseln": {
+    "mode": "block",
+    "output": "assets/landmarks/kindergarten-sisseln.glb",
+    "tiles": [
+      {
+        "item": "swissbuildings3d_3_0_2024_1049-33",
+        "asset": "swissbuildings3d_3_0_2024_1049-33_2056_5728.citygml.zip",
+        "multihash": "1220BFC4FABACF19FAF316B5532994F9D13086F1DBB281A7E721A7653BE5AA94A255"
+      }
+    ],
+    "gml_ids": [
+      "ID_CD82AA9F-A079-46C2-A360-510412DD57E5"
+    ],
+    "zmax": 309.89,
+    "resolved_at": "2026-12-22T20:32:26+00:00"
   }
 }

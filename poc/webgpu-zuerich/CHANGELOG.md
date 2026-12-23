@@ -11,8 +11,17 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Added
+
+- `2026-12-23 06:01` Zürich fährt jetzt per **Touch**: auf Tablet und Handy lenkt der **Joystick** links, rechts sind Gas ▲ und Bremse ▼, und ↺ stellt das Auto zurück auf die Strasse.
+  - en: Zürich can now be driven by **touch**: on tablets and phones the **joystick** on the left steers, gas ▲ and brake ▼ are on the right, and ↺ puts the car back on the road.
+
 ### Fixed
 
+- `2026-12-23 09:31` Die **Gleise** liegen jetzt frei: an **Tunnelportalen** und an Hängen deckt das Gelände Schwellen und Schienen nicht mehr zu. Die **Patrouille** meldet Stellen, an denen der Boden noch über dem Gleis steht.
+  - en: The **rail tracks** now lie clear: at **tunnel portals** and on hillsides the ground no longer covers sleepers and rails. The **patrol** reports places where the ground still stands over a track.
+- `2026-12-23 07:45` An den **Einschnitten** liegt der Boden sauber an: in den Kurven schliessen **Mauer** und Belag lückenlos aneinander, und am Strassenrand gegenüber der Mauer stehen keine steilen **Splitter** mehr, auch nicht an der Milchbuck-Rampe.
+  - en: The ground at the **cuttings** now fits cleanly: in bends the **wall** and the paving join without gaps, and no steep **shards** stand at the road edge opposite the wall any more, the Milchbuck ramp included.
 - `2026-12-22 20:49` In Zürich steht keine **Strassenlaterne** mehr mitten auf einer **Fahrbahn**: An Kreuzungen und Nebenstrassen wird ein Laternenplatz, auf dem der Fuss innerhalb der gezeichneten Strasse läge, gar nicht erst gesetzt — nach denselben 0,3 m, die die Patrouille misst, und auch über Kachelränder hinweg. Eine Laterne auf einem **Brückendeck** bleibt, wie die Patrouille es duldet.
   - en: In Zürich no more **street lamp** stands in the middle of a **carriageway**: at junctions and side streets, a lamp spot whose foot would lie inside the drawn road is not placed at all — by the same 0.3 m the patrol measures, and across tile edges too. A lamp on a **bridge deck** stays, as the patrol tolerates.
 - `2026-12-22 12:41` Die **Einschnitte** enden überall sanft im Boden statt mit einer Stufe: die Bank hinter der Mauer hebt sich an jedem freien Ende über 12 m aus dem Boden, auch auf kurzen Stücken, die über ihre halbe Länge ansteigen. Enden an **Tunnel**, Haus oder Seitenstrasse bleiben wie sie waren, und die **Patrouille** meldet eine Stufe steiler als 1:1.

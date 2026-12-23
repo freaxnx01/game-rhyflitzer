@@ -168,7 +168,7 @@ def test_mirror_is_off_on_the_car_selection_screen(server):
         page.wait_for_function("() => window.__mm.pause().on", timeout=WAIT)
         page.click("#pausemenu")
         page.wait_for_function("() => !document.querySelector('#overlay').hidden", timeout=WAIT)
-        page.click("#carbtn")
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=WAIT)
         wait_frames(page, 3)
         state = page.evaluate(MIRROR)

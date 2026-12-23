@@ -9,7 +9,7 @@ $work = $env:GH_RUNNER_WORK
 
 if ($port -gt 0) {
     $flag = "--remote-debugging-port=$port"
-    Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" |
+    Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe' OR Name = 'chrome-headless-shell.exe'" |
         Where-Object { $_.CommandLine -and $_.CommandLine.Contains($flag) -and -not $_.CommandLine.Contains($flag + '0') } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }

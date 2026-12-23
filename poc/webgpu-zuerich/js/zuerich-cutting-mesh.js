@@ -22,41 +22,37 @@ function addQuad(out, a, b, c, d) {
   out.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
-// The point of a step at end 0 or 1 and lateral offset `lat`, at height y.
-const at = (step, end, lat, y) => [(end === 0 ? step.ax : step.bx) + step.nx * lat, y,
-  (end === 0 ? step.az : step.bz) + step.nz * lat];
+// A plan point at height y.
+const at = ([x, z], y) => [x, y, z];
 
 // A quad reversed, so it faces the other way.
 const turned = ([a, b, c, d]) => [a, d, c, b];
 
 /**
- * A horizontal quad of the step, from lateral offset `from` to `to` at the two ends' heights, facing up. The corners run
- * inner-A, outer-A, outer-B, inner-B, which winds counter-clockwise seen from above only while the wall is on the `+1` side:
+ * A horizontal quad of the step, from its `inner` plan edge to its `outer` one at the two ends' heights, facing up. The corners
+ * run inner-A, outer-A, outer-B, inner-B, which winds counter-clockwise seen from above only while the wall is on the `+1` side:
  * the lateral direction turns the other way round on the other side, so there the quad is turned.
  */
-function addFlat(out, step, from, to, [ya, yb]) {
-  const corners = [at(step, 0, from, ya), at(step, 0, to, ya), at(step, 1, to, yb), at(step, 1, from, yb)];
+function addFlat(out, step, inner, outer, [ya, yb]) {
+  const corners = [at(inner[0], ya), at(outer[0], ya), at(outer[1], yb), at(inner[1], yb)];
   addQuad(out, ...(step.cutting.side > 0 ? corners : turned(corners)));
 }
 
 /** An upright quad on the wall line, from the heights `feet` up to `tops`, facing the road. */
 function addWall(out, step, feet, tops) {
-  const corners = [at(step, 0, wallLat(step), feet[0]), at(step, 1, wallLat(step), feet[1]),
-    at(step, 1, wallLat(step), tops[1]), at(step, 0, wallLat(step), tops[0])];
+  const corners = [at(step.footA, feet[0]), at(step.footB, feet[1]), at(step.footB, tops[1]), at(step.footA, tops[0])];
   addQuad(out, ...(step.cutting.side > 0 ? turned(corners) : corners));
 }
-
-const wallLat = (step) => step.cutting.hw + CUTTING.kerb;
 
 // The floor of the corridor (from the far carriageway edge out to the wall line) and, where the wall is worth drawing, the wall
 // itself from under the floor up to its coping, plus the coping's top face behind it.
 function addStep(parts, step) {
   const { cutting } = step;
-  addFlat(parts.floor, step, -cutting.hw, wallLat(step), [step.floorA, step.floorB]);
+  addFlat(parts.floor, step, [step.farA, step.farB], [step.footA, step.footB], [step.floorA, step.floorB]);
   if (step.wall < CUTTING.minWall) return;
   const tops = [step.topA + CUTTING.coping, step.topB + CUTTING.coping];
   addWall(parts.walls, step, [step.floorA - SKIRT, step.floorB - SKIRT], tops);
-  addFlat(parts.walls, step, wallLat(step), wallLat(step) + CUTTING.copingDepth, tops);
+  addFlat(parts.walls, step, [step.footA, step.footB], [step.rimA, step.rimB], tops);
 }
 
 const PARTS = Object.freeze([

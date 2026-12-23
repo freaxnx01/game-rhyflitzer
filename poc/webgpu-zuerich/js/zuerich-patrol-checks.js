@@ -16,6 +16,7 @@ import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
 import { CUTTING, wallPoint } from './zuerich-cuttings.js';
+import { groundOverSeat } from './zuerich-rail-bed.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
 export const KIND_LABELS = {
@@ -34,6 +35,7 @@ export const KIND_LABELS = {
   stuck: 'Auto steckt fest',
   pierTilt: 'Pfeiler schief',
   waterOverRail: 'Wasser über Gleis',
+  terrainOverRail: 'Gelände über Gleis',
   waterSliver: 'Wasser auf trockenem Boden',
   landmarkFloat: 'Landmark schwebt',
   landmarkBuried: 'Landmark im Gelände',
@@ -58,6 +60,8 @@ export const THRESHOLDS = {
   pierTilt: 0.3,     // m a pier's top ring may stand sideways of its bottom ring (#1791 / PR#1916, #1941)
   pierSide: 2.5,     // m the widest side a plan square column may have (a wider one is a slab, #1791 / PR#1916, #1941)
   waterOverRail: 0.05, // m the water level may stand over a ground track's seat (#1589 / PR#1886, #1941)
+  terrainOverRail: 0.3,   // m the drawn ground may stand over a ground track's seat at its centre line (#2503)
+  terrainOverSleeper: 0.5, // m it may at a sleeper end, 1.3 m beside it (#2503)
   landmarkFloat: 0.5,  // m a landmark's foot may stand over the lowest drawn ground under it (PR#1938, #1941)
   landmarkBuried: 15,  // m the landmark's top may stand under the highest drawn ground under it (PR#1938, #1941)
   cuttingEnd: 1.0     // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a free end (#2404)
@@ -82,6 +86,7 @@ const VIEW_STEP = 2;             // m between the road points a viewpoint is pic
 const TUBE_STEP = 10;            // m between the samples of a line that are tested against the tunnels
 const TUBE_WINDOW = 10;          // m of the line around a sample whose share in a tube decides
 const TUBE_SHARE = 0.5;          // of that window in the tube: the line runs in it (zuerich-rail.js TUNNEL_SHARE)
+const RAIL_RUN = 2;              // samples in a row the ground must stand over a track before it is a finding (#2503)
 const CUTTING_END_WINDOW = 12;   // m from a cutting's end the patrol measures the bench's rise over (#2404)
 
 const m1 = (value) => Math.abs(value).toFixed(1);
@@ -500,6 +505,33 @@ export function checkWaterOverRail(track, water) {
 }
 
 /**
+ * #2503: a ground track the drawn ground stands over -- RAIL_RUN samples in a row or more where it rises over the seat by more than
+ * THRESHOLDS.terrainOverRail at the centre line or THRESHOLDS.terrainOverSleeper at a sleeper end. `raised` samples (a slab carries
+ * them), `hidden` ones (inside a house) and those where `ground(x, z)` is null (no fine ground loaded) end a run. One finding per
+ * track, at the sample furthest over its threshold; `value` is the rise there.
+ */
+export function checkTerrainOverRail(track, ground) {
+  let worst = null;
+  let run = [];
+  const endRun = () => {
+    if (run.length >= RAIL_RUN) worst = [worst, ...run].filter(Boolean).reduce((a, b) => (b.excess > a.excess ? b : a));
+    run = [];
+  };
+  for (let i = 0; i < track.pts.length; i++) {
+    const over = track.raised[i] || track.hidden[i] ? null : groundOverSeat(track, i, ground);
+    const atCentre = over ? over.centre - THRESHOLDS.terrainOverRail : -Infinity;
+    const atSleeper = over ? over.sleeper - THRESHOLDS.terrainOverSleeper : -Infinity;
+    const excess = Math.max(atCentre, atSleeper);
+    if (excess > 0) run.push({ excess, value: atCentre >= atSleeper ? over.centre : over.sleeper, x: track.pts[i][0], z: track.pts[i][1] });
+    else endRun();
+  }
+  endRun();
+  if (!worst) return null;
+  const { x, z, value } = worst;
+  return { kind: 'terrainOverRail', id: `rail:${track.index}:${cellId(x, z)}`, x, z, value, text: `Gelände ${m1(value)} m über dem Gleis` };
+}
+
+/**
  * #1590: whether the patrol measures the car against the drawn ground at all. Not on the coarse ground (`view.detailAt` has no
  * fine ground there: what the tile will show is not what is drawn), and not inside a tunnel tube -- the hill over it stands over
  * the car by design, which the sunk and sinking checks would read as the car vanishing into it.
@@ -825,7 +857,8 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   // #1590: the tile's tracks against the tunnels as well -- a track the tiler cut before the tunnels were known
   for (const track of (data.rail?.tracks ?? []).filter((piece) => piece.kind === 'ground')) {
     const [x, z] = halfway(track.pts);
-    entries.push({ x, z, check: () => [checkTunnelRoad(track.pts, view.tunnels, mouths), checkWaterOverRail(track, view.water)] });
+    entries.push({ x, z, check: () => [checkTunnelRoad(track.pts, view.tunnels, mouths), checkWaterOverRail(track, view.water),
+      checkTerrainOverRail(track, view.detailAt)] });
     if (count()) yield flush('rail');
   }
   yield flush('rail');

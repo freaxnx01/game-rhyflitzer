@@ -1,5 +1,5 @@
 // #2239: the road stage maths, moved verbatim from game.js so Node can build and bake it
-import { dropRepeats, ribbonLift, surfFolds, surfTriAt, gridQuery, nearestOnPolyline, pointAtLength, polylineLength, roadProfileH, dualProfileH, dualClip, markLines, keptRuns, waterSurface } from './world.js';
+import { dropRepeats, ribbonLift, surfFolds, surfTriAt, gridQuery, nearestOnPolyline, pointAtLength, polylineLength, roadProfileH, dualProfileH, dualClip, markLines, keptRuns, waterSurface, bridgeSurfaceAt } from './world.js';
 
 function resample(pts, step) { const out = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / step)); for (let k = 1; k <= n; k++) out.push([x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n]); } return out; }
 
@@ -122,6 +122,9 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, REAL, segDist }) {
       hw = Math.max(hw, end === null ? r.w / 2 : drawnHw(r, end)); }
     return hw > -Infinity ? Math.min(r0, hw + 0.3) : r0;
   }
+  // a node where only bridge ways meet (the Fridolinsbruecke's stone-chain piece joints, deck 7-15 m over the Rhine) has no land road
+  // to size or seat a disc: it fell back to r0 and stood as a grey disc on the water. Not overCut: that only knows generic decks
+  const bridgeOnlyNode = (x, z) => { let bridge = false; for (const { r, i } of gridQuery(ROAD_GRID, x, z, 1)) { if (segDist(x, z, ...r.pts[i], ...r.pts[i + 1]) > 0.5) continue; if (!r.bridge) return false; bridge = true; } return bridge; };
   // #530: a junction disc that touches no old road goes with the new roads
   const oldRoadNear = (x, z, r) => [...gridQuery(ROAD_GRID, x, z, r + 0.5)].some(({ r: o, i }) => !o.modern && segDist(x, z, ...o.pts[i], ...o.pts[i + 1]) <= o.w / 2 + r + 0.5);
   const discY = (vx, vz, y) => Math.max(terrainH(vx, vz) + y, roadSurfH(vx, vz) + 0.01);
@@ -173,7 +176,10 @@ export function makeRoadBuild({ HW, PREP, L, NO_PROFILE, REAL, segDist }) {
     return { keys, runs }; }
   // { x, z, r, modern } in build order
   function endDiscs(ROADS) { const out = []; if (L) for (const r of ROADS) if (!r.bridge) { const len = polylineLength(r.pts); for (const [p, t] of [[r.pts[0], 0], [r.pts[r.pts.length - 1], len]]) if (!overCut(p)) out.push({ x: p[0], z: p[1], r: drawnHw(r, t) + 0.3, modern: !!r.modern }); } return out; }
-  function junctionDiscs() { const out = []; if (L) for (const [x, z, r0] of L.junctions) if (!overCut([x, z])) { const r = junctionR(x, z, r0); out.push({ x, z, r, modern: !oldRoadNear(x, z, r) }); } return out; }
+  function junctionDiscs() { const out = []; if (L) for (const [x, z, r0] of L.junctions) if (!overCut([x, z]) && !bridgeOnlyNode(x, z)) { const r = junctionR(x, z, r0); out.push({ x, z, r, modern: !oldRoadNear(x, z, r) }); } return out; }
 
-  return { ribbonData, markData, discY, boundaryY, lineHeights, lineData, roadHeightFn, dualClipFn, roadClipFn, onProfile, buildRoadSurfaces, seatDecks, markingRuns, endDiscs, junctionDiscs };
+  // the height a street-name decal lies at: 0.09 m over the ground, but a bridge way (the Fridolinsbruecke) over its deck surface -- on the ground it lay on the riverbed under the deck
+  function nameDecalY(r, x, z) { const ob = r.bridge ? onBridge(x, z, 1e4) : null; return (ob && ob.osm && !ob.fill ? bridgeSurfaceAt(ob.b, ob.t) : terrainH(x, z)) + 0.09; }
+
+  return { nameDecalY, ribbonData, markData, discY, boundaryY, lineHeights, lineData, roadHeightFn, dualClipFn, roadClipFn, onProfile, buildRoadSurfaces, seatDecks, markingRuns, endDiscs, junctionDiscs };
 }

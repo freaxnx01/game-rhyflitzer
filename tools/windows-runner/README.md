@@ -11,7 +11,7 @@ from WSL2 or Docker Linux containers.
   aborted and re-run), `sc.exe delete`s the old instance services, deletes their dirs, and re-registers with `--replace` — no remove token needed.
 - Files: `install-runner.ps1` (setup, pause/resume, remove), `gpu-chrome.ps1` (start/restart Chromium, copied to `C:\gh-runner\hooks`,
   the workflow runs the checked-out copy), `job-started.ps1` (the pre-job cleanup hook).
-- The hook empties the instance's work dir and stops only the `chrome.exe` started with its own `--remote-debugging-port`.
+- The hook empties the instance's work dir and stops only the `chrome.exe` or `chrome-headless-shell.exe` started with its own `--remote-debugging-port`.
 
 ## Setup
 

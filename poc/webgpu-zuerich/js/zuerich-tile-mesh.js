@@ -35,7 +35,7 @@ const BUILT_UP_TINT = 0.7;
  * cuttings' lift of the grid points behind a wall. The common answer is one of the two lists itself: the terrain asks per
  * triangle, tens of thousands of times a tile, and nearly all of them lie nowhere near either.
  */
-const cutOf = (view) => ({
+export const cutOf = (view) => ({
   shapesAt(x, z) {
     const tubes = view.tunnels.shapesAt(x, z);
     const walls = view.cuttings.shapesAt(x, z);
@@ -43,7 +43,8 @@ const cutOf = (view) => ({
     if (tubes.length === 0) return walls;
     return [...tubes, ...walls];
   },
-  liftAt: view.cuttings.liftAt
+  liftAt: view.cuttings.liftAt,
+  seatAt: view.cuttings.seatAt
 });
 
 // The tile's bridges (its own pieces and deck areas, baked), made once and shared by the roads and the bridges stage.

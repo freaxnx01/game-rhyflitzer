@@ -6,17 +6,15 @@ the TLM side straight out of the release zip, so neither side goes through the p
     python scripts/tlm_compare.py --zip /tmp/swisstlm3d_2026-02_2056_5728.shp.zip \
         --out tests/fixtures/tlm_hochrhein_crossings.json
 
+Needs the GPU browser (PW_CDP_ENDPOINT, tests/gpu_browser.py); without it the script exits (#2381).
 The 3.6 GB zip belongs in a temp directory (pipeline/tlm_read.py's download does that); it is never kept in the repo.
 """
 from __future__ import annotations
 
 import argparse
-import http.server
 import json
-import socket
+import os
 import sys
-import threading
-from functools import partial
 from pathlib import Path
 
 import shapely
@@ -24,11 +22,14 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "pipeline"))
+sys.path.insert(0, str(ROOT / "scripts"))   # shots.py: the static server
+sys.path.insert(0, str(ROOT / "tests"))     # gpu_browser.py
 
-import tlm_read                                                   # noqa: E402  (after sys.path)
-from mmh import read_mmh                                          # noqa: E402
+import gpu_browser                                                 # noqa: E402  (after sys.path)
+import shots                                                       # noqa: E402
+import tlm_read                                                    # noqa: E402
+from mmh import read_mmh                                           # noqa: E402
 
-ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio"]
 WORLD = ROOT / "data" / "world_hochrhein.json"
 MMH = ROOT / "data" / "terrain_hochrhein.mmh"
 DECK = 1.2                   # UNDERPASS.deck, world.js:163
@@ -40,22 +41,10 @@ UNDER_REACH = 10.0           # ... and the road under it from a surface road axi
 OFF = 1.0                    # |game - TLM| above this counts as off
 
 
-def serve(root: Path):
-    """The repo on a loopback port, as tests/conftest.py's server fixture does. Returns (url, shutdown)."""
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    return f"http://127.0.0.1:{port}", httpd.shutdown
-
-
-def read_game(url: str) -> dict:
+def read_game(url: str, endpoint: str) -> dict:
     """The loaded world's rail and road crossings, straight from the debug hooks."""
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=ARGS)
+        browser = gpu_browser.connect(p.chromium, endpoint, os.environ)
         page = browser.new_page(viewport={"width": 480, "height": 270})
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -148,16 +137,17 @@ def main(argv=None) -> int:
     ap.add_argument("--release", default="2026-02")
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args(argv)
+    endpoint = gpu_browser.require_endpoint(os.environ)
 
     world = json.loads(WORLD.read_text(encoding="utf-8"))
     base = read_mmh(MMH)[0]["base"]
     axes = tlm_axes(a.zip, world_bbox(world["origin"], world["bbox"]))
 
-    url, shutdown = serve(ROOT)
+    httpd, url = shots.serve(endpoint)
     try:
-        game = read_game(url)
+        game = read_game(url, endpoint)
     finally:
-        shutdown()
+        httpd.shutdown()
     crossings = [compare(c, kind, axes, world["origin"], base) for kind in ("rail", "road") for c in game[kind]]
     report(crossings)
     a.out.parent.mkdir(parents=True, exist_ok=True)

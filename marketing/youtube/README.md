@@ -18,9 +18,8 @@ Das Skript weigert sich, in ein Verzeichnis innerhalb des Repos zu rendern.
 
 - `ffmpeg` im PATH (encodiert H.264).
 - Python mit Playwright (wie für die Browsertests).
-- Möglichst der **GPU-Browser**: `PW_CDP_ENDPOINT` setzen (siehe `tests/gpu_browser.py`,
-  lokal via direnv). Ohne die Variable startet ein lokales SwiftShader-Chromium — das
-  rendert dieselben Bilder, braucht aber ein Vielfaches an Zeit.
+- Der **GPU-Browser**: `PW_CDP_ENDPOINT` setzen (siehe `tests/gpu_browser.py`, lokal via
+  direnv). Ohne ihn bricht das Skript mit einer Fehlermeldung ab.
 
 Der Renderer friert die Spieluhr ein und schaltet pro Bild genau 1/fps Sekunde weiter.
 Das Video ist darum auch dann flüssig, wenn der Browser nur ein paar Bilder pro Sekunde
@@ -111,6 +110,55 @@ Credits
 Die Liste ist der Auszug für ein Szenenvideo; massgeblich bleibt
 [`CREDITS.md`](../../CREDITS.md). Zeigt ein Video ein Modell aus einer CC-BY-Quelle
 (zum Beispiel im Hideout), gehört dessen Nennung ebenfalls in die Beschreibung.
+
+## Intro-Film und Reels (#2460)
+
+Das Intro (die Tour hinter dem Hauptmenü) als ein **Film** -- 1920x1080, 60 fps, alle
+Szenen in Tour-Reihenfolge, mit Überblendung und 0,5 s Schwarz zwischen den Szenen --
+und als ein **Reel pro Szene**, nativ 1080x1920 gerendert (nicht aus dem Film
+zugeschnitten: das verliert zwei Drittel der Breite, das Fahrzeug liefe aus dem
+Bild). `scripts/attract_video.py` nutzt dieselbe Aufnahme-Pipeline wie
+`campath_video.py` (#875, Bild-für-Bild-Erfassung, ffmpeg) und dieselbe
+Ablage-Regel wie `scene_videos.py` (#536) -- kein zweites Aufnahmesystem.
+
+```bash
+python scripts/attract_video.py                                  # Film + jedes Reel, 1920x1080 / 1080x1920, 60 fps
+python scripts/attract_video.py --format film                    # nur der Film
+python scripts/attract_video.py --format reels --only train      # ein Reel (mehrfach möglich)
+python scripts/attract_video.py --film-size 640x360 --reel-size 360x640 --fps 10 \
+  --only train --out-dir /tmp/vorschau                            # Vorschau, klein und schnell
+```
+
+Ergebnis: `<out-dir>/rhyflitzer-intro-film-<JJJJMMTT>.mp4` und je
+`<out-dir>/rhyflitzer-intro-<id>-reel-<JJJJMMTT>.mp4`. Wie bei `scene_videos.py`
+gilt: `--out-dir` darf nicht im Repo liegen (Standard `~/Videos/rhyflitzer/attract/`),
+das Skript weigert sich sonst.
+
+Die Szenenliste und ihre Reihenfolge kommen aus dem laufenden Spiel
+(`__mm.attractOrder()`) -- eine Szene, die `ATTRACT_SCENES` (attract.js) neu
+hinzugefügt wird, erscheint beim nächsten Lauf automatisch, zunächst mit der
+Standard-Rahmung aus `marketing/youtube/attract-reels.json` (`default.fov` /
+`default.shiftX`). Das Skript gibt pro Szene ohne eigenen Eintrag eine Warnzeile
+aus; die Rahmung je Szene wird von Hand in dieser Datei nachgetragen (Scouting in
+9:16, siehe Spec).
+
+Wie bei den Szenenvideos: **stumm**. Musik kommt erst beim Hochladen dazu (siehe
+"Musik" oben) -- über die YouTube-Audiomediathek oder einen Titel aus
+[`CREDITS.md`](../../CREDITS.md), dessen Lizenz es erlaubt (Content-ID-sicher).
+
+**Lauf-Regeln auf dem GPU-Browser:**
+
+- **Ein Full-World-Tab pro GPU-Browser** (#2458): während des Laufs läuft dort kein
+  zweiter voller Welt-Tab -- sonst geht dem Browser der Speicher aus. Niemand sonst
+  arbeitet währenddessen auf demselben Browser.
+- `PW_CDP_ENDPOINT` wählt den GPU-Browser, der Vorab-Check läuft auf
+  `PW_CDP_ENDPOINT_FUTRO`. Nie mit SwiftShader rendern, die Endpoint-URL nie
+  ausgeben.
+- Grobe Kosten: rund 0,5 s pro Bild -- heute rund 6840 Bilder je Format (Film und
+  jede Reel-Auflösung), also eher ein Lauf über Nacht als eine Kaffeepause.
+- ffmpeg-lastige Schritte laufen unter einem Speicherlimit (`systemd-run --user
+  --scope -q -p MemoryMax=2G -p MemorySwapMax=0`), damit ein hängender Encode nicht
+  den ganzen Rechner mitreisst.
 
 ## Was hier nicht gemacht wird
 

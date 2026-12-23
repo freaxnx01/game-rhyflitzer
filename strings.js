@@ -28,10 +28,18 @@ const en = {
   modeCruise: (r) => `Cruising · ${r}`,
   cruiseIntro: 'No clock, no checkpoints. Just drive: cars, on foot, the helicopter, the steam loco. J jumps to any place.',
   retry: 'Again',
-  /* #346 Sunset Steel start screen: the tags, the edition plate, the sticker and the slot entries */
+  /* #2492 the calm menu over the intro: the four tiles, their hover texts, the text-link row, the edition plate as the world picker and the attribution line */
   edition: (n) => `${n} Edition`,
-  worldBtn: (n) => `World: ${n} ▸`,
-  carTag: (n) => `Car: ${n}`,
+  tileDrive: 'Drive',
+  tileChallenges: 'Challenges',
+  tileTime: 'Time travel',
+  tileFriends: 'With friends',
+  tileChallengesText: 'Five ways to prove your driving: the time trial, Blitz, the surprise hunt, the viewpoints, a delivery shift.',
+  tileTimeText: 'The same roads in 1952, or the future tour with its own scenes.',
+  tileFriendsText: 'A room code for every friend, no login. Races, shared drives, Sumo, Fahnenklau.',
+  firstSteps: 'First steps',
+  creditLine: '© OpenStreetMap contributors · swisstopo',   // OSMF attribution: visible without a click, links into About › Sources
+  editionPick: 'Choose world',
   huntIntro: 'Five presents hide somewhere in the world, somewhere new every time. Follow the arrow, find them all, beat your time.',
   stickerEhrendingen: 'Wanderweg is for hikers. We checked. Still drifting.',
   /* #346 Worlds dialog */
@@ -57,7 +65,6 @@ const en = {
   errNotMmh: 'Not a Map Madness heightmap (MMH1/MMH2)',
   errNoStorage: 'This browser blocks storage, so the terrain cannot be kept',
   blurbHand: 'Layout traced from OpenStreetMap by hand. Timer starts when you move.',
-  sourcesLink: 'Sources',   // #2071: the credits under the menu buttons, folded to this one line
   blurbOsm: 'Roads, the Rhine, houses and landmarks from OpenStreetMap, terrain from swisstopo. Timer starts when you move.',
   worldOsm: (roads, buildings, sources) => `World: OpenStreetMap · ${roads} roads · ${buildings} buildings · ${sources}`,
   worldHand: 'World: traced by hand (no data/world_hochrhein.json)',
@@ -253,7 +260,6 @@ const en = {
   tutResultNext: 'Next: Viewpoints or Cruise',
   tutPause: 'End tutorial',
   /* #1969 „Zeitreise": the one main-menu item for both time trips */
-  timeTravel: 'Time travel',
   era1952: '1952',
   futureShort: 'Future',
   eraIntro: 'Free driving through Sisseln as it was in 1952. Ctrl+Y or Esc → Main menu brings you back to today.',
@@ -422,6 +428,9 @@ const en = {
   monoOn: 'Black and white · Ctrl+B for colour',   // #530
   monoOff: 'Colour',   // #530
   keyMono: 'black and white like an old photo, and back',   // #530
+  wireOn: 'Wireframe: everything is triangles · Ctrl+G for the normal view',   // #2438
+  wireOff: 'Normal view',
+  keyWireframe: 'wireframe: show the triangles the world is made of, and back',
   eraOn: '1952 · Ctrl+Y for today · Ctrl+B black and white',   // #530
   eraOff: 'Today',
   eraNone: 'This world has no 1952 view',
@@ -493,7 +502,7 @@ const en = {
   dbgPaBack: 'Back to car',
   dbgPaGone: 'Postauto left the map',
   paThanks: 'Thank you!',   // #800
-  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br><b>frame</b> frames per second and mean frame time over the last second<br><b>GPU</b> draw calls and triangles in the last frame, geometries and textures held on the GPU<br><b>memory</b> JavaScript heap used / limit in MB (Chrome, Edge only; n/a elsewhere)<br><b>screen</b> window size in CSS pixels, the device pixel ratio and the ratio the game renders at<br><b>device</b> CPU cores and the graphics chip as the browser reports it<br><b>graphics</b> the active profile (light or full) and why, the device’s RAM as the browser reports it (unknown where it does not, e.g. Safari), and the render pixel ratio<br><b>load</b> seconds from opening the page until the world was built, then its four slowest steps<br><b>build</b> the game version and when it was deployed, in local time<br><b>road edge</b> (with Ground grid on) how far the road edges within 40 m stand over the ground beside them, in metres: at the edge nearest the car, the mean and the highest; the posts show it in colour: green up to 10 cm, yellow up to 30 cm, red higher, blue where the ground is over the road<br>Click the panel to copy all lines.',
+  dbgLegend: '<b>car</b> x east, z south, y height, in metres (game frame) · heading in degrees, 0 = north, clockwise<br><b>Swiss</b> LV95 east / north in metres (EPSG:2056)<br><b>GPS</b> WGS84 latitude, longitude in degrees<br><b>nearest</b> bldg &lt;OSM id&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;source&gt; — the building nearest the car. h = wall height up to the eaves, +rh = roof height on top (only when measured). dsm = height measured from swisstopo’s digital surface model (swissSURFACE3D) minus the terrain model, osm = OpenStreetMap height, levels or a default for the building type. 2.5 m is the lowest wall height a measured (dsm) building gets. The same text floats above each roof within 60 m.<br><b>car body</b> length × width × height of the car’s body box in metres<br><b>world</b> width × depth of the drawn map in km, and its area<br><b>frame</b> frames per second and the mean frame time over the last second, split into sim + draw + rest ms: sim = the game’s own steps (driving, traffic, labels, HUD), draw = the render call, rest = the remainder (waiting on the graphics chip, the browser)<br><b>GPU</b> draw calls and triangles in the last frame, geometries and textures held on the GPU<br><b>memory</b> JavaScript heap used / limit in MB (Chrome, Edge only; n/a elsewhere)<br><b>screen</b> window size in CSS pixels, the device pixel ratio and the ratio the game renders at<br><b>device</b> CPU cores and the graphics chip as the browser reports it<br><b>graphics</b> the active profile (light or full) and why, the device’s RAM as the browser reports it (unknown where it does not, e.g. Safari), and the render pixel ratio<br><b>load</b> seconds from opening the page until the world was built, then its four slowest steps<br><b>build</b> the game version and when it was deployed, in local time<br><b>road edge</b> (with Ground grid on) how far the road edges within 40 m stand over the ground beside them, in metres: at the edge nearest the car, the mean and the highest; the posts show it in colour: green up to 10 cm, yellow up to 30 cm, red higher, blue where the ground is over the road<br>Click the panel to copy all lines.',
   boundsOn: 'Gemeinde boundaries on',
   boundsOff: 'Gemeinde boundaries off',
   boundsNoData: 'Gemeinde boundaries: no data',
@@ -678,7 +687,6 @@ const en = {
   // ---- #842 Settings ----
   settingsBtn: 'Settings',
   reloadBtn: 'Reload',
-  ytChannel: 'Our videos on YouTube',   // #1076: the installed fullscreen app has no browser bar to reload from
   iosHint: 'Play as an app: Share ⬆ → Add to Home Screen',   // #1080: iPhone/iPad, in the browser only
   iosHintClose: 'Dismiss',
   kbHint: 'Best played on a computer with a keyboard. You can still play here.',   // #547: touch-only phones and tablets
@@ -783,7 +791,7 @@ const en = {
   srcNameAlti: 'swissALTI3D', srcUseAlti: 'Terrain and road heights', srcLicAlti: 'swisstopo, open data',
   srcNameSurface: 'swissSURFACE3D', srcUseSurface: 'Building and landmark heights', srcLicSurface: 'swisstopo, open data',
   srcNameTlm: 'swissTLM3D', srcUseTlm: 'Heights of bridges, rail decks and underpasses', srcLicTlm: 'swisstopo, open data',
-  srcNameBuildings: 'swissBUILDINGS3D', srcUseBuildings: 'Fridolinskapelle Sisseln and the two churches of Stein', srcLicBuildings: 'swisstopo, open data',
+  srcNameBuildings: 'swissBUILDINGS3D', srcUseBuildings: 'Fridolinskapelle, Gemeindehaus, school buildings, gym and kindergarten of Sisseln, and the two churches of Stein', srcLicBuildings: 'swisstopo, open data',
   srcNameHist: 'Siegfried map, SWISSIMAGE HIST 1946', srcUseHist: 'The houses of Sisseln 1952, traced by hand', srcLicHist: 'swisstopo, open data',
   srcNameFields: 'Agricultural land use', srcUseFields: 'Fields by crop, with furrows', srcLicFields: 'Kanton Aargau via geodienste.ch',
   srcNameGwr: 'Register of Buildings and Dwellings (GWR)', srcUseGwr: 'Building ages for the 1952 layer', srcLicGwr: 'BFS, open data',
@@ -811,6 +819,55 @@ const en = {
   aboutSource: 'Source code',
   aboutGlossary: 'Glossary',
   keyAbout: 'About Rhyflitzer: dedication, credits, how it is built',
+  // ---- the encyclopedia (#2448) ----
+  pediaBtn: 'Encyclopedia',
+  pediaSub: 'How the complicated things work',
+  pediaList: 'Entries',
+  pediaCatFly: 'Flying',
+  pediaCatModes: 'Modes',
+  keyPedia: 'encyclopedia: the Venom HUD, flying, gauges and modes explained',
+  pediaFig: 'The Venom HUD with its eight parts numbered',
+  pediaHudTitle: 'The Venom\'s green HUD',
+  pediaHud1: 'In the Venom\'s cockpit view (C changes the view) the flight values stand in green in front of you, so you can keep your eyes on the sky.',
+  pediaHud2: 'The tapes move past a fixed box, and the box holds the exact value. The HUD goes away while you look back or look around.',
+  pediaMarkSpeed: 'Speed',
+  pediaMarkSpeedText: 'How fast you fly, in km/h.',
+  pediaMarkAlt: 'Altitude',
+  pediaMarkAltText: 'Metres above sea level. The number stays the same when a hill passes below you.',
+  pediaMarkRadar: 'R · radar height',
+  pediaMarkRadarText: 'Metres above the ground right below you. Watch this one when you fly low or land.',
+  pediaMarkHeading: 'Heading',
+  pediaMarkHeadingText: 'Where the nose points, in degrees: 000 north, 090 east, 180 south, 270 west.',
+  pediaMarkSymbol: 'Flight-path symbol',
+  pediaMarkSymbolText: 'The small circle with wings marks straight ahead. Put it on the place you want to fly to.',
+  pediaMarkG: 'G · g-force',
+  pediaMarkGText: 'How heavy you feel. 1.0 is level flight, tight turns and pull-ups give more, pushing the nose down gives less.',
+  pediaMarkVs: 'VS · vertical speed',
+  pediaMarkVsText: 'Metres per second up (+) or down (−).',
+  pediaMarkThr: 'THR · throttle',
+  pediaMarkThrText: 'Thrust from 0 to 100 percent. The afterburner comes on top and does not show here.',
+  pediaTakeoffTitle: 'Take-off and landing',
+  pediaTakeoff1: (cub, jet) => `Hold Space for full throttle and roll straight ahead. Pull with ↓ from ${cub} km/h in the Super Cub or ${jet} km/h in the Venom, and she lifts off.`,
+  pediaTakeoff2: 'In the air ↓ raises the nose and ↑ lowers it, A and D bank into a turn, Q and E move the rudder. Alt takes the throttle back.',
+  pediaTakeoff3: (cub, jet) => `Land on the airfield or along a road: wings level, nose not down, sinking gently. More than ${cub} m/s in the Super Cub or ${jet} m/s in the Venom is a crash.`,
+  pediaTakeoff4: 'On a touch screen the stick banks and pitches, up raises the nose. ▲ and ▼ are the throttle.',
+  pediaStuntsTitle: 'Loops and rolls',
+  pediaStunts1: (hold, cub, jet) => `Loop: get fast, at least ${cub} km/h in the Super Cub or ${jet} km/h in the Venom, then pull with ↓ and keep pulling. After ${hold} seconds at full climb she goes over the top. Let go and the loop ends.`,
+  pediaStunts2: (cub, jet) => `Roll: from ${cub} km/h in the Super Cub or ${jet} km/h in the Venom, hold A or D. She banks, waits a moment and rolls right through for as long as you hold the key.`,
+  pediaStunts3: 'Let go of the key and the wings level out of a roll by themselves. Leave plenty of height for both.',
+  pediaStallTitle: 'Stall',
+  pediaStall1: (cub, jet) => `A wing needs speed to carry the plane. Below about ${cub} km/h in the Super Cub or ${jet} km/h in the Venom the air no longer holds her: the nose drops and she sinks.`,
+  pediaStall2: 'The way out: nose down, full throttle, wait for the speed, then pull up gently. It often happens in a long steep climb.',
+  pediaGaugesTitle: 'Cockpit gauges',
+  pediaGauges1: 'In the cockpit view both planes have four round dials.',
+  pediaGauges2: (cub, jet) => `Airspeed: km/h, up to ${cub} in the Super Cub and ${jet} in the Venom.`,
+  pediaGauges3: (turn) => `Altimeter: one full turn of the needle is ${turn} metres, then it starts again.`,
+  pediaGauges4: 'Engine: the Super Cub shows the revs, the Venom the thrust in percent.',
+  pediaGauges5: 'Compass: the direction the nose points.',
+  pediaBoostTitle: 'Nitro and afterburner',
+  pediaBoost1: (pct) => `In a plane N gives ${pct} % more thrust for as long as you hold it. In the Venom that is the afterburner. It needs throttle: at idle nothing happens.`,
+  pediaBoost2: (empty, full) => `In a car the nitro is endless in Cruise. In Time trial and Blitz it comes from a tank: full, it lasts ${empty} seconds, and it refills by itself in ${full} seconds.`,
+  pediaBoost3: (knock, rearm) => `Every bin or bench you knock over adds ${knock} %. Once the tank is empty, the nitro comes back at ${rearm} %.`,
   keyHelp: 'this help',
   // ---- pontoon bridge (#100) ----
   pontoonBuild: 'U · build a pontoon bridge',
@@ -849,7 +906,6 @@ const en = {
   jumpHint: 'type to search · ↑↓ choose · Enter confirms · Esc closes',
   chipAll: 'All',
   // ---- car selection (#7) ----
-  chooseCar: 'Choose car',
   carselTitle: 'Choose car',
   carselCount: (i, n) => `Car ${i} of ${n}`,
   carselPrev: 'Previous car',
@@ -1082,7 +1138,6 @@ const en = {
   dirUturn: 'make a U-turn',
 
   // ---- #834: multiplayer race, part 1 (connect and lobby) ----
-  mpBtn: 'Race friends',
   mpTitle: 'Race friends',
   mpSub: 'One room code for everyone, no login',
   mpNameLabel: 'Your name',
@@ -1211,10 +1266,18 @@ const de = {
   modeCruise: (r) => `Herumfahren · ${r}`,
   cruiseIntro: 'Keine Uhr, keine Checkpoints. Einfach fahren: mit dem Auto, zu Fuss, im Helikopter, mit der Dampflok. J springt an jeden Ort.',
   retry: 'Nochmals',
-  /* #346 Sunset Steel start screen */
+  /* #2492 das ruhige Menü über der Intro: die vier Kacheln, ihre Hover-Texte, die Textlink-Zeile, die Edition-Platte als Welt-Wähler und die Quellenzeile */
   edition: (n) => `${n}-Edition`,
-  worldBtn: (n) => `Welt: ${n} ▸`,
-  carTag: (n) => `Auto: ${n}`,
+  tileDrive: 'Losfahren',
+  tileChallenges: 'Herausforderungen',
+  tileTime: 'Zeitreise',
+  tileFriends: 'Mit Freunden',
+  tileChallengesText: 'Fünf Arten, Dein Fahrkönnen zu beweisen: Zeitfahren, Blitz, Überraschungsjagd, Aussichtspunkte, eine Auslieferungsschicht.',
+  tileTimeText: 'Dieselben Strassen im Jahr 1952, oder die Zukunftstour mit eigenen Szenen.',
+  tileFriendsText: 'Ein Raumcode für alle Freunde, kein Login. Rennen, gemeinsame Fahrten, Sumo, Fahnenklau.',
+  firstSteps: 'Erste Schritte',
+  creditLine: '© OpenStreetMap-Mitwirkende · swisstopo',   // OSMF-Namensnennung: sichtbar ohne Klick, führt zu Über › Quellen
+  editionPick: 'Welt wählen',
   huntIntro: 'Fünf Geschenke verstecken sich irgendwo in der Welt, jedes Mal woanders. Folge dem Pfeil, finde alle, schlag Deine Zeit.',
   stickerEhrendingen: 'Der Wanderweg ist für Wanderer. Wissen wir. Wir driften trotzdem drauf.',
   /* #346 Welten-Dialog */
@@ -1240,7 +1303,6 @@ const de = {
   errNotMmh: 'Keine Map-Madness-Höhenkarte (MMH1/MMH2)',
   errNoStorage: 'Dieser Browser blockiert den Speicher, das Gelände kann nicht behalten werden',
   blurbHand: 'Strassennetz von Hand aus OpenStreetMap abgezeichnet. Die Zeit läuft, sobald Du fährst.',
-  sourcesLink: 'Quellen',
   blurbOsm: 'Strassen, Rhein, Häuser und Wahrzeichen aus OpenStreetMap, Gelände von swisstopo. Die Zeit läuft, sobald Du fährst.',
   worldOsm: (roads, buildings, sources) => `Welt: OpenStreetMap · ${roads} Strassen · ${buildings} Gebäude · ${sources}`,
   worldHand: 'Welt: von Hand abgezeichnet (keine data/world_hochrhein.json)',
@@ -1434,7 +1496,6 @@ const de = {
   tutResultNext: 'Weiter: Aussichtspunkte oder Herumfahren',
   tutPause: 'Tutorial beenden',
   /* #1969 „Zeitreise": der eine Menüpunkt für beide Zeitreisen */
-  timeTravel: 'Zeitreise',
   era1952: '1952',
   futureShort: 'Zukunft',
   eraIntro: 'Freie Fahrt durch Sisseln wie 1952. Ctrl+Y oder Esc → Menü bringt Dich zurück in die Gegenwart.',
@@ -1603,6 +1664,9 @@ const de = {
   monoOn: 'Schwarzweiss · Ctrl+B für Farbe',   // #530
   monoOff: 'Farbe',   // #530
   keyMono: 'Schwarzweiss wie ein altes Foto, und zurück',   // #530
+  wireOn: 'Drahtgitter: alles besteht aus Dreiecken · Ctrl+G für die normale Ansicht',   // #2438
+  wireOff: 'Normale Ansicht',
+  keyWireframe: 'Drahtgitter: zeigt die Dreiecke, aus denen die Welt gebaut ist, und zurück',
   eraOn: '1952 · Ctrl+Y für heute · Ctrl+B Schwarzweiss',   // #530
   eraOff: 'Heute',
   eraNone: 'In dieser Welt gibt es kein 1952',
@@ -1673,7 +1737,7 @@ const de = {
   dbgPaBack: 'Zurück zum Auto',
   dbgPaGone: 'Das Postauto hat die Karte verlassen',
   paThanks: 'Vielen Dank!',   // #800
-  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br><b>Bild</b> Bilder pro Sekunde und mittlere Bildzeit über die letzte Sekunde<br><b>GPU</b> Draw-Calls und Dreiecke im letzten Bild, Geometrien und Texturen auf der GPU<br><b>Speicher</b> belegter / maximaler JavaScript-Heap in MB (nur Chrome und Edge, sonst n/a)<br><b>Bildschirm</b> Fenstergrösse in CSS-Pixeln, der Geräte-Pixelratio und der Pixelratio, mit dem das Spiel rendert<br><b>Gerät</b> CPU-Kerne und der Grafikchip, wie der Browser ihn meldet<br><b>Grafik</b> das aktive Profil (leicht oder voll) und weshalb, der Arbeitsspeicher, wie der Browser ihn meldet (unbekannt, wo er das nicht tut, z. B. Safari), und der Render-Pixelratio<br><b>Laden</b> Sekunden vom Öffnen der Seite, bis die Welt gebaut war, danach die vier langsamsten Schritte<br><b>Build</b> die Spielversion und wann sie veröffentlicht wurde, in Ortszeit<br><b>Fahrbahnrand</b> (bei eingeschaltetem Bodengitter) wie hoch die Fahrbahnränder im Umkreis von 40 m über dem Boden daneben stehen, in Metern: am Rand beim Auto, im Mittel und am höchsten; die Pfosten zeigen es farbig: grün bis 10 cm, gelb bis 30 cm, rot darüber, blau wo der Boden über der Fahrbahn liegt<br>Ein Klick aufs Panel kopiert alle Zeilen.',
+  dbgLegend: '<b>Auto</b> x Osten, z Süden, y Höhe, in Metern (Spielkoordinaten) · Kurs in Grad, 0 = Norden, im Uhrzeigersinn<br><b>Schweiz</b> LV95 Ost / Nord in Metern (EPSG:2056)<br><b>GPS</b> WGS84 Breite, Länge in Grad<br><b>nächstes</b> bldg &lt;OSM-ID&gt; · &lt;h&gt; m +&lt;rh&gt; &lt;Quelle&gt; — das Gebäude, das dem Auto am nächsten ist. h = Wandhöhe bis zur Traufe, +rh = Dachhöhe darüber (nur wenn gemessen). dsm = digitales Oberflächenmodell (DSM): Höhe gemessen aus dem Oberflächenmodell von swisstopo (swissSURFACE3D) minus Geländemodell, osm = Höhe, Geschosse oder Standardwert je Gebäudetyp aus OpenStreetMap. 2.5 m ist die kleinste Wandhöhe eines gemessenen (dsm) Gebäudes. Derselbe Text schwebt im Umkreis von 60 m über jedem Dach.<br><b>Karosserie</b> Länge × Breite × Höhe der Karosserie in Metern<br><b>Welt</b> Breite × Tiefe der gezeichneten Karte in km, und ihre Fläche<br><b>Bild</b> Bilder pro Sekunde und die mittlere Bildzeit über die letzte Sekunde, aufgeteilt in sim + draw + rest ms: sim = die Schritte des Spiels (Fahren, Verkehr, Beschriftungen, Anzeigen), draw = der Zeichenaufruf, rest = der Rest (Warten auf den Grafikchip, der Browser)<br><b>GPU</b> Draw-Calls und Dreiecke im letzten Bild, Geometrien und Texturen auf der GPU<br><b>Speicher</b> belegter / maximaler JavaScript-Heap in MB (nur Chrome und Edge, sonst n/a)<br><b>Bildschirm</b> Fenstergrösse in CSS-Pixeln, der Geräte-Pixelratio und der Pixelratio, mit dem das Spiel rendert<br><b>Gerät</b> CPU-Kerne und der Grafikchip, wie der Browser ihn meldet<br><b>Grafik</b> das aktive Profil (leicht oder voll) und weshalb, der Arbeitsspeicher, wie der Browser ihn meldet (unbekannt, wo er das nicht tut, z. B. Safari), und der Render-Pixelratio<br><b>Laden</b> Sekunden vom Öffnen der Seite, bis die Welt gebaut war, danach die vier langsamsten Schritte<br><b>Build</b> die Spielversion und wann sie veröffentlicht wurde, in Ortszeit<br><b>Fahrbahnrand</b> (bei eingeschaltetem Bodengitter) wie hoch die Fahrbahnränder im Umkreis von 40 m über dem Boden daneben stehen, in Metern: am Rand beim Auto, im Mittel und am höchsten; die Pfosten zeigen es farbig: grün bis 10 cm, gelb bis 30 cm, rot darüber, blau wo der Boden über der Fahrbahn liegt<br>Ein Klick aufs Panel kopiert alle Zeilen.',
   boundsOn: 'Gemeindegrenzen an',
   boundsOff: 'Gemeindegrenzen aus',
   boundsNoData: 'Gemeindegrenzen: keine Daten',
@@ -1857,7 +1921,6 @@ const de = {
   // ---- #842 Einstellungen ----
   settingsBtn: 'Einstellungen',
   reloadBtn: 'Neu laden',
-  ytChannel: 'Unsere Videos auf YouTube',
   iosHint: 'Als App spielen: Teilen ⬆ → Zum Home-Bildschirm',
   iosHintClose: 'Schliessen',
   kbHint: 'Am besten am Computer mit Tastatur spielen. Du kannst trotzdem hier spielen.',
@@ -1962,7 +2025,7 @@ const de = {
   srcNameAlti: 'swissALTI3D', srcUseAlti: 'Gelände und Strassenhöhen', srcLicAlti: 'swisstopo, Open Data',
   srcNameSurface: 'swissSURFACE3D', srcUseSurface: 'Gebäude- und Landmark-Höhen', srcLicSurface: 'swisstopo, Open Data',
   srcNameTlm: 'swissTLM3D', srcUseTlm: 'Höhen von Brücken, Bahndecks und Unterführungen', srcLicTlm: 'swisstopo, Open Data',
-  srcNameBuildings: 'swissBUILDINGS3D', srcUseBuildings: 'Fridolinskapelle Sisseln und die zwei Kirchen in Stein', srcLicBuildings: 'swisstopo, Open Data',
+  srcNameBuildings: 'swissBUILDINGS3D', srcUseBuildings: 'Fridolinskapelle, Gemeindehaus, Schulhäuser, Turnhalle und Kindergarten in Sisseln und die zwei Kirchen in Stein', srcLicBuildings: 'swisstopo, Open Data',
   srcNameHist: 'Siegfriedkarte, SWISSIMAGE HIST 1946', srcUseHist: 'Die Häuser von Sisseln 1952, von Hand nachgezeichnet', srcLicHist: 'swisstopo, Open Data',
   srcNameFields: 'Landwirtschaftliche Nutzungsflächen', srcUseFields: 'Felder nach Kultur, mit Furchen', srcLicFields: 'Kanton Aargau via geodienste.ch',
   srcNameGwr: 'Gebäude- und Wohnungsregister (GWR)', srcUseGwr: 'Baujahre für die Ebene 1952', srcLicGwr: 'BFS, Open Data',
@@ -1990,6 +2053,55 @@ const de = {
   aboutSource: 'Quellcode',
   aboutGlossary: 'Glossar',
   keyAbout: 'Über Rhyflitzer: Widmung, Credits, so entsteht das Spiel',
+  // ---- das Lexikon (#2448) ----
+  pediaBtn: 'Lexikon',
+  pediaSub: 'So funktionieren die komplizierten Dinge',
+  pediaList: 'Einträge',
+  pediaCatFly: 'Fliegen',
+  pediaCatModes: 'Spielmodi',
+  keyPedia: 'Lexikon: Venom-HUD, Fliegen, Instrumente und Spielmodi erklärt',
+  pediaFig: 'Das HUD der Venom, die acht Teile sind nummeriert',
+  pediaHudTitle: 'Das grüne HUD der Venom',
+  pediaHud1: 'In der Cockpit-Ansicht der Venom (C wechselt die Ansicht) stehen die Flugwerte grün vor Dir. So bleibt Dein Blick am Himmel.',
+  pediaHud2: 'Die Skalen laufen an einem festen Kästchen vorbei, darin steht der genaue Wert. Schaust Du zurück oder zur Seite, verschwindet das HUD.',
+  pediaMarkSpeed: 'Tempo',
+  pediaMarkSpeedText: 'Wie schnell Du fliegst, in km/h.',
+  pediaMarkAlt: 'Höhe',
+  pediaMarkAltText: 'Meter über Meer. Die Zahl bleibt gleich, auch wenn unter Dir ein Hügel vorbeizieht.',
+  pediaMarkRadar: 'R · Radarhöhe',
+  pediaMarkRadarText: 'Meter über dem Boden direkt unter Dir. Wichtig im Tiefflug und bei der Landung.',
+  pediaMarkHeading: 'Kurs',
+  pediaMarkHeadingText: 'Wohin die Nase zeigt, in Grad: 000 Nord, 090 Ost, 180 Süd, 270 West.',
+  pediaMarkSymbol: 'Flugweg-Symbol',
+  pediaMarkSymbolText: 'Der kleine Kreis mit Flügeln zeigt genau geradeaus. Leg ihn auf den Ort, zu dem Du fliegen willst.',
+  pediaMarkG: 'G · g-Kraft',
+  pediaMarkGText: 'Wie schwer Du Dich fühlst. 1.0 ist der Geradeausflug, enge Kurven und Hochziehen geben mehr, Drücken gibt weniger.',
+  pediaMarkVs: 'VS · Steigen und Sinken',
+  pediaMarkVsText: 'Meter pro Sekunde nach oben (+) oder unten (−).',
+  pediaMarkThr: 'THR · Schub',
+  pediaMarkThrText: 'Schub von 0 bis 100 Prozent. Der Nachbrenner kommt obendrauf und steht hier nicht.',
+  pediaTakeoffTitle: 'Starten und landen',
+  pediaTakeoff1: (cub, jet) => `Halte die Leertaste für vollen Schub und roll geradeaus. Zieh mit ↓ ab ${cub} km/h in der Super Cub oder ab ${jet} km/h in der Venom, dann hebt sie ab.`,
+  pediaTakeoff2: 'In der Luft hebt ↓ die Nase und ↑ senkt sie, A und D legen sie in die Kurve, Q und E bewegen das Seitenruder. Alt nimmt den Schub zurück.',
+  pediaTakeoff3: (cub, jet) => `Lande auf dem Flugplatz oder entlang einer Strasse: Flügel gerade, Nase nicht nach unten, sanft sinken. Mehr als ${cub} m/s in der Super Cub oder ${jet} m/s in der Venom gibt eine Bruchlandung.`,
+  pediaTakeoff4: 'Am Touchscreen steuert der Stick Querlage und Nase, nach oben hebt die Nase. ▲ und ▼ sind der Schub.',
+  pediaStuntsTitle: 'Looping und Rolle',
+  pediaStunts1: (hold, cub, jet) => `Looping: Hol Tempo, mindestens ${cub} km/h in der Super Cub oder ${jet} km/h in der Venom, zieh mit ↓ und bleib dran. Nach ${hold} Sekunden im vollen Steigflug geht sie über den Rücken. Lässt Du los, endet der Looping.`,
+  pediaStunts2: (cub, jet) => `Rolle: Halte ab ${cub} km/h in der Super Cub oder ab ${jet} km/h in der Venom A oder D. Sie legt sich schräg, wartet kurz und rollt dann durch, solange Du die Taste hältst.`,
+  pediaStunts3: 'Lässt Du die Taste los, richten sich die Flügel aus der Rolle von selbst auf. Nimm für beides genug Höhe mit.',
+  pediaStallTitle: 'Strömungsabriss',
+  pediaStall1: (cub, jet) => `Ein Flügel braucht Tempo, um zu tragen. Unter etwa ${cub} km/h in der Super Cub oder ${jet} km/h in der Venom hält die Luft sie nicht mehr: Die Nase fällt und sie sinkt.`,
+  pediaStall2: 'So kommst Du raus: Nase runter, voller Schub, Tempo abwarten, dann sanft hochziehen. Es passiert oft in einem langen, steilen Steigflug.',
+  pediaGaugesTitle: 'Instrumente im Cockpit',
+  pediaGauges1: 'In der Cockpit-Ansicht haben beide Flugzeuge vier runde Instrumente.',
+  pediaGauges2: (cub, jet) => `Fahrtmesser: km/h, bis ${cub} in der Super Cub und bis ${jet} in der Venom.`,
+  pediaGauges3: (turn) => `Höhenmesser: Eine ganze Umdrehung sind ${turn} Meter, danach beginnt sie von vorn.`,
+  pediaGauges4: 'Triebwerk: Die Super Cub zeigt die Drehzahl, die Venom den Schub in Prozent.',
+  pediaGauges5: 'Kompass: die Richtung, in die die Nase zeigt.',
+  pediaBoostTitle: 'Nitro und Nachbrenner',
+  pediaBoost1: (pct) => `Im Flugzeug gibt N ${pct} % mehr Schub, solange Du die Taste hältst. In der Venom ist das der Nachbrenner. Er braucht Schub: Im Leerlauf passiert nichts.`,
+  pediaBoost2: (empty, full) => `Im Auto ist das Nitro beim Herumfahren endlos. Im Zeitfahren und im Blitz kommt es aus einem Tank: Voll reicht er ${empty} Sekunden, und er füllt sich in ${full} Sekunden von selbst.`,
+  pediaBoost3: (knock, rearm) => `Jeder Kübel und jede Bank, die Du umfährst, gibt ${knock} % dazu. Ist der Tank leer, kommt das Nitro bei ${rearm} % zurück.`,
   keyHelp: 'diese Hilfe',
   // ---- Pontonbrücke (#100) ----
   pontoonBuild: 'U · Pontonbrücke bauen',
@@ -2026,7 +2138,6 @@ const de = {
   jumpHint: 'tippen zum Suchen · ↑↓ wählen · Enter bestätigt · Esc schliesst',
   chipAll: 'Alle',
   // ---- car selection (#7) ----
-  chooseCar: 'Auto wählen',
   carselTitle: 'Auto wählen',
   carselCount: (i, n) => `Auto ${i} von ${n}`,
   carselPrev: 'Vorheriges Fahrzeug',
@@ -2258,7 +2369,6 @@ const de = {
   dirUturn: 'wenden',
 
   // ---- #834: Mehrspieler-Rennen, Teil 1 (verbinden und Lobby) ----
-  mpBtn: 'Mit Freunden fahren',
   mpTitle: 'Mit Freunden fahren',
   mpSub: 'Ein Raumcode für alle, kein Login',
   mpNameLabel: 'Dein Name',
