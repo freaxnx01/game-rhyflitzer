@@ -25,8 +25,8 @@ JS = """async () => {
   const rows = pts.map((p, k) => { const a = top(['road', 'roadOsm', 'motorway'], k), g = top(['grass', 'field', 'meadow'], k); return a && g ? { ...p, road: a, green: g, d: g[1] - a[1], pw: window.__mm.profileW(p.x, p.z) } : null; }).filter(Boolean);
   rows.sort((a, b) => b.d - a.d);
   const scan = window.__mm.roadScan(4);
-  const hook = window.__mm.grassOverRoad(10);
-  return { hook: { ...hook, spots: hook.spots.filter((s) => s.d > 0 || s.marksBelow) }, nspots: hook.spots.length, all: { done: rows.length, bad: rows.filter((r) => r.d > 0.005).length }, top: rows.slice(0, 10),
+  
+  return { all: { done: rows.length, bad: rows.filter((r) => r.d > 0.005).length }, top: rows.slice(0, 10),
     scan: scan.spots.map((s) => [s.x, s.z, s.n, s.d]), rb: window.__mm.roadBake?.(), gfx: document.documentElement.dataset.gfx ?? null };
 }"""
 
