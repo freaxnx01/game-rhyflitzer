@@ -43,7 +43,7 @@ test('patrol_withoutTheRailBed_listsTheBuriedTracks', () => {
 
 test('patrol_withTheRailBed_leavesTheStatedResidue', () => {
   const found = findingsIn(after);
-  assert.ok(found.length <= 9, found.map((f) => `${f.id} ${f.value.toFixed(2)}`).join(', '));   // 9 measured on 2026-12-23
+  assert.ok(found.length <= 10, found.map((f) => `${f.id} ${f.value.toFixed(2)}`).join(', '));   // 9 measured on 2026-12-23; 10 over the re-cut frame (#1775), all inside the old frame around the Hauptbahnhof
 });
 
 // #2503 names portals 4 and 19: every sample up to the mouth within 40 m, not only runs of two. Behind the mouth line the hill stays.

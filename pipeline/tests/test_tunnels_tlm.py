@@ -94,3 +94,15 @@ def test_real_extract_clips_uetlibergtunnel_at_the_frame_edge():
 def test_length_of_a_tunnel_is_its_axis_length():
     t = build(doc([rec("road", "Tunnel", "4m Strasse", "T", [[1000, 2000, 410], [1030, 2040, 410]])]), META)["tunnels"][0]
     assert tunnels_tlm.length(t) == pytest.approx(50.0, abs=0.1)
+
+
+def test_keep_ids_oldTunnelsKeepTheirIdAndNewOnesFollow():
+    """#1775: a bigger frame adds tunnels in front of the old ones in the sorted order; the old ones must not move."""
+    small = {"bbox": {"lv95": [900, 1900, 1100, 2100]}}
+    old = build(doc([rec("road", "Tunnel", "4m Strasse", "T", [[1000, 2000, 410], [1050, 2000, 412]])]), {**META, **small})
+    grown_meta = {**META, "bbox": {"lv95": [900, 1900, 1100, 2300]}}
+    grown = build(doc([rec("road", "Tunnel", "4m Strasse", "A", [[1000, 2200, 410], [1050, 2200, 412]]),
+                       rec("road", "Tunnel", "4m Strasse", "T", [[1000, 2000, 410], [1050, 2000, 412]])]), grown_meta)
+    assert [t["name"] for t in grown["tunnels"]] == ["A", "T"]
+    kept = tunnels_tlm.keep_ids(grown, old)["tunnels"]
+    assert [(t["name"], t["id"]) for t in kept] == [("T", 0), ("A", 1)]

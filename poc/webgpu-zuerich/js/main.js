@@ -474,7 +474,7 @@ async function initApp() {
   function loadJumpIndex() {
     jumpLoading ??= fetchOk(`${DATA_URL}jump.json`).then((response) => response.json()).then((data) => {
       jumpIndex = indexFromJumpData({ entries: [], numbers: {}, ...data });
-      jumpIndex.entries.push(...tunnelEntries(tunnels, jumpIndex.districts));
+      jumpIndex.entries.push(...tunnelEntries(tunnels, jumpIndex.districts, index.frame));
       return jumpIndex;
     }).catch((error) => {
       jumpLoading = null;

@@ -79,7 +79,7 @@ test('checkedInTiles_buildingsUnderBridgeDeck_flatAndMeetTheDeck', () => {
 });
 
 test('patchTiles_secondRun_changesNothing', () => {
-  const tiles = new Map(['5_1', '5_2', '6_1'].map((id) => [id, readTile(id)]));
+  const tiles = new Map(['11_3', '11_4', '12_3'].map((id) => [id, readTile(id)]));
   patchTiles(tiles);
   const before = new Map([...tiles].map(([id, tile]) => [id, JSON.stringify(tile.json.buildings)]));
   const { changed, dropped } = patchTiles(tiles);
@@ -89,9 +89,9 @@ test('patchTiles_secondRun_changesNothing', () => {
 });
 
 test('checkedInTiles_viaduktstrasse25_flatAt13_4', () => {
-  const { json } = readTile('6_1');
+  const { json } = readTile('12_3');
   const building = json.buildings.find((b) => b.id === 374528975);
-  assert.ok(building, 'building 374528975 in tile 6_1');
+  assert.ok(building, 'building 374528975 in tile 12_3');
   assert.equal(building.roof, 'flat');
   assert.ok(Math.abs(building.h - 13.4) <= 0.1, `h = ${building.h}`);
 });

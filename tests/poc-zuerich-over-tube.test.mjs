@@ -100,7 +100,7 @@ for (const id of TILE_IDS) {
   world.addTile(id, { json: readJson(`tiles/${id}.json`), zth: readFileSync(new URL(`tiles/${id}.zth`, DATA)) });
 }
 
-const MILCHBUCK_TILE = '8_2';
+const MILCHBUCK_TILE = '14_4';
 const milchbuckData = readJson(`tiles/${MILCHBUCK_TILE}.json`);
 const MILCHBUCK_BUILDINGS = [108323690, 108323707, 1538765, 108323738];
 

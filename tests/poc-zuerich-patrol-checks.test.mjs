@@ -594,7 +594,7 @@ test('checkHouseInTube_perPointFoot_onTheTubeTopOverTheTube_lowBesideIt_isNull',
   assert.equal(checkHouseInTube(halfOverTubeHouse((x, z) => overTheTube(x, z, 105.5)), () => 102, null), null);
 });
 
-// The real Milchbuck tube 61 and tile 8_2, built the way the page builds it (main.js), as
+// The real Milchbuck tube 61 and tile 14_4, built the way the page builds it (main.js), as
 // tests/poc-zuerich-over-tube.test.mjs does: the four houses whose foot buildingPlan already clips must report nothing.
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
 const readRealJson = (name) => JSON.parse(fs.readFileSync(new URL(name, DATA), 'utf8'));
@@ -611,7 +611,7 @@ for (let i = 0; i < realFrame.tile.cols; i++) {
     }
   }
 }
-const milchbuckTileData = readRealJson('tiles/8_2.json');
+const milchbuckTileData = readRealJson('tiles/14_4.json');
 const MILCHBUCK_IDS = [108323690, 108323707, 1538765, 108323738];
 
 test('milchbuck_frameReportsNone', () => {

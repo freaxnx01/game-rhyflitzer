@@ -170,12 +170,14 @@ export function gradedHeightAt(heightAt, lattice, batter) {
 }
 
 // Writes the grid points `points` ([x, z, y]) into a tile's parsed heights ({ hdr, data }, zuerich-zth.js) where they fall into it.
-function writePoints({ hdr, data }, points) {
+// `raiseOnly` (a batter, #1775): a point never pulls down ground that is already higher there -- another portal's batter raised it.
+function writePoints({ hdr, data }, points, raiseOnly = false) {
   for (const [x, z, y] of points) {
     const i = Math.round((x - hdr.x0) / hdr.step);
     const j = Math.round((z - hdr.z0) / hdr.step);
     if (i < 0 || j < 0 || i >= hdr.w || j >= hdr.h || hdr.x0 + i * hdr.step !== x || hdr.z0 + j * hdr.step !== z) continue;
-    data[j * hdr.w + i] = y;
+    const at = j * hdr.w + i;
+    data[at] = raiseOnly ? Math.max(data[at], y) : y;
   }
 }
 
@@ -184,6 +186,6 @@ function writePoints({ hdr, data }, points) {
  * the points lowered beside the rail tracks (#2503, `railBed`: data/rail-bed.json's points, baked over the batter, so they win).
  */
 export function gradeTile(heights, portals, railBed = []) {
-  for (const portal of portals) writePoints(heights, portal.batter ?? []);
+  for (const portal of portals) writePoints(heights, portal.batter ?? [], true);
   writePoints(heights, railBed);
 }
