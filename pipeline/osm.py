@@ -223,7 +223,7 @@ def cmd_world(a) -> int:
     try:
         files = region.build_world(rect, a.out, extract=a.extract, pbf=a.pbf, cache=Path(a.cache), dsm=not a.no_dsm,
                                    progress=lambda s: log(f"step: {s}"), house_dist=None,
-                                   origin=tuple(a.origin) if a.origin else None, max_side=a.max_side)
+                                   origin=tuple(a.origin) if a.origin else None, max_side=a.max_side, base=a.base)
     except frame_mod.FrameError as e:
         log(f"frame refused ({e.code}): {e}")
         return 2
@@ -272,6 +272,8 @@ def main(argv=None) -> int:
     w.add_argument("--origin", nargs=2, type=float, metavar=("LAT", "LON"),
                    help="#1551: game origin instead of the frame centre (tiles of one world share it)")
     w.add_argument("--max-side", type=float, default=4000.0, help="#1551: longest frame side in metres (default 4000)")
+    w.add_argument("--base", type=float, default=None,
+                   help="#1775: height a.s.l. that becomes 0 (default: the frame's lowest whole metre); a frame grown over lower ground keeps the old base")
     a = ap.parse_args(argv)
     if a.cmd == "cut":
         return cmd_cut(a)

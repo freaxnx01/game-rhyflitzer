@@ -34,10 +34,10 @@ const readJson = (path) => JSON.parse(read(path));
 const globalWater = readJson('data/global.json').water;
 const tile = (name) => readJson(`data/tiles/${name}.json`);
 const buildingIn = (tileData, id) => tileData.buildings.find((b) => b.id === id);
-const houseInLake = buildingIn(tile('9_7'), 611595644);
-const pondBuilding = buildingIn(tile('10_9'), 101720840);
-const partlyInWater = buildingIn(tile('12_12'), 132725948);
-const landBuilding = buildingIn(tile('9_7'), 106454070);
+const houseInLake = buildingIn(tile('15_9'), 611595644);
+const pondBuilding = buildingIn(tile('16_11'), 101720840);
+const partlyInWater = buildingIn(tile('18_14'), 132725948);
+const landBuilding = buildingIn(tile('15_9'), 106454070);
 
 test('pileFootprint_611595644_fullyInTheZuerichsee_returnsItsLevel', () => {
   assert.deepEqual(pileFootprint(houseInLake, globalWater), { level: 13.72 });

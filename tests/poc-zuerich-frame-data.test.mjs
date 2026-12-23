@@ -52,7 +52,13 @@ test('gruenauring29_isInsideTheFrameAndItsTileHoldsData', () => {
   assert.ok(index.tiles[id].buildings > 0, `${id} has buildings`);
 });
 
-test('jumpJson_findsFarbhofWerdhoelzli', () => {
+test('jumpJson_findsFarbhofAndWerdhoelzli', () => {
   const names = new Set(jump.entries.map((entry) => entry.label));
-  for (const name of ['Farbhofstrasse', 'Werdhölzlistrasse', 'Werdhölzli']) assert.ok(names.has(name), name);
+  for (const name of ['Farbhofstrasse', 'Werdhölzlistrasse']) assert.ok(names.has(name), name);
+  // "Werdhölzli" itself is no entry of its own: J finds it through the streets that carry the name (Werdhölzlisteg, Erlebnissteg ... Werdhölzli)
+  assert.ok([...names].some((name) => name.includes('Werdhölzli')), 'Werdhölzli');
+});
+
+test('jumpJson_gruenauring29HasAHouseNumber', () => {
+  assert.ok(jump.numbers['Grünauring'].some((row) => row[0] === '29'));
 });
