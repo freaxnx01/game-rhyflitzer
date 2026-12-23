@@ -69,6 +69,25 @@ def colors_of(lm: dict) -> dict:
     return out
 
 
+PANEL_KINDS = {"sash", "square", "band", "glassdoor", "niche"}   # die Zellen von ATLAS in landmarkfacade.js
+
+
+def facade_of(lm: dict) -> dict:
+    """#2558: optional facade style of a landmark, checked and passed on as it stands."""
+    if "facade" not in lm:
+        return {}
+    f = lm["facade"]
+    try:
+        ok = f["storey"] > 0 and f.get("siding", "battens") == "battens" and len(f["door"]["at"]) == 2
+        ok = ok and all(p["kind"] in PANEL_KINDS and p["w"] > 0 and p["h"] > 0 for p in [*f["windows"], f["door"]])
+        ok = ok and all(w["every"] >= w["w"] and w["rows"] >= 1 and w["sill"] >= 0 for w in f["windows"])
+    except (KeyError, TypeError):
+        ok = False
+    if not ok:
+        die(f"{lm['id']}: facade ist unvollständig oder hat falsche Werte.")
+    return {"facade": f}
+
+
 def die(msg: str) -> None:
     print(f"FEHLER: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -485,6 +504,7 @@ def main() -> None:
                 "bounds": {"min": info["min"], "max": info["max"]},
                 "attribution": "© swisstopo",
                 **colors_of(lm),
+                **facade_of(lm),
             }
         lock[lm["id"]] = {
             "mode": mode,

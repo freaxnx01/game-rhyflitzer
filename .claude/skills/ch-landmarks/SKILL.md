@@ -143,6 +143,7 @@ for (const [id, lm] of Object.entries(landmarks)) {
 - **Keine Texturen:** Modelle sind untexturiert; Materialien setzt das Spiel.
 - **Normalen:** CityGML garantiert keine konsistente Orientierung. Bei Löchern im Mesh im Spiel
   `side: THREE.DoubleSide` setzen und melden.
+- **Fassade (#2558):** Fenster, Tür und Holzlattung stehen pro Landmark als `facade:` in `landmarks.yaml`, eine Zeile JSON (Schlüssel: Spec `2026-12-23-sisseln-landmark-facades-design.md`). `door.at` ist LV95. Wer nur den Stil ändert, muss nicht neu exportieren: dieselbe Zeile in `assets/landmarks/index.json` nachtragen; `tests/chlandmarks.test.mjs` vergleicht beide.
 - **Lizenz:** freie Nutzung mit Quellenangabe. `CREDITS.md`-Eintrag nie entfernen.
 
 ## Selbstverbesserung

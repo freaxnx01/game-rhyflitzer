@@ -77,6 +77,7 @@ landmarks:
     name: Gemeindehaus Sisseln
     wall: "#d8d6d2"
     roof: "#847668"
+    facade: {"storey": 3, "windows": [{"kind": "sash", "w": 1.2, "h": 1.5, "sill": 0.9, "every": 2.6, "rows": 3}], "door": {"kind": "glassdoor", "w": 1.8, "h": 2.4, "at": [2641487.35, 1267206.08]}}
     select:
       point: [2641488.89, 1267212.26]
     expect:             # Werte aus --inspect (2026-12-22): EGID 586433, measuredHeight 10.72 m
@@ -91,6 +92,7 @@ landmarks:
     name: Schulhaus Sisseln
     wall: "#eeeeec"
     roof: "#7f6b60"
+    facade: {"storey": 3, "windows": [{"kind": "sash", "w": 1.2, "h": 1.5, "sill": 0.9, "every": 2.4, "rows": 3}], "door": {"kind": "glassdoor", "w": 1.8, "h": 2.4, "at": [2641428.55, 1267197.08]}}
     select:
       point: [2641423.04, 1267196.24]
     expect:             # Werte aus --inspect (2026-12-22): EGID 586434, measuredHeight 13.18 m
@@ -105,6 +107,7 @@ landmarks:
     name: Neues Schulhaus Sisseln
     wall: "#aaa392"
     roof: "#826859"
+    facade: {"storey": 3.3, "siding": "battens", "windows": [{"kind": "square", "w": 2, "h": 2, "sill": 0.7, "every": 3.4, "rows": 2}], "door": {"kind": "glassdoor", "w": 2, "h": 2.4, "at": [2641429.35, 1267165.58]}}
     select:
       point: [2641429.09, 1267161.53]
     expect:             # Werte aus --inspect (2026-12-22): EGID 263014132, measuredHeight 8.88 m
@@ -119,6 +122,7 @@ landmarks:
     name: Turnhalle Sisseln
     wall: "#e3d5b7"
     roof: "#98a0aa"
+    facade: {"storey": 3, "windows": [{"kind": "band", "w": 3.6, "h": 1, "sill": 5.2, "every": 4, "rows": 1}, {"kind": "band", "w": 2.8, "h": 0.8, "sill": 1.7, "every": 4, "rows": 1}], "door": {"kind": "glassdoor", "w": 2, "h": 2.4, "at": [2641457.85, 1267174.08]}}
     select:
       point: [2641468.76, 1267181.01]
     expect:             # Werte aus --inspect (2026-12-22): EGID 263012647, measuredHeight 9.39 m
@@ -133,6 +137,7 @@ landmarks:
     name: Kindergarten Sisseln
     wall: "#9c9a95"
     roof: "#908270"
+    facade: {"storey": 3.3, "siding": "battens", "windows": [{"kind": "square", "w": 2.2, "h": 2.2, "sill": 0.5, "every": 6.5, "rows": 1}], "door": {"kind": "niche", "w": 2.6, "h": 2.6, "at": [2641487.55, 1267149.08]}}
     select:
       point: [2641496.39, 1267150.02]
     expect:             # Werte aus --inspect (2026-12-22): EGID 263014131, measuredHeight 5.64 m
