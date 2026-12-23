@@ -100,6 +100,19 @@ def test_fps_limmatquai_holds(gpu_browser, backend):
     assert fps >= FPS_THRESHOLD * FPS_BASELINE_LIMMATQUAI, f"{fps} fps < 85% of baseline {FPS_BASELINE_LIMMATQUAI}"
 
 
+MAX_DRAW_CALLS_LIMMATQUAI = 849   # #2593: the level before the frame grew to 345 tiles (#1775)
+
+
+@local_gpu_checks_only
+def test_draw_calls_limmatquai_hold(gpu_browser):
+    page = open_gpu_page(gpu_browser)
+    page.keyboard.press("Digit1")
+    page.wait_for_timeout(2000)
+    calls = page.evaluate("() => window.__poc.tiles.render().drawCalls")
+    print(f"\nDRAW_CALLS {calls}")
+    assert 0 < calls <= MAX_DRAW_CALLS_LIMMATQUAI, calls
+
+
 def max_build_ms(page):
     return page.evaluate("() => window.__poc.tiles.stats().maxBuildMs")
 

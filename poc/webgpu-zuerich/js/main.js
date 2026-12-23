@@ -49,7 +49,7 @@ import { viewDistances, focusAhead, tileOf, tileId } from './zuerich-tile-grid.j
 import { createTiledWorld } from './zuerich-tiled-world.js';
 import { createTileFade } from './zuerich-tile-fade.js';
 import { createMaterialCache } from './zuerich-material-cache.js';
-import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown } from './zuerich-far-city.js';
+import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown, setFarCulling } from './zuerich-far-city.js';
 import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile } from './zuerich-tile-mesh.js';
 import { createStreamer } from './zuerich-streamer.js';
 import { createBuildBudget } from './zuerich-build-budget.js';
@@ -1047,6 +1047,10 @@ async function initApp() {
       rail: (id) => layers.detail.get(id)?.userData.rail?.stats ?? null,
       /** #1551: the renderer's live geometries and textures (a load -> unload -> reload cycle must come back to the same counts). */
       memory: () => ({ ...renderer.info.memory }),
+      /** #2593: the renderer's counts of the last frame; unlike stats().drawCalls they leave out what the camera culled. */
+      render: () => ({ ...renderer.info.render }),
+      /** Debug only (#2593): the far city's culling off and on again (the draw-call test's negative control). */
+      cullFar: (on) => setFarCulling(farMeshes, on),
       /** Debug only (#1551): hides or shows the detail layer of tile `id` (the seam test's negative control: a tile left out shows the sky). */
       hideDetail: (id, hidden) => {
         const group = layers.detail.get(id);
@@ -1250,6 +1254,8 @@ async function initApp() {
 
     if (!warmedUp) {
       warmedUp = true;
+      // #2593: the first frame is drawn, so every far tile was compiled and uploaded behind the overlay -- culling may start
+      setFarCulling(farMeshes, true);
       window.__poc.ready = true;
       if (loadingOverlay) loadingOverlay.classList.add('hidden');
     }

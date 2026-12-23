@@ -55,6 +55,25 @@ export function setFarBoxShown(meshes, far, id, k, shown) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
+/**
+ * #2593: centre and radius of the sphere around every box of a tile, hidden ones included (a box that a landmark gives
+ * back lies in the bounds already). A turned footprint reaches (|w cos| + |d sin|) / 2 in x and (|w sin| + |d cos|) / 2
+ * in z, so a box that reaches over its tile's edge stays inside too.
+ */
+export function farTileSphere(boxes) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const [cx, cz, w, d, angle, y0, y1] of boxes) {
+    const cos = Math.abs(Math.cos(angle));
+    const sin = Math.abs(Math.sin(angle));
+    const rx = (w * cos + d * sin) / 2;
+    const rz = (w * sin + d * cos) / 2;
+    minX = Math.min(minX, cx - rx); maxX = Math.max(maxX, cx + rx);
+    minZ = Math.min(minZ, cz - rz); maxZ = Math.max(maxZ, cz + rz);
+    minY = Math.min(minY, y0); maxY = Math.max(maxY, y1);
+  }
+  return { center: [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2], radius: Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) / 2 };
+}
+
 /** One InstancedMesh per tile of `far`; the boxes whose slot is in `hidden` (hiddenFarSlots) are collapsed. */
 export function buildFarCity(far, grid, material, lib = threeLib, hidden = new Set()) {
   const { THREE } = lib;
@@ -67,6 +86,7 @@ export function buildFarCity(far, grid, material, lib = threeLib, hidden = new S
   for (const [id, boxes] of Object.entries(far)) {
     if (boxes.length === 0) continue;
     const { i, j } = parseTileId(id);
+    const sphere = farTileSphere(boxes);
     const mesh = new THREE.InstancedMesh(geometry.clone(), material, boxes.length);
     boxes.forEach((box, k) => {
       // three starts every instance at the identity (a unit box at the origin): a hidden slot is zeroed explicitly
@@ -76,11 +96,19 @@ export function buildFarCity(far, grid, material, lib = threeLib, hidden = new S
     mesh.geometry.setAttribute('tileCell', new THREE.InstancedBufferAttribute(new Float32Array(boxes.length).fill(tileCell(i, j, grid)), 1));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = false;
+    // #2593: three never computes its own sphere (a hidden slot is a zero matrix, which has no valid position); it culls by the one set here
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(...sphere.center), sphere.radius);
+    // #2593: culling stays off until setFarCulling turns it on after the first frame, so every tile is compiled and uploaded behind the loading overlay
     mesh.frustumCulled = false;
     mesh.name = `far_${id}`;
     meshes.set(id, mesh);
   }
   return meshes;
+}
+
+/** #2593: turns three's frustum culling of the far tiles on or off; main.js switches it on once the first frame is rendered. */
+export function setFarCulling(meshes, culled) {
+  for (const mesh of meshes.values()) mesh.frustumCulled = culled;
 }
 
 /** One grey material; the scene's aerial fog (scene.fogNode) applies to every node material by itself. */
