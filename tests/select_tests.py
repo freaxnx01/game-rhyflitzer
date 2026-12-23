@@ -21,7 +21,7 @@ SMOKE = ("test_smoke.py::test_bundled_terrain_loads_without_upload", "test_smoke
 SELF_TESTS = ("test_select_tests.py",)  # rule e: pure, no browser
 CAP = 8
 TOOLING = (f"{TESTS}/conftest.py", f"{TESTS}/select_tests.py", f"{TESTS}/test-map.json", f"{TESTS}/gpu_browser.py",
-           f"{TESTS}/hermetic_api.py", ".github/workflows/tests.yml")
+           f"{TESTS}/gpu_lease.py", f"{TESTS}/hermetic_api.py", ".github/workflows/tests.yml")
 GAME_PREFIXES = ("assets/", "textures/", "editor/", "data/", "vendor/")
 GAME_PAGES = (".js", ".html")   # #577: the game's own modules and pages sit at the repo root
 # rule f: game.js is the whole game, so the smoke set runs for it the way rule d runs it for an unmapped game file.
