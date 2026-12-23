@@ -39,10 +39,6 @@ needs_world = pytest.mark.skipif(not WORLD.exists(), reason="run pipeline/osm.py
 PROBE = []
 
 
-def test_zz_fail_to_show_output(server):
-    pass
-
-
 def open_world(p, server, query="", hand=False):
     b = p.chromium.launch(args=ARGS)
     page = b.new_context(viewport={"width": 960, "height": 540}, locale="en-US").new_page()
@@ -105,8 +101,8 @@ def check(name, values):
         return
     bad = differing(values, base["values"], set(base["unstable"]))
     shown = "\n".join(f"  {k}: got {json.dumps(values.get(k, '<missing>'))} want {json.dumps(base['values'].get(k, '<missing>'))}" for k in bad[:SHOWN])
-    import sys
-    for k in bad: print(f"PROBEDIFF {name} {json.dumps(k)}: got {json.dumps(values.get(k))} want {json.dumps(base['values'].get(k))}", file=sys.stderr)
+    import warnings
+    for k in bad: warnings.warn(f"PROBEDIFF {name} {json.dumps(k)}: got {json.dumps(values.get(k))} want {json.dumps(base['values'].get(k))}")
     PROBE.append((name, bad))
 
 
