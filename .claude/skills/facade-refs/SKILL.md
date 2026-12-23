@@ -52,14 +52,27 @@ Helfer (nur stdlib, ausser Contact Sheet):
 
 ## Screenshot auf die Platte
 
-**Noch zu bestätigen im ersten Lauf.** Es ist offen, wie die Pixel eines Screenshots der Erweiterung als Datei im
-Ausgabeordner landen. Kandidaten:
+Bestätigt im ersten Lauf (2026-12-23, Gemeindehaus Sisseln):
 
-- `computer` (screenshot) und das Bild über `upload_image` auf die Platte bringen,
-- `gif_creator` mit Export eines einzelnen Frames.
+- `computer` mit `action: "screenshot"` oder `"zoom"` und `save_to_disk: true` speichert das Bild unter
+  `/tmp/claude-chrome-screenshots-*/screenshot-*.jpg|png`; der Pfad steht im Tool-Ergebnis. `zoom` immer mit `scale: 1`,
+  sonst wird der Ausschnitt verkleinert.
+- Danach mit `ffmpeg -vf crop=W:H:X:Y` den Bildteil in den Ausgabeordner schneiden (Koordinaten = Screenshot-Pixel,
+  Rahmen 1523x784 bei voller Grösse). Kontaktbogen notfalls auch mit ffmpeg `xstack`, wenn kein Pillow da ist.
+- `upload_image` und `gif_creator` braucht es dafür nicht.
 
-Beim ersten Lauf ausprobieren, die funktionierende Methode hier eintragen (mit dem Stolperstein, falls einer
-auftrat) und die nicht funktionierende streichen.
+## Erkenntnisse aus dem ersten Lauf
+
+- **Street-View-Abdeckung zuerst prüfen.** Der `viewpoint`-Link springt nicht zum nächsten Panorama: ohne Abdeckung
+  kommt ein schwarzer Bildschirm mit „Hierzu gibt es keine Street View-Bilder“. Vorher die Karte mit Street-View-Ebene
+  öffnen (`https://www.google.com/maps/@<lat>,<lon>,18z/data=!5m1!1e5`) und nur Standorte auf blauen Linien nehmen.
+  In Dörfern fehlt die Abdeckung oft in Nebenstrassen (Sisseln: nur Hauptstrasse, Winkelackerstrasse, Friedweg).
+- **Datenschutz:** Die Maps-Seitenleiste zeigt gespeicherte Orte des Nutzers (Zuhause, Arbeit). Solche Screenshots nie
+  speichern oder weitergeben; nur den Bildausschnitt ohne Seitenleiste sichern.
+- **Bildersuche:** `https://www.google.com/search?q=<Name>+<Ort>&udm=2`. Ein Klick auf ein Vorschaubild öffnet rechts
+  ein Panel (ca. x 951-1489, y 283-576); davon einen Vollbild-Screenshot speichern und das Panel zuschneiden.
+  Ein Klick auf das grosse Panel-Bild öffnet die Quellseite in neuem Tab: vermeiden bzw. Tab gleich schliessen.
+- Quelle und Urheber (steht im Panel, z. B. „Urheberrecht: …“) in `notes.md` festhalten.
 
 ## Qualität eines Fotos
 
