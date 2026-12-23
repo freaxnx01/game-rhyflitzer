@@ -43,7 +43,7 @@ def test_hatchback_paint_swatch_recolours_the_body(server):
         b, page, errors = open_page(p, server)
         load(page)
         use_hatchback(page)
-        page.click("#carbtn")
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=120000)
         page.evaluate("() => window.__mm.carsel()")
         page.click('#cspaints button[data-paint="ice"]')
@@ -78,7 +78,7 @@ def test_highlighting_the_hatchback_loads_it_lazily_and_holds_the_race_button(se
         # #830: the hatchback is the start car and loads at boot, so the lazy path is checked from another start car
         b, page, errors, held = open_held(p, server, stored='{"id":"mini","paint":"navy"}')
         idle = page.evaluate("() => ({ state: window.__mm.gltfVehicle('hatchback').state, files: performance.getEntriesByType('resource').filter(e => e.name.includes('hatchback.glb')).length })")
-        page.click("#carbtn")
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=120000)
         pick_vehicle(page, "hatchback")
         wait_state(page, "loading")
@@ -117,7 +117,7 @@ def test_a_failed_load_falls_back_to_the_compact_with_a_toast(server):
         page.wait_for_function("() => window.__mm.toast().shown", timeout=120000)
         got = page.evaluate("() => ({ id: window.__mm.carsel().id, toast: window.__mm.toast(), stored: JSON.parse(localStorage.getItem('mm.car')).id, size: window.__mm.carSize().l })")
         requests = []
-        page.click("#carbtn")
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=120000)
         page.click("#csgallerybtn")
         page.click('#csgallery button[data-type="all"]')

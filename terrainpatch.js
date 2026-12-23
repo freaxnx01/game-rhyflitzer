@@ -6,7 +6,7 @@ export function terrainPatches(inputs) {
   const { L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, FIT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_CELLS, FINE_KEYS, YIELD_CELLS,
     FIT_ROADS, FIT_GRID, FIT_FULL_N, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
     ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH,
-    underLiftedDeck, fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads } = inputs;
+    underLiftedDeck, fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads, RAMPED, DECK_LIFT } = inputs;
   let PADS = null;   // #477: the ground under 6c's porch and stair hall, lowered below the EG slab -- set by buildCutNetwork, read by fillCutCells
   function buildCutNetwork() {
     const crossings = railRoadCrossings(L.roads, L.railBridges);
@@ -79,7 +79,7 @@ export function terrainPatches(inputs) {
     return false;
   }
   // #1152: every profiled road's fit (FIT_ROADS); #1265: before the cuts, whose patches fit the roads in CUT_FIT_ROADS (fitCutRoads)
-  function fitRoads() { for (const r of L.roads) { if (!r.zp || r.bridge) continue; const f = fitRoad(r, meshH, FIT_MARGIN), mates = DUAL_PAIRS.get(r); f.r = r; if (mates) f.at = (t, x, z, d) => dualProfileH(r, mates, x, z, t, d, DUAL_ENDS); FIT_ROADS.push(f); for (let i = 0; i < f.pts.length - 1; i++) gridAddSegment(FIT_GRID, ...f.pts[i], ...f.pts[i + 1], f.outer, { f, i }); } }
+  function fitRoads() { for (const r of L.roads) { if (!r.zp || r.bridge) continue; const f = fitRoad(r, meshH, FIT_MARGIN), mates = DUAL_PAIRS.get(r); f.r = r; if (RAMPED?.has(r)) { f.embankEnds = RAMPED.get(r); f.embankLen = DECK_LIFT.ramp; }   /* #2488: a ramp stands on its embankment */ if (mates) f.at = (t, x, z, d) => dualProfileH(r, mates, x, z, t, d, DUAL_ENDS); FIT_ROADS.push(f); for (let i = 0; i < f.pts.length - 1; i++) gridAddSegment(FIT_GRID, ...f.pts[i], ...f.pts[i + 1], f.outer, { f, i }); } }
   // is a 1 m patch in reach of any point of cell (i, j)? yieldWeight looks 1 + ramp/dx cells around a point, a point of this
   // cell lies in cells i - 1 .. i + 1 (its far border rounds up) -- false means weight 1 throughout, no per-vertex scan
   function yieldNear(i, j, G) { const r = 2 + Math.ceil(FIT.ramp / G.dx); for (let b = j - r; b <= j + r; b++) for (let a = i - r; a <= i + r; a++) if (YIELD_CELLS.has(a + ',' + b)) return true; return false; }
@@ -117,8 +117,9 @@ export function terrainPatches(inputs) {
     yieldCells();
     const EXCESS_N = 8, fitted = new Map(), excess = new Map(), lowered = new Map();   // test points 1 m apart
     // full's band lies at the profile itself, so an 8 m triangle over a bend or a crown stands a few cm over it almost
-    // everywhere; up to LIGHT_POKE is left standing (ribbonLift lifts the strip over it, as full's own pokes)
-    const LIGHT_POKE = 0.1;
+    // everywhere; up to LIGHT_POKE is left standing (ribbonLift lifts the strip over it, as full's own pokes, up to 0.19 m);
+    // #2488: 0.15, not 0.1 -- lowering a node for a 0.1 m poke left a 0.11 m step at the next road edge (station Sisseln)
+    const LIGHT_POKE = 0.15;
     const nodeXZ = (I, J) => [G.x0 + I * sx, G.z0 + J * sz];
     // full's fit at a node, as buildFit computes it for a vertex (w: profileWeight is 1 wherever buildFit's `free` holds)
     const fitAtNode = (I, J) => { const key = I + ',' + J; let y = fitted.get(key); if (y !== undefined) return y;

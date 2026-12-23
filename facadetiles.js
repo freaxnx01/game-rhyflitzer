@@ -10,6 +10,23 @@ export const FACADE_TILES = {
   farm: { variants: 1, door: false },
 };
 
+// #2349: the openings painted in one tile of each wall role (TEX.* in game.js; fac_<type> = the photo tile), frame, sill and
+// shutters included, as [x0, x1, y0, y1] shares of the tile, y from its bottom. houseplate.js keeps the house number off
+// them: whoever changes the windows of a texture, or adds a photo tile, changes its row here too.
+export const WALL_WINDOWS = {
+  wall: [[32 / 256, 112 / 256, 38 / 192, 148 / 192], [142 / 256, 222 / 256, 38 / 192, 148 / 192]],
+  ownWall: [[20 / 256, 124 / 256, 38 / 192, 148 / 192], [130 / 256, 234 / 256, 38 / 192, 148 / 192]],
+  rowHouse: [[96 / 256, 214 / 256, 12 / 128, 106 / 128]],
+  hall: [[20 / 256, 236 / 256, 190 / 256, 216 / 256]],
+  hallBand: [12, 54, 96, 138, 180, 222].map((x) => [x / 256, (x + 26) / 256, 126 / 256, 196 / 256]),
+  fac_farm: [[0.01, 0.495, 0.17, 0.86], [0.51, 0.995, 0.17, 0.86]],
+};
+
+// a photo tile without a row counts as window from side to side
+export function tileWindows(tile) {
+  return WALL_WINDOWS[`fac_${tile.type}`] || [[0, 1, 0.1, 0.9]];
+}
+
 // the types, in classifier order (first match wins)
 export const FACADE_TYPES = ['public', 'industrial', 'farm', 'house', 'block', 'low'];
 

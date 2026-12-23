@@ -180,7 +180,7 @@ def test_the_turntable_shows_the_shadow_with_the_car(server):
         b, page = open_hand(p, server)
         page.keyboard.press("KeyV")
         before = shadow(page)["visible"]
-        page.click("#carbtn")
+        page.evaluate("() => window.__mm.openCarSel()")
         page.wait_for_function("() => window.__mm.carsel().open", timeout=120000)
         wait_frames(page, 2)
         stage = page.evaluate("() => ({ car: window.__mm.carsel().carVisible, shadow: window.__mm.hud().shadowVisible })")

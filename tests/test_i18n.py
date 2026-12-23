@@ -2,7 +2,6 @@
 fallback, live re-render without a reload, the toggle's blur fix (Enter honks), and the fishes toast following the game
 language. Hand-traced layout (world + terrain blocked): no data files needed, deterministic and fast.
 Slow (Playwright): run in the foreground."""
-import re
 import pytest
 from playwright.sync_api import sync_playwright
 
@@ -66,7 +65,6 @@ def test_stored_language_wins_over_the_browser(server):
             map: document.querySelector('#maptext').textContent,
             loadTerrain: document.querySelector('label[for=mmhfile]').textContent,
             useMadeUp: document.querySelector('#mmhclear').textContent,
-            sub: document.querySelector('.sub').textContent,
             h1: document.querySelector('#overlay .logo h1').textContent,
             docTitle: document.title,
             cps: document.querySelector('#tl .cps').textContent,
@@ -83,7 +81,6 @@ def test_stored_language_wins_over_the_browser(server):
     assert shown["map"] == "Karte · Hochrhein ·"
     assert shown["loadTerrain"] == "Gelände laden (.mmh)"
     assert shown["useMadeUp"] == "Erfundenes Gelände verwenden"
-    assert re.fullmatch(r"Map Madness · v\d+\.\d+", shown["sub"]), shown["sub"]   # version from version.js, no "Prototyp"
     assert shown["h1"] == "Rhyflitzer"
     assert shown["docTitle"] == "Rhyflitzer – Map Madness"
     assert shown["cps"] == "0 / 5 Checkpoints"
@@ -102,7 +99,10 @@ def test_toggle_switches_live_and_persists(server):
             mode: document.querySelector('#tl .mode').textContent,
             intro: document.querySelector('#ovtext').textContent,
             startbtn: document.querySelector('#startbtn').textContent,
-            style2: document.querySelector('#stylebtn2').textContent,
+            tiles: ['cruisebtn', 'challengesbtn', 'timebtn', 'mpbtn'].map(i => document.getElementById(i).textContent),
+            first: document.querySelector('#tutorialbtn').textContent,
+            credit: document.querySelector('#credit').textContent,
+            plate: document.querySelector('#editionbtn').getAttribute('aria-label'),
             pausestyle: document.querySelector('#pausestyle').textContent,
             terrain: document.querySelector('#mmhstatus').textContent,
             world: document.querySelector('#worldstatus').textContent,
@@ -119,7 +119,10 @@ def test_toggle_switches_live_and_persists(server):
     assert live["mode"] == "Zeitfahren · Hochrhein"
     assert live["intro"].startswith("Sisseln → Sisslerfeld") and "Fünf Checkpoints" in live["intro"]
     assert live["startbtn"] == "Zeitfahren"
-    assert live["style2"] == "Stil: Original" and live["pausestyle"] == "Stil: Original"   # #773: #stylename went with #stylebtn
+    assert live["pausestyle"] == "Stil: Original"   # #773: #stylename went with #stylebtn; #2492: the start screen has no style switch
+    assert live["tiles"] == ["Losfahren", "Herausforderungen", "Zeitreise", "Mit Freunden"], live["tiles"]   # #2492
+    assert live["first"] == "Erste Schritte" and live["credit"] == "© OpenStreetMap-Mitwirkende · swisstopo", live
+    assert live["plate"] == "Welt wählen", live
     assert live["terrain"] == "Gelände: erfunden (sanfte Hügel, nicht gemessen)"
     assert live["world"] == "Welt: von Hand abgezeichnet (keine data/world_hochrhein.json)"
     assert "Die Zeit läuft" in live["blurb"]

@@ -1,4 +1,3 @@
-import http.server
 import os
 import socket
 import threading
@@ -9,9 +8,11 @@ import pytest
 from playwright.sync_api import Browser, BrowserType
 
 import context_loss
+import failed_requests
 import fixture_server
 import gpu_browser
 import hermetic_api
+import menu_flat
 import mute_audio
 import visual_runs
 
@@ -27,6 +28,7 @@ MUTE_HOOK = {"launch": None}
 # #348: every new browser context answers the production /api/gallery, so no test reaches the deployed API
 API_HOOK = {"new_context": None, "new_page": None}
 # #747: every new browser context logs a lost WebGL context on stderr, so a context loss is not mistaken for a game bug
+# #2388: and names a failed request the same way, so a page that never starts shows what it lost
 LOSS_HOOK = {"new_context": None, "new_page": None}
 
 
@@ -48,17 +50,13 @@ def _install_gpu_hook(config):
         BrowserType.launch = gpu_browser.blocked_launch(BrowserType.launch, gpu_browser.local_launch_reason(os.environ, warning))
         return
     GPU["endpoint"], GPU["launch"] = endpoint, BrowserType.launch
-    # the restart command belongs to the primary browser; a fallback that was chosen at start-up is not restarted
-    primary = gpu_browser.endpoint_from(os.environ)
-    restart = gpu_browser.restart_from(os.environ) if endpoint == primary else None
-    fallbacks = [e for e in [primary, *gpu_browser.fallbacks_from(os.environ)] if e != endpoint]
-    BrowserType.launch = gpu_browser.remote_launch(endpoint, BrowserType.launch, restart=restart, fallbacks=fallbacks)
+    BrowserType.launch = gpu_browser.gpu_launch(os.environ, endpoint, BrowserType.launch)
 
 
 def _install_api_hook():
     API_HOOK["new_context"], API_HOOK["new_page"] = Browser.new_context, Browser.new_page
-    Browser.new_context = hermetic_api.hermetic_new_context(Browser.new_context)
-    Browser.new_page = hermetic_api.hermetic_new_page(Browser.new_page)
+    Browser.new_context = menu_flat.flat_new_context(hermetic_api.hermetic_new_context(Browser.new_context))   # #2492: the start menu's sub-rows stay open for every test
+    Browser.new_page = menu_flat.flat_new_page(hermetic_api.hermetic_new_page(Browser.new_page))
 
 
 def _remove_api_hook():
@@ -70,8 +68,8 @@ def _remove_api_hook():
 
 def _install_loss_hook():
     LOSS_HOOK["new_context"], LOSS_HOOK["new_page"] = Browser.new_context, Browser.new_page
-    Browser.new_context = context_loss.logging_new_context(Browser.new_context)
-    Browser.new_page = context_loss.logging_new_page(Browser.new_page)
+    Browser.new_context = failed_requests.logging_new_context(context_loss.logging_new_context(Browser.new_context))
+    Browser.new_page = failed_requests.logging_new_page(context_loss.logging_new_page(Browser.new_page))
 
 
 def _remove_loss_hook():
@@ -148,14 +146,14 @@ def pytest_sessionfinish(session, exitstatus):
 def server():
     bind, host = gpu_browser.bind_for(GPU["endpoint"])
     s = socket.socket(); s.bind((bind, 0)); port = s.getsockname()[1]; s.close()
-    handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
+    handler = partial(fixture_server.KeepAliveHandler, directory=str(ROOT))
     httpd = fixture_server.FixtureHTTPServer((bind, port), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://{host}:{port}"
     httpd.shutdown()
 
 
-class _CorsHandler(http.server.SimpleHTTPRequestHandler):
+class _CorsHandler(fixture_server.KeepAliveHandler):
     """The game page and the world host are different origins in production, so the fixture host allows cross-origin reads."""
 
     def end_headers(self):

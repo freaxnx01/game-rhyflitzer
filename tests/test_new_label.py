@@ -81,6 +81,27 @@ def test_mode_buttons_future_and_era_labelled_until_started(server):
     assert not errors, errors
 
 
+def test_a_new_child_gives_its_tile_a_chip(server):
+    """#2492: a group tile shows a NEW chip while any visible child carries one. The hand-traced layout hides Time travel
+    (its trips need the OSM world), so the wiring is checked on Challenges: mark a child NEW, let the tiles follow."""
+    with sync_playwright() as p:
+        b, page, errors = open_at(p, server, "2026-12-20T12:00:00")
+        page.wait_for_function("() => !document.querySelector('#startbtn').disabled", timeout=T)
+        chip = "() => document.querySelector('#challengesbtn').dataset.new || null"
+        none = page.evaluate(chip)
+        look = """() => { const t = document.querySelector('#timebtn'); t.hidden = false; t.dataset.new = 'NEW'; const c = getComputedStyle(t, '::after'), a = getComputedStyle(t, '::before');
+            return { chip: c.content, arrow: a.content, chipFirst: +c.order < +a.order }; }"""
+        shown = page.evaluate(look)
+        page.evaluate("() => { document.querySelector('#blitzbtn').dataset.new = 'NEW'; window.__mm.renderTiles(); }")
+        marked = page.evaluate(chip)
+        page.evaluate("() => { document.querySelector('#blitzbtn').hidden = true; window.__mm.renderTiles(); }")
+        hidden_child = page.evaluate(chip)
+        b.close()
+    assert shown["chip"] == '"NEW"' and shown["arrow"] in ('"\u25b8"', '"\u25be"') and shown["chipFirst"], shown   # the chip keeps its text next to the label, the arrow stays (open under the flat menu)
+    assert (none, marked, hidden_child) == (None, "NEW", None), (none, marked, hidden_child)
+    assert not errors, errors
+
+
 def test_blocked_storage_shows_no_label(server):
     def block(page):
         # unreadable just for the label's own key: the store read must fail closed (no label, no uncaught error),

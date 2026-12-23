@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""#550: the weak-hardware probe. Loads the real game headless in Chromium (SwiftShader) under CDP-throttled
+"""#550: the weak-hardware probe. Loads the real game in the GPU browser under CDP-throttled
 "old laptop" and "old phone" profiles and measures what a reader on weak hardware feels: ms to the start
 screen and to the world, the per-stage build times (the game's own console lines), transferred bytes, JS
-heap, and a 10 s fps floor per heavy scene (Sisseln, the Hideout, the prop yard) -- plus what a reader
+heap, and the fps over 10 s per heavy scene (Sisseln, the Hideout, the prop yard) -- plus what a reader
 without WebGL sees.
 
     python scripts/perfprobe.py --out /tmp/perf-xyz                  # all three profiles + the WebGL-off run
     python scripts/perfprobe.py --out /tmp/perf-xyz --profile phone   # one profile only
 
-The fps numbers are SwiftShader's floor (headless software GL draws under 1 fps), never a device's fps;
-real-device numbers come from the checklist in the report (open the game with ?debug). Raw <profile>.json,
-webgl-off.json and summary.md go to --out; profiles already measured in --out are kept, so a rerun can
-refresh a single one. No tokens, no CI, files nothing. The GPU browser (PW_CDP_ENDPOINT) is deliberately
-ignored: the issue rejects it, this probe always launches the local SwiftShader Chromium.
+Needs the GPU browser (PW_CDP_ENDPOINT, tests/gpu_browser.py); without it the script exits (#2381). The CPU and the
+network are throttled, the GPU is not: the fps is the GPU browser's, never a weak device's. Real-device numbers come
+from the checklist in the report (open the game with ?debug). Raw <profile>.json, webgl-off.json and summary.md go to
+--out; profiles already measured in --out are kept, so a rerun can refresh a single one. Use a new --out directory
+when older results in it were measured before #2381 (SwiftShader). No tokens, no CI, files nothing.
 """
 from __future__ import annotations
 
@@ -91,9 +91,9 @@ def heap_cell(result: dict) -> str:
 
 
 def summary_table(results: dict[str, dict]) -> str:
-    """The one Markdown table for the report; the fps columns say (SwiftShader) so nobody reads them as a device's fps."""
+    """The one Markdown table for the report; the fps columns name the GPU browser so nobody reads them as a device's fps."""
     header = ["Profile", "Start screen", "World loaded", "Transferred", "Heap"]
-    header += [f"{s}: fps floor (SwiftShader) / calls / tris / sim ms" for s in SCENES]
+    header += [f"{s}: fps (GPU browser) / calls / tris / sim ms" for s in SCENES]
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     for name, result in results.items():
         row = [name, secs(result.get("ready_ms")), secs(result.get("loaded_ms")),
@@ -109,6 +109,10 @@ SISSLEN = (1620, -468, 0)   # the plan's Hinterdorfstrasse spot (docs/gallery/sh
 FPS_WINDOW = """() => new Promise(r => { let n = 0; const t0 = performance.now(); (function f() { n++; if (performance.now() - t0 < 10000) requestAnimationFrame(f); else r(n / ((performance.now() - t0) / 1000)); })(); })"""
 OVERLAY_VISIBLE = """() => { const e = document.querySelector('#overlay'); if (!e || e.hidden) return false;
   const c = getComputedStyle(e); return c.display !== 'none' && c.visibility !== 'hidden' && e.getClientRects().length > 0; }"""
+# a CDP connection takes no launch flags, so WebGL goes missing inside the page: getContext answers null, as with --disable-webgl
+WEBGL_OFF = """(() => { for (const Canvas of [window.HTMLCanvasElement, window.OffscreenCanvas]) { if (!Canvas) continue;
+  const original = Canvas.prototype.getContext;
+  Canvas.prototype.getContext = function (type, ...rest) { return /webgl/i.test(type) ? null : original.call(this, type, ...rest); }; } })()"""
 KEEP_METRICS = ("JSHeapUsedSize", "Nodes")   # CDP Performance.getMetrics
 WAIT_MS = 600_000   # shots.T (240 s) is the unthrottled budget; at 6x CPU the build alone runs ~200 s, so the probe waits 10 min
 QUIET_CAP_S = 40.0   # the wait_for_quiet budget: a lazy model still downloading when the scenes end gets this long to land
@@ -155,7 +159,7 @@ def place_scene(page, scene: str) -> None:
 
 
 def measure_scene(page, scene: str) -> dict:
-    """The fps floor over a 10 s real-time window (rAF callbacks per second), then the scene's render and sim cost."""
+    """The fps over a 10 s real-time window (rAF callbacks per second), then the scene's render and sim cost."""
     drive = scene == "sisseln"   # the drive through Sisseln: W held, east along the Hinterdorfstrasse
     place_scene(page, scene)
     if drive:
@@ -252,14 +256,14 @@ def measure_profile(browser, base_url: str, name: str) -> dict:
             "scenes": scenes, "errors": errors, "crashed": bool(crashed)}
 
 
-def measure_webgl_off(playwright, base_url: str) -> dict:
+def measure_webgl_off(browser, base_url: str) -> dict:
     """A reader without WebGL: what stays on screen and the first page error; the waits are bounded so the probe never hangs."""
     import shots
     import hermetic_api
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
-    browser = playwright.chromium.launch(args=shots.ARGS + ["--disable-webgl", "--disable-3d-apis"])
+    context = browser.new_context(locale="en-US")
     try:
-        context = browser.new_context(locale="en-US")
+        context.add_init_script(WEBGL_OFF)
         hermetic_api.route_gallery(context)
         page = context.new_page()
         errors = []
@@ -278,7 +282,7 @@ def measure_webgl_off(playwright, base_url: str) -> dict:
                 "overlay_visible": page.evaluate(OVERLAY_VISIBLE),
                 "first_error": errors[0] if errors else None}
     finally:
-        browser.close()
+        context.close()
 
 
 def write_json(path: Path, data) -> None:
@@ -287,14 +291,17 @@ def write_json(path: Path, data) -> None:
 
 def main(argv=None) -> int:
     args = parse_args(argv)
+    import os
+    import gpu_browser
+    endpoint = gpu_browser.require_endpoint(os.environ)
     args.out.mkdir(parents=True, exist_ok=True)
     import shots
     from playwright.sync_api import sync_playwright
-    httpd, base_url = shots.serve(None)   # the local page; the probe always launches SwiftShader itself (never the GPU browser)
+    httpd, base_url = shots.serve(endpoint)
     results = {}
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(args=shots.ARGS)
+            browser = gpu_browser.connect(p.chromium, endpoint, os.environ)
             try:
                 for name in args.profile:
                     print(f"Measuring the {name} profile ...", flush=True)
@@ -308,7 +315,7 @@ def main(argv=None) -> int:
                         print(f"{name}: world loaded in {secs(results[name]['loaded_ms'])}, "
                               f"{megabytes(results[name]['bytes'])} transferred.", flush=True)
                 print("Measuring the WebGL-off run ...", flush=True)
-                write_json(args.out / "webgl-off.json", measure_webgl_off(p, base_url))
+                write_json(args.out / "webgl-off.json", measure_webgl_off(browser, base_url))
             finally:
                 browser.close()
     finally:

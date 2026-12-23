@@ -9,9 +9,9 @@
 
 Reuses scripts/campath_video.py (#875, stepped capture, ffmpeg) and scripts/scene_videos.py (#536, the out-dir
 rule): no second recording system. The scene list and order come from the running game (__mm.attractOrder()), so a
-scene appended to ATTRACT_SCENES is rendered without a script change. PW_CDP_ENDPOINT picks the GPU browser; ffmpeg
-must be on the PATH. Output goes outside the repo (see scene_videos.inside_repo) -- the rendered videos are raw
-material and are never committed.
+scene appended to ATTRACT_SCENES is rendered without a script change. PW_CDP_ENDPOINT picks the GPU browser
+(required, #2381); ffmpeg must be on the PATH. Output goes outside the repo (see scene_videos.inside_repo) --
+the rendered videos are raw material and are never committed.
 """
 from __future__ import annotations
 
@@ -248,13 +248,11 @@ def run(args) -> int:
     import shots
     from playwright.sync_api import sync_playwright
 
-    endpoint, warning = gpu_browser.resolve_endpoint(os.environ)
-    if warning:
-        print(warning, file=sys.stderr)
+    endpoint = gpu_browser.require_endpoint(os.environ)
     httpd, base_url = shots.serve(endpoint)
     try:
         with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(endpoint) if endpoint else p.chromium.launch(args=shots.ARGS)
+            browser = gpu_browser.connect(p.chromium, endpoint, os.environ)
             try:
                 width, height = args.film_size
                 context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1, locale="en-US")

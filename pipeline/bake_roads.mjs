@@ -8,18 +8,22 @@ import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { loadHochrheinNode, ringXZ } from './hochrhein-node.mjs';
-import { bakeKey } from '../terrainbake.js';
+import { bakeKey, decodeTerrainBake } from '../terrainbake.js';
 import { encodeRoadBake, decodeRoadBake } from '../roadbake.js';
-import { ribbonFrame, ribbonHeights, makeRoadBuild } from '../hochrhein-roadbuild.js';
+import { ribbonFrame, ribbonHeights } from '../hochrhein-roadbuild.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-// same as pipeline/hochrhein-node.mjs -- pure helper, not worth importing for two lines
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-function segDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz; const t = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
 const RERUN = 're-run node pipeline/bake_roads.mjs';
 
 export function fileFor(profile) { return ROOT + `data/bake_hochrhein_${profile}_roads.bin`; }
+
+// #2246 (C4): the browser loads the roads only with the terrain bake they were keyed to -- a committed terrain bake
+// under another key would put the road file's heights on the wrong ground
+export function assertTerrainBake(profile, key, path = ROOT + `data/bake_hochrhein_${profile}_terrain.bin`) {
+  const committed = decodeTerrainBake(new Uint8Array(readFileSync(path)));
+  if (committed.header.key !== key) throw new Error(`terrain bake key mismatch (bake ${committed.header.key}, expected ${key}) -- run node pipeline/bake_terrain.mjs first`);
+}
 
 // reads a marking run's left/right/hl/hr samples back out of its own ribbonData pos, the same way the round-trip
 // test for stripData does (A = quad i's corner 0, B = corner 1; the last quad's D/C close out the final sample)
@@ -72,16 +76,18 @@ function captureRibbons(L, RB, terrainH) {
   return ribbons;
 }
 
-// #2200: the edge heights of every line of one kind (RB.lineHeights: 'rail' with the #290 lift, 'boundary'), on pass 2's
-// road surfaces -- the ones the browser lays the track and the Gemeinde boundaries over (the baked, float32 road ribbons)
+// #2200: the edge heights of every line of one kind (RB.lineHeights: 'rail' with the #290 lift, 'boundary'), on the
+// live build's road surfaces -- the ones the browser lays the track and the Gemeinde boundaries over (it rebuilds
+// those surfaces from the baked, float32 road ribbons)
 function captureLines(lines, kind, RB) {
   return lines.map((pts) => { const { hl, hr } = RB.lineHeights(kind, pts); return { n: hl.length, hl: Float32Array.from(hl, Math.fround), hr: Float32Array.from(hr, Math.fround) }; });
 }
 
 // #2240 (A2): same per-road fallback convention as game.js's own ribbonHeightsFor -- a road whose captured record's
-// sample count no longer matches the live frame it's paired with (OSM drift between this bake and the next, or
-// here, between pass 1's capture and pass 2's rebuild) is heightsFor's own job to catch, returning null for that
-// one road so buildRoadSurfaces computes it live instead of mis-sizing the strip against the wrong-length record.
+// sample count no longer matches the live frame it's paired with (OSM drift between this bake and the next) is
+// heightsFor's own job to catch, returning null for that one road so buildRoadSurfaces computes it live instead of
+// mis-sizing the strip against the wrong-length record. #2246: no longer used by bakeRoads itself -- a test loading
+// a committed file's ribbons through it rebuilds the browser's own combination of baked terrain and baked ribbons.
 export function ribbonHeightsFor(ribbons) {
   return (r, roadIndex, frame) => { const rec = ribbons[roadIndex]; return rec && rec.n === frame.left.length ? rec : null; };
 }
@@ -90,20 +96,13 @@ export async function bakeRoads(profile) {
   const fitN = profile === 'full' ? 4 : 2;
   const t0 = performance.now();
 
-  // pass 1: the terrain stage only (not `roads: true` -- that would run buildRoadSurfaces/seatDecks just to throw
-  // the result away), plus an RB built the same way loadHochrheinNode would, to capture each road's pre-extension
-  // edge heights for the bake (ribbons below) without also building the geometry buildRoadSurfaces would
-  const live = await loadHochrheinNode({ fitN, baked: true });
-  const liveRB = makeRoadBuild({ HW: live.HW, PREP: live.PREP, L: live.HDATA.layout, NO_PROFILE: !live.HDATA.real, REAL: live.HDATA.real, segDist });
-  const ribbons = captureRibbons(live.HDATA.layout, liveRB, live.HW.terrain.terrainH);
-
-  // pass 2 (#2240 A2): rebuild with the just-quantised (float32) heights, so the baked markings/discs match what
-  // the browser will decode -- not the raw float64 live heights. A road whose live frame sample count no longer
-  // matches its ribbon record (OSM drift between this bake and the next) builds live for that one road.
-  const heightsFor = ribbonHeightsFor(ribbons);
-  const { HDATA, RB, ROAD_SURF } = await loadHochrheinNode({ fitN, baked: true, roads: true, heightsFor });
+  // #2246: every section on the live terrain, full precision; only the values written are rounded (part 1 design, C3). On the
+  // decoded, cm-rounded terrain ribbonLift's 0.1 mm test flips, and a road lost its whole lift (Ankengasse, 49 cm)
+  const { HDATA, HW, RB, ROAD_SURF } = await loadHochrheinNode({ fitN, roads: true });
   const L = HDATA.layout;
-  const terrainKey = bakeKey({ worldHash: HDATA.worldHash, terrainHash: HDATA.terrainHash, fitN });   // loadHochrheinNode already threw above on a mismatch against the committed terrain bake
+  const terrainKey = bakeKey({ worldHash: HDATA.worldHash, terrainHash: HDATA.terrainHash, fitN });
+  assertTerrainBake(profile, terrainKey);   // C4: the browser loads the roads only with that terrain bake
+  const ribbons = captureRibbons(L, RB, HW.terrain.terrainH);
   const { keys, runs } = RB.markingRuns(L.roads, ROAD_SURF);
   const keyIndex = new Map(keys.map(({ key }, i) => [key, i]));
   const specByKey = new Map(keys.map(({ key, spec }) => [key, spec]));
