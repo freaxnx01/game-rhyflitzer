@@ -9272,6 +9272,7 @@ function buildNetCar(entry) {
   scene.add(mesh); entry.mesh = mesh;
   entry.lamps = built.lamps; entry.trailer = rigTrailer(mesh, def);
   entry.blink = built.blink; entry.flames = built.flames;
+  entry.reverse = built.reverse; entry.beepT = null;   // #2437: the cloned reversing-lamp group (a remote clone keeps it, hidden) and the beeper's beat
   entry.wheels = built.wheels; entry.spin = 0; entry.wheelAt = null;   // #1108: the cloned wheel groups and their roll state
   entry.beacon = built.beacon.filter(Boolean); for (const m of entry.beacon) m.emissiveIntensity = beaconGlow(0); entry.sirenT = 0; entry.siren = null;   // #1279: the Rhy Blaze's blue lights, dark until the siren runs
   entry.roof = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).y;   // part c: the tag floats above the roof
@@ -9312,7 +9313,7 @@ function stepRemoteWheels(entry, pose) {
 // ---------- #1112: hearing the other player ----------
 // netGainTo — the distance falloff to a remote car, measured from the own car (on foot P is the walker) to the remote
 // car's sampled position; 0 while the model is not built (nothing is heard from a car this device cannot see).
-const NETHEARD = { horn: 0, knock: 0, siren: 0, last: null };
+const NETHEARD = { horn: 0, knock: 0, siren: 0, beep: 0, last: null };
 const netGainTo = (id) => { const e = NETCARS.get(id); return e && e.mesh ? hearGain(Math.hypot(e.mesh.position.x - P.x, e.mesh.position.z - P.z)) : 0; };
 function netHearHorn(entry, id) { const g = netGainTo(id); if (g < 0.02) return; SFX.hornAt(VEHICLES[entry.car]?.sound?.horn || VEH.sound.horn, g); NETHEARD.horn++; NETHEARD.last = { kind: 'horn', id, g }; }
 function netHearKnock(id, s, l) { const g = netGainTo(id); if (g < 0.02) return; SFX.knock(s, l * g); NETHEARD.knock++; NETHEARD.last = { kind: s, id, g }; }
@@ -9461,6 +9462,13 @@ function stepNetCars() {
     for (const m of entry.lamps.tail) m.emissiveIntensity = lv.tailLevel;
     if (entry.blink.left) entry.blink.left.visible = l.left;
     if (entry.blink.right) entry.blink.right.visible = l.right;
+    // #2437: the other player's reversing lights — derived from the sampled speed alone (the gas is not on the wire,
+    // so a car that bounces off a wall can flash them for a moment), never from an invisible car. The beeper rides the
+    // same beat as the own car's, through the distance falloff and the Sound switch like the remote horn.
+    const reversing = entry.mesh.visible && isReversing(forwardSpeed(pose.vx, pose.vz, pose.ry));
+    if (entry.reverse) entry.reverse.visible = reversing;
+    { const s = beeperStep(entry.beepT, dt, reversing && hasBeeper(VEHICLES[entry.car])); entry.beepT = s.t;
+      if (s.beep) { const g = netGainTo(id); if (g >= 0.02) { SFX.hornAt(BEEPER.tone, g); NETHEARD.beep++; NETHEARD.last = { kind: 'beep', id, g }; } } }
     if (entry.flames) {   // #1116: the sender's nitro, flickering like the driven car's but on wall clock (a remote car has no sim clock)
       entry.flames.visible = !!(pose.flags & FLAG.nitro);
       if (entry.flames.visible) { const flick = 0.7 + 0.5 * Math.abs(Math.sin(performance.now() * 0.04)); for (const f of entry.flames.children) f.scale.y = flick; }
@@ -9648,7 +9656,7 @@ window.__mm.netRace = () => ({ cps: CPS.map((c) => [c.x, c.z]), finish: [FINISH.
 window.__mm.netMarkCpDone = (i) => { const c = cpObjs[i]; if (c && !c.done) { c.done = true; c.pillar.material = cpMatDone; c.ring.visible = false; R.done++; updatePips(); } };   // #1022 test hook: a local pass the host has not (yet) accepted — the race-the-near-window case netReopenCp must revert
 window.__mm.netSend = (peerId, msg) => { if (NET.link) NET.link.send(peerId, msg); };   // test hook: a message the peer's parseMessage must refuse (#834)
 window.__mm.netBoardPreview = (n) => { NET.race = n ? { board: Array.from({ length: n }, (_, i) => ({ id: i, name: `Player ${i + 1}`, times: [], st: 'run', mask: 0 })), over: false } : null; NET.you = 0; renderNetBoard(); };   // #1351 test hook: a standings plate of n rows without a live session, to measure what it covers
-window.__mm.netCars = () => [...NETCARS].map(([id, e]) => ({ id, car: e.car, built: !!e.mesh, visible: !!e.mesh && e.mesh.visible, pos: e.mesh ? e.mesh.position.toArray() : null, tag: e.tag ? { visible: e.tag.visible, name: e.name } : { visible: false, name: e.name }, lamps: e.lamp, flames: e.flames ? { n: e.flames.children.length, visible: e.flames.visible } : null, wheels: e.mesh ? { spin: e.spin, yaw: e.wheels.filter(w => w.front).map(w => w.steer.rotation.y), rear: e.wheels.filter(w => !w.front).map(w => w.steer.rotation.y), n: e.wheels.length } : null, siren: !!e.siren, beacons: e.beacon ? e.beacon.map(m => m.emissiveIntensity) : null }));   // #835: read-only, for the test; #1116: the flames group; #1108: the wheels; #1279: the siren voice and the beacon lights
+window.__mm.netCars = () => [...NETCARS].map(([id, e]) => ({ id, car: e.car, built: !!e.mesh, visible: !!e.mesh && e.mesh.visible, pos: e.mesh ? e.mesh.position.toArray() : null, tag: e.tag ? { visible: e.tag.visible, name: e.name } : { visible: false, name: e.name }, lamps: e.lamp, reversing: !!(e.reverse && e.reverse.visible), flames: e.flames ? { n: e.flames.children.length, visible: e.flames.visible } : null, wheels: e.mesh ? { spin: e.spin, yaw: e.wheels.filter(w => w.front).map(w => w.steer.rotation.y), rear: e.wheels.filter(w => !w.front).map(w => w.steer.rotation.y), n: e.wheels.length } : null, siren: !!e.siren, beacons: e.beacon ? e.beacon.map(m => m.emissiveIntensity) : null }));   // #835: read-only, for the test; #1116: the flames group; #1108: the wheels; #1279: the siren voice and the beacon lights; #2437: the reversing lamps
 window.__mm.pressFlare = () => pressFlare(); window.__mm.flares = () => FLARES.map(f => ({ id: f.id, color: f.color, age: (performance.now() - f.t0) / 1000 })); window.__mm.flarePings = () => FLARE_PINGS.map(p => ({ id: p.id, color: p.color }));   // #1280 test hooks: the real key path, the live flares and the map pings
 window.__mm.netHeard = () => ({ ...NETHEARD }); window.__mm.netKnock = (s, l) => netSendKnock(s, l);   // #1112 test hooks: what a remote horn/knock this device actually played (after the gain gate), and the real sender path
 window.__mm.netContacts = () => netContacts().map(({ id, hit }) => ({ id, pen: hit.pen }));   // #836: the overlaps the own car has now
