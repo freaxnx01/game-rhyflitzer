@@ -34,6 +34,7 @@ export const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 't
 
 const INNER_LIFT = 4;       // m inside the wall line grid points are still lifted: their triangles straddle it (see liftAt)
 const SHAPE_PAD = 4;        // m a shape's box is grown by in its grid: the terrain asks at a triangle's centroid, up to that far in
+const SEAT_SLACK = 0.005;   // m: a point the clip put on the corridor's outline counts as beside it (the outline is rounded to mm)
 const SPAN = 1e6;           // a cell (i, j) of a keyed grid as one number: i * SPAN + j
 const NOTHING = Object.freeze([]);
 
@@ -373,6 +374,8 @@ function stepBox(step) {
  * The baked cuttings as an index:
  * - `floorAt(x, z)` the cutting floor inside a corridor (from the far carriageway edge out to the wall line), else null
  * - `liftAt(x, z, y)` the ground height lifted to the top of the wall from one grid cell inside the wall out to the probe
+ * - `seatAt(x, z, corners, grounds)` the heights the triangle's `corners` (`[x, y, z]`, y as the grid holds it) count with for the
+ *   ground at (x, z) -- `grounds` their unlifted heights; null where (x, z) is not beside a corridor
  * - `groundAt(x, z, heightAt)` what a car stands on: the floor in the corridor, the top on the bench behind the wall, else null
  * - `wallsNear(x, z, r)` the collision rings of the walls around the point
  * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops }` as zuerich-tunnels.js gives them
@@ -444,6 +447,32 @@ export function createCuttingIndex(cuttings = []) {
     return top === null ? y : Math.max(y, top);
   }
 
+  // What lies at (x, z), for seatAt: whether it is ground beside a corridor at all (`beside`), and the cuttings whose wall it is behind.
+  function sidesAt(x, z) {
+    const behind = [];
+    let beside = false;
+    for (const { step: { cutting }, lat } of hitsAt(x, z)) {
+      if (lat <= SEAT_SLACK - cutting.hw) beside = true;
+      if (lat < cutting.hw + CUTTING.kerb - SEAT_SLACK || lat > cutting.hw + CUTTING.probe) continue;
+      beside = true;
+      behind.push(cutting);
+    }
+    return { beside, behind };
+  }
+
+  // The height of the grid point `corner` as the ground on the far side of the corridor (`behind` empty) or behind a wall reads it.
+  function cornerAs([x, y, z], ground, behind) {
+    const inside = hitsAt(x, z).filter(({ step: { cutting }, lat }) => lat >= -cutting.hw && lat <= cutting.hw + CUTTING.kerb);
+    if (inside.length === 0) return y;
+    const tops = inside.filter(({ step }) => behind.includes(step.cutting)).map(({ top }) => top);
+    return Math.max(ground, topOver(x, z, behindWall) ?? ground, ...tops);
+  }
+
+  function seatAt(x, z, corners, grounds) {
+    const { beside, behind } = sidesAt(x, z);
+    return beside ? corners.map((corner, k) => cornerAs(corner, grounds[k], behind)) : null;
+  }
+
   function inBox(box) {
     const out = [];
     for (const step of steps) {
@@ -460,6 +489,7 @@ export function createCuttingIndex(cuttings = []) {
     steps,
     floorAt,
     liftAt,
+    seatAt,
     groundAt,
     inBox,
     wallsNear: (x, z, r) => [...gridQuery(wallGrid, x, z, r)],
