@@ -1,0 +1,14 @@
+# #2419: the Zürich anomaly report receiver, dev only. The host port and the token come from .env (untracked,
+# see .env.example); ~/anomaly-reports is the storage the processing skill reads (Part B of the plan, in-session).
+services:
+  anomaly-receiver:
+    build: .
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 64m
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${ANOMALY_PORT:-8788}:8788"
+    volumes:
+      - ${HOME}/anomaly-reports:/data

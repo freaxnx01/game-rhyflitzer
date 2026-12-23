@@ -216,7 +216,7 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
    scene shows through and the title still reads as sunset over whatever sky the current style renders. */
 /* #2071: the stops are lighter than the original mockup's, so the attract tour behind the menu stays visible; the
    buttons, the slot and the tags carry their own opaque backgrounds, so they read over any scene. */
-#overlay{position:fixed;inset:0;z-index:10;display:block;padding:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:radial-gradient(ellipse at center,transparent 60%,rgba(10,8,20,.4)),linear-gradient(180deg,rgba(26,18,54,.5),rgba(90,38,71,.38) 35%,rgba(200,83,47,.26) 62%,rgba(240,147,60,.2) 80%,rgba(247,198,94,.16))}
+#overlay{position:fixed;inset:0;z-index:10;display:block;padding:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;touch-action:manipulation;background:radial-gradient(ellipse at center,transparent 60%,rgba(10,8,20,.4)),linear-gradient(180deg,rgba(26,18,54,.5),rgba(90,38,71,.38) 35%,rgba(200,83,47,.26) 62%,rgba(240,147,60,.2) 80%,rgba(247,198,94,.16))}   /* #2499: touch-action:manipulation -- a double-tap on the Intro must not zoom the page (the pinch zoom stays) */
 #overlay[hidden]{display:none}
 .panel{max-width:640px;width:100%;background:linear-gradient(#3a404b,#23272f);border:5px solid;border-color:var(--steel-l) var(--ink) var(--ink) var(--steel-l);box-shadow:8px 8px 0 var(--ink);padding:26px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
 .panel h1{margin:0;font-family:Bungee,sans-serif;font-weight:400;font-size:clamp(40px,8vw,72px);line-height:.9;color:var(--sun);transform:skewX(-8deg);text-shadow:4px 4px 0 #c24a00,8px 8px 0 var(--ink);text-wrap:balance}
@@ -252,6 +252,7 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 .edition button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .edition button:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88}
 .edition button{min-height:50px}
+.edition button{transition:opacity .45s ease}.edition button:has(#edition:empty){opacity:0;pointer-events:none}   /* #2568: the plate stays invisible (its box keeps the room, no layout jump) until game.js fills #edition, then fades in */
 /* #2562: the chevron is a sun-yellow chip as tall as the plate, its glyph the size of the label's caps, so the plate reads as a dropdown */
 .edition button b{display:inline-flex;align-items:center;justify-content:center;min-width:44px;align-self:stretch;margin:-6px -20px -6px 4px;padding:0 10px;font-size:26px;line-height:1;font-weight:800;font-style:normal;color:var(--ink);background:var(--sun);border-left:3px solid var(--charcoal)}
 .edition button:hover:not(:disabled) b{background:#ffe27a}

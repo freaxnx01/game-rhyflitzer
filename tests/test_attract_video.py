@@ -38,9 +38,58 @@ def test_inside_repo_out_dir_is_refused():
 
 def test_out_names_film_and_reel():
     day = datetime.date(2026, 12, 22)
-    film, reel = av.out_names("train", day)
-    assert film == "rhyflitzer-intro-film-20261222.mp4"
-    assert reel == "rhyflitzer-intro-train-reel-20261222.mp4"
+    film, reel = av.out_names("train", day, "de")
+    assert film == "rhyflitzer-intro-film-de-20261222.mp4"
+    assert reel == "rhyflitzer-intro-train-reel-de-20261222.mp4"
+    assert av.out_names("train", day, "en")[0] == "rhyflitzer-intro-film-en-20261222.mp4"
+
+
+def test_parse_args_lang_defaults_to_german():
+    assert av.parse_args([]).lang == "de"
+    assert av.parse_args(["--lang", "en"]).lang == "en"
+    with pytest.raises(SystemExit):
+        av.parse_args(["--lang", "fr"])
+
+
+def test_locale_for_lang():
+    assert av.LOCALES == {"de": "de-CH", "en": "en-US"}
+
+
+def test_lang_init_script_seeds_the_game_language_key():
+    script = av.lang_init_script("de")
+    assert "gg-lang" in script and '"de"' in script
+    assert "localStorage" in script
+
+
+def test_scene_is_mono_follows_the_1952_layer():
+    assert av.scene_is_mono({"id": "duck-1952", "layer": "1952"})
+    assert not av.scene_is_mono({"id": "train", "layer": "modern"})
+    assert not av.scene_is_mono({"id": "cablecar-future", "layer": "future"})
+
+
+def test_mono_filter_reproduces_the_css_grey_and_vignette():
+    f = av.mono_filter()
+    assert "hue=s=0" in f                       # filter: grayscale(1)
+    assert "contrast=1.05" in f                 # contrast(1.05)
+    assert "multiply" in f and "[1:v]" in f     # #oldphoto vignette mask as second input
+    assert "noise=" in f                        # #oldphoto grain
+    assert f.endswith("[outv]")
+
+
+def test_vignette_mask_cmd_is_one_frame_at_the_capture_size():
+    cmd = av.vignette_mask_cmd((640, 360), Path("/x/m.png"))
+    joined = " ".join(cmd)
+    assert "s=640x360" in joined
+    assert "-frames:v" in cmd and cmd[-1] == "/x/m.png"
+    assert "0.35" in joined and "0.55" in joined   # the CSS gradient's alpha and start
+
+
+def test_scene_ffmpeg_cmd_plain_vs_mono():
+    plain = av.scene_ffmpeg_cmd("o.mp4", 10, 18, "slow", None)
+    assert "-filter_complex" not in plain
+    mono = av.scene_ffmpeg_cmd("o.mp4", 10, 18, "slow", Path("/x/m.png"))
+    assert "-filter_complex" in mono and "/x/m.png" in mono
+    assert mono[-1] == "o.mp4"
 
 
 def test_film_filter_has_fade_in_and_out_per_part():

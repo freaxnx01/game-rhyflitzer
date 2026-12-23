@@ -34,6 +34,17 @@ Since #1551 the page covers **Zürich from the city boundary at Schlieren to the
   format mp4/H.264 else webm, 60 fps, the bitrate by size, stop after 10 minutes). A red REC light with the time shows top left; `§` again
   stops and downloads `rhyflitzer-zuerich-YYYYMMDD-hhmmss.<mp4|webm>`. Only the canvas is recorded: the HUD is DOM, and the PoC's engine sound is not
   (#1537). `__poc.state().recording`, `.recordMime`, `.recordingsSaved`; `__poc.record(true|false)`.
+- `X` reports an anomaly (#2419): the canvas snapshot and a JSON fact sheet (position in world metres, LV95 and WGS84,
+  heading, camera, time of day, weather, tile, versions and user agent) go to the report service in the homelab, default
+  `https://anomaly.home.freaxnx01.ch` — `?reportservice=<url>` overrides it for this and later loads (https on the
+  receiver's host, any port, or http on localhost; every other URL — another host, `javascript:`, plain http — is
+  ignored, so a link cannot aim the report or the stored token elsewhere) and is kept in `localStorage`. The label answers
+  `Anomalie gemeldet: anomalie-zuerich-YYYYMMDD-HHMMSS`. When the service asks for a token (401), the page prompts for it
+  once and keeps it in `localStorage` — never in the repo, the URL or the page source. Outside the LAN (network error,
+  timeout, 5xx, a second 401) the same press downloads the pair `<stem>.png` and `<stem>.json` instead, and the label says
+  `Meldedienst nicht erreichbar, als Download gespeichert`. The receiver (dev only, never exposed past the LAN) lives in
+  `tools/anomaly-receiver/`. Every report carries a repro link, `?at=<x>,<z>,<th>&time=<id>&wet=1` appended to any Zürich
+  page URL: it puts the car at that pose with that look (broken values are ignored).
 - `1` / `2` / `3` / `4` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse, Zürich HB
   (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
   `js/zuerich-spots.js`: key code, street key, display name.
@@ -640,6 +651,57 @@ The world has no Gemeinde boundary, so the whole frame counts as Zürich. Of 52 
 and 31 rejected (tram, cars or umbrellas in front, trees, ground floor only, thin strips, wrong building); the
 decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at most 512 px, 889 KB in total.
 
+## Roof shapes (#1661)
+
+Where the OSM data has no roof shape a house is a flat-topped box — 9,734 of the frame's 29,848 buildings, most of the
+Altstadt among them, though they really carry pitched clay roofs. `pipeline/roof_shapes.py` measures the real roof over
+every shipped building from the swisstopo LoD2 triangles of
+[swissBUILDINGS3D 3.0](https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta) and writes one
+**roof record** per building into the sidecar `pipeline/roof_shapes_zuerich.json`. The page is not touched by this
+step: parts 2 and 3 of #1661 bake the records into the tiles as roof meshes.
+
+```json
+"roofs": {
+  "37024808": ["flat"],
+  "37024809": ["gable", 4.8, "egeg"],
+  "37024810": ["gambrel", 4.5, "egeg", 3.0]
+}
+```
+
+A record is `["flat"]`, `[name, rr, roles]` or `[name, rr, roles, rb]`:
+
+- **name** — `gable`, `hipped`, `gambrel` or `mansard`, the OSM `roof:shape` words. A mono-pitch roof is a `gable` with
+  a single eaves edge; it gets no name of its own.
+- **rr** — the ridge rise above the eaves in m, clamped to 1.0 … 8.0, one decimal.
+- **roles** — one character per footprint edge, in the ring's own order, edge `i` running from ring vertex `i` to
+  `i + 1`: `e` where the roof slopes down to that wall (eaves), `g` where the wall rises to the roof (a gable or a
+  party wall). A row house that slopes to the street and to the yard comes out `egeg`, a pyramid `eeee`. This is what
+  puts the ridge of a row house parallel to the street and gives an L-shaped house two ridges.
+- **rb** — a mansard's break above the eaves in m, only on `gambrel` and `mansard`.
+- **lowCover** (top level, next to `roofs`) — ids of listed buildings whose footprint the roof triangles cover under
+  75 %. Their edges without any roof underneath read as `e` (a plain slope: a gable needs evidence), so the bake may
+  prefer a hip or flat roof for them.
+
+Measured, not modelled: a face tilted under 10° counts as flat and a roof is `flat` when at least 70 % of its area is;
+a mansard needs faces of 55° or steeper over 30 % of the pitched area with other faces above them. A building is left
+out — and stays exactly as it looks today — when the roof triangles cover under half of its footprint, when its ring has
+more than 40 vertices, or when a pitched roof came out without a single eaves edge.
+
+The run is a session step on `agent-jobs`, not part of the world build: it downloads the newest tiled CityGML item of
+each of the nine map sheets over the frame (about 2 GB, cached by SHA-256, so a re-run downloads nothing) and scans
+each in well under a minute.
+
+```bash
+systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 \
+  python pipeline/roof_shapes.py build \
+    --tiles poc/webgpu-zuerich/data/tiles --meta poc/webgpu-zuerich/data/meta.json \
+    --cache pipeline/cache/sb3d --out pipeline/roof_shapes_zuerich.json
+```
+
+An XML tree parser is no use here — one sheet is a 2.46 GB GML file with 3.54 million polygons, and `iterparse` ran out
+of the same 2 GB cap twice. The reader scans the file as lines and keeps the `posList` lines inside a
+`bldg:RoofSurface`, which the FME output writes one per line.
+
 ## What it draws
 
 - **Procedural facades on every building** (`js/zuerich-facades.js`, rules in `js/zuerich-facade-rules.js`): a TSL
@@ -766,6 +828,7 @@ decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at mo
 - Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. Nineteen landmarks as 3D models (see Landmarks).
 - **Roof colours per building** (`js/zuerich-roof-colours.js`, `roofStyle(building, gwrRow)`): a palette until the aerial photo gives real colours (#1630). An OSM roof colour comes first (`rc` in `world.json`, from `roof:colour` / `roof:material`; its hue is kept, loudness and brightness capped). Otherwise the GWR year picks the mix for a pitched roof: before 1900 nearly all weathered clay (6 % slate and grey), 1900–1949 clay with 15 % slate, Eternit and sheet metal, from 1950 about half grey (Eternit, sheet metal). Red is one clay tone among several (#1785): about a quarter of the pitched roofs are an aged red-brown, the rest of the clay is brown, greyed by soot, mossy or a dark engobed tile. Churches (GWR class 1272) get copper green in a third of the cases, other public buildings from before 1950 in a tenth. A roof drawn flat is never tile-coloured (#1785): gravel in a near neutral grey, bitumen, sheet metal and green roofs in every year band (an eighth green before 1950, a sixth to 1979, a third after 1980), even though a flat roof from before 1950 is often a pitched one whose shape OSM does not name. A stable hash of the building id picks the tone and shifts it a little lighter, darker, warmer or cooler, so a house keeps its roof and neighbours differ. The colour rides on the roof vertices (`roofTint`: linear rgb, and how weathered), so all roofs are still one mesh and one draw call; the roof material adds the tile grain and slow patches of soot and moss. The palette is darker than it reads on screen: the scene's light lifts a roof by about a factor of two.
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.
+- **Baked roof meshes** (#1661, `js/zuerich-roof-mesh.js`): a building may carry its real roof as a mesh in its tile, `rm = { n: [dx, dz, h, ...], t: [i, j, k, ...], w: [[edge, i, ...], ...] }`. `n`: the mesh's own nodes as integers in decimetres, `dx`/`dz` from `ring[0]`, `h` above the eaves. An index under `ring.length` is that ring vertex at the eaves, any other is node `index − ring.length`. `w` (optional): per wall that rises to the roof (a gable) the stored ring edge and the indices of its top from the edge's start to its end; all other walls stay level at the eaves. Every triangle is drawn facing up whatever its winding; a bad index throws with the building id. Beside it: `rr`, the roof's rise above the eaves in metres (the facts panel and `far.json`'s box top take it from there), and `rs: "sb3d"`, the source marker. The mesh joins the existing `village`/`industrial` roof batch — no UVs, no new material; a meshed roof is never named `flat`, so it takes the pitched colour palette. A building without `rm` is drawn as before; nothing changes on screen until the bake (#1661 part 3) writes the key. `__poc.state().roofShapes` counts the meshed roofs per roof name, `.roofMeshGap` the largest gap between a mesh's base and its walls' tops (0 with none drawn).
 
 ## The car
 

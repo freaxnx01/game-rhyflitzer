@@ -38,6 +38,8 @@ import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
 import { createPath, createAutopilot, streetPath } from './zuerich-autopilot.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
+import { poseFromSearch, reportStem, buildReport, serviceUrl } from './zuerich-anomaly.js';
+import { sendAnomaly } from './zuerich-anomaly-save.js';
 import { createFlight } from './zuerich-flight.js';
 import { createFullscreenButton } from './zuerich-fullscreen.js';
 import { createPhotoMaterial } from './zuerich-facades.js';
@@ -341,6 +343,16 @@ async function initApp() {
   const startCameraLabel = car.cameraLabel;
   if (elCamera) elCamera.textContent = startCameraLabel;
 
+  // #2419: ?at=<x>,<z>,<th>&time=<id>&wet=1 -- the repro link every anomaly report carries -- puts the car at that pose with
+  // that look; poseFromSearch hands back null for broken values, so the page then starts as usual
+  const linked = poseFromSearch(location.search);
+  if (linked) {
+    car.setPose(linked);
+    if (linked.time) look.time = linked.time;
+    look.wet = linked.wet;
+    applyLook();
+  }
+
   // PoC Zürich: Shift+F cycles the facades Foto, Abgeleitet (#1504), Prozedural over every loaded buildings layer; a mode without
   // houses among them is skipped
   const facadeCounts = () => {
@@ -603,6 +615,63 @@ async function initApp() {
   }
   // #1537: § (the key left of 1) records the canvas as the game does (record.js); REC and the time show top left of the state panel
   const recorder = createRecorder({ canvas: renderer.domElement, indicator: document.getElementById('rec'), say: showSpotLabel });
+
+  // #2419: key X reports an anomaly (a canvas snapshot and the fact sheet of zuerich-anomaly.js) to the receiver in the
+  // homelab -- or, when it cannot be reached, as the two downloads the report set is made of. The service URL and the token
+  // live in localStorage; a `?reportservice=` query is remembered once accepted. The token is asked for once on a 401 and
+  // never written to the repo, the URL or the page source.
+  const SERVICE_STORAGE_KEY = 'zuerich-report-service';
+  const TOKEN_STORAGE_KEY = 'zuerich-report-token';
+  const storedValue = (key) => {
+    try { return window.localStorage.getItem(key); } catch { return null; }
+  };
+  let anomalyPending = false;
+  function reportService() {
+    const queried = new URLSearchParams(location.search).get('reportservice');
+    const url = serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY));
+    if (queried && url === queried) {
+      try { window.localStorage.setItem(SERVICE_STORAGE_KEY, queried); } catch { /* private mode: not remembered */ }
+    }
+    return url;
+  }
+  function fileAnomaly() {
+    const date = new Date();
+    const stem = reportStem(date);
+    const report = buildReport({
+      date,
+      origin: meta.origin ?? index.origin,
+      pose: { x: car.root.position.x, z: car.root.position.z, y: car.root.position.y, th: car.heading },
+      camera: {
+        label: car.cameraLabel,
+        position: camera.position.toArray(),
+        direction: camera.getWorldDirection(new THREE.Vector3()).toArray()
+      },
+      look: { time: look.time, wet: look.wet, facade: look.facade },
+      tile: { id: meta.id, pipelineVersion: meta.pipelineVersion, built: meta.built },
+      build: {
+        gameVersion: window.GAME_VERSION ?? null,
+        poc: 'webgpu-zuerich',
+        backend: renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl2',
+        userAgent: navigator.userAgent
+      },
+      base: location.origin + location.pathname
+    });
+    sendAnomaly(renderer.domElement, stem, report, {
+      url: reportService(),
+      token: storedValue(TOKEN_STORAGE_KEY),
+      ask: () => {
+        const entered = window.prompt('Token für den Meldedienst:');
+        if (entered) {
+          try { window.localStorage.setItem(TOKEN_STORAGE_KEY, entered); } catch { /* private mode: not kept */ }
+        }
+        return entered;
+      }
+    }).then((how) => showSpotLabel(
+      how === 'sent'
+        ? `Anomalie gemeldet: ${stem}`
+        : `Meldedienst nicht erreichbar, als Download gespeichert: ${stem}`
+    ));
+  }
   // #1535: the patrol (P or ?patrol=1&cx=..&cz=..&r=..): the car drives loops around a centre and the checks list what is off.
   // #1551: its beams (start, Hin) go through teleport
   const patrolOptions = patrolParams(location.search, distances.load);
@@ -685,6 +754,10 @@ async function initApp() {
     else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
+    else if (event.code === 'KeyX') {   // #2419: the snapshot needs the canvas of this frame's render, taken in the loop
+      anomalyPending = true;
+      return;
+    }
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
       return;
@@ -1036,6 +1109,8 @@ async function initApp() {
         derivedCount: built.derivedCount,
         gwrMatchRate: matchRate(),
         roofKinds: roofKinds(),
+        roofShapes: roofShapes(),
+        roofMeshGap: roofMeshGap(),
         roofMeshes: [...new Set([...buildingGroups()].flatMap((group) => group.children.filter((mesh) => /Roof$/.test(mesh.name)).map((mesh) => mesh.name)))],
         time: look.time,
         wet: look.wet,
@@ -1101,6 +1176,19 @@ async function initApp() {
     }
     return kinds;
   }
+  // #1661: how many baked roof meshes (rm) each roof name drew over the loaded tiles, and the largest |roofBase - wallTop| among them
+  function roofShapes() {
+    const shapes = {};
+    for (const group of buildingGroups()) {
+      for (const [shape, n] of Object.entries(group.userData.roofShapes)) shapes[shape] = (shapes[shape] ?? 0) + n;
+    }
+    return shapes;
+  }
+  function roofMeshGap() {
+    let gap = 0;
+    for (const group of buildingGroups()) gap = Math.max(gap, group.userData.roofMeshGap ?? 0);
+    return gap;
+  }
 
   setStatus('Erstes Bild …');
   await renderer.compileAsync(scene, camera);
@@ -1155,6 +1243,10 @@ async function initApp() {
     for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
     renderPipeline.render();
     renderedFrames++;
+    if (anomalyPending) {   // #2419: X was pressed -- the canvas of this very render is the report's snapshot
+      anomalyPending = false;
+      fileAnomaly();
+    }
 
     if (!warmedUp) {
       warmedUp = true;

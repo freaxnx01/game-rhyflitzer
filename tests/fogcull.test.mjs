@@ -1,7 +1,7 @@
 // #2200 (fps on the Tab A8): what lies wholly in the fog is not drawn -- the reach of a fog and the depth test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fogReach, sphereBeyond } from '../fogcull.js';
+import { fogReach, sphereBeyond, fogPass } from '../fogcull.js';
 
 test('fogReach_LinearFog_IsItsFar', () => {
   assert.equal(fogReach({ isFog: true, near: 192, far: 840 }), 840);
@@ -38,4 +38,22 @@ test('sphereBeyond_BehindTheCamera_False', () => {
 
 test('sphereBeyond_AWholeMapMesh_False', () => {
   assert.equal(sphereBeyond(CAM, FWD, [0, 0, -3000], 6000, 840), false);
+});
+
+// #2200: the timer's pass gives back what came out of the fog every 0.2 s; the sweep over the whole scene that hides
+// anew is the expensive half and runs only when its own, slower clock ran out -- or at once after a jump or a turn
+test('fogPass_ClocksRunningAndCameraStill_None', () => {
+  assert.equal(fogPass({ t: 0.1, sweepT: 0.4, moved: false }), 'none');
+});
+
+test('fogPass_PassClockOutSweepClockRunning_RestoreOnly', () => {
+  assert.equal(fogPass({ t: 0, sweepT: 0.4, moved: false }), 'restore');
+});
+
+test('fogPass_BothClocksOut_Full', () => {
+  assert.equal(fogPass({ t: -0.01, sweepT: 0, moved: false }), 'full');
+});
+
+test('fogPass_CameraJumpedOrTurned_FullWhateverTheClocks', () => {
+  assert.equal(fogPass({ t: 0.1, sweepT: 0.5, moved: true }), 'full');
 });

@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -36,6 +37,8 @@ inside_repo = scene_videos.inside_repo
 DEFAULT_OUT_DIR = scene_videos.DEFAULT_OUT_DIR / "attract"
 REELS_MANIFEST = ROOT / "marketing" / "youtube" / "attract-reels.json"
 FORMATS = ("film", "reels", "both")
+LANGS = ("de", "en")
+LOCALES = {"de": "de-CH", "en": "en-US"}   # context locale per --lang; de with an unknown region falls back to de-CH (i18n rule)
 FILM_SIZE_DEFAULT = (1920, 1080)
 REEL_SIZE_DEFAULT = (1080, 1920)
 
@@ -53,9 +56,61 @@ FADE = _attract_timing("fadeOut")   # 0.6 s fade to/from black at each scene's e
 DIP = _attract_timing("minDip")     # 0.5 s of black between scenes
 
 
-def out_names(scene_id: str, day: datetime.date) -> tuple[str, str]:
-    """(film name, this scene's reel name), both stamped by day (A15)."""
-    return f"rhyflitzer-intro-film-{day:%Y%m%d}.mp4", f"rhyflitzer-intro-{scene_id}-reel-{day:%Y%m%d}.mp4"
+def out_names(scene_id: str, day: datetime.date, lang: str = "de") -> tuple[str, str]:
+    """(film name, this scene's reel name), both stamped by language and day (A15)."""
+    return f"rhyflitzer-intro-film-{lang}-{day:%Y%m%d}.mp4", f"rhyflitzer-intro-{scene_id}-reel-{lang}-{day:%Y%m%d}.mp4"
+
+
+def lang_init_script(lang: str) -> str:
+    """Runs before the game's scripts: i18n.js reads this key first, so the in-game text (bus display, signs) is in lang."""
+    return f"try {{ localStorage.setItem('gg-lang', {json.dumps(lang)}); }} catch (e) {{}}"
+
+
+def scene_is_mono(scene: dict) -> bool:
+    """The tour switches body.mono on for its 1952 scene (game.js); that look is a CSS filter plus the #oldphoto overlay,
+    neither of which survives a canvas grab, so these scenes get the same look from ffmpeg."""
+    return scene["layer"] == "1952"
+
+
+# index.html's `#oldphoto` vignette: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.35) 100%), the
+# ellipse reaching the farthest corner, so the normalised radius is hypot(nx, ny) / sqrt(2).
+_VIGNETTE_EXPR = "255*(1-0.35*clip((hypot((X+0.5-W/2)/(W/2),(Y+0.5-H/2)/(H/2))/sqrt(2)-0.55)/0.45,0,1))"
+
+
+def vignette_mask_cmd(size: tuple[int, int], out: Path) -> list[str]:
+    """One-frame PNG: the vignette as a multiply mask (255 = untouched, darker towards the corners)."""
+    w, h = size
+    return ["ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=black:s={w}x{h}:r=1,format=gbrp,"
+            f"geq=r='{_VIGNETTE_EXPR}':g='{_VIGNETTE_EXPR}':b='{_VIGNETTE_EXPR}'", "-frames:v", "1", str(out)]
+
+
+def mono_filter() -> str:
+    """filter_complex for a 1952 scene: input 0 = the captured frames, input 1 = the vignette mask (looped).
+    body.mono #gl{filter:grayscale(1) contrast(1.05)}, then #oldphoto: vignette (multiply) and a faint static grain
+    (an approximation of its 8 % feTurbulence tile: fixed noise pattern, same strength class)."""
+    return ("[0:v]format=yuv444p,hue=s=0,eq=contrast=1.05,format=gbrp[g];"
+            "[g][1:v]blend=all_mode=multiply:shortest=1,noise=alls=4:allf=u,format=yuv420p[outv]")
+
+
+def scene_ffmpeg_cmd(out: str, fps: int, crf: int, preset: str, mask: Path | None) -> list[str]:
+    """campath_video.ffmpeg_cmd, plus the mono look when a vignette mask is given."""
+    if mask is None:
+        return campath_video.ffmpeg_cmd(out, fps, crf, preset)
+    return ["ffmpeg", "-y", "-f", "image2pipe", "-framerate", str(fps), "-c:v", "png", "-i", "-",
+            "-loop", "1", "-framerate", str(fps), "-i", str(mask),
+            "-filter_complex", mono_filter(), "-map", "[outv]",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(crf), "-preset", preset, "-movflags", "+faststart", out]
+
+
+def ensure_mask(masks: dict, size: tuple[int, int], tmp_dir: Path) -> Path:
+    """The vignette mask for this canvas size, made once."""
+    if size not in masks:
+        path = tmp_dir / f"vignette-{size[0]}x{size[1]}.png"
+        result = subprocess.run(vignette_mask_cmd(size, path), capture_output=True)
+        if result.returncode != 0:
+            raise RuntimeError(f"ffmpeg could not make the vignette mask: {result.stderr.decode(errors='replace')[-300:]}")
+        masks[size] = path
+    return masks[size]
 
 
 def film_filter(n: int, durations: list[float], fade: float, dip: float, size: tuple[int, int] = FILM_SIZE_DEFAULT, fps: int = 60) -> str:
@@ -90,6 +145,7 @@ def parse_args(argv):
     ap = argparse.ArgumentParser(description="Render the Intro attract-tour scenes as a film and per-scene reels (#2460).")
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR,
                     help=f"where the videos go, outside the repo (default {DEFAULT_OUT_DIR})")
+    ap.add_argument("--lang", choices=LANGS, default="de", help="in-game language: context locale and the game's gg-lang (default de)")
     ap.add_argument("--only", action="append", default=None, metavar="ID", help="render just this scene (repeatable)")
     ap.add_argument("--format", choices=FORMATS, default="both", help="film, reels, or both (default both)")
     ap.add_argument("--fps", type=int, default=60, help="frames per second (default 60)")
@@ -169,7 +225,7 @@ def capture_scene(page, fps: int, ffmpeg, scene_id: str) -> int:
             print(f"  {scene_id}: frame {frames}, {rate:.2f} frames/s", flush=True)
 
 
-def render_scene(page, scene: dict, fps: int, warmup: float, out: Path, crf: int, preset: str) -> int:
+def render_scene(page, scene: dict, fps: int, warmup: float, out: Path, crf: int, preset: str, mask: Path | None = None) -> int:
     """One scene's clip, warming up a non-modern layer first (A11) so its first captured frame shows no pop-in.
     Returns the frame count; raises RuntimeError naming the scene on a skipped/failed/stuck placement or a dead ffmpeg."""
     if scene["layer"] != "modern":
@@ -180,7 +236,7 @@ def render_scene(page, scene: dict, fps: int, warmup: float, out: Path, crf: int
     status = goto_scene(page, scene["id"], fps)
     if status != "play":
         raise RuntimeError(f"{scene['id']}: did not reach play ({status})")
-    ffmpeg = subprocess.Popen(campath_video.ffmpeg_cmd(str(out), fps, crf, preset), stdin=subprocess.PIPE)
+    ffmpeg = subprocess.Popen(scene_ffmpeg_cmd(str(out), fps, crf, preset, mask), stdin=subprocess.PIPE)
     try:
         frames = capture_scene(page, fps, ffmpeg, scene["id"])
         ffmpeg.stdin.close()
@@ -209,7 +265,11 @@ def assemble_film(parts: list[Path], durations: list[float], out: Path, size: tu
     return 0
 
 
-def render_film(page, scenes: list[dict], args, out_dir: Path) -> int:
+def mask_for(scene: dict, masks: dict, size: tuple[int, int], tmp_dir: Path) -> Path | None:
+    return ensure_mask(masks, size, tmp_dir) if scene_is_mono(scene) else None
+
+
+def render_film(page, scenes: list[dict], args, out_dir: Path, masks: dict, tmp_dir: Path) -> int:
     """Each scene captured at crf 12/veryfast into out_dir/parts/, then concatenated once at the final crf/slow (A14)."""
     page.set_viewport_size({"width": args.film_size[0], "height": args.film_size[1]})
     discard_ticks(page, 2 / args.fps, args.fps)   # A13: let the resized canvas settle before the first real frame
@@ -220,24 +280,26 @@ def render_film(page, scenes: list[dict], args, out_dir: Path) -> int:
     durations: list[float] = []
     for scene in scenes:
         part = parts_dir / f"{scene['id']}.mp4"
-        frames = render_scene(page, scene, args.fps, args.warmup, part, crf=12, preset="veryfast")
+        frames = render_scene(page, scene, args.fps, args.warmup, part, crf=12, preset="veryfast",
+                              mask=mask_for(scene, masks, args.film_size, tmp_dir))
         parts.append(part)
         durations.append(frames / args.fps)
-    film_name, _ = out_names(scenes[0]["id"], datetime.date.today())
+    film_name, _ = out_names(scenes[0]["id"], datetime.date.today(), args.lang)
     code = assemble_film(parts, durations, out_dir / film_name, args.film_size, args.crf, args.fps)
     if code == 0 and not args.keep_parts:
         shutil.rmtree(parts_dir, ignore_errors=True)
     return code
 
 
-def render_reels(page, scenes: list[dict], framing: dict[str, dict], args, out_dir: Path) -> int:
+def render_reels(page, scenes: list[dict], framing: dict[str, dict], args, out_dir: Path, masks: dict, tmp_dir: Path) -> int:
     page.set_viewport_size({"width": args.reel_size[0], "height": args.reel_size[1]})
     discard_ticks(page, 2 / args.fps, args.fps)   # A13: let the resized canvas settle
     day = datetime.date.today()
     for scene in scenes:
         page.evaluate("(opts) => window.__mm.attractCapture(opts)", framing[scene["id"]])
-        _, reel_name = out_names(scene["id"], day)
-        render_scene(page, scene, args.fps, args.warmup, out_dir / reel_name, crf=args.crf, preset="slow")
+        _, reel_name = out_names(scene["id"], day, args.lang)
+        render_scene(page, scene, args.fps, args.warmup, out_dir / reel_name, crf=args.crf, preset="slow",
+                     mask=mask_for(scene, masks, args.reel_size, tmp_dir))
     return 0
 
 
@@ -255,7 +317,8 @@ def run(args) -> int:
             browser = gpu_browser.connect(p.chromium, endpoint, os.environ)
             try:
                 width, height = args.film_size
-                context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1, locale="en-US")
+                context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1, locale=LOCALES[args.lang])
+                context.add_init_script(lang_init_script(args.lang))
                 hermetic_api.route_gallery(context)
                 page = context.new_page()
                 errors: list[str] = []
@@ -271,18 +334,21 @@ def run(args) -> int:
                 framing, missing = load_reel_manifest(args.reels_manifest, [s["id"] for s in all_scenes])
                 for scene_id in missing:
                     print(f"warning: {scene_id} has no entry in {args.reels_manifest}; using the default framing", file=sys.stderr)
+                masks: dict = {}
+                tmp_dir = Path(tempfile.mkdtemp(prefix="attract-video-"))
                 try:
                     if args.format in ("film", "both"):
-                        code = render_film(page, scenes, args, out_dir)
+                        code = render_film(page, scenes, args, out_dir, masks, tmp_dir)
                         if code != 0:
                             return code
                     if args.format in ("reels", "both"):
-                        code = render_reels(page, scenes, framing, args, out_dir)
+                        code = render_reels(page, scenes, framing, args, out_dir, masks, tmp_dir)
                         if code != 0:
                             return code
                 except RuntimeError as e:
                     return campath_video.fail(str(e))
                 finally:
+                    shutil.rmtree(tmp_dir, ignore_errors=True)
                     try:
                         page.evaluate("() => { window.__mm.attractCapture(null); window.__mm.stepped(false); }")
                     except Exception:

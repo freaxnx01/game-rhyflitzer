@@ -20,7 +20,7 @@ const speeds = (k) => [kmh5(PLANE[k]), kmh5(JET[k])];
 const FLY = [
   { id: 'venomhud', title: 'pediaHudTitle', fig: true, paras: () => [['pediaHud1'], ['pediaHud2']] },
   { id: 'takeoff', title: 'pediaTakeoffTitle', paras: () => [['pediaTakeoff1', ...speeds('vRotate')], ['pediaTakeoff2'], ['pediaTakeoff3', PLANE.crashSink, JET.crashSink], ['pediaTakeoff4']] },
-  { id: 'stunts', title: 'pediaStuntsTitle', paras: (num) => [['pediaStunts1', num(PLANE.loopHoldS), ...speeds('vLoop')], ['pediaStunts2', ...speeds('vRoll')], ['pediaStunts3']] },
+  { id: 'stunts', title: 'pediaStuntsTitle', paras: (num) => [['pediaStunts1', num(PLANE.loopHoldS), ...speeds('vLoop')], ['pediaStunts2', ...speeds('vRoll')], ['pediaStunts3'], ['pediaStunts4']] },
   { id: 'stall', title: 'pediaStallTitle', paras: () => [['pediaStall1', ...speeds('vStall')], ['pediaStall2']] },
   { id: 'gauges', title: 'pediaGaugesTitle', paras: () => [['pediaGauges1'], ['pediaGauges2', GAUGE.vMax, JET_GAUGE.vMax], ['pediaGauges3', GAUGE.altPerTurn], ['pediaGauges4'], ['pediaGauges5']] },
   { id: 'boost', title: 'pediaBoostTitle', paras: () => [['pediaBoost1', Math.round((PLANE_NITRO.thrustMul - 1) * 100)], ['pediaBoost2', Math.round(1 / NITRO.drain), Math.round(1 / NITRO.refill)], ['pediaBoost3', Math.round(NITRO.knockBonus * 100), Math.round(NITRO.rearm * 100)]] },

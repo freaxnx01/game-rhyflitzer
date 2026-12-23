@@ -10,7 +10,16 @@ export function altitudeAsl(y, base) {
   return Math.round(y + base) || 0;   // folds -0 to 0
 }
 
+// #2200: the HUD shows the altitude every frame, and a new Intl.NumberFormat costs far more than a format -- one per locale
+const FORMATS = new Map();
+export function altitudeFormat(lang, navLang) {
+  const locale = numberLocale(lang, navLang);
+  let f = FORMATS.get(locale);
+  if (!f) { f = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }); FORMATS.set(locale, f); }
+  return f;
+}
+
 // the number only, grouped by the OS region like formatMetres (#1337); the unit word comes from strings.js
 export function formatAltitude(m, lang, navLang) {
-  return new Intl.NumberFormat(numberLocale(lang, navLang), { maximumFractionDigits: 0 }).format(m);
+  return altitudeFormat(lang, navLang).format(m);
 }

@@ -8,7 +8,9 @@ import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, bu
 import { edgeGaps, gapStats, gridSegments, stiltSegments, gapLine } from './groundgap.js';
 import { splitTiles, createTopologyKeeper } from './tiles.js';
 import { WIRE, isWireKey, createWireView } from './wireframe.js';   // #2438
-import { fogReach, sphereBeyond } from './fogcull.js';
+import { fogReach, sphereBeyond, fogPass } from './fogcull.js';
+import { setText, setHtml, setHidden } from './domwrite.js';
+import { freezeStatic, freezeContainers, matrixWalk } from './staticfreeze.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
 import { FUTURE_TOUR, tourFor, tourDone, tourAwaitsRide, tourLegHint, tourHintSeconds, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone; #1751: tourLegHint; #2109: tourHintSeconds; #2112: tourAwaitsRide
@@ -129,7 +131,9 @@ import { pediaEntries, pediaStart, HUD_MARKS, HUD_FIG, HUD_SAMPLE, markPos } fro
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
 import { pickProfile, profileSettings, pixelOverride, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
-import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';   // #2200: the world's data files, all requested at once
+import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';
+import { cachedFetch, fillCache, dataCacheOn } from './datacache.js';   // #2163: the data files from the device on a second visit
+import { DATA_HASHES } from './datahash.js';   // #2200: the world's data files, all requested at once
 import { thinList, keepAt, THIN_SALT } from './thin.js';   // #2203: deterministic position-hash thinning for the light profile
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
@@ -138,7 +142,7 @@ import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySour
 import { photoFileName, canPhoto } from './photo.js';
 import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
-import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractOrder, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround } from './attract.js';   // #2071: the attract tour behind the main menu
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractOrder, attractStep, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround, takeoverFor, takeoverPhase, speedAt, tapStep } from './attract.js';   // #2071: the attract tour behind the main menu; #2499: the Intro take-over's rules
 import { ATTRACT_STILLS, stillsShown, stillAdvance, stillsHandover } from './attractstills.js';   // #2071: the game stills while the world is built
 import { parseScript, resolvePlaces, newRun, studioNext, studioKeyAction } from './studio.js';   // #2074: the video studio's script player
 import { buildTargets } from './testhub-targets.js';
@@ -297,7 +301,13 @@ const GFX = (() => {
   const set = profileSettings(pick.profile), px = pixelOverride(location.search);
   return { ...pick, ...set, pixelRatio: px ?? set.pixelRatio, armed: true, tabToken };
 })();
-startEarly(earlyUrls({ search: location.search, profile: GFX.profile }));   // #2200: the world file, the terrain and the bakes load side by side while the map stage runs, not one after the other
+// #2163: a returning player's copy of the data files (IndexedDB), checked against datahash.js; filled once the world is complete
+const DATA_CACHE = (() => {
+  const on = dataCacheOn({ search: location.search, blocked: !!window.__noDataCache }), log = { hits: [], misses: [] };
+  const fetchFn = (u, o) => fetch(u, o);
+  return { on, log, stored: [], filled: false, started: false, fetch: on ? cachedFetch({ hashes: DATA_HASHES, get: idbGet, fetchFn, log }) : fetchFn };
+})();
+startEarly(earlyUrls({ search: location.search, profile: GFX.profile }), DATA_CACHE.fetch);   // #2200: the world file, the terrain and the bakes load side by side while the map stage runs, not one after the other
 await loadStage('map');
 
 // ---------- helpers ----------
@@ -998,7 +1008,8 @@ function waterPolys() {
   }
 }
 // #2111: only the Hochrhein world with a tour has the crossings; never the 1952 strips (fieldMeshes' second caller)
-const FIELD_BANDS = L && !REGION.generated && tourFor(REGION) ? RHINE_CROSSINGS.flatMap((c) => crossingFieldBands(c)) : [];
+const REGION_CROSSINGS = L && tourFor(REGION) ? RHINE_CROSSINGS : [];   // #2550: the crossings are Hochrhein coordinates -- in another region the same numbers lie in its woods
+const FIELD_BANDS = REGION_CROSSINGS.flatMap((c) => crossingFieldBands(c));
 // #2111: one parcel's triangles ([[x, y, z] x 3]) as a drawable geometry -- the attributes are the same as before the split
 // (#2200: only a parcel a crossing band touches still goes this way; the rest take fieldArrays, bit-identical)
 function fieldGeo(tris, cx, cz, dir, base) {
@@ -1948,12 +1959,12 @@ function futureCableCar() {
 const CROSS = { solids: [], signs: [] };   // #1686: the parapet colliders of both crossings, a slice of FUTURE.solids; #1740: crossing B's no-car signs
 // #1686: a tree this close to a planned crossing would be cleared for it, so it belongs to today only -- it goes into
 // PRESENT_TREES instead of the world's tree lists and is hidden while the future state is on
-const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => !!L && RHINE_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
+const crossingNear = (x, z, pad = CROSSING_CFG.treeClear) => REGION_CROSSINGS.some((c) => crossingCorridor(c, x, z, pad));
 // the trees the two crossings clear: their own meshes and colliders, shown exactly when the future state is off
 const PRESENT_TREES = { group: new THREE.Group(), bills: [], solids: [] };
 // #1754: and a building whose footprint the lane touches goes the same way -- #1738 put a 33 x 26 m building straight
 // across crossing B's approach, which walled the new road off: the car could not reach the deck at all
-const crossingClears = (b) => !!L && !!b.rect && RHINE_CROSSINGS.some((c) => crossingClearsRect(c, b.rect));
+const crossingClears = (b) => !!b.rect && REGION_CROSSINGS.some((c) => crossingClearsRect(c, b.rect));
 // a forest tree just outside treeClear still stands: inside the lane itself its trunk lets the car through, as a pontoon's does
 const inCrossingCorridor = (x, z) => FUTURE.on && crossingNear(x, z, 2);
 function futureCrossings() {
@@ -2688,6 +2699,10 @@ function freeCpuCopy(m) {
 // geometry's. Built before the first upload, while normal/uv/colour are still on the CPU; the role mesh's copies are then
 // dropped at once, as its upload would have.
 const TILE_SIZE = 512, TILE_MIN = 50000, NEVER_DRAWN = new THREE.Sphere(new THREE.Vector3(0, -1e7, 0), 0), TILE_STATS = { roles: 0, tiles: 0 };
+// #2200: light composes the matrices of what never moves once (staticfreeze.js) -- at the Sisslerfeld ~5 400 of the ~7 700
+// objects three.js recomposed every frame are forest and ground tiles. FREEZE_STATS.frozen: how many are frozen
+const FREEZE_STATS = { frozen: 0 };
+function freezeLight(roots) { if (GFX.freeze) FREEZE_STATS.frozen += freezeStatic(roots); }
 const TOPOLOGY = createTopologyKeeper(TILE_SIZE);   // #2438: brings the tiles' dropped index arrays back while the wireframe view is on
 function tileRoleMesh(m) {
   const g = m.geometry, others = Object.entries(g.attributes).filter(([name]) => name !== 'position'), attrs = {}, tiles = [];
@@ -2703,7 +2718,7 @@ function tileRoleMesh(m) {
     m.add(tile); TILE_STATS.tiles++;
   }
   TOPOLOGY.add(g, tiles);
-  m.boundingSphere = NEVER_DRAWN; TILE_STATS.roles++;
+  m.boundingSphere = NEVER_DRAWN; TILE_STATS.roles++; freezeLight([m]);   // the role mesh and its tiles never move
   for (const [, a] of others) a.array = null;
 }
 // #1065: a role is drawn indexed when that is smaller (terrain and junction discs share ~5 corners per vertex), with
@@ -3731,6 +3746,9 @@ ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA
 // ground, road and water roles are global and never in stage 2, so the direct MESH.x accesses to them need no twin.
 const MESH2 = {}; ERA.mesh2 = {}; ERA.pastMesh2 = {}; FUTURE.mesh2 = {}; PRESENT.mesh2 = {}; CLEARED.mesh2 = {};
 const MESH_SETS = [[parts, MESH, MESH2, scene], [partsModern, ERA.mesh, ERA.mesh2, ERA.group], [partsPast, ERA.pastMesh, ERA.pastMesh2, ERA.past], [partsFuture, FUTURE.mesh, FUTURE.mesh2, FUTURE.group], [partsPresent, PRESENT.mesh, PRESENT.mesh2, PRESENT.group], [partsCleared, CLEARED.mesh, CLEARED.mesh2, CLEARED.group]];
+// #2200: the scene and the time layers' groups never move; recomposed every frame, each would force a matrix update on all
+// it holds and undo every freeze below it (staticfreeze.js). What they hold keeps updating itself.
+if (GFX.freeze) freezeContainers([scene, ...new Set(MESH_SETS.map(([, , , parent]) => parent))]);
 // #2200: a stage-2 role is merged in chunks -- every slice merges and compacts what it built (chunkStage2), the last one
 // only joins those few compact pieces (mergeStage2Role), so finishing no longer stalls a frame on thousands of small
 // parts. The same mesh as mergeRole over the whole list: the indexed choice is made on the same totals, a chunk is
@@ -3920,11 +3938,18 @@ const treeBill = new THREE.Mesh(mergeGeometries(treeGeos, false)); treeBill.user
 // built from the same draws in the same order (so today's woods look exactly as before), shown only while the future is off
 const treeJitter = window.__TREES.map(() => [rnd(), rnd()]);
 const treePick = (want) => { const list = [], jit = []; window.__TREES.forEach((t, i) => { if (!!t[5] === want) { list.push(t); jit.push(treeJitter[i]); } }); return [list, TREE_GEO.single, jit]; };
-const TREE_SOLID = speciesMeshes(...treePick(false), true); scene.add(...TREE_SOLID);
+const TREE_SOLID = speciesMeshes(...treePick(false), true); scene.add(...TREE_SOLID); freezeLight([treeBill, ...TREE_SOLID]);
 if (presentGeos.length) { const m = new THREE.Mesh(mergeGeometries(presentGeos, false)); m.userData.role = 'tree'; PRESENT_TREES.bills.push(m); PRESENT_TREES.group.add(m); }
 for (const im of speciesMeshes(...treePick(true), true)) { PRESENT_TREES.solids.push(im); PRESENT_TREES.group.add(im); }
 // #13: forest trees per 512 m tile -- one InstancedMesh per tile, species and part, so three.js culls whole tiles; 14..28 triangles per tree, no shadows
 const FOREST_MESHES = [];
+// #2200: light bundles a forest tile's meshes in one frozen group (staticfreeze.js), so three.js walks one object a frame
+// instead of a dozen, and skips the whole tile once it is culled; full adds them to the scene as before. Returns the group or null.
+function forestTileGroup(bill, coarse) {
+  if (!GFX.freeze) { scene.add(bill, ...coarse); return null; }
+  const group = new THREE.Group(); group.userData.lightTile = true; group.add(bill, ...coarse); scene.add(group); freezeLight([group]);
+  return group;
+}
 { const tiles = new Map(); for (const t of window.__FOREST) { t[3] = lidGround(t[0], t[1]); const k = tileKey(t[0], t[1], FOREST_BUDGET.tile); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(t); }
   const fbill = mergeGeometries([0, Math.PI / 2].map(r => { const g = new THREE.PlaneGeometry(0.9, 1); g.translate(0, 0.5, 0); g.rotateY(r); return g; }), false); colorize(fbill, col('#ffffff'));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), frnd = rng(31);
@@ -3949,16 +3974,16 @@ const FOREST_MESHES = [];
       bill.computeBoundingSphere();
       const coarse = speciesMeshes(list, TREE_GEO.forest, jitter, false);
       if (cleared) { PRESENT_TREES.bills.push(bill); PRESENT_TREES.solids.push(...coarse); PRESENT_TREES.group.add(bill, ...coarse); continue; }
-      scene.add(bill); scene.add(...coarse);
+      const group = forestTileGroup(bill, coarse);
       let cx = 0, cz = 0; for (const t of list) { cx += t[0]; cz += t[1]; } cx /= list.length; cz /= list.length;
-      FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter });   // #734: fine is built when the tile first comes within LOD.fineIn
+      FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter, group });   // #734: fine is built when the tile first comes within LOD.fineIn
     }
   }
   if (window.__mm.counts.forest) window.__mm.counts.forest.tiles = tiles.size;
 }
-scene.add(PRESENT_TREES.group);   // #1686: shown exactly while the future state is off (setFuture)
+scene.add(PRESENT_TREES.group); freezeLight([PRESENT_TREES.group]);   // #1686: shown exactly while the future state is off (setFuture)
 // #734: the fine tier of one tile, built once, added hidden (stepTreeLod shows it)
-function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; scene.add(...fine); return fine; }
+function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; if (f.group) { f.group.add(...fine); freezeLight([f.group]); } else scene.add(...fine); return fine; }
 const TREES_ON = { solid: false, bill: false };
 // #734/#2203: per frame, each tile shows the tier for its distance to the camera (lodTier's hysteresis keeps a tile
 // from flickering). The early return only skips the solid cone tiers: the light profile's treeCull also hides a
@@ -3970,6 +3995,7 @@ function stepTreeLod() {
     f.tier = tier; if (tier === 'fine' && !f.fine && TREES_ON.solid) f.fine = fineTile(f);
     for (const im of f.coarse) im.visible = TREES_ON.solid && tier === 'coarse'; for (const im of f.fine || []) im.visible = TREES_ON.solid && tier === 'fine';
     f.bill.visible = TREES_ON.bill && tier !== 'gone';
+    if (f.group) f.group.visible = tier !== 'gone';   // #2200: light skips a culled tile's meshes in one step
   }
 }
 window.__mm.treeLod = () => { const r = { fineTiles: 0, coarseTiles: 0, goneTiles: 0, fineTrees: 0, coarseTrees: 0, goneTrees: 0, visibleSolid: 0 }; for (const f of FOREST_MESHES) { r[f.tier + 'Tiles']++; r[f.tier + 'Trees'] += f.list.length; if (f.coarse[0].visible || (f.fine && f.fine[0].visible)) r.visibleSolid++; } return r; };
@@ -5217,7 +5243,7 @@ const CAB_CAP_MAT = CAB_WALL_MAT.clone(); CAB_CAP_MAT.map = CAB_WALL_MAT.map.clo
 const CAB = new THREE.Mesh(new THREE.BoxGeometry(2 * LIFT.hd - 0.2, 7, 2 * LIFT.hw - 0.2), CAB_FACE_SCROLLS.map(scrolls => scrolls ? CAB_WALL_MAT : CAB_CAP_MAT));
 CAB.visible = false; CAB.rotation.y = -LIFT.th; scene.add(CAB); ROOM.cab = CAB; for (const m of [CAB_WALL_MAT, CAB_CAP_MAT]) { m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.repeat.set(4, 2); }
 const levelFloorY = () => WV.levels.isSurface() ? (HIDE && HIDE.floor) : levelY(WV.levels.id);
-function liftIndicator(text) { const el = $('liftfloor'); el.hidden = text === null; if (text !== null) el.textContent = text; }
+function liftIndicator(text) { const el = $('liftfloor'); setHidden(el, text === null); if (text !== null) setText(el, text); }
 function stepLift(dt) {
   if (!HIDE) return;
   stepSpokes();
@@ -6271,7 +6297,7 @@ window.__mm.hints = () => ({ on: HINTS_S.on, store: HINTS_S.store, play: HINTS_S
 window.__mm.hintsStep = (secs, extra = {}) => { if (extra.cruiseS) HINT_CARD.sess = { ...HINT_CARD.sess, cruiseS: HINT_CARD.sess.cruiseS + extra.cruiseS }; stepHints(secs); return window.__mm.hints(); };
 window.__mm.hintsSeen = (ids) => { if (!HINTS_S.store) return; for (const id of ids) HINTS_S.store[id] = { shown: 1, seen: true }; saveHintStore(); };
 // #887: the Verein's plate rides with the walker on the deck -- gone while paused or behind the overlay, like the rest of the HUD
-function stepVereinPlate() { $('vereinplate').hidden = !platOnDeck() || PAUSE.on || !$('overlay').hidden; }
+function stepVereinPlate() { setHidden($('vereinplate'), !platOnDeck() || PAUSE.on || !$('overlay').hidden); }
 function stepEnter() {
   stepEnterGlow();   // #409: the E prompt at a ready entrance (on foot only; in the car E boards a parked depot vehicle, #553)
   stepVereinPlate();
@@ -6491,7 +6517,7 @@ function liftTowerEvent(ev) { if (ev.type === 'start') SFX.hum(2 * TOWER_LIFT.do
 const FREIGHT_PAD = { open: false, btns: [] };
 function relabelFreightPad() { for (const btn of FREIGHT_PAD.btns) btn.textContent = freightPadLabel(btn.dataset.stop, window.GG_LANG); $('freightpad').querySelector('.padtitle').textContent = tr('liftPadTitle'); }
 function setFreightPad(show) {
-  const opens = show && !FREIGHT_PAD.open; FREIGHT_PAD.open = show; $('freightpad').hidden = !show;
+  const opens = show && !FREIGHT_PAD.open; FREIGHT_PAD.open = show; setHidden($('freightpad'), !show);
   if (!show) return;
   if (opens) releaseFootLock();   // the buttons need the cursor back, as on the 6c pad
   freightPadView(LIFT_RIDE).forEach((b, i) => { FREIGHT_PAD.btns[i].disabled = b.disabled; FREIGHT_PAD.btns[i].classList.toggle('on', b.on); });
@@ -7032,6 +7058,7 @@ window.__mm.roleDigestKeys = (roles) => {
 };
 // #2338: the stage-2 state -- the flag, how many stage-2 role meshes there are, and the roles of those not wearing the
 // current look (material kind and shading against a fresh one of the style's)
+window.__mm.dataCache = () => ({ on: DATA_CACHE.on, hits: [...DATA_CACHE.log.hits], misses: [...DATA_CACHE.log.misses], stored: [...DATA_CACHE.stored], filled: DATA_CACHE.filled });   // #2163
 window.__mm.stage2 = () => {
   const all = MESH_SETS.flatMap(([, , set2]) => Object.values(set2));
   const unstyled = all.filter((m) => { const ref = STYLES[styleKey].mat(m.userData.role), ok = ref.type === m.material.type && !!ref.flatShading === !!m.material.flatShading; ref.dispose(); return !ok; });
@@ -7459,10 +7486,14 @@ function camTail() { CAM.prevView = camView;   /* #1106: the side view snaps on 
 }   // #101: the look follows the camera, not the car
 // #2200: light skips what lies wholly in its fog (fogcull.js) -- at the Sisseln Hauptstrasse ~500 of the Tab A8's ~770 draw
 // calls. A pass every 0.2 s, or at once after the camera jumped or turned; only meshes without children. It hides by moving a
-// mesh to its own three.js layer, which the camera does not render, so it never fights the visible flags the game sets
-const FOGCULL = { hidden: new Map(), t: 0, pos: new THREE.Vector3(Infinity, 0, 0), fwd: new THREE.Vector3(), reach: Infinity }, FOG_LAYER = 31;   // hidden: mesh -> its own layer mask
+// mesh to its own three.js layer, which the camera does not render, so it never fights the visible flags the game sets.
+// The timer's pass only gives back what came out of the fog; the sweep that hides anew (every visible mesh, ~5 ms a sweep
+// on the GPU browser, three times that on the Tab A8) waits for its own 0.6 s clock unless the camera jumped or turned (fogPass)
+const FOGCULL = { hidden: new Map(), t: 0, sweepT: 0, pos: new THREE.Vector3(Infinity, 0, 0), fwd: new THREE.Vector3(), reach: Infinity }, FOG_LAYER = 31;   // hidden: mesh -> its own layer mask
+const FOG_SWEEP_S = 0.6;
 const FC_C = new THREE.Vector3(), FC_F = new THREE.Vector3(), FC_CAM = [0, 0, 0], FC_FWD = [0, 0, 0], FC_S = [0, 0, 0];
-function fogCullable(o) { if (!(o.isMesh || o.isLine || o.isPoints) || !o.geometry || o.children.length) return false; const ms = Array.isArray(o.material) ? o.material : [o.material]; return ms.every((m) => m && m.fog !== false); }
+function fogCullable(o) { if (!(o.isMesh || o.isLine || o.isPoints) || !o.geometry || o.children.length) return false; const m = o.material; if (!Array.isArray(m)) return fogged(m); for (const x of m) if (!fogged(x)) return false; return true; }   // no array or closure per mesh: it runs for every visible mesh in a sweep
+function fogged(m) { return !!m && m.fog !== false; }
 function wholeInFog(o) {
   const g = o.isInstancedMesh ? o : o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
   const s = g.boundingSphere; if (!s || !Number.isFinite(s.radius)) return false;
@@ -7471,15 +7502,25 @@ function wholeInFog(o) {
 }
 function stepFogCull(dt) {
   if (!GFX.fogCull) return;
-  camera.getWorldDirection(FC_F); FOGCULL.t -= dt;
-  if (FOGCULL.t > 0 && camera.position.distanceToSquared(FOGCULL.pos) < 900 && FC_F.dot(FOGCULL.fwd) > 0.985) return;
+  camera.getWorldDirection(FC_F); FOGCULL.t -= dt; FOGCULL.sweepT -= dt;
+  const pass = fogPass({ t: FOGCULL.t, sweepT: FOGCULL.sweepT, moved: camera.position.distanceToSquared(FOGCULL.pos) >= 900 || FC_F.dot(FOGCULL.fwd) <= 0.985 });
+  if (pass === 'none') return;
   FOGCULL.t = 0.2; FOGCULL.pos.copy(camera.position); FOGCULL.fwd.copy(FC_F); FOGCULL.reach = fogReach(WIRE_VIEW.on ? WIRE_VIEW.fog : scene.fog);
   FC_CAM[0] = camera.position.x; FC_CAM[1] = camera.position.y; FC_CAM[2] = camera.position.z; FC_FWD[0] = FC_F.x; FC_FWD[1] = FC_F.y; FC_FWD[2] = FC_F.z;
   for (const [o, mask] of FOGCULL.hidden) if (!o.parent || !wholeInFog(o)) { o.layers.mask = mask; FOGCULL.hidden.delete(o); }
-  scene.traverseVisible((o) => { if (!FOGCULL.hidden.has(o) && fogCullable(o) && wholeInFog(o)) { FOGCULL.hidden.set(o, o.layers.mask); o.layers.set(FOG_LAYER); } });
+  if (pass !== 'full') return;
+  FOGCULL.sweepT = FOG_SWEEP_S; fogSweep(scene);
+}
+// the meshes traverseVisible would reach, tested where fogCullable can say yes (only a mesh without children); a plain
+// recursion, no callback per object
+function fogSweep(o) {
+  if (!o.visible) return;
+  const ch = o.children;
+  for (let i = 0; i < ch.length; i++) fogSweep(ch[i]);
+  if (!ch.length && !FOGCULL.hidden.has(o) && fogCullable(o) && wholeInFog(o)) { FOGCULL.hidden.set(o, o.layers.mask); o.layers.set(FOG_LAYER); }
 }
 // everything back on its own layer and a pass on the next frame: a teleport (place) must not find the new spot still culled
-function fogCullReset() { for (const [o, mask] of FOGCULL.hidden) o.layers.mask = mask; FOGCULL.hidden.clear(); FOGCULL.t = 0; }
+function fogCullReset() { for (const [o, mask] of FOGCULL.hidden) o.layers.mask = mask; FOGCULL.hidden.clear(); FOGCULL.t = 0; FOGCULL.sweepT = 0; }
 // #7 turntable: orbit the standing car at the chase distance, car.visible whatever V / the eye views say, look target shifted so the car sits in the stage's centre
 function stepTurntable(dt) { CARSEL.spin = spinStep(CARSEL.spin, dt, { dir: CARSEL.dir, drag: CARSEL.drag }); CARSEL.drag = 0; const a = CARSEL.spin.angle, d = VEH.camera.chase.dist * 1.5, h = VEH.camera.chase.h * 0.75, s = stageAt(), cy = s.y + 0.8 * VEH.scale; car.visible = true; heli.visible = false; camPos.set(s.x + Math.cos(a) * d, s.y + h, s.z + Math.sin(a) * d); camera.position.copy(camPos); const r = $('csstage').getBoundingClientRect(), ox = (r.left + r.width / 2) / innerWidth * 2 - 1, oy = 1 - (r.top + r.height / 2) / innerHeight * 2; const [sx, sy] = lookShift(ox, oy, Math.hypot(d, h - 0.8 * VEH.scale), camera.fov, camera.aspect); camera.lookAt(s.x + Math.sin(a) * sx, cy + sy, s.z - Math.cos(a) * sx); }   // right vector of a camera at angle a looking at the car: (sin a, 0, -cos a)
 
@@ -9992,14 +10033,16 @@ function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLAN
 function boardPlane(kind = 'cub') {
   if (kind === 'venom' ? jetNear() : planeNear()) seatInPlane(kind);
 }
-function seatInPlane(kind) {
+function seatInPlane(kind) { seatInPlaneAt(kind); if (kind === 'venom') toast(tr('jetIn')); else toast(tr('planeIn')); }
+// #2499: the Intro take-over seats the plane the same way, but says nothing (A16: no new toast) and moves it off
+// the stand right after -- the take-over pose replaces planeToStand's state before the next frame draws.
+function seatInPlaneAt(kind) {
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
   if (FOOT.on) endFoot();
   if (kind === 'venom' && !PLANE.groups.venom) ERA.group.add(PLANE.groups.venom = buildVenomJet());   // #530: not there in 1952, like the display one
   PLANE.kind = kind; PLANE.group = PLANE.groups[kind]; PLANE.group.visible = true;
   stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; planeToStand();   // #1948: the plane's nitro is endless — no tank to fill
   if (R.state === 'racing' || R.state === 'armed') R.planed = true;
-  if (kind === 'venom') toast(tr('jetIn')); else toast(tr('planeIn'));
 }
 // R, J, the map, the beam, Start and Ctrl+Y end it here: back into the parked car, the plane back on its stand
 function endPlane() {
@@ -10362,7 +10405,7 @@ const pauseIds = () => { const ids = withoutRestartInNetRace(pauseButtonsFor(R.m
 function openPause() { if (PAUSE.on || !inRun()) return; PAUSE.on = true; setRadioPanel(false); if (document.pointerLockElement) document.exitPointerLock(); for (const k in keys) keys[k] = false; closeHelp(); closeJump(); $('pause').hidden = false; holdSound(true); for (const id of PAUSE_ALL) $(id).hidden = !pauseIds().includes(id); $(PAUSE_BUTTONS[0]).focus(); }
 function closePause() { if (!PAUSE.on) return; if (CARSEL.swap) restoreVehicleSwap(); /* every exit from the pause undoes an open vehicle change (#189) */ PAUSE.on = false; PAUSE.confirm = false; $('pause').hidden = true; $('abandon').hidden = true; document.activeElement?.blur(); holdSound(false); }   // blur: the next Space / Enter is a game key again
 function restartRace() { closePause(); if (R.mode === 'delivery') { startDelivery(); return; } startRace(R.mode, Math.random, COURSE.cur); }   // #107; #1117: a Restart keeps the course, only a new race takes the next one
-function resetMode() { if (ERA.on) toggleEra();   /* #1969: the main menu always returns to today, from a menu trip and from a hand-pressed Ctrl+Y alike */
+function resetMode() { if (ERA.on) toggleEra(); restoreTakenCar();   /* #1969: the main menu always returns to today, from a menu trip and from a hand-pressed Ctrl+Y alike */   /* #2499: and the car an Intro take-over lent the player goes back too, as the Ente's switch does */
   R.mode = START_MODE; R.left = 0; R.timeUp = false; SURP = { turbo: 0, moon: 0 }; startHuntRun(false, Math.random); startViewRun(); startTutorialRun(); setFuture(false); startTourRun(); }   // #582: every way out to the start screen also ends the future state; #551: back to the preselected mode: no Blitz clock, no boxes, no confetti, no surprise running; every way out to the start screen calls this; #508: no viewpoint run either; #534: no tutorial run either
 function toMainMenu() { endDelivery(); DEL.last = null;   /* #107 */ if (NET.session) netLeave();   /* #835: the main menu during a shared drive leaves the session first -- the others see the car go */ if (R.state === 'racing' || R.state === 'armed') trackModeEnd('abandoned'); closePause(); R.state = 'ready'; R.t = 0; resetMode(); clearNavi(); P.safe = [START.x, START.z, START.th]; resetCar(); $('result').hidden = true; renderModeLine(); renderOverlay(); $('overlay').hidden = false; focusStart(); RADIO.tick(); }   // the run is abandoned, never recorded; R.best untouched
 // A3 (user decision 2026-10-03): with the clock running, ask first; 'armed' goes straight back
@@ -10553,7 +10596,7 @@ const BORDER_SOURCES = [
   ['Blick', 'https://www.blick.ch/politik/das-steckt-hinter-dem-strich-auf-der-bruecke-deutschland-waechst-um-8-2-meter-auf-kosten-der-schweiz-id22143603.html'],
   ['swisstopo', 'https://www.swisstopo.admin.ch/de/einheitlicher-vertrag-soll-verlauf-und-unterhalt-der-staatsgrenze-mit-deutschland-regeln']];
 function borderPick(cx, cy) { BEAM.ndc.set(cx / innerWidth * 2 - 1, 1 - cy / innerHeight * 2); BEAM.ray.setFromCamera(BEAM.ndc, camera); BEAM.ray.far = 4000; return pickedBorder(BEAM.ray.intersectObjects(BORDER_LINES.map(b => b.pick), false), BORDER_LINES); }
-function borderOrBeam(cx, cy) { if (!beamAllowed()) return; const line = borderPick(cx, cy); if (line) openBorderInfo(line); else beamTo(cx, cy); }
+function borderOrBeam(cx, cy) { if (!beamAllowed() || performance.now() - BEAM.t < 500) return;   /* #2499: the take-over gesture's trailing dblclick lands on #gl once the menu hides -- the window that blocks the beam blocks the border dialog with it */ const line = borderPick(cx, cy); if (line) openBorderInfo(line); else beamTo(cx, cy); }
 function renderBorderInfo() {
   const row = (kind, color, colorKey, detail) => `<div class="bline${kind === BORDERINFO.line ? ' sel' : ''}" data-kind="${kind}"><i style="background:${color}"></i><em>${tr(colorKey)}</em><div>${tr(kind === 'new' ? 'borderNew' : 'borderOld')}${detail.map(k => `<small>${tr(k)}</small>`).join('')}</div></div>`;
   $('borderinfotitle').textContent = tr('borderTitle'); $('borderinfox').setAttribute('aria-label', tr('borderClose')); $('borderinfox').title = tr('borderClose');
@@ -11280,6 +11323,7 @@ function setGroundGrid(on) { GGRID.on = !!on; $('debuggrid').setAttribute('aria-
 $('debuggrid').setAttribute('aria-pressed', String(GGRID.on));
 $('debuggrid').addEventListener('click', e => { e.stopPropagation(); setGroundGrid(!GGRID.on); e.currentTarget.blur(); });
 window.__mm.tiles = () => ({ on: !!GFX.tiles, ...TILE_STATS });   // #2200
+window.__mm.frozen = () => ({ on: !!GFX.freeze, ...FREEZE_STATS, ...matrixWalk(scene) });   // #2200: objects whose matrices light composed once; how many of all one frame's matrix update visits
 window.__mm.fogCull = () => ({ on: !!GFX.fogCull, hidden: FOGCULL.hidden.size, reach: FOGCULL.reach });   // #2200
 window.__mm.groundGrid = () => ({ on: GGRID.on, shown: GGRID.posts.visible, stats: GGRID.stats, edges: GGRID.posts.visible ? GGRID.edges.length : 0, segments: GGRID.grid.visible ? GGRID.grid.geometry.attributes.position.count / 2 : 0 });
 window.__mm.setGroundGrid = setGroundGrid;
@@ -11339,12 +11383,12 @@ function applyDial(dial) {
   const texts = $('speedolabels').children;
   dialLabels(dial).forEach((t, i) => { texts[i].textContent = t; });
 }
-function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(WV.roadSegmentsNear(P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); const dial = hudDial(); applyDial(dial); $('needle').setAttribute('transform', `rotate(${needleAngle(kmh, dial)} 150 150)`); $('gearn').textContent = gearLabel(kmh, P.vx * Math.cos(P.th) + P.vz * Math.sin(P.th), VEH.sound.gears);   /* R while rolling backwards */ showDamage(); showAltitude(); stepPlanePlate(); drawJetHud(jetHudCtx, innerWidth, innerHeight, jetHudState());   // #2133: the Venom's green cockpit HUD, after the cells (whose doubling it replaces) are in place
- if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
-  if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(R.target.dist ?? Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
+function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; setText($('maphead'), headingText(bearing(), tr('compassEast'))); setText($('trip'), P.trip.toFixed(P.trip < 100 ? 1 : 0)); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; setText($('watername'), HUD.water); HUD.road = roadNameAt(WV.roadSegmentsNear(P.x, P.z, 1), P.x, P.z); setText($('roadname'), HUD.road); setText($('autoline'), AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''); { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); setText($('prompt'), pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''); } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); { const shown = Math.round(kmh); setText($('kmh'), shown); setText($('kmhplate'), shown); } const dial = hudDial(); applyDial(dial); $('needle').setAttribute('transform', `rotate(${needleAngle(kmh, dial)} 150 150)`); setText($('gearn'), gearLabel(kmh, P.vx * Math.cos(P.th) + P.vz * Math.sin(P.th), VEH.sound.gears));   /* R while rolling backwards */ showDamage(); showAltitude(); stepPlanePlate(); drawJetHud(jetHudCtx, innerWidth, innerHeight, jetHudState());   // #2133: the Venom's green cockpit HUD, after the cells (whose doubling it replaces) are in place
+ if (R.mode === 'blitz') { setHtml($('time'), fmt(R.left)); $('time').classList.toggle('low', R.left < BLITZ.low); setText($('best'), tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, ''))); } else { setHtml($('time'), fmt(R.t)); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; setText($('best'), tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, ''))); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { setText($('dist'), ''); setText($('cpname'), ''); }   // every present found: nothing left to point at
+  if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; setText($('dist'), Math.round(R.target.dist ?? Math.hypot(dx, dz)) + ' m'); setText($('cpname'), R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n)); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
-  $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);
-  if (TRAIN.on) { $('switcharrow').textContent = ['←', '↑', '→'][TRAIN.st.choice + 1]; $('gearn').textContent = tr('steam'); } }
+  setHidden($('switcharrow'), !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st));
+  if (TRAIN.on) { setText($('switcharrow'), ['←', '↑', '→'][TRAIN.st.choice + 1]); setText($('gearn'), tr('steam')); } }
 
 // ---------- photo (#113) ----------
 // The renderer has no preserveDrawingBuffer, so the canvas only holds a readable image inside the task that drew it.
@@ -11601,6 +11645,23 @@ function syncAttract() {
   if (want === ATTRACT.on) return;
   if (want) startAttract(); else stopAttract();
 }
+/* #2499: the take-over gesture -- two clicks on the free picture of the menu, within TAKEOVER_TAP's window.
+   click (not pointerdown, not dblclick) so the gesture is over before the overlay hides, and the trailing dblclick
+   reaches #gl only after BEAM.t has blocked the beam (A14). Free is every spot of the menu that is not a control
+   (A17, maintainer 2026-12-23: "Alles ausser Kacheln/Buttons"): the plain layout boxes (#overlay, .start, .mid, .bar,
+   .tiles, .links, .foot) take it; a tile, a button, a link, an input, the logo text with its world plate, the text
+   slot and an open sub-row start nothing -- tapStep sorts that out. */
+const TAKEOVER_CONTROLS = 'button, a, input, select, textarea, summary, label, [role="button"], [role="switch"], .logo h1, .edition, .slot, .subrow, #loadbox';
+let tapPrev = null;
+$('overlay').addEventListener('click', (e) => {
+  if (!ATTRACT.on) { tapPrev = null; return; }   // no tour behind the menu, nothing to take over
+  const free = !e.target.closest(TAKEOVER_CONTROLS);
+  const r = tapStep(tapPrev, { t: performance.now() / 1000, x: e.clientX, y: e.clientY, free });
+  tapPrev = r.prev;
+  if (!r.fired) return;
+  console.info('Intro take-over: a double-click on the free menu picture, taking the tour over.');
+  takeOverTour();
+});
 function startAttract() {
   if (ATTRACT.on) return;
   console.info('Attract tour: starting behind the main menu.');
@@ -11793,6 +11854,99 @@ function placeAttractScene(scene) {
   drawAttractScene(0);        // the first pose is set inside the black, so lifting the dip never shows a jump
   ATTRACT.ready = true;
 }
+
+// ---------- the take-over (#2499) ----------
+/* A double-click or double-tap on the free picture band of the menu starts Cruise right where the tour is. The
+   snapshot is read before startRace -- which stops the tour and frees its vehicles -- and applied right after: the
+   scene's vehicle at the tour vehicle's pose, or on foot (hovering) at the camera, in the scene's own layer. Nothing
+   of it is stored: a plain car take-over goes back at the menu (TAKE + restoreTakenCar, like the Ente's own switch),
+   and the Ente itself comes through the 1952 layer, never a second swap (A6). */
+const TAKE = { carBefore: null, takenId: null };
+function tourSnapshot() {
+  const phase = takeoverPhase(ATTRACT.state?.phase, !!(ATTRACT.state?.placed && ATTRACT.scene));
+  if (!ATTRACT.on || !phase || stillsCover() || $('cruisebtn').disabled) return null;
+  const scene = ATTRACT.scene, rule = takeoverFor(scene), lead = ATTRACT.vehicles[0]?.node;
+  if (rule.kind !== 'foot' && !lead) return null;   // a vehicle scene needs its vehicle; a foot scene needs only the camera
+  const look = camera.getWorldDirection(new THREE.Vector3());
+  return {
+    phase, scene, rule, layer: scene.layer,
+    x: lead?.position.x ?? 0, y: lead?.position.y ?? 0, z: lead?.position.z ?? 0,
+    yaw: -(lead?.rotation.y ?? 0) - ATTRACT.slipAt, pitch: lead?.rotation.z ?? 0, roll: lead?.rotation.x ?? 0,
+    speed: (reducedMotion() || !ATTRACT.track) ? 0 : speedAt((t) => poseAlong(ATTRACT.track, t), ATTRACT.drawnT),
+    cam: { x: camera.position.x, y: camera.position.y, z: camera.position.z,
+      th: Math.atan2(look.z, look.x), pitch: Math.atan2(look.y, Math.hypot(look.x, look.z)) },
+  };
+}
+function takeOverTour() {
+  const snap = tourSnapshot();
+  if (!snap) { console.info('Intro take-over: nothing to take over right now (an unplaced dip, the loading still or a busy menu), the gesture is ignored.'); return; }
+  SFX.start();
+  startRace('cruise');   // stops the tour, frees its vehicles and places the car at the Cruise start -- after the snapshot
+  if (snap.layer === '1952') toggleEra();   // as startEra1952: the layer brings the Ente with it (A6)
+  if (snap.layer === 'future') setFuture(true);   // A9: the layer carries over, the mode stays Cruise
+  if (snap.rule.kind === 'car' || snap.rule.kind === 'era') takeOverCar(snap);
+  else if (snap.rule.kind === 'plane') takeOverPlane(snap);
+  else if (snap.rule.kind === 'heli' && flyAllowed(WV.levels.id, flyZone())) takeOverHeli(snap);
+  else takeOverFoot(snap);   // no drivable vehicle, or a heli scene where the sky is off limits: on foot at the camera
+  BEAM.t = performance.now();   // the gesture's trailing dblclick reaches #gl once the overlay hides -- it must not beam
+  clearTimeout(footLockTimer);   // and a foot take-over must not grab the pointer lock either
+  console.info(`Intro take-over: Cruise runs from the ${snap.scene.id} scene (${snap.rule.kind}).`);
+}
+// the pose resetCar would set, without its P.safe (A15): place, heading, the tour's speed along it, trailer straight
+function takeOverCar(snap) {
+  if (snap.rule.kind === 'car') {
+    if (!TAKE.carBefore) { TAKE.carBefore = { id: CHOICE.id, paint: CHOICE.paint }; TAKE.takenId = snap.rule.id; }
+    pickVehicle(snap.rule.id);
+    const paint = ATTRACT_PAINTS[snap.scene.vehicle];
+    if (paint && paintable(VEHICLES[snap.rule.id])) applyPaint(paint);
+    if (gltfState(snap.rule.id) === 'ready' && car.userData.gltfId !== snap.rule.id) swapInVehicle(snap.rule.id);
+  }
+  const v = Math.min(snap.speed, VEH.drive.top);
+  P.x = snap.x; P.z = snap.z; P.th = snap.yaw;
+  P.y = WV.groundAt(P.x, P.z, snap.y);   // the tour's own y is the hint that picks a bridge deck over the river bed
+  P.vx = Math.cos(P.th) * v; P.vz = Math.sin(P.th) * v; P.vy = 0; P.splash = 0; P.hinted = false;
+  WHEEL_STATE.yaw = 0; { const t = car.userData.trailer; if (t) { t.phi = 0; t.node.rotation.y = 0; } } TIP_S = TIP_UP;
+  car.position.set(P.x, P.y, P.z); car.rotation.set(0, -P.th, 0);
+  restShadow();
+}
+function takeOverPlane(snap) {
+  seatInPlaneAt(snap.rule.id);   // no announcement (A16), and the state below replaces the stand's
+  const cfg = FLYERS[snap.rule.id].cfg, top = 0.6 * cfg.accel / cfg.drag;   // stepPlane's terminal speed at throttle 0.6, measured in the node test (A11)
+  PLANE.st = { x: snap.x, z: snap.z, y: snap.y, th: snap.yaw,
+    v: Math.min(Math.max(snap.speed, cfg.vFull), top), vy: 0,
+    pitch: clamp(snap.pitch, -cfg.pitchDownMax, cfg.pitchMax), roll: clamp(snap.roll, -cfg.rollMax, cfg.rollMax),
+    throttle: 0.6, ground: false, stalled: false };   // plane.js BEAM.throttle: cruising, like a beam into the air (A11)
+  PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP;
+  syncPlaneP();
+}
+function takeOverHeli(snap) {
+  FLY.on = true; FLY.v = Math.min(snap.speed, HELI.top); FLY.u = 0; FLY.vy = 0; FLY.pitch = 0; FLY.roll = 0;
+  FLY.assist = null; FLY.cam = null;   // no take-off climb: the machine is already in the air (A11)
+  P.x = snap.x; P.z = snap.z; P.y = snap.y; P.th = snap.yaw; P.vx = P.vz = P.vy = 0; P.splash = 0;
+  if (R.state === 'racing' || R.state === 'armed') R.flown = true;
+}
+function takeOverFoot(snap) {
+  Object.assign(FOOT, { on: true, hover: false, vy: 0, pitch: clamp(snap.cam.pitch, -WALKER.pitchMax, WALKER.pitchMax),
+    stride: 0, car: { x: P.x, y: P.y, z: P.z, th: P.th }, eye: null, mv: null, view: null });   // the car stays at the Cruise start (A12): R and J bring it back
+  flames.visible = false;
+  P.x = snap.cam.x; P.z = snap.cam.z; P.y = snap.cam.y - WALKER.eye; P.th = snap.cam.th; P.vx = P.vz = P.vy = 0;
+  FOOT.hover = P.y - WV.groundAt(P.x, P.z, P.y) > 3;   // in the air the walker hovers (A1): the Plattform deck, a bridge, a drone view
+  if (R.state === 'racing' || R.state === 'armed') R.walked = true;
+  toast(tr(FOOT.hover ? 'footHover' : 'footWalk'));
+}
+// the car an Intro take-over lent the player, back at the menu: only if it is still the taken one (a mid-run swap is
+// the player's own pick), never stored -- pickVehicle without saveChoice, the paint forced back past paintOnSelect
+function restoreTakenCar() {
+  const { carBefore, takenId } = TAKE;
+  TAKE.carBefore = TAKE.takenId = null;
+  if (!carBefore || CHOICE.id !== takenId) return;
+  pickVehicle(carBefore.id);
+  if (CHOICE.id !== carBefore.id) return;
+  applyPaint(carBefore.paint);
+  if (gltfState(carBefore.id) === 'ready' && car.userData.gltfId !== carBefore.id) swapInVehicle(carBefore.id);
+}
+window.__mm.takeover = () => ({ carBefore: TAKE.carBefore });   // read-only, for the tests
+
 /* the cable car scene shows one of the scenery cabins the line already circulates (cablecar.js): the one that will be
    over the middle of the river span in the middle of the scene. It is followed on the sim clock, as the cabins are moved. */
 function pickTourCabin() {
@@ -12227,6 +12381,17 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
 // #2200: the pre-compile runs behind the menu, not before it: the first menu frame compiles only what it shows, and two frames
 // later warmLooks compiles every other material in both looks (on the tablet ~1 s of getProgram the menu no longer waits for).
 // __mm.stage2().pending stays true until it has run, so a test waiting for the complete world does not count programs early.
+// #2163: once the world is complete (stage 2 and the look warm-up done), the files that missed the device's copy are
+// fetched once more -- normally from the HTTP cache -- and stored one at a time, for the next visit
+function fillDataCacheDue() {
+  if (!DATA_CACHE.on || DATA_CACHE.started || !LOAD_DONE.ms || STAGE2.pending || LOOKS_WARM.pending) return;
+  DATA_CACHE.started = true;
+  const urls = DATA_CACHE.log.misses;
+  if (!urls.length) { DATA_CACHE.filled = true; return; }
+  console.info(`Saving ${urls.length} data files on this device for the next visit.`);
+  fillCache({ urls, hashes: DATA_HASHES, set: idbSet, fetchFn: (u, o) => fetch(u, o), hashOf: (buf) => fnv1a(new Uint8Array(buf)) })
+    .then((stored) => { DATA_CACHE.stored = stored; DATA_CACHE.filled = true; console.info(`Saved ${stored.length} of ${urls.length} data files.`); });
+}
 function warmLooksDue() { if (!LOOKS_WARM.pending || !LOAD_DONE.ms || ++LOOKS_WARM.frames < 3) return; LOOKS_WARM.pending = false; warmLooks(); }
 function warmLooks() { // #734: the ch-landmarks' program is pre-warmed too. Their meshes load async (#649: the start does not wait) and every one gets
   // the same vertex-coloured double-sided lambert, so the program is the same -- compiled once here, in both looks (#906), a landmark's
@@ -12276,7 +12441,7 @@ window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
-function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
+function loop(now) { warmLooksDue(); fillDataCacheDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open || INFOPC.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }

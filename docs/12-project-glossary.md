@@ -108,6 +108,8 @@ The Gemeinde is where the place lies by OpenStreetMap, which is why Bahnhof Siss
 
 **Load stage**: one step of building the world before the start menu (`map`, `terrain`, `ground`, `roads`, `markings`, `bridges`, `houses`, `props`, `trees`, `paint` …). The console logs each one („the ground stage took N ms“); **start** is the time before the first stage (page, scripts, first downloads).
 
+**Data cache** (#2163): the device's copy of the world's data files (world file, terrain, the profile's bakes) in IndexedDB (`mapmadness`/`kv`, key `data:<url>`), so a returning player does not download them again after every deploy. A copy counts only while its hash and size match the committed `datahash.js` (`node pipeline/data_hashes.mjs`); it is filled after the world is complete. `?datacache=0` turns it off, `window.__mm.dataCache()` shows hits and misses; browser tests switch it off.
+
 **Load line**: the debug panel's **Laden** row (`?debug`): `load 23.2 s · far +29.1 · ground 5.2 · …` gives the time to the menu, when the far houses were done, and the four slowest stages. Made to time loads on the tablet without a stopwatch (#2200).
 
 **Bake**: a result computed once on the developer's machine (`pipeline/bake_*.mjs`) and shipped as a binary file `data/bake_hochrhein_<profile>_<part>.bin`, so the browser only reads it instead of computing it. Parts: **terrain** (TPB), **fine** (TFB1, the fine cells, light), **fields** (light), **roads** (RPB: ribbons, markings, discs, rails), **ground** (GPB1, light). Not the same as *baking* lighting into a texture (graphics glossary).
