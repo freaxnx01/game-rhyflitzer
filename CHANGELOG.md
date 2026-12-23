@@ -45,6 +45,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-23 20:01` Das Spiel läuft **flüssiger**, vor allem auf schwachen Geräten: Tempo, Kompass, Kilometer und Zeit werden nur noch neu geschrieben, wenn sich die Zahl ändert (vorher musste der Browser die **Anzeigen** jedes Bild neu anordnen), die Höhe formatiert nicht mehr jedes Bild neu, und das Ausblenden im **Nebel** (Grafik «leicht») prüft die ganze Welt seltener.
+  - en: The game runs **smoother**, above all on slow devices: speed, compass, trip and time are only rewritten when the number changes (before, the browser had to lay out the **HUD** again every frame), the altitude is no longer formatted anew every frame, and hiding what lies in the **fog** (graphics "light") checks the whole world less often.
 - `2026-12-22 16:36` Auf **schwachen Geräten** (Grafik «leicht») zeichnet das Spiel nur noch den **sichtbaren Teil** von Boden, Strassen und Feldern: Die Karte ist dafür in Kacheln von 512 m geteilt. An der Hauptstrasse Sisseln sind das rund drei Viertel weniger Dreiecke.
   - en: On **slow devices** (graphics "light") the game draws only the **visible part** of the ground, roads and fields: the map is split into 512 m tiles for it. At the Sisseln Hauptstrasse that is about three quarters fewer triangles.
 - `2026-12-22 15:08` Beim **Laden** stecken die **Intro-Bilder** (Helikopter, Zug, Ente, Postauto, Seilbahn) nicht mehr hinter dem Ladefenster: Alle Motive sind neu aufgenommen und liegen im unteren Bilddrittel.

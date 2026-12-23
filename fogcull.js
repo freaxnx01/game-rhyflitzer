@@ -15,3 +15,12 @@ export function sphereBeyond(cam, fwd, c, r, reach) {
   const depth = (c[0] - cam[0]) * fwd[0] + (c[1] - cam[1]) * fwd[1] + (c[2] - cam[2]) * fwd[2];
   return depth - r > reach;
 }
+
+// #2200: which pass stepFogCull runs this frame. t is the 0.2 s pass clock, sweepT the slower clock of the whole-scene
+// sweep (the expensive half: every visible mesh tested); moved = the camera jumped or turned since the last pass.
+// 'restore' only gives back what came out of the fog -- hiding something a little later costs a draw call, never a look.
+export function fogPass({ t, sweepT, moved }) {
+  if (moved) return 'full';
+  if (t > 0) return 'none';
+  return sweepT > 0 ? 'restore' : 'full';
+}
