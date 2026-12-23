@@ -81,6 +81,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-23 06:51` An einigen Stellen lag die **Strasse** unter dem Boden, am stärksten in der **Ankengasse** (bis 49 cm). Strassen, Gleise und Markierungen liegen jetzt überall auf der richtigen Höhe.
+  - en: In a few places the **road** lay under the ground, worst in the **Ankengasse** (up to 49 cm). Roads, tracks and markings now lie at the right height everywhere.
 - `2026-12-23 02:52` Die blauen **Hausnummern** hängen nicht mehr über Fenstern: Sie sitzen neben oder über der **Haustür** oder auf einem freien Stück Wand.
   - en: The blue **house numbers** no longer hang over windows: they sit beside or above the **front door** or on a free piece of wall.
 
