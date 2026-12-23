@@ -54,7 +54,7 @@ def test_pageview_keeps_only_the_path_and_campaign_tags_and_game_ready_names_the
 def test_start_sends_mode_start_and_a_garage_swap_sends_vehicle(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server, "?vehicle=delorean")
-        page.click("#carbtn"); page.click("#csnext")
+        page.evaluate("() => window.__mm.openCarSel()"); page.click("#csnext")
         page.wait_for_function(SETTLED, timeout=240000)      # #830: every car but the DeLorean is a glTF one; a model still arriving holds up the loop that reports the change
         page.wait_for_function("() => window.__umami.some((c) => c.name === 'vehicle')", timeout=10000)
         vehicle = named(page, "vehicle")

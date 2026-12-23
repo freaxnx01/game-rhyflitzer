@@ -6,7 +6,8 @@ import { crownFor, tieredCone } from './treegeo.js';
 import { oldNationalBorder, apartRuns, ringAround, motorwayLabelSpots, makeGrid, gridAdd, gridAddSegment, gridQuery, gridItems, fineCells, fineWeight, cellHeights, smoothedGround, FINE_BANK, TLM_FINE, parkingIndex, polylineLength, nearestOnPolyline, polylineBox, outsideBox, offsetPolyline, bridgeDeckAt, bridgeSurfaceAt, parapetBlocksRoad, PARAPET_REACH, bridgeChain, bankTop, seatEnd, END_SEAT, DECK_OFFSET, deckLine, cutPolyline, waterSurface, roadNameAt, addrLabels, plateEdge, pickLabels, facadeLabels, subdivideTris, splitByBands, weldTris, lineQuads, VILLAGES, villageNames, minimapNames, nationalBorder, villageRing, outsideRing, isRowHouse, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, TLM_RAIL_TOP, tlmProfile, embankAt, EMBANK, tlmUnderAt, tlmFloorTarget, armReach, budgetRunOut, cutNetwork, roadwayGround, armTail, tlmNoCut, cutFloorAt, cutBounds, wallStations, wallSpans, patchCells, triLerp, treeTrunkR, treeCollider, forestCollider, rollingDrag, rng, clearWoods, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, cutFloor, settleCut, armSpan, sharedTrough, cornerPiece, wallPoint, roadBounds, dropEdgeCaps, gradeCut, gradeCutAt, gradeCells, gradeY, GRADE_CUT, GRADE_BAND, sampled, dropRepeats, colliderPush, FIELD_KINDS, fieldUV, meshLift, depthOffsetFor, DECAL_DEPTH_OFFSET, FACADE, facadeRows, facadeColumns, gableWindow, facingFace, hipFaces, PITCHED, roadBridgeCrossings, deckGuards, ROAD_UNDERPASS, terrainHasData, nearbyWaterLevel, sameBank, dualPartners, dualEnds, deckTwins, taperEnds, taperHalfWidth, dualClip, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH, splitFlip, flatRoofLevels, buriedSolid, groundColours, fieldColour, WINTER_GRASS, edgeHigh, wallRowStart, fitTiles } from './world.js';
 import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, buildingLines, copyText, DEBUG_LABEL_NDC_MAX, labelNdcY, clampLabelY, sizeLine, mapLines, lineLabelKey, mapUrls, isDebugKey, isHudKey, frameSplitLine, gpuLine, memLine, screenLine, deviceLine, glRendererName, gfxLine, loadLine, buildLine } from './debug.js';
 import { edgeGaps, gapStats, gridSegments, stiltSegments, gapLine } from './groundgap.js';
-import { splitTiles } from './tiles.js';
+import { splitTiles, createTopologyKeeper } from './tiles.js';
+import { WIRE, isWireKey, createWireView } from './wireframe.js';   // #2438
 import { fogReach, sphereBeyond } from './fogcull.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
@@ -120,6 +121,7 @@ import { PAUSE_BUTTONS, ABANDON_BUTTONS, canPause, needsAbandonConfirm, pauseKey
 import { SETTINGS_STORE, soundOnFrom, soundVolFrom, soundGain, settingsKeyAction, musicCaptionKey, musicShownOn } from './settings.js';   // #842
 import { ABOUT_LINKS, ABOUT_TABS, aboutKeyAction, aboutReturn, aboutTabIndex, contactAddress, contactHref } from './about.js';   // #509, #564, #853
 import { MODES, lastModeFrom, startModeFrom, modeTextKey, timeTravelShown, hasCheckpoints, editionText, worldsKeyAction, bestKeyFor } from './startscreen.js';
+import { MENU_GROUPS, groupOf, tileState, groupToOpen, toggleGroup } from './menugroups.js';   // #2492: the four-tile menu's rules
 import { pediaEntries, pediaStart, HUD_MARKS, HUD_FIG, HUD_SAMPLE, markPos } from './pedia.js';   // #2448: the encyclopedia's entries, numbers and HUD figure marks
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
@@ -273,7 +275,7 @@ function logStageDone() { if (!LOAD_LOG.stage) return; const ms = Math.round(per
 // after one frame (or 100 ms, so a background tab, which gets no frames, keeps building), as a new task: the frame is painted by then
 function nextPaint() { return new Promise((res) => { let done = false; const go = () => { if (done) return; done = true; const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0); }; requestAnimationFrame(go); setTimeout(go, 100); }); }
 function showLoadTime() { const el = document.getElementById('loadtime'); if (LOAD_DONE.ms == null) return; el.textContent = tr('loadedIn', LOAD_SECS.format(LOAD_DONE.ms / 1000)); el.hidden = false; }
-function endLoading() { logStageDone(); LOAD_DONE.ms = Math.round(performance.now()); console.info(`Building the world: done after ${LOAD_DONE.ms} ms.`); showLoadTime(); holdAttractStills(); /* #2307: the last still stays on screen, the tour takes over from syncAttract -- which releases it into the first playing scene */ document.getElementById('overlay').classList.remove('loading'); reserveSlotHeight(); }
+function endLoading() { logStageDone(); LOAD_DONE.ms = Math.round(performance.now()); console.info(`Building the world: done after ${LOAD_DONE.ms} ms.`); showLoadTime(); holdAttractStills(); /* #2307: the last still stays on screen, the tour takes over from syncAttract -- which releases it into the first playing scene */ document.getElementById('overlay').classList.remove('loading'); $('editionbtn').disabled = false; reserveSlotHeight(); }   // #2492: the Edition plate picks a world once the menu is up, not while it builds
 // #841: the menu music starts now, not after the world is built; RADIO adopts the element (voice('menu')) once it exists
 const EARLY_MENU = (() => { const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   return createEarlyMenu({ menuOn: menuMusicOnFrom(get(RADIO_STORE.menu)), vol: volumeFrom(get(RADIO_STORE.vol)), makeAudio: () => new Audio(), target: window }); })();
@@ -861,6 +863,8 @@ const PATCHES = runTerrainPatches(PREP, BAKED);
 const BAKED_KEY = BAKED ? BAKED.header.key : null;
 BAKED = null;
 window.__mm.fineBake = FINE ? FINE.stats : null;   // #2200: { baked, live } fine cells, null when the fine bake was not used
+window.__mm.openCarSel = openCarSel;   // #2492 test hook: the start screen lost its Choose-car button, tests open the picker this way
+window.__mm.renderTiles = () => renderTiles();   // #2492 test hook: a test marks the sub-row buttons locked, then asks the tiles to follow
 window.__mm.terrainPatches = () => {
   const cutKeys = [...CUT_CELLS.keys()].sort(), fitKeys = [...FIT_CELLS.keys()].sort();
   const sampleOf = (keys, map) => keys.filter((_, i) => i % 50 === 0).map((k) => Array.from(map.get(k)));
@@ -2666,18 +2670,21 @@ function freeCpuCopy(m) {
 // geometry's. Built before the first upload, while normal/uv/colour are still on the CPU; the role mesh's copies are then
 // dropped at once, as its upload would have.
 const TILE_SIZE = 512, TILE_MIN = 50000, NEVER_DRAWN = new THREE.Sphere(new THREE.Vector3(0, -1e7, 0), 0), TILE_STATS = { roles: 0, tiles: 0 };
+const TOPOLOGY = createTopologyKeeper(TILE_SIZE);   // #2438: brings the tiles' dropped index arrays back while the wireframe view is on
 function tileRoleMesh(m) {
-  const g = m.geometry, others = Object.entries(g.attributes).filter(([name]) => name !== 'position'), attrs = {};
+  const g = m.geometry, others = Object.entries(g.attributes).filter(([name]) => name !== 'position'), attrs = {}, tiles = [];
   for (const [name, a] of others) attrs[name] = { array: a.array, itemSize: a.itemSize };
   for (const t of splitTiles({ position: g.attributes.position.array, index: g.index ? g.index.array : null, attrs }, TILE_SIZE)) {
-    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(t.position, 3).onUpload(dropArray));
+    const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(t.position, 3).onUpload(t.index ? dropArray : TOPOLOGY.uploaded));
     for (const [name, a] of others) tg.setAttribute(name, new THREE.BufferAttribute(t.attrs[name], a.itemSize, a.normalized).onUpload(dropArray));
-    if (t.index) tg.setIndex(new THREE.BufferAttribute(t.index, 1).onUpload(dropArray));
+    if (t.index) tg.setIndex(new THREE.BufferAttribute(t.index, 1).onUpload(TOPOLOGY.uploaded));
+    tiles.push(tg);
     computeBounds(tg);
     const tile = new THREE.Mesh(tg); Object.defineProperty(tile, 'material', { get: () => m.material, set() {} });
     tile.raycast = () => {}; tile.userData.tileOf = m; tile.receiveShadow = m.receiveShadow; tile.castShadow = m.castShadow; tile.renderOrder = m.renderOrder;
     m.add(tile); TILE_STATS.tiles++;
   }
+  TOPOLOGY.add(g, tiles);
   m.boundingSphere = NEVER_DRAWN; TILE_STATS.roles++;
   for (const [, a] of others) a.array = null;
 }
@@ -4495,7 +4502,7 @@ const HEMI_SKY = { dry: col('#dfe8ff'), wet: col('#8fd0d6') };
 function waterUnderside(on) { const m = MESH.water && MESH.water.material; if (!m || !m.emissive) return; const s = surfaceLook(on); m.emissive.set(s.emissive); m.emissiveIntensity = s.emissiveIntensity; }   // #217: the surface glows while you are under it (and only then)
 
 function setUnderwater(on) { UWS.on = on; const St = STYLES[styleKey]; sunSprite.visible = !on; wreck.visible = on; waterUnderside(on); if (FISH.mesh) FISH.mesh.visible = on; for (const b of [BED.stones, BED.weed]) if (b) b.visible = on; if (on) { scene.fog = new THREE.FogExp2(col(UW.fogColor), UW.fogDensity); skyMat.uniforms.top.value.set(UW.fogColor); skyMat.uniforms.hor.value.set(UW.skyHor); ambient(HEMI_SKY.wet, hemi.groundColor, St.hemi * UW.hemiFactor, 0); sun.intensity = St.sunI * UW.sunFactor; } else { scene.fog = St.fog(); skyMat.uniforms.top.value.set(St.sky[0]); skyMat.uniforms.hor.value.set(St.sky[1]); ambient(HEMI_SKY.dry, hemi.groundColor, St.hemi, 1); sun.intensity = St.sunI; } }   // #1374: the murk is hand-set, so the probe's weight is 0 under water; the ground colour stays whatever the look above chose
-function renderStyleName() { const name = tr(STYLES[styleKey].nameKey); for (const id of ['stylebtn2', 'pausestyle']) $(id).textContent = `${tr('styleLabel')} ${name}`; }   // #773: the pause dialog and the start screen carry the style switch; T too
+function renderStyleName() { const name = tr(STYLES[styleKey].nameKey); for (const id of ['pausestyle']) $(id).textContent = `${tr('styleLabel')} ${name}`; }   // #773: the pause dialog and the start screen carry the style switch; T too
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 
@@ -5212,7 +5219,7 @@ function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a flo
 // #1093: a key the hint card names counts as acted -- registered before the game's own chain below, so a key that opens
 // a dialog (J, Esc) ends the card first instead of leaving it behind the dialog
 addEventListener('keydown', e => { if (HINT_CARD.hint?.keys.includes(e.code)) endHint('acted'); });
-const keys = {}; addEventListener('keydown', e => { if (INFOPC.open) { infoPcKey(e); return; }   /* #2129: SisselnOS swallows the game keys while it is open */ if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (PEDIA.on) { pediaKey(e); return; }   /* #2448: the encyclopedia swallows the game keys while it is open */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (planeAltKey(e, PLANE.on)) e.preventDefault();   /* #1955: Alt is the plane's throttle -- never the browser's menu or an Alt shortcut; before the repeat return, so held keys are covered too */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) { holdAttract(); toggleEra(); } return; }   /* #2071: Ctrl+Y on the menu still shows 1952 behind it -- the tour steps aside first and stays away until the next run, so it never switches the layer back under the player */   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code, PLANE.st.ground); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (planeAltKey(e, PLANE.on)) e.preventDefault(); if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const keys = {}; addEventListener('keydown', e => { if (INFOPC.open) { infoPcKey(e); return; }   /* #2129: SisselnOS swallows the game keys while it is open */ if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (PEDIA.on) { pediaKey(e); return; }   /* #2448: the encyclopedia swallows the game keys while it is open */ if (startMenuKey(e)) return;   /* #2492: Esc closes the open sub-row */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (planeAltKey(e, PLANE.on)) e.preventDefault();   /* #1955: Alt is the plane's throttle -- never the browser's menu or an Alt shortcut; before the repeat return, so held keys are covered too */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isWireKey(e)) { e.preventDefault(); if (!e.repeat) toggleWire(); return; }   /* #2438: before the bare G; Ctrl+G is also the browser's find-next */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) { holdAttract(); toggleEra(); } return; }   /* #2071: Ctrl+Y on the menu still shows 1952 behind it -- the tour steps aside first and stays away until the next run, so it never switches the layer back under the player */   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code, PLANE.st.ground); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (planeAltKey(e, PLANE.on)) e.preventDefault(); if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // G (#48): Gemeinde boundaries on/off, in 3D and on the minimap; "no data" in the hand layout or with a world file built before #48
 function toggleBounds() { HUD.bounds = !HUD.bounds; BOUNDS.visible = HUD.bounds; toast(tr(!L || !L.boundaries.length ? 'boundsNoData' : HUD.bounds ? 'boundsOn' : 'boundsOff')); }
 // Y (#397): the national borders on/off, in 3D and on the minimap; "no data" without Gemeinde boundaries
@@ -5261,7 +5268,7 @@ function stepTouch(ctx, act) {
 }
 window.__mm.touch = () => { stepTouch(controlContext(), contextAction()); return { ...touch, ctx: $('touch').dataset.ctx }; };   // steps first, like __mm.keybar: a headless renderer draws under 1 fps
 function toggleStyle() { applyStyle(styleKey === 'original' ? 'smooth' : 'original'); }
-for (const id of ['stylebtn2', 'pausestyle']) document.getElementById(id).onclick = toggleStyle;
+for (const id of ['pausestyle']) document.getElementById(id).onclick = toggleStyle;
 
 // ---------- sound (WebAudio, synthesized) ----------
 const SFX = (() => {
@@ -5413,7 +5420,7 @@ const RADIO = (() => {
   }
   function menuCmd(action) {   // on the start screen only 5 does something: the menu music on / off
     if (action !== 'power') return;
-    S.menuOn = !S.menuOn; S.menuArmed = true; save(RADIO_STORE.menu, S.menuOn ? 1 : 0); apply(); renderMusicBtn(); renderSettings(); radioShow('📻 ' + tr(S.menuOn ? 'menuMusicOn' : 'menuMusicOff'));
+    S.menuOn = !S.menuOn; S.menuArmed = true; save(RADIO_STORE.menu, S.menuOn ? 1 : 0); apply(); renderSettings(); radioShow('📻 ' + tr(S.menuOn ? 'menuMusicOn' : 'menuMusicOff'));
   }
   function cmd(action) {
     if (!S.inRun) { menuCmd(action); return; }
@@ -5424,7 +5431,7 @@ const RADIO = (() => {
     if (action === 'next' && isFm(S.station) && !carried) step(1);   // 7 / 8 out of the menu song land on the radio's current track
     if (action === 'prev' && isFm(S.station) && !carried) step(-1);
     if (action === 'down' || action === 'up') { S.vol = stepVolume(S.vol, action === 'up' ? 1 : -1); save(RADIO_STORE.vol, S.vol); }
-    apply(); renderSettings(); renderMusicBtn();
+    apply(); renderSettings();
     radioShow(action === 'down' || action === 'up' ? '📻 ' + tr('radioVolume', S.vol * 10) : nowText());
   }
   SFX.onHold((held) => {   // pause menu, hidden tab: everything stops; on release FM goes on where it was, a live station reloads (live, not time-shifted)
@@ -5445,7 +5452,7 @@ const RADIO = (() => {
     setShuffle(on) { S.shuffle = on; save(RADIO_STORE.shuffle, on ? 1 : 0); orderFrom(S.track); },   // the current track plays on
     tick() {
       const run = R.state !== 'ready';
-      if (run !== S.inRun) { S.inRun = run; S.carry = run && S.on && menuPlaying(); apply(); renderMusicBtn(); if (run && S.on && !gameToastShown()) radioShow(nowText()); }   // the run-start display never covers a game message (hunt / view start toast); keys and failures still show it
+      if (run !== S.inRun) { S.inRun = run; S.carry = run && S.on && menuPlaying(); apply(); if (run && S.on && !gameToastShown()) radioShow(nowText()); }   // the run-start display never covers a game message (hunt / view start toast); keys and failures still show it
       if (watch && !S.held && srfVerdict(watch, now()) === 'fail') fail();
     },
     armMenu() { if (S.menuArmed) return; S.menuArmed = true; apply(); },   // the first input after loading: only now is the menu track fetched
@@ -7392,7 +7399,7 @@ function stepFogCull(dt) {
   if (!GFX.fogCull) return;
   camera.getWorldDirection(FC_F); FOGCULL.t -= dt;
   if (FOGCULL.t > 0 && camera.position.distanceToSquared(FOGCULL.pos) < 900 && FC_F.dot(FOGCULL.fwd) > 0.985) return;
-  FOGCULL.t = 0.2; FOGCULL.pos.copy(camera.position); FOGCULL.fwd.copy(FC_F); FOGCULL.reach = fogReach(scene.fog);
+  FOGCULL.t = 0.2; FOGCULL.pos.copy(camera.position); FOGCULL.fwd.copy(FC_F); FOGCULL.reach = fogReach(WIRE_VIEW.on ? WIRE_VIEW.fog : scene.fog);
   FC_CAM[0] = camera.position.x; FC_CAM[1] = camera.position.y; FC_CAM[2] = camera.position.z; FC_FWD[0] = FC_F.x; FC_FWD[1] = FC_F.y; FC_FWD[2] = FC_F.z;
   for (const [o, mask] of FOGCULL.hidden) if (!o.parent || !wholeInFog(o)) { o.layers.mask = mask; FOGCULL.hidden.delete(o); }
   scene.traverseVisible((o) => { if (!FOGCULL.hidden.has(o) && fogCullable(o) && wholeInFog(o)) { FOGCULL.hidden.set(o, o.layers.mask); o.layers.set(FOG_LAYER); } });
@@ -7768,21 +7775,54 @@ function reserveSlotHeight() {
   probe.style.cssText = `position:absolute;visibility:hidden;min-height:0;width:${text.clientWidth}px`;
   slot.appendChild(probe);
   try {
-    const texts = Object.keys(MODE_BTN).filter(id => !$(id).hidden).map(id => modeText(MODE_BTN[id])).concat(tr('deliveryIntro'));
+    const texts = Object.keys(MODE_BTN).filter(id => !$(id).hidden).map(id => modeText(MODE_BTN[id])).concat(tr('deliveryIntro'), ['tileChallengesText', 'tileTimeText', 'tileFriendsText'].map(k => tr(k)));   /* #2492: the tiles' hover texts reserve the same height */
     let tallest = 0;
     for (const t of texts) { probe.textContent = t; tallest = Math.max(tallest, probe.getBoundingClientRect().height); }
     text.style.minHeight = `${Math.ceil(tallest)}px`;
   } finally { probe.remove(); }
 }
 // the overlay doubles as the start and the result screen, so its texts depend on the race state
-function renderOverlay() { const done = R.state === 'finished', blitz = R.mode === 'blitz', hunt = R.mode === 'hunt'; if (done) SHOWN.mode = R.mode; revertModeText(); $('cruisebtn').textContent = tr('cruise'); $('startbtn').textContent = tr(done && R.mode === 'trial' ? 'retry' : 'trial'); $('blitzbtn').textContent = tr(done && blitz ? 'retry' : 'blitz'); $('blitzbtn').title = tr('blitzIntro'); $('huntbtn').textContent = tr(done && hunt ? 'retry' : 'hunt'); $('viewbtn').textContent = tr(done && R.mode === 'view' ? 'retry' : 'view'); $('tutorialbtn').textContent = tr('tutorial'); $('erabtn').textContent = tr('era1952'); $('futurebtn').textContent = tr('futureShort'); $('deliverybtn').textContent = tr(DEL.last ? 'delivAnother' : 'startDelivery'); if (done) { $('result').innerHTML = resultHtml(R.last); if (R.last.mode === 'view') renderAlbum(); } else if (DEL.last) $('result').innerHTML = delivResultHtml(DEL.last);   /* #107: a finished shift shows its own result in the same slot */ renderModeButtons(); }
+function renderOverlay() { const done = R.state === 'finished', blitz = R.mode === 'blitz', hunt = R.mode === 'hunt'; if (done) SHOWN.mode = R.mode; revertModeText(); $('cruisebtn').textContent = tr('tileDrive'); $('startbtn').textContent = tr(done && R.mode === 'trial' ? 'retry' : 'trial'); $('blitzbtn').textContent = tr(done && blitz ? 'retry' : 'blitz'); $('blitzbtn').title = tr('blitzIntro'); $('huntbtn').textContent = tr(done && hunt ? 'retry' : 'hunt'); $('viewbtn').textContent = tr(done && R.mode === 'view' ? 'retry' : 'view'); $('tutorialbtn').textContent = tr('firstSteps'); $('erabtn').textContent = tr('era1952'); $('futurebtn').textContent = tr('futureShort'); $('deliverybtn').textContent = tr(DEL.last ? 'delivAnother' : 'startDelivery'); if (done) { $('result').innerHTML = resultHtml(R.last); if (R.last.mode === 'view') renderAlbum(); } else if (DEL.last) $('result').innerHTML = delivResultHtml(DEL.last);   /* #107: a finished shift shows its own result in the same slot */ renderModeButtons(); }
 // #107: the shift's total, how many of the five arrived, and the best shift so far
 const delivResultHtml = (last) => `<small>${tr('delivShiftDone')}</small>${last.score}<small>${tr('delivResult', last.delivered, last.total)}<br>${last.rec ? `${tr('delivNewBest')} · ` : ''}${tr('delivBest', last.best)}</small>`;
 // #561: a glTF car picked by URL or stored choice is still loading: the start waits like the car select's Race! (#236: no swap mid-race)
 let MODES_BLOCKED = true;   // #2071: the start focus follows the buttons coming free, not every model that loads (the tour's arrive later)
-function renderModeButtons() { const blocked = !!WORLD_GONE || raceBlocked(VEHICLES[CHOICE.id], gltfState(CHOICE.id)), freed = MODES_BLOCKED && !blocked; MODES_BLOCKED = blocked; const wait = STAGE2.pending; for (const id of Object.keys(MODE_BTN)) { const locked = wait && id !== 'cruisebtn'; $(id).disabled = blocked || locked; $(id).classList.toggle('stage2wait', locked); if (locked) $(id).title = tr('stage2Wait'); else if ($(id).title === tr('stage2Wait')) $(id).title = ''; } $('deliverybtn').disabled = blocked || !L || wait; $('deliverybtn').title = !L ? tr('deliveryNeedsWorld') : wait ? tr('stage2Wait') : ''; $('mpbtn').disabled = wait; $('mpbtn').title = wait ? tr('stage2Wait') : '';   /* #2200 B3: until stage 2 has built the far houses, only Cruise starts */   /* #107: the hand-traced layout has no addresses */ if (freed) refocusStart(); }
+function renderModeButtons() { const blocked = !!WORLD_GONE || raceBlocked(VEHICLES[CHOICE.id], gltfState(CHOICE.id)), freed = MODES_BLOCKED && !blocked; MODES_BLOCKED = blocked; const wait = STAGE2.pending; for (const id of Object.keys(MODE_BTN)) { const locked = wait && id !== 'cruisebtn'; $(id).disabled = blocked || locked; $(id).classList.toggle('stage2wait', locked); if (locked) $(id).title = tr('stage2Wait'); else if ($(id).title === tr('stage2Wait')) $(id).title = ''; } $('deliverybtn').disabled = blocked || !L || wait; $('deliverybtn').title = !L ? tr('deliveryNeedsWorld') : wait ? tr('stage2Wait') : ''; $('mpbtn').disabled = wait; $('mpbtn').title = wait ? tr('stage2Wait') : ''; renderTiles();   /* #2200 B3: until stage 2 has built the far houses, only Cruise starts */   /* #107: the hand-traced layout has no addresses */ if (freed) refocusStart(); }
 // the start car's model can finish loading after the boot's focusStart, which then hit a disabled button and left the focus on the body
 function refocusStart() { if (document.activeElement !== document.body || $('overlay').hidden || matchMedia('(pointer:coarse)').matches) return; focusStart(); }
+/* #2492: the group tiles follow their children -- hidden with all hidden, disabled with all visible children disabled
+   (carrying the first visible child's tooltip), NEW while any visible child is (#2051). The mp tile leads no sub-row,
+   Cruise is the Drive tile: both keep whatever renderModeButtons set on them. */
+const TILE_BTN = { challenges: 'challengesbtn', time: 'timebtn' };
+function renderTiles() {
+  for (const [group, tileId] of Object.entries(TILE_BTN)) {
+    const tile = $(tileId), state = tileState(MENU_GROUPS[group].map(id => { const el = $(id); return { id, hidden: el.hidden, disabled: el.disabled, isNew: !!el.dataset.new, title: el.title }; }));
+    tile.hidden = state.hidden;
+    tile.disabled = state.disabled;
+    tile.title = state.title;
+    if (state.isNew) tile.dataset.new = tr('newLabel'); else delete tile.dataset.new;
+  }
+}
+// which sub-row is open; __MENU_FLAT (a conftest hook) shows every sub-row open and never collapses one
+let OPEN_GROUP = null;
+function setOpenGroup(name) {
+  OPEN_GROUP = window.__MENU_FLAT ? OPEN_GROUP : name;
+  for (const [group, tileId] of Object.entries(TILE_BTN)) {
+    const open = window.__MENU_FLAT || group === OPEN_GROUP;
+    $('sub-' + group).hidden = !open;
+    $(tileId).setAttribute('aria-expanded', String(open));
+  }
+}
+// a tile click opens its sub-row alone; the open tile's click closes it (a disabled tile never fires the click)
+for (const [group, tileId] of Object.entries(TILE_BTN)) $(tileId).onclick = () => setOpenGroup(toggleGroup(OPEN_GROUP, group));
+if (window.__MENU_FLAT) setOpenGroup(null);   // the test hook shows every sub-row from the first frame, touch included
+// Esc closes the open sub-row and puts the focus back on its tile; the start screen owns Esc while its overlay is up
+function startMenuKey(e) {
+  if ($('overlay').hidden || OPEN_GROUP === null || window.__MENU_FLAT || e.code !== 'Escape') return false;
+  e.preventDefault();
+  if (!e.repeat) { const tile = $(TILE_BTN[OPEN_GROUP]); setOpenGroup(null); tile.focus(); }
+  return true;
+}
 // #508: one frame per viewpoint, photo or empty; DOM calls only, the stored strings never reach innerHTML
 function renderAlbum() {
   const album = loadAlbum(), box = document.createElement('div'), head = document.createElement('h3');
@@ -7795,8 +7835,8 @@ function renderAlbum() {
   }
   $('result').append(box);
 }
-// the tags, the edition plate and the sticker name the loaded world, so they follow the language and the chosen car
-function renderStartScreen() { showLoadTime(); $('edition').textContent = editionText(REGION, tr); $('worldbtn').textContent = tr('worldBtn', REGION.name); $('cartagname').textContent = tr('carTag', vehicleText(tr, CHOICE.id, 'name')); const sticker = REGION.id === 'ehrendingen' ? 'stickerEhrendingen' : null;   /* the Hochrhein line is the Holzbrücke toast now, in the game instead of the menu */ $('sticker').hidden = !sticker; $('sticker').textContent = sticker ? tr(sticker) : ''; reserveSlotHeight(); for (const [btn, mode] of Object.entries(MODE_BTN)) { const el = $(btn); if (showsNew('m', mode, NEW_MODES[mode])) el.dataset.new = tr('newLabel'); else delete el.dataset.new; } }   /* #2051: the NEW chip on the mode buttons; rerenderAll re-runs this on a language switch */
+// the edition plate and the sticker name the loaded world, so they follow the language
+function renderStartScreen() { showLoadTime(); $('edition').textContent = editionText(REGION, tr); const sticker = REGION.id === 'ehrendingen' ? 'stickerEhrendingen' : null;   /* the Hochrhein line is the Holzbrücke toast now, in the game instead of the menu */ $('sticker').hidden = !sticker; $('sticker').textContent = sticker ? tr(sticker) : ''; reserveSlotHeight(); for (const [btn, mode] of Object.entries(MODE_BTN)) { const el = $(btn); if (showsNew('m', mode, NEW_MODES[mode])) el.dataset.new = tr('newLabel'); else delete el.dataset.new; } renderTiles(); }   /* #2051: the NEW chip on the mode buttons and their tiles; rerenderAll re-runs this on a language switch */
 const firstModeButton = () => Object.keys(MODE_BTN).map($).find(b => !b.hidden);   // RACELESS hides two of the four, never all
 const startModeButton = () => { const id = Object.keys(MODE_BTN).find(k => MODE_BTN[k] === START_MODE); return id && !$(id).hidden ? $(id) : firstModeButton(); };
 // #1071: on a short phone screen the menu is taller than the viewport and the sticky bar covers the text slot. At scrollTop 0
@@ -7806,22 +7846,27 @@ new MutationObserver(scrollMenuToEnd).observe($('overlay'), { attributes: true, 
 new ResizeObserver(scrollMenuToEnd).observe(document.querySelector('#overlay .start'));   // late text and the loading box change its height; the bar stays pinned either way
 addEventListener('resize', scrollMenuToEnd);
 addEventListener('resize', reserveSlotHeight);
-function focusStart() { (WORLD_GONE ? $('worldbtn') : startModeButton()).focus(); }   // #551: the preselected mode's button; the error state has no mode to start
+function focusStart() { if (WORLD_GONE) { $('editionbtn').disabled = false; $('editionbtn').focus(); return; } const b = startModeButton(), group = groupToOpen(b.id); if (group) setOpenGroup(group); b.focus(); }   // #551: the preselected mode's button; #2492: a mode in a sub-row opens it; the error state offers the world picker instead
 if (RACELESS) for (const id of ['startbtn', 'blitzbtn']) $(id).hidden = true;
 if (!VIEWPOINTS.length) $('viewbtn').hidden = true;   // #508: only a world with viewpoints offers the hunt
 if (!TUT_ON) $('tutorialbtn').hidden = true;   // #534: only where the Plattform viewpoint and the tutorial's points exist (Hochrhein)
-// #1969: the Time travel group -- each trip needs its own layer, the group one of the two; #582: the future tour is Hochrhein's own
-{ const tt = timeTravelShown(eraAvailable(WORLD), FUTURE_ON); $('timegroup').hidden = !tt.group; $('erabtn').hidden = !tt.era; $('futurebtn').hidden = !tt.future; }
+// #1969: the Time travel trips -- each needs its own layer; #582: the future tour is Hochrhein's own
+{ const tt = timeTravelShown(eraAvailable(WORLD), FUTURE_ON); $('erabtn').hidden = !tt.era; $('futurebtn').hidden = !tt.future; }
 if (START_MODE === 'future' && FUTURE_ON) SHOWN.mode = 'future';   // #582: ?mode=future -- the slot explains the tour the focused button starts
-if (START_MODE === 'tutorial' && TUT_ON) { SHOWN.mode = 'tutorial'; if (!tutorialDoneStored()) $('tutorialbtn').classList.add('first'); }   // #534: first visit: the slot shows the tutorial, its button glows
+if (START_MODE === 'tutorial' && TUT_ON) { SHOWN.mode = 'tutorial'; if (!tutorialDoneStored()) $('tutorialbtn').classList.add('first'); }   // #534: first visit: the slot shows the tutorial, its link glows
 for (const id of Object.keys(MODE_BTN)) { const b = $(id); b.addEventListener('focus', () => showModeText(MODE_BTN[id])); b.addEventListener('mouseenter', () => showModeText(MODE_BTN[id])); b.addEventListener('blur', revertModeText); b.addEventListener('mouseleave', revertModeText); }
+// #2492: the tiles carry their own one-line texts in the same slot -- the Drive tile shows the cruise text
+const TILE_TEXT = { challengesbtn: 'tileChallengesText', timebtn: 'tileTimeText', mpbtn: 'tileFriendsText' };
+for (const [id, key] of Object.entries(TILE_TEXT)) { const b = $(id); b.addEventListener('focus', () => { $('ovtext').textContent = tr(key); }); b.addEventListener('mouseenter', () => { $('ovtext').textContent = tr(key); }); b.addEventListener('blur', revertModeText); b.addEventListener('mouseleave', revertModeText); }
+for (const ev of ['focus', 'mouseenter']) $('cruisebtn').addEventListener(ev, () => showModeText('cruise'));   // the Drive tile reads like the cruise button did
+for (const ev of ['blur', 'mouseleave']) $('cruisebtn').addEventListener(ev, revertModeText);
 for (const ev of ['focus', 'mouseenter']) $('deliverybtn').addEventListener(ev, () => { $('ovtext').textContent = tr('deliveryIntro'); });   // #107: the slot explains the shift, like the mode buttons
 for (const ev of ['blur', 'mouseleave']) $('deliverybtn').addEventListener(ev, revertModeText);
 /* #2071: while the attract tour runs the text slot is clear (index.html, .touring) and shows only for a button the player
    points at or reaches with the keyboard -- the start screen's own programmatic focus on the first button does not count */
 let KEYNAV = false;
 addEventListener('keydown', () => { KEYNAV = true; }, true); addEventListener('pointerdown', () => { KEYNAV = false; }, true);
-const SLOT_BUTTONS = [...Object.keys(MODE_BTN), 'deliverybtn'].map($);
+const SLOT_BUTTONS = [...new Set(['cruisebtn', 'challengesbtn', 'timebtn', 'mpbtn', ...Object.keys(MODE_BTN), 'deliverybtn'])].map($);   /* #2492: the tiles light the slot too */
 const refreshSlotLive = () => $('ovtext').parentElement.classList.toggle('live', SLOT_BUTTONS.some(b => b.matches(':hover') || (KEYNAV && document.activeElement === b)));
 for (const b of SLOT_BUTTONS) for (const ev of ['mouseenter', 'mouseleave', 'focus', 'blur']) b.addEventListener(ev, refreshSlotLive);
 $('cruisebtn').onclick = () => { SFX.start(); startRace('cruise'); };
@@ -7939,9 +7984,6 @@ function deliveryHud() {
   $('delivcargo').textContent = `${tr('delivCargo', Math.round(o.cargo))} · ${tr('delivScore', DEL.st.score)}`;
 }
 $('deliverybtn').onclick = () => { SFX.start(); startDelivery(); };
-function renderMusicBtn() { $('musicbtn').setAttribute('aria-checked', String(musicShownOn(RADIO.state()))); }   // #735 / #549; #1118: the radio while a run is on (result screen, MP lobby after a race)
-$('musicbtn').onclick = (e) => { RADIO.cmd('power'); if (e.detail > 0) e.currentTarget.blur(); };   // #1061: only a pointer click lets go of the focus   // no run is on behind the start screen, so this is the menu music's switch
-renderMusicBtn();
 $('blitzbtn').onclick = () => { SFX.start(); startRace('blitz'); };
 $('huntbtn').onclick = () => { SFX.start(); startRace('hunt'); };
 $('viewbtn').onclick = () => { SFX.start(); startRace('view'); };
@@ -7977,7 +8019,7 @@ function renderWorldsPreview() {
 }
 function selectRow(sel) { WORLDS.sel = { ...sel }; renderWorldsList(); renderWorldsPreview(); }
 function openWorlds() { WORLDS.on = true; for (const k in keys) keys[k] = false; closeHelp(); $('wpfiles').open = !matchMedia('(max-width:600px)').matches; selectRow(WORLDS.sel); $('overlay').hidden = true; $('worlds').hidden = false; rowFor(WORLDS.sel)?.focus(); }
-function closeWorlds() { WORLDS.on = false; $('worlds').hidden = true; $('overlay').hidden = false; $('worldbtn').focus(); }
+function closeWorlds() { WORLDS.on = false; $('worlds').hidden = true; $('overlay').hidden = false; $('editionbtn').focus(); }   // #2492: back to the Edition plate, today's world picker
 // ---------- #509 About, #564 in tabs: the dialog -- over the start screen (Back returns there) or over the paused game (Back returns to the pause menu) ----------
 const ABOUT = { on: false, from: 'start', tab: 0 };
 for (const a of document.querySelectorAll('#about a[data-link]')) { a.href = ABOUT_LINKS[a.dataset.link]; a.target = '_blank'; a.rel = 'noopener'; }
@@ -7991,7 +8033,6 @@ function renderContact() {
 }
 renderContact();
 $('aboutversion').textContent = `v${window.GAME_VERSION}`;
-$('subversion').textContent = `v${window.GAME_VERSION.split('.').slice(0, 2).join('.')}`;   // start-screen tag: major.minor from version.js, never a literal
 const aboutTabs = () => [...document.querySelectorAll('#about [role=tab]')];
 // #564: show tab i (aria-selected, roving tabindex, only its panel visible); focus = move the keyboard focus onto it
 function selectAboutTab(i, focus) { ABOUT.tab = i; aboutTabs().forEach((t, j) => { t.setAttribute('aria-selected', String(j === i)); t.tabIndex = j === i ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = j !== i; }); $('aboutpanels').scrollTop = 0; if (focus) aboutTabs()[i].focus(); }
@@ -8009,7 +8050,9 @@ function aboutKey(e) {
   if (at < 0) return;             // arrows outside the tab row do nothing (the game must not see them either: we returned from the keydown chain)
   e.preventDefault(); selectAboutTab(aboutTabIndex(e.code, at), true);
 }
-$('aboutbtn').onclick = () => openAbout('start'); $('aboutback').onclick = closeAbout; $('reloadbtn').onclick = () => location.reload();
+$('aboutbtn').onclick = () => openAbout('start'); $('aboutback').onclick = closeAbout;
+// #2492: the attribution line opens About straight on the Data sources tab
+$('credit').onclick = (e) => { e.preventDefault(); openAbout('start'); selectAboutTab(3, false); };
 // #547: pass the game on (or keep it for later): the share sheet where there is one, else the clipboard, else the URL itself.
 // A cancelled sheet (AbortError) is the reader's own doing, not a failure to show; the start page goes out, no ?region= query.
 function shareGameLink(btn) {
@@ -8096,7 +8139,7 @@ const PEDIA = { on: false, from: 'start', id: null };
 function pediaList() {
   const btnOf = { ...Object.fromEntries(Object.entries(MODE_BTN).map(([b, m]) => [m, b])), delivery: 'deliverybtn' };
   return pediaEntries({
-    offered: (mode) => !(mode === 'era' || mode === 'future' ? $('timegroup').hidden : false) && !$(btnOf[mode]).hidden,
+    offered: (mode) => !$(btnOf[mode]).hidden,   // #2492: era and future hide on their own buttons now (timeTravelShown), no time group
     regionStrings: REGION.strings,
     num: (n) => formatG(n, window.GG_LANG, navigator.language),
   });
@@ -8160,7 +8203,7 @@ function driveSelection() { const sel = WORLDS.sel; if (sameSel(sel, CURRENT_SEL
 function moveWorldsFocus(step) { const list = rows(), next = list.find(b => rowKey(b) === nextFocus(list.map(rowKey), rowKey(document.activeElement), step)); if (!next) return; selectRow(rowSel(next)); next.focus(); }
 function worldsKey(e) { const act = worldsKeyAction(e, document.activeElement && document.activeElement.classList.contains('ws-row')); if (act === 'back') { e.preventDefault(); closeWorlds(); } else if (act === 'next' || act === 'prev') { e.preventDefault(); moveWorldsFocus(act === 'next' ? 1 : -1); } }   // 'pass': native Tab / Enter / Space; 'ignore': no game key while a world is chosen
 for (const b of rows()) b.onclick = () => selectRow(rowSel(b));
-$('worldbtn').onclick = openWorlds; $('worldsback').onclick = closeWorlds; $('drivebtn').onclick = driveSelection;
+$('editionbtn').onclick = openWorlds; $('worldsback').onclick = closeWorlds; $('drivebtn').onclick = driveSelection;   // #2492: the Edition plate is the world picker
 // ---------- car selection (#7): the live car on a turntable, stats from the table, paint, garage; Race! starts the current mode ----------
 const CARSEL = { on: false, spin: { angle: 0, idle: SPIN_RESUME }, dir: 0, drag: 0, dragX: null, swap: null, mp: false };   // swap: {id, paint} at entry while the pause menu's Change vehicle is open (#189), else null; mp: opened from the multiplayer lobby (#834), so only the host's class is offered and the primary button takes the car
 // #834: the cars the picker offers -- every one, or only those of the class the host set while the pick comes from the lobby
@@ -8168,7 +8211,7 @@ function pickableIds() { const ids = vehicleIds(); return CARSEL.mp && NET.lobby
 const stageAt = () => stagePose(parkedCarOf(FOOT, TRAIN), P);   // #903: on foot P is the walker; #951: in the loco it is the loco
 function showcaseCar() { if (WRECK_S.on) endWreck(); TIP_S = TIP_UP; const s = stageAt(); car.position.set(s.x, s.y, s.z); car.rotation.set(0, -s.th, 0); }   // #625: the stage shows the car intact and on its wheels, never the wreck or the rollover the pause froze (a swap mid-race frames no steps to right it)
 function openCarSel() { hideGallery(); showcaseCar(); CARSEL.on = true; CARSEL.dir = 0; CARSEL.drag = 0; CARSEL.dragX = null; CARSEL.spin = { angle: stageAt().th - 0.6, idle: SPIN_RESUME }; for (const k in keys) keys[k] = false; closeHelp(); $('overlay').hidden = true; $('carsel').hidden = false; renderCarSel(); $('csrace').focus(); }
-function closeCarSel() { if (CARSEL.swap) { cancelVehicleSwap(); return; } if (CARSEL.mp) { leaveLobbyCarSel(); return; } CARSEL.on = false; CARSEL.dir = 0; $('carsel').hidden = true; $('overlay').hidden = false; $('carbtn').focus(); }
+function closeCarSel() { if (CARSEL.swap) { cancelVehicleSwap(); return; } if (CARSEL.mp) { leaveLobbyCarSel(); return; } CARSEL.on = false; CARSEL.dir = 0; $('carsel').hidden = true; $('overlay').hidden = false; $('cruisebtn').focus(); }   // #2492: no car button left to return to -- the Drive tile takes the focus
 function openVehicleSwap() { if (!PAUSE.on || PAUSE.confirm) return; CARSEL.swap = { id: CHOICE.id, paint: CHOICE.paint, chair: CHOICE.chair === true }; $('pause').hidden = true; openCarSel(); }
 function leaveVehicleSwap() { CARSEL.swap = null; CARSEL.on = false; CARSEL.dir = 0; $('carsel').hidden = true; heli.visible = FLY.on; }   // #693: the turntable hid the heli; a paused loop skips stepCamera, so restore it here (Back keeps the pause open)
 function restoreVehicleSwap() { const { id, paint, chair } = CARSEL.swap; if (id !== CHOICE.id) selectVehicle(id);
@@ -8217,7 +8260,7 @@ function renderCarSel() { $('csrace').dataset.i18n = CARSEL.mp ? 'mpTake' : CARS
 // the swatch and tile lists are rebuilt with innerHTML: re-find the focused one by its data attribute so Tab / Enter continue where the player was
 // #176: CSS.escape, because a vehicle id is data and a quote in it would otherwise break the selector
 function renderCarSelKeepFocus() { const a = document.activeElement, sel = a?.dataset?.paint ? `[data-paint="${CSS.escape(a.dataset.paint)}"]` : a?.dataset?.id ? `[data-id="${CSS.escape(a.dataset.id)}"]` : null; renderCarSel(); if (sel) $('carsel').querySelector(sel)?.focus(); }
-$('carbtn').onclick = openCarSel; $('csback').onclick = () => { if (CAR_GALLERY.on) closeGallery(); else closeCarSel(); }; $('csprev').onclick = () => stepVehicle(-1); $('csnext').onclick = () => stepVehicle(1);
+$('csback').onclick = () => { if (CAR_GALLERY.on) closeGallery(); else closeCarSel(); }; $('csprev').onclick = () => stepVehicle(-1); $('csnext').onclick = () => stepVehicle(1);
 $('csrace').onclick = () => { if (CARSEL.swap) { applyVehicleSwap(); return; } if (CARSEL.mp) { netTakeCar(); return; } CARSEL.on = false; CARSEL.dir = 0; $('carsel').hidden = true; SFX.start(); startRace(R.mode); };
 $('cspaints').onclick = (e) => { const b = e.target.closest('button[data-paint]'); if (!b || b.disabled) return; Object.assign(CHOICE, withPaint(CHOICE, b.dataset.paint)); applyPaint(b.dataset.paint); saveChoice(); renderCarSelKeepFocus(); };
 $('cschair').onclick = () => { if (!chairable(VEH)) return; CHOICE = withChair(CHOICE, !CHOICE.chair); applyChair(); saveChoice(); renderCarSelKeepFocus(); };   // #463: strap the armchair to the roof or take it off -- no rebuild, just the group's visibility
@@ -10676,7 +10719,7 @@ window.__mm.timetable = () => ({ open: TTV.open, from: TTV.from, view: TTV.view,
 // Every standing text at once (#9). Also the first render: #worldstatus, the status lines and the J list start out empty,
 // and a toggle click while the world was still loading had no listener to reach yet.
 function rerenderAll() { applyStaticStrings(); renderStyleName(); renderOverlay(); renderStartScreen(); renderStatus(); renderWorldGone(); renderJump(); renderHelp(); renderOdo(); renderModeLine(); renderCarSel(); renderBorderInfo(); renderTimetable(); HUD.altText = null; }   // #539: the altitude plate re-renders on the next hud() call, in the new language
-addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderMusicBtn(); renderSettings(); renderPedia(); renderContact(); renderLobby(); renderNetBoard(); MAPBASE.ver++; }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too; #2267: the airfield label is translated, so the cached map base layer repaints
+addEventListener('gg-langchange', () => { rerenderAll(); relabelLiftPad(); relabelFreightPad(); relabelDedication(); relabelFerrisSign(); relabelFuture(); relabelVillageSigns(); renderAboutLoading(); renderSettings(); renderPedia(); renderContact(); renderLobby(); renderNetBoard(); MAPBASE.ver++; }); rerenderAll();   // #411: the lift pad's buttons re-label with the language too; #695: About's Beim Laden list re-renders too; #735: the Music button too; #842: the settings dialog too; #853: the contact address too; #950: the lobby status too; #539: the village signs' altitude line too; #2267: the airfield label is translated, so the cached map base layer repaints
 { const grid = document.getElementById('liftpad').querySelector('.padgrid');   // the buttons: EG, 1-2 / 3-5 / 6-8 / 9, Dach — click, tap or the keys 0-9 and D
   for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const btn = document.createElement('button'); btn.type = 'button'; btn.dataset.level = k;
@@ -10986,6 +11029,17 @@ function setFuture(on) {
   paintMapShade(); MAPBASE.ver++;   // the minimap shows the halls during the tour and drops them after
 }
 function toggleMono() { const on = document.body.classList.toggle('mono'); toast(tr(on ? 'monoOn' : 'monoOff')); }   // #530
+// #2438: the wireframe view (wireframe.js) for the class visit -- the world as triangle edges, on Ctrl+G or the ☰ menu. Not remembered.
+const WIRE_VIEW = createWireView({ scene, renderer, material: new THREE.MeshBasicMaterial({ color: WIRE.line, wireframe: true }), background: col(WIRE.back), fog: new THREE.Fog(WIRE.back, WIRE.near, WIRE.far) });
+function setWire(on) {
+  if (on) TOPOLOGY.hold();   // before the first wireframe render reads the arrays
+  WIRE_VIEW.setOn(on);
+  if (!on) TOPOLOGY.release();
+  fogCullReset();   // the two views see differently far
+}
+function toggleWire() { setWire(!WIRE_VIEW.on); toast(tr(WIRE_VIEW.on ? 'wireOn' : 'wireOff')); }
+window.__mm.wire = () => ({ on: WIRE_VIEW.on, lines: WIRE_VIEW.lines });
+window.__mm.setWire = setWire;
 const DEBUG_STORE = 'mm.debug';   // the player's last choice, so the panel stays open across reloads (a tablet has no Ctrl+D)
 function showDebug(on) { DEBUG.on = on; DEBUG.t = 0; $('debug').hidden = !DEBUG.on; if (!DEBUG.on) for (const l of DEBUG.layers) l.hide(); toast(tr(DEBUG.on ? 'debugOn' : 'debugOff')); }
 function toggleDebug() { showDebug(!DEBUG.on); try { localStorage.setItem(DEBUG_STORE, DEBUG.on ? '1' : '0'); } catch (e) { /* private mode: the panel just is not remembered */ } }

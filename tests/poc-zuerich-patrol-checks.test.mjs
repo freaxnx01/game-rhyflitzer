@@ -16,7 +16,7 @@ import {
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
   carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp,
-  checkHouseInTube, checkCuttingEnd
+  checkHouseInTube, checkCuttingEnd, checkTerrainOverRail
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { buildCuttings, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
@@ -806,6 +806,53 @@ test('checkWaterOverRail_handMadeRingOverARealTrack_fires', () => {
 test('thresholds_waterOverRail_namesTheIssue', () => {
   assert.equal(THRESHOLDS.waterOverRail, 0.05);
   assert.equal(KIND_LABELS.waterOverRail, 'Wasser über Gleis');
+});
+
+// #2503: the drawn ground over a track (raw 4 m heights climbing beside it, at tunnel mouths and on hillsides)
+const longTrack = (over = {}) => {
+  const pts = Array.from({ length: 6 }, (_, i) => [i * 2, 0]);
+  return { index: 3, pts, ys: pts.map(() => 5), raised: pts.map(() => false), hidden: pts.map(() => false), ...over };
+};
+const flags = (...on) => Array.from({ length: 6 }, (_, i) => on.includes(i));
+
+test('checkTerrainOverRail_groundOverTheCentreLine_fires', () => {
+  const finding = checkTerrainOverRail(longTrack(), (x) => (x >= 4 ? 5.4 + x / 100 : 5));
+  assert.equal(finding.kind, 'terrainOverRail');
+  assert.equal(finding.id, 'rail:3:0,0');
+  assert.deepEqual([finding.x, finding.z], [10, 0], 'at the worst sample');
+  assert.ok(Math.abs(finding.value - 0.5) < 1e-9, JSON.stringify(finding));
+  assert.match(finding.text, /Gelände 0\.5 m über dem Gleis/);
+});
+
+test('checkTerrainOverRail_bankAtTheSleeperEnd_firesOverHalfAMetre', () => {
+  const bank = (rise) => (x, z) => (z > 1 ? 5 + rise : 5);
+  assert.ok(Math.abs(checkTerrainOverRail(longTrack(), bank(0.6)).value - 0.6) < 1e-9);
+  assert.equal(checkTerrainOverRail(longTrack(), bank(0.45)), null);
+});
+
+test('checkTerrainOverRail_oneSampleAlone_isSilent', () => {
+  assert.equal(checkTerrainOverRail(longTrack(), (x) => (x === 4 ? 7 : 5)), null);
+});
+
+test('checkTerrainOverRail_raisedHiddenOrUnloadedSamples_areSkipped', () => {
+  const over = () => 7;
+  assert.equal(checkTerrainOverRail(longTrack({ raised: flags(0, 1, 2, 3, 4, 5) }), over), null);
+  assert.equal(checkTerrainOverRail(longTrack({ hidden: flags(0, 1, 2, 3, 4, 5) }), over), null);
+  assert.equal(checkTerrainOverRail(longTrack({ raised: flags(1, 3), hidden: flags(5) }), over), null, 'no two in a row are left');
+  assert.equal(checkTerrainOverRail(longTrack(), () => null), null, 'no fine ground loaded');
+});
+
+test('thresholds_terrainOverRail_namesTheIssue', () => {
+  assert.equal(THRESHOLDS.terrainOverRail, 0.3);
+  assert.equal(THRESHOLDS.terrainOverSleeper, 0.5);
+  assert.equal(KIND_LABELS.terrainOverRail, 'Gelände über Gleis');
+});
+
+test('scanEntriesForTile_buriedTrack_isReported', () => {
+  const tile = { box: { x0: -10, x1: 20, z0: -10, z1: 10 }, data: { buildings: [], roads: [], rail: { tracks: [{ kind: 'ground', ...longTrack() }] } } };
+  const view = { ...handMadeView([]), heightAt: () => 6, detailAt: () => 6 };
+  const kinds = scanEntriesForTile(tile, view, []).flatMap((entry) => entry.check()).filter(Boolean).map((finding) => finding.kind);
+  assert.deepEqual(kinds, ['terrainOverRail']);
 });
 
 // #1941: water triangles outside their own ring (#1940, blue slivers on dry ground near the Ulmbergtunnel)

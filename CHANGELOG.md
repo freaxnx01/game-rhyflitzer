@@ -12,8 +12,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 08:07` <kbd>Ctrl</kbd>+<kbd>G</kbd> (am Tablet: im Menü ☰) zeigt die ganze Welt als **Drahtgitter**: Häuser, Boden und Fahrzeuge bestehen aus lauter **Dreiecken**. Nochmals drücken bringt Dir die normale Ansicht zurück.
+  - en: <kbd>Ctrl</kbd>+<kbd>G</kbd> (on a tablet: in the ☰ menu) shows the whole world as a **wireframe**: houses, ground and vehicles are all made of **triangles**. Press it again for the normal view.
 - `2026-12-23 05:29` Neu gibt es ein **Lexikon** im Spiel: Es erklärt das grüne **Venom-HUD** Teil für Teil, dazu Starten und Landen, Looping und Rolle, Strömungsabriss, die Instrumente, Nitro und die Spielmodi. Du findest es im **Pausenmenü** und mit <kbd>F1</kbd>.
   - en: The game now has an **encyclopedia**: it explains the green **Venom HUD** part by part, plus take-off and landing, loops and rolls, stalls, the gauges, nitro and the modes. Find it in the **pause menu** and with <kbd>F1</kbd>.
+- `2026-12-22 20:19` Das **Hauptmenü** besteht nur noch aus vier Kacheln, so bleibt die **Intro** dahinter sichtbar; Auto, Stil und Musik findest Du in der Pause und in den Einstellungen.
+  - en: The **main menu** is now four tiles so the **Intro** behind it stays visible; car, style and music live in the pause menu and Settings.
 - `2026-12-22 18:08` Das **Debug-Panel** teilt in der Zeile **Bild** die Bildzeit auf (z. B. 31+18+17 ms): in die Schritte des Spiels, den Zeichenaufruf und den Rest. Ist das Panel höher als der Bildschirm, lässt es sich jetzt **scrollen**, so bleiben die Knöpfe unten erreichbar.
   - en: The **debug panel**'s **frame** line now splits the frame time (e.g. 31+18+17 ms): the game's own steps, the render call and the rest. When the panel is taller than the screen it now **scrolls**, so the buttons at its bottom stay reachable.
 - `2026-12-22 19:01` Das **Intro** hat drei neue **Landmark**-Szenen: Die Kamera gleitet ohne Auto um die **Fridolinskapelle** und das Holzhaus **Winkelacker 10**, um den **LANDI-Turm**, den **DSM-Kamin** und den **Wasserturm**, um die **Reformierte Kirche** und die **Holzbrücke** — und **fliegt durch die gedeckte Holzbrücke**.
@@ -83,6 +87,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-23 06:51` An einigen Stellen lag die **Strasse** unter dem Boden, am stärksten in der **Ankengasse** (bis 49 cm). Strassen, Gleise und Markierungen liegen jetzt überall auf der richtigen Höhe.
+  - en: In a few places the **road** lay under the ground, worst in the **Ankengasse** (up to 49 cm). Roads, tracks and markings now lie at the right height everywhere.
 - `2026-12-23 02:52` Die blauen **Hausnummern** hängen nicht mehr über Fenstern: Sie sitzen neben oder über der **Haustür** oder auf einem freien Stück Wand.
   - en: The blue **house numbers** no longer hang over windows: they sit beside or above the **front door** or on a free piece of wall.
 
@@ -136,6 +142,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-23 09:50` Auf **schwachen Geräten** (Grafik «leicht») steht die Zufahrt zur **Sissle-Brücke** am Smiley-Kreisel nicht mehr bis zu 1,3 m über dem Boden: Neben einer zur Brücke angehobenen Rampe liegt der Boden jetzt als **Damm** auf Fahrbahnhöhe.
+  - en: On **slow devices** (graphics "light") the approach to the **Sissle bridge** at the Smile roundabout no longer stands up to 1.3 m over the ground: beside a ramp lifted to a bridge the ground now lies level with the road as its **embankment**.
 - `2026-12-23 02:58` Die **Ente** ist hinten sauber: Die hinteren **Kotflügel** enden ohne Zacken und ohne Loch, auch aus der Nähe.
   - en: The **Tin Snail** is tidy at the back: its rear **fenders** end without a spike or a hole, even close up.
 - `2026-12-22 20:49` An der **Fridolinsbrücke** zwischen Stein und Bad Säckingen liegen keine **grauen Scheiben** mehr auf dem Rhein, und der Strassenname **Fridolinsbrücke** steht auf der **Fahrbahn** statt gespiegelt im Wasser neben dem Pfeiler.
