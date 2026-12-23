@@ -27,7 +27,7 @@ export function chLandmarksFor(index, regionId, world, base) {
   return Object.entries(index.landmarks).flatMap(([id, lm]) => {
     const r = REPLACES[id];
     if (!r || r.region !== regionId) return [];
-    return [{ id, file: lm.file, offset, top: lm.bounds.max[1] + offset.y, osm: r.osm, ...(r.also ? { also: r.also } : {}), ...(r.rect ? { rect: r.rect } : {}), ...(lm.wall ? { wall: lm.wall } : {}), ...(lm.roof ? { roof: lm.roof } : {}) }];
+    return [{ id, file: lm.file, offset, top: lm.bounds.max[1] + offset.y, osm: r.osm, ...(r.also ? { also: r.also } : {}), ...(r.rect ? { rect: r.rect } : {}), ...(lm.wall ? { wall: lm.wall } : {}), ...(lm.roof ? { roof: lm.roof } : {}), ...(lm.facade ? { facade: lm.facade } : {}) }];
   });
 }
 

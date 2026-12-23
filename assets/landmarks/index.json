@@ -68,7 +68,41 @@
       },
       "attribution": "© swisstopo",
       "wall": "#d8d6d2",
-      "roof": "#847668"
+      "roof": "#847668",
+      "facade": {
+        "style": "plaster",
+        "floors": 3,
+        "floorH": 3.1,
+        "size": [
+          1.1,
+          1.55,
+          0.85
+        ],
+        "frame": "#7a756f",
+        "shutters": 0.45,
+        "walls": {
+          "s": {
+            "bay": 2.5
+          },
+          "s0": {
+            "door": {
+              "u": 0.84,
+              "w": 3.0,
+              "h": 2.6,
+              "sign": "GEMEINDEHAUS"
+            }
+          },
+          "n": {
+            "bay": 2.5
+          },
+          "e": {
+            "bay": 3.0
+          },
+          "w": {
+            "bay": 3.0
+          }
+        }
+      }
     },
     "schulhaus-sisseln": {
       "name": "Schulhaus Sisseln",
@@ -87,7 +121,52 @@
       },
       "attribution": "© swisstopo",
       "wall": "#eeeeec",
-      "roof": "#7f6b60"
+      "roof": "#7f6b60",
+      "facade": {
+        "style": "plaster",
+        "floors": 3,
+        "floorH": 3.4,
+        "size": [
+          2.0,
+          1.7,
+          0.9
+        ],
+        "panes": 4,
+        "frame": "#d9d9d6",
+        "walls": {
+          "e": {
+            "bay": 3.3,
+            "peaks": {
+              "size": [
+                1.0,
+                1.2
+              ]
+            },
+            "door": {
+              "u": 0.1,
+              "w": 2.2,
+              "h": 2.5
+            }
+          },
+          "w": {
+            "bay": 3.3,
+            "peaks": {
+              "size": [
+                1.0,
+                1.2
+              ]
+            }
+          },
+          "n": {
+            "bay": 3.5,
+            "floors": 2
+          },
+          "s": {
+            "bay": 3.5,
+            "floors": 2
+          }
+        }
+      }
     },
     "neues-schulhaus-sisseln": {
       "name": "Neues Schulhaus Sisseln",
@@ -106,7 +185,86 @@
       },
       "attribution": "© swisstopo",
       "wall": "#aaa392",
-      "roof": "#826859"
+      "roof": "#826859",
+      "facade": {
+        "style": "battens",
+        "floors": 2,
+        "floorH": 3.4,
+        "size": [
+          2.0,
+          1.9,
+          0.7
+        ],
+        "frame": "#4a4d50",
+        "depth": 0.4,
+        "walls": {
+          "s": {
+            "bay": 3.4,
+            "rows": [
+              [
+                0.7,
+                1.9
+              ],
+              [
+                4.1,
+                1.9
+              ]
+            ]
+          },
+          "s0": {
+            "door": {
+              "u": 0.94,
+              "w": 2.6,
+              "h": 3.0
+            }
+          },
+          "n": {
+            "bay": 3.4,
+            "rows": [
+              [
+                0.7,
+                1.9
+              ],
+              [
+                4.1,
+                1.9
+              ]
+            ]
+          },
+          "e": {
+            "bay": 4.5,
+            "size": [
+              2.6,
+              2.6,
+              0.5
+            ],
+            "depth": 0.5,
+            "rows": [
+              [
+                0.5,
+                2.6
+              ],
+              [
+                3.7,
+                2.6
+              ]
+            ]
+          },
+          "w": {
+            "bay": 6.0,
+            "rows": [
+              [
+                0.7,
+                1.9
+              ],
+              [
+                4.1,
+                1.9
+              ]
+            ]
+          }
+        }
+      }
     },
     "turnhalle-sisseln": {
       "name": "Turnhalle Sisseln",
@@ -125,7 +283,72 @@
       },
       "attribution": "© swisstopo",
       "wall": "#e3d5b7",
-      "roof": "#98a0aa"
+      "roof": "#98a0aa",
+      "facade": {
+        "style": "plaster",
+        "floors": 1,
+        "floorH": 3.2,
+        "size": [
+          1.5,
+          1.7,
+          0.9
+        ],
+        "frame": "#8c8f93",
+        "walls": {
+          "w": {
+            "bay": 3.8
+          },
+          "w1": {
+            "door": {
+              "u": 0.8,
+              "w": 2.2,
+              "h": 2.4
+            }
+          },
+          "e": {
+            "bay": 5.0,
+            "size": [
+              3.2,
+              1.3,
+              0
+            ],
+            "rows": [
+              [
+                5.2,
+                1.3
+              ]
+            ]
+          },
+          "s": {
+            "bay": 4.0,
+            "size": [
+              1.5,
+              1.7,
+              0
+            ],
+            "rows": [
+              [
+                3.4,
+                1.7
+              ]
+            ]
+          },
+          "n": {
+            "bay": 4.0,
+            "size": [
+              1.5,
+              1.7,
+              0
+            ],
+            "rows": [
+              [
+                3.4,
+                1.7
+              ]
+            ]
+          }
+        }
+      }
     },
     "kindergarten-sisseln": {
       "name": "Kindergarten Sisseln",
@@ -144,7 +367,41 @@
       },
       "attribution": "© swisstopo",
       "wall": "#9c9a95",
-      "roof": "#908270"
+      "roof": "#908270",
+      "facade": {
+        "style": "battens",
+        "slat": "open",
+        "floors": 1,
+        "floorH": 3.2,
+        "size": [
+          1.3,
+          1.3,
+          0.9
+        ],
+        "frame": "#6a6d70",
+        "depth": 0.1,
+        "walls": {
+          "w": {
+            "bay": 8.0
+          },
+          "w0": {
+            "door": {
+              "u": 0.5,
+              "w": 2.6,
+              "h": 2.3,
+              "colour": "#c0662a"
+            }
+          },
+          "e": {
+            "bay": 5.0,
+            "size": [
+              4.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      }
     }
   },
   "origin": {

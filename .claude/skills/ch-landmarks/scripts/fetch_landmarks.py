@@ -69,6 +69,21 @@ def colors_of(lm: dict) -> dict:
     return out
 
 
+def facade_of(lm: dict) -> dict:
+    """#2558: the optional `facade:` block (windows, doors, cladding) is carried into index.json as it stands; only its shape is checked."""
+    if "facade" not in lm:
+        return {}
+    fac = lm["facade"]
+    if not isinstance(fac, dict):
+        die(f"{lm['id']}: facade muss ein Block sein.")
+    if fac.get("style", "plaster") not in ("plaster", "battens"):
+        die(f"{lm['id']}: facade.style '{fac.get('style')}' ist weder plaster noch battens.")
+    bad = set(fac.get("walls") or {}) - {f"{side}{n}" for side in "nesw" for n in ("", *map(str, range(10)))}
+    if bad:
+        die(f"{lm['id']}: facade.walls kennt nur n/e/s/w (optional mit Nummer), nicht {sorted(bad)}.")
+    return {"facade": fac}
+
+
 def die(msg: str) -> None:
     print(f"FEHLER: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -485,6 +500,7 @@ def main() -> None:
                 "bounds": {"min": info["min"], "max": info["max"]},
                 "attribution": "© swisstopo",
                 **colors_of(lm),
+                **facade_of(lm),
             }
         lock[lm["id"]] = {
             "mode": mode,
