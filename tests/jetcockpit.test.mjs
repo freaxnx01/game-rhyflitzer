@@ -1,5 +1,6 @@
-// #2132: the Venom's cockpit numbers and the jet's dial scales -- pure, so where the panel, the bow, the gunsight and
-// the nose end land in the picture can be asserted without a browser. venomcockpit.js builds the geometry from these.
+// #2132: the Venom's cockpit numbers and the jet's dial scales -- pure, so where the panel, the windscreen frame, the
+// gunsight and the nose end land in the picture can be asserted without a browser. venomcockpit.js builds the geometry
+// from these.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JET_GAUGE, JET_COCKPIT, CAM_FOV, ndcY, cockpitAt } from '../jetcockpit.js';
@@ -35,10 +36,10 @@ test('ndcY_theCameras62Degrees_putsAPointDyOverTheEyeLineAtDxAhead', () => {
   assert.ok(ndcY(2, -0.3) > ndcY(1, -0.3), 'the further away, the nearer the horizon');
 });
 
-test('JET_COCKPIT_panelBowSightAndNose_landWhereTheSpecWantsThem', () => {
+test('JET_COCKPIT_panelFrameSightAndNose_landWhereTheSpecWantsThem', () => {
   const ndc = Object.fromEntries(Object.entries(JET_COCKPIT.probe).map(([k, [dx, dy]]) => [k, ndcY(dx, dy)]));
   assert.ok(ndc.panelTop > -0.7 && ndc.panelTop < -0.4, `panelTop ${ndc.panelTop}`);
-  assert.ok(ndc.topRail > 0.5 && ndc.topRail < 0.8, `topRail ${ndc.topRail}`);
+  assert.ok(ndc.topRail > 0.8 && ndc.topRail < 0.95, `topRail ${ndc.topRail}`);
   assert.ok(ndc.sight > 0 && ndc.sight < 0.2, `sight ${ndc.sight}`);
   assert.ok(ndc.noseEnd > -0.35 && ndc.noseEnd < -0.1, `noseEnd ${ndc.noseEnd}`);
   assert.ok(ndc.topRail > ndc.sight && ndc.sight > ndc.noseEnd && ndc.noseEnd > ndc.panelTop, `top to bottom: ${JSON.stringify(ndc)}`);
@@ -56,7 +57,7 @@ test('JET_COCKPIT_fourDials_keepTheCubsKeysOnThePanelFace', () => {
 });
 
 // the band the horizon runs through in level flight: nothing solid may stand in it, only the gunsight's glass and the
-// canopy's bars. The bow itself is a bar at +0.2, right at the top of the band, so this is the boxes' own check.
+// canopy's bars. The windscreen frame itself is a bar at +0.26, right at the top of the band, so this is the boxes' own check.
 test('JET_COCKPIT_noOpaqueBox_standsInTheEyesSightLine', () => {
   for (const b of boxes(JET_COCKPIT)) {
     const inLine = b.x1 > 0 && b.x0 < 3 && b.y1 > -0.05 && b.y0 < 0.2 && b.z1 > -0.2 && b.z0 < 0.2;
@@ -69,26 +70,58 @@ test('JET_COCKPIT_everyNumber_isFiniteAndTheRangesRunLowToHigh', () => {
     for (const v of Object.values(b)) assert.ok(Number.isFinite(v), `${v} is a number`);
     assert.ok(b.x1 > b.x0 && b.y1 > b.y0 && b.z1 > b.z0, `ranges run low to high: ${JSON.stringify(b)}`);
   }
-  for (const [a, b] of [JET_COCKPIT.bow, JET_COCKPIT.arch, ...JET_COCKPIT.posts, ...JET_COCKPIT.rails, ...JET_COCKPIT.sills]) {
-    for (const v of [...a, ...b]) assert.ok(Number.isFinite(v), `${v} is a number`);
-    assert.ok(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.1, 'a bar has a length');
-  }
-  assert.ok(JET_COCKPIT.barR > 0 && JET_COCKPIT.barR < 0.05, 'thin frame tubes');
+  for (const p of JET_COCKPIT.canopy.rings.flat()) for (const v of p) assert.ok(Number.isFinite(v), `${v} is a number`);
+  assert.equal(JET_COCKPIT.barR, 0.0125, 'half of the old frame\'s 0.025');
 });
 
-// the canopy frame the exterior measured (venom.js: 0.75 wide, 0.5 high over the pod at x 2.3) is what the cabin is
-// scaled to -- the rails stay inside its half width and the bow under its top
-test('cockpitAt_theJetsEye_putsTheCabinInsideTheExteriorCanopy', () => {
+// #2594: the canopy is as wide as the exterior's (venom.js), but higher: the exterior's top is 0.2 m over the eye, right on
+// the camera's near plane, and the glass would be cut open there
+test('cockpitAt_theJetsEye_keepsTheCabinInsideTheJet', () => {
   const c = cockpitAt(JET_EYE);
-  const rail = c.rails[1][0];
-  assert.ok(Math.abs(rail[2]) < VENOM.canopy.w / 2, `the rail at z ${rail[2]} is inside the canopy's half width`);
-  assert.ok(rail[1] - JET_EYE.y <= 0.2 + 1e-9, 'and the bow is no higher over the eye than the canopy\'s top');
+  for (const [, , z] of c.canopy.rings.flat()) assert.ok(Math.abs(z) < VENOM.canopy.w / 2, `the glass at z ${z} is inside the canopy's half width`);
   assert.ok(c.noseDeck.x1 <= VENOM.pod.x1 + 1e-9, 'the nose deck stops at the pod\'s nose');
   for (const [k, [x, y]] of Object.entries(c.probe)) {
     assert.ok(Number.isFinite(x) && Number.isFinite(y), `probe ${k} is a pair of numbers`);
     assert.ok(x > JET_EYE.x, `probe ${k} is ahead of the eye`);
   }
   assert.ok(c.gauges.every(g => Math.hypot(g.x - JET_EYE.x, g.y - JET_EYE.y) > 0.2), 'every dial is outside the camera\'s near plane');
+});
+
+test('JET_COCKPIT_everyGlassPoint_isClearOfTheNearPlaneAllRound', () => {
+  // the near plane is flat, so in the picture's corner it reaches 0.33 m out at 16:9
+  for (const p of JET_COCKPIT.canopy.rings.flat()) assert.ok(Math.hypot(...p) > 0.35, `glass at ${p} is too close to the eye`);
+});
+
+test('JET_COCKPIT_canopy_reachesFromTheHoodToBehindTheHeadrest', () => {
+  const { canopy: { rings }, hood, headrest, probe } = JET_COCKPIT;
+  assert.equal(rings.length, 13);
+  assert.ok(rings.every(r => r.length === 25));
+  const [foot, crown] = [rings[0][0], rings[0][12]];
+  close(foot[0], hood.x1, 1e-9, 'the windscreen stands on the hood\'s front edge');
+  close(foot[1], hood.y1, 1e-9, 'and on its top');
+  close(crown[0], probe.topRail[0], 1e-9, 'topRail probes the frame\'s crown, x');
+  close(crown[1], probe.topRail[1], 1e-9, 'and y');
+  assert.ok(rings.at(-1).every(([x]) => x < headrest.x0 - 0.3), 'the glass closes well behind the seat');
+});
+
+test('JET_COCKPIT_headrest_staysUnderTheGlass', () => {
+  const { canopy: { rings }, headrest } = JET_COCKPIT;
+  const over = rings.flat().filter(([x, , z]) => x > headrest.x0 - 0.05 && x < headrest.x1 + 0.05 && Math.abs(z) <= headrest.w / 2);
+  assert.ok(over.length > 0, 'there is glass over the headrest');
+  for (const [, y] of over) assert.ok(y > headrest.y1 + 0.02, `glass at ${y} over the headrest's ${headrest.y1}`);
+});
+
+test('JET_COCKPIT_hoodAndSightHousing_sitLowerAndStillTouch', () => {
+  const { panel, glare, hood, sight, walls } = JET_COCKPIT;
+  assert.equal(hood.y1, -0.25);
+  assert.equal(glare.y0, panel.y1, 'the glareshield lies on the panel');
+  assert.equal(hood.y0, glare.y1, 'the hood stands on the glareshield');
+  assert.ok(sight.housing.y0 < glare.y1, 'the gunsight does not float');
+  assert.ok(walls.every(w => w.y1 === hood.y1), 'the walls end at the sill, under the glass');
+});
+
+test('JET_COCKPIT_theHelicopterFrame_isGone', () => {
+  for (const k of ['bow', 'posts', 'rails', 'arch', 'sills', 'screen', 'quarters']) assert.equal(JET_COCKPIT[k], undefined, k);
 });
 
 test('cockpitAt_withTheEyeAtTheOrigin_isJetCockpitItself', () => {
