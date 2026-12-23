@@ -25,6 +25,8 @@ const camPath = () => [
   entry('camPathPlay', ['Quote'], { label: 'keyCamPathPlay' }),
 ];
 
+const wireframe = () => menu('wireframe', ['ctrl+KeyG'], 'keyWireframe');   // #2438: 'ctrl+KeyG' is a helpfilter.js command, never an e.code, so actionFor's bare G stays the boundaries
+
 const CAR = [
   entry('drive', [...MOVE, 'Space'], { hold: true, core: true, touch: 'button', label: 'barDrive', cap: 'WASD' }),
   entry('nitro', ['KeyN'], { hold: true, core: true, label: 'barNitro', cap: 'N' }),
@@ -38,6 +40,7 @@ const CAR = [
   menu('autopilot', ['KeyO'], 'keyAuto'), menu('navi', ['KeyI'], 'keyNavi'), menu('heli', ['KeyF'], 'keyHeli'), menu('pontoon', ['KeyU'], 'keyPontoon'),
   menu('hideCar', ['KeyV'], 'keyCar'), menu('bounds', ['KeyG'], 'keyBounds'), menu('borders', ['KeyY'], 'keyBorders'),
   menu('trip', ['KeyK'], 'keyTrip'), menu('reset', ['KeyR'], 'keyReset'), menu('style', ['KeyT'], 'keyStyle'), menu('photo', ['KeyX'], 'keyPhoto'), menu('mute', ['KeyM'], 'keyMute'),
+  wireframe(),
   menu('record', ['Backquote'], 'keyRecord'),   // #749: the literal stays -- controls.js does not import record.js, so the modules stay independent
   entry('pause', ['Escape', 'KeyP'], { label: 'keyPause' }),
   ...radio(), ...camPath(),
@@ -53,6 +56,7 @@ const WALK = [
   entry('website', ['KeyV'], { label: 'keyWebsite' }),   // #914: the Verein's site from the Plattform deck; no touch entry, the plate's link is the tap
   entry('lookBack', ['KeyB'], { hold: true, label: 'keyLookBack' }),
   menu('bounds', ['KeyG'], 'keyBounds'), menu('borders', ['KeyY'], 'keyBorders'), menu('style', ['KeyT'], 'keyStyle'), menu('photo', ['KeyX'], 'keyPhoto'), menu('mute', ['KeyM'], 'keyMute'),
+  wireframe(),
   menu('record', ['Backquote'], 'keyRecord'),   // #749: also in the indoor / foot contexts, so § records there too
   ...radio(), ...camPath(),
 ];
@@ -63,9 +67,9 @@ const TABLE = {
   heli: [entry('fly', MOVE, { hold: true, core: true, label: 'barFly', cap: 'WASD' }), entry('climb', ['Space'], { hold: true, core: true, label: 'barClimb', cap: 'Space' }),
     entry('sink', SHIFT, { hold: true, core: true, label: 'barSink', cap: 'Shift' }), entry('heliNitro', ['KeyN'], { hold: true }),
     entry('strafe', ['KeyQ', 'KeyE'], { hold: true, label: 'keyHeliStrafe' }), entry('lookBack', ['KeyB'], { hold: true, label: 'keyLookBack' }),   // #762: slide sideways, B looks back -- neither core, so the key bar stays as it was
-    entry('land', ['KeyF'], { core: true, touch: 'menu', label: 'barLand', cap: 'F' }), entry('leaveHeli', ['KeyZ'], { touch: 'menu', label: 'barGetOut' }), ...radio(), ...camPath(), help()],   // the bar says how to land: a hint can put a new player in the air
+    entry('land', ['KeyF'], { core: true, touch: 'menu', label: 'barLand', cap: 'F' }), entry('leaveHeli', ['KeyZ'], { touch: 'menu', label: 'barGetOut' }), wireframe(), ...radio(), ...camPath(), help()],   // the bar says how to land: a hint can put a new player in the air
   train: [entry('steam', ['KeyW'], { hold: true, core: true, label: 'barSteam', cap: 'W' }), entry('trainBrake', ['KeyS'], { hold: true, core: true, label: 'barBrake', cap: 'S' }), entry('trainNitro', ['KeyN'], { hold: true, core: true, label: 'barNitro', cap: 'N' }), menu('switchLeft', ['KeyQ'], 'menuSwitchLeft'), menu('switchRight', ['KeyE'], 'menuSwitchRight'),
-    menu('whistle', ['KeyH'], 'menuWhistle'), menu('trainReset', ['KeyR'], 'keyReset'), entry('trainCamera', ['KeyC'], {}), entry('turnLeft', ['KeyA'], {}), entry('turnRight', ['KeyD'], {}), entry('leaveTrain', ['KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'Z' }), ...radio(), ...camPath(), help()],
+    menu('whistle', ['KeyH'], 'menuWhistle'), menu('trainReset', ['KeyR'], 'keyReset'), wireframe(), entry('trainCamera', ['KeyC'], {}), entry('turnLeft', ['KeyA'], {}), entry('turnRight', ['KeyD'], {}), entry('leaveTrain', ['KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'Z' }), ...radio(), ...camPath(), help()],
   // #1955: the Super Cub, flight-sim style -- Space/Alt throttle (Alt at idle brakes), ↓/S nose up, ↑/W nose down, A/D bank; E or Z gets out once stopped, R back to the stand
   plane: [entry('throttleUp', ['Space'], { hold: true, core: true, label: 'barThrottleUp', cap: 'Space' }),
     entry('throttleDown', ['AltLeft', 'AltRight'], { hold: true, core: true, label: 'barThrottleDown', cap: 'Alt' }),
@@ -73,6 +77,7 @@ const TABLE = {
     entry('pullUp', ['ArrowDown', 'KeyS'], { hold: true, core: true, label: 'barPullUp', cap: '↓' }), entry('pushDown', ['ArrowUp', 'KeyW'], { hold: true, core: true, label: 'barPushDown', cap: '↑' }),
     entry('leavePlane', ['KeyE', 'KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'E' }), camera(),   // #1676: C cycles the Cub's views, cockpit included
     menu('planeReset', ['KeyR'], 'keyReset'),
+    wireframe(),
     entry('lookBack', ['KeyB'], { hold: true, label: 'keyLookBack' }),   // #1675: B looks back, not core, so the key bar stays as it was
     entry('planeNitro', ['KeyN'], { hold: true, label: 'keyNitro' }),    // #1867: a held N boosts the thrust from the plane's own tank
     ...radio(), ...camPath(), help()],
@@ -106,6 +111,7 @@ const MENU_ICONS = {
   hideCar: '🙈', bounds: '⬚', borders: '🗺️', trip: '🧾',
   reset: '↺', trainReset: '↺', planeReset: '↺',
   style: '🎨', photo: '📷', mute: '🔇', record: '⏺',
+  wireframe: '🔺',
 };
 
 export function menuEntries(context) {

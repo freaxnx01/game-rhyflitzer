@@ -213,3 +213,22 @@ def test_controls_are_small_translucent_and_fade_when_idle(server):
         assert alpha <= 0.3 and v["border"] == "2px", (s, v)
     assert abs(float(faded) - 0.3) < 0.02, faded
     assert lit is False                                              # a pointerdown anywhere brings them back at once
+
+
+def test_menu_toggles_the_wireframe_view(server):
+    """#2438: the class demo may run on a tablet, so the ☰ row alone has to do it, both ways."""
+    row = '#tMenuList button[data-cmd="ctrl+KeyG"]'
+    with sync_playwright() as p:
+        b, page, errors = open_phone(p, server)
+        page.tap("#tMenu")
+        page.wait_for_selector("#tMenuList", state="visible", timeout=T)
+        label = page.text_content(f"{row} .t-menu-label")
+        page.tap(row)
+        page.wait_for_function("() => window.__mm.wire().on && window.__mm.wire().lines > 0", timeout=T)
+        page.tap("#tMenu")
+        page.wait_for_selector("#tMenuList", state="visible", timeout=T)
+        page.tap(row)
+        page.wait_for_function("() => !window.__mm.wire().on", timeout=T)
+        b.close()
+    assert errors == []
+    assert label.startswith("Drahtgitter"), label
