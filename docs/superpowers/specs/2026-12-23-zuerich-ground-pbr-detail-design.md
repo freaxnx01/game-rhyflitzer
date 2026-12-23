@@ -89,7 +89,7 @@ with a `LICENSE.md` naming asset, source URL and CC0 for each. A line in `CREDIT
 - The detail replaces part 4's asphalt grit where its weight is above 0; both together would double the grain. `mottle` stays.
 - Roughness: the texture's value replaces the dry roughness by the weight. Wet film, damp stains and puddles are applied on top as today.
 - Normal: planar mapping on a nearly horizontal surface, so tangent = +x and bitangent = -z for OpenGL-style maps (`NormalGL`,
-  `nor_gl`), with v running against z. The tilt is multiplied by the weight and by `1 - puddle`, so puddles stay a mirror.
+  `nor_gl`): image row 0 is uploaded first, so v grows with z and the image's up is -z. The tilt is multiplied by the weight and by `1 - puddle`, so puddles stay a mirror.
 - `emissiveNode` is not touched: the metre grid and the canyon bounce stay. Markings and tram rails are their own meshes on top.
 
 ### 6. Footways
