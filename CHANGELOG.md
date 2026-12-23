@@ -47,6 +47,9 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-23 19:11` Im **leichten Grafikprofil** (Tablets wie das Galaxy Tab A8) rechnet das Spiel die Lage von **Wald** und Boden nur noch einmal statt in jedem Bild aus: Pro Bild bleibt mehr Zeit, das Spiel läuft **flüssiger**. Zu sehen ist alles wie vorher.
+  - en: In the **light graphics profile** (tablets like the Galaxy Tab A8) the game now works out where the **forest** and the ground sit once instead of every frame: each frame has more time left and the game runs **smoother**. Everything looks as before.
+
 - `2026-12-22 16:36` Auf **schwachen Geräten** (Grafik «leicht») zeichnet das Spiel nur noch den **sichtbaren Teil** von Boden, Strassen und Feldern: Die Karte ist dafür in Kacheln von 512 m geteilt. An der Hauptstrasse Sisseln sind das rund drei Viertel weniger Dreiecke.
   - en: On **slow devices** (graphics "light") the game draws only the **visible part** of the ground, roads and fields: the map is split into 512 m tiles for it. At the Sisseln Hauptstrasse that is about three quarters fewer triangles.
 - `2026-12-22 15:08` Beim **Laden** stecken die **Intro-Bilder** (Helikopter, Zug, Ente, Postauto, Seilbahn) nicht mehr hinter dem Ladefenster: Alle Motive sind neu aufgenommen und liegen im unteren Bilddrittel.
