@@ -9,7 +9,7 @@ export const PLANE = { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4,
   vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, pitchDownMax: 1.22, trim: 0.03, levelRate: 0.4,   // #2340: 1.22 rad = 70°, the dive floor
   rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
   softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-  reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
+  reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, topH: 2.7, hitCooldown: 0.5,   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
   // #1939: a pull past pitchMax from vLoop is a loop (loopRate rad/s); a bank key held rollHoldS s at full bank from vRoll rolls through (rollSpin rad/s)
   // #2373: the pull has to stay at pitchMax for loopHoldS s first, so a climb is a climb and only a held pull loops
   vLoop: 38, loopRate: 1.0, loopHoldS: 1.5, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,   // #2224: 2.2 rad/s = 126°/s, what a Super Cub rolls at
@@ -272,7 +272,8 @@ export function touchdown(s, strip, cfg = PLANE) {
 }
 
 // #1868: a bridge box is its parapet, solid from the deck (y0) up to railTop over it; any other box from the ground to its top
-const solidAt = (o, y, cfg) => o.bridge ? o.y0 !== undefined && y >= o.y0 && y <= o.y0 + cfg.railTop : y < o.h;
+// #2140: and from the deck's underside, where the plane's own top (cfg.topH over its datum) would strike it; under that it flies clear
+const solidAt = (o, y, cfg) => o.bridge ? o.y0 !== undefined && y >= o.y0 - cfg.topH && y <= o.y0 + cfg.railTop : y < o.h;
 
 // the first box the plane is inside (footprint + hitMargin, and solid at its height), else null;
 // boxes as the OBB grid's { x, z, hw, hd, c, s, h }

@@ -9809,7 +9809,8 @@ function boardDepot(id) {
 // P is the plane while boarded (map, compass, speedometer follow); the car stays where it was parked, PLANE.car is that pose
 // #2140: the carrier is in the world only while a plane is flown, and never in 1952 or the future
 function carrierActive() { return !!PLANE.carrier && PLANE.on && !ERA.on && !FUTURE.on; }
-function planeGround(x, z) { return carrierActive() && onDeck(x, z) ? deckY(CARRIER.water) : WV.skyGroundAt(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
+// #2140: with the plane's own y the ground is read at its height -- below a bridge deck it is the water and bed, not the deck; no y (stand, start) is the sky's ray
+function planeGround(x, z, y = Infinity) { return carrierActive() && onDeck(x, z) ? deckY(CARRIER.water) : Number.isFinite(y) && WV.bridgeAt(x, z, 1e4) ? WV.groundAt(x, z, y) : WV.skyGroundAt(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
 // #1677: the strip is the style's own grass (map and colour as the terrain), its vertex shades make it the mown, lighter lane pattern
 function runwayMaterial() {
   const m = STYLES[styleKey].mat('grass'), mx = (RUNWAY.a[0] + RUNWAY.b[0]) / 2, mz = (RUNWAY.a[1] + RUNWAY.b[1]) / 2;
@@ -9950,7 +9951,7 @@ function jetNear() {
   return d <= cfg.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
 }
 function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s);
-  const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
+  const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z, s.y)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
 // #2183: the Cub starts on the threshold of the runway end with a headwind, facing along it -- not on the apron stand
 // itself, so it rolls the strip's full length into the wind; #2376: so does the Venom, JET_INSET in from that end --
 // with no wind reading (or calm) it keeps its east-end stand
@@ -10052,7 +10053,7 @@ function pressCatapult() {
 }
 function stepCatapult(prev, input, dt, cfg, flightCfg) {
   if (input.throttle < CAT_THROTTLE) return { ...prev, v: 0, throttle: Math.max(0, input.throttle) };   // waits on the catapult
-  const s = stepPlane({ ...prev, v: prev.v + catapultAccel(cfg) * dt }, { ...input, bank: 0 }, dt, planeGround(prev.x, prev.z), flightCfg);
+  const s = stepPlane({ ...prev, v: prev.v + catapultAccel(cfg) * dt }, { ...input, bank: 0 }, dt, planeGround(prev.x, prev.z, prev.y), flightCfg);
   if (!s.ground) { PLANE.cat = null; return s; }
   const f = deckFrame(s.x, s.z), p = deckPoint(f.along, CARRIER.cat.cross);   // stays on the catapult line, nose along the deck
   if (f.along > CARRIER.len) PLANE.cat = null;
@@ -10075,7 +10076,7 @@ function stepPlaneMode(dt) {
   PLANE.boost = planeBoost(keys.KeyN); showPlaneFlame(PLANE.boost);   // #1948: the plane's nitro is endless — the key alone decides
   if (PLANE.boost && !wasBoost && PLANE.kind === 'venom') say('venomBurner');   // #2139
   const cfg = flyer().cfg;
-  let s = PLANE.trap ? stepTrap(prev, dt, cfg) : PLANE.cat?.on ? stepCatapult(prev, input, dt, cfg, boostCfg(cfg, PLANE.boost)) : stepPlane(prev, turn === null ? input : { ...input, bank: turn, bankTo: turn }, dt, planeGround(prev.x, prev.z), boostCfg(cfg, PLANE.boost));   // #2140: a caught wire decides the roll-out, not the flight model
+  let s = PLANE.trap ? stepTrap(prev, dt, cfg) : PLANE.cat?.on ? stepCatapult(prev, input, dt, cfg, boostCfg(cfg, PLANE.boost)) : stepPlane(prev, turn === null ? input : { ...input, bank: turn, bankTo: turn }, dt, planeGround(prev.x, prev.z, prev.y), boostCfg(cfg, PLANE.boost));   // #2140: a caught wire decides the roll-out, not the flight model
   if (carrierActive() && prev.ground && s.ground && onDeck(prev.x, prev.z) && !onDeck(s.x, s.z)) s = { ...s, y: prev.y, ground: false };   // #2140: rolling off the deck edge is a fall, not a drive down to the river bed
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
@@ -10111,7 +10112,7 @@ function stepPlaneMode(dt) {
   const prop = PLANE.group.userData.prop; if (prop) prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);   // #1946: the jet has no propeller to spin
   const st = PLANE.st;   // #1866: the live gauges -- read PLANE.st, an obstacle nudge above may have replaced s
   PLANE.g = smoothG(PLANE.g, loadFactor(prev, st, dt), dt);   // #2133: the eased g the flight HUD reads -- a touchdown or obstacle-nudge spike stays readable (flighthud.js)
-  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z)).agl, throttle: st.throttle, th: st.th }, flyer().gauge));   // #2132: on the jet's own scales in the Venom
+  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z, st.y)).agl, throttle: st.throttle, th: st.th }, flyer().gauge));   // #2132: on the jet's own scales in the Venom
 }
 // #1430/#2133: the flight values while in a plane, in cells over the picture (index.html): heading and wind top
 // centre, height over the ground and vertical speed at the left edge, g and throttle at the right edge, red in a
@@ -10120,7 +10121,7 @@ function stepPlaneMode(dt) {
 function stepPlanePlate() { document.body.classList.toggle('planeflight', PLANE.on);   // #2278: no gear or trip plate while a plane is flown (index.html)
   syncJetHudClass();   // #2133: it runs every frame, so the class never sticks on after leaving
   const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return;
-  const venom = PLANE.kind === 'venom', agl = heliAltitude(s.y, planeGround(s.x, s.z)).agl;
+  const venom = PLANE.kind === 'venom', agl = heliAltitude(s.y, planeGround(s.x, s.z, s.y)).agl;
   flCell('fl-hdg', 'planeLblHdg', `${String(headingDeg(s.th)).padStart(3, '0')}°`, venom);
   flCell('fl-agl', 'planeLblAgl', `${agl} m`);
   flCell('fl-vs', 'planeLblVs', formatSigned(verticalSpeed(s.vy)), venom);
@@ -10142,7 +10143,7 @@ function jetHudState() {
   if (ATTRACT.on && ATTRACT.cockpit) return tourHudState();   // #2399: the tour's cockpit shot draws the tour jet's HUD, whatever the player flies; hud-off is the player's overlay, not the shot's picture
   if (!document.body.classList.contains('jethud') || document.body.classList.contains('hud-off') || !PLANE.on) return { on: false };
   if (CAM.back || LOOKAT.st.yaw || LOOKAT.st.pitch) return { on: false };   // projected ahead: none while B looks back or a drag looks around
-  const s = PLANE.st, agl = heliAltitude(s.y, planeGround(s.x, s.z)).agl;
+  const s = PLANE.st, agl = heliAltitude(s.y, planeGround(s.x, s.z, s.y)).agl;
   return { on: true, speed: s.v * 3.6, alt: altitudeAsl(s.y, REAL?.hdr.base) ?? agl, agl, hdg: headingDeg(s.th), vs: verticalSpeed(s.vy), g: PLANE.g, thr: Math.round(s.throttle * 100), lang: window.GG_LANG, navLang: navigator.language };
 }
 // #2399: the tour jet's own values while its cockpit shot runs: tourFlightValues on the shot's own track (the shot's
@@ -10165,11 +10166,11 @@ window.__mm.planeNitro = () => {
 };
 window.__mm.planeSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60 && PLANE.on; i++) stepPlaneMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.plane(); };
 window.__mm.planeCrash = () => { if (PLANE.on) planeCrash(); };   // #1994 test hook: force the crash-to-stand path a real collision would take
-// put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy
+// put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy; under: the ground under a bridge deck (#2140)
 window.__mm.planePose = (o) => {
   if (!PLANE.on) return null;
   const v = o.v ?? 0, vy = o.vy ?? 0, agl = o.agl ?? 0, onGround = agl <= 0;
-  PLANE.st = { x: o.x, z: o.z, y: planeGround(o.x, o.z) + agl, th: o.th ?? PLANE.st.th, v, vy: onGround ? 0 : vy, pitch: o.pitch ?? (onGround ? flyer().cfg.groundPitch : Math.asin(clamp(v > 0 ? vy / v : 0, -1, 1))),
+  PLANE.st = { x: o.x, z: o.z, y: planeGround(o.x, o.z, o.under ? -1e4 : Infinity) + agl, th: o.th ?? PLANE.st.th, v, vy: onGround ? 0 : vy, pitch: o.pitch ?? (onGround ? flyer().cfg.groundPitch : Math.asin(clamp(v > 0 ? vy / v : 0, -1, 1))),
     roll: o.roll ?? 0, throttle: o.throttle ?? 0, ground: onGround, stalled: false };
   clearTrap(); PLANE.last = null; PLANE.cam = null; PLANE.airT = onGround ? 0 : PLANE_HOP; PLANE.g = 1; syncPlaneP();   // #2133: a posed plane reads level g, whatever it flew before
   return window.__mm.plane();
@@ -10179,7 +10180,7 @@ window.__mm.plane = () => {
   let shown = !!g; for (let o = g; o && shown; o = o.parent) shown = o.visible;
   const calls = g ? drawnMeshes(g) : 0;
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled, g: PLANE.g,
-    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: stand.x, z: stand.z }, shown, drawCalls: calls, car: PLANE.car, kind: PLANE.kind,
+    agl: s.y - planeGround(s.x, s.z, s.y), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: stand.x, z: stand.z }, shown, drawCalls: calls, car: PLANE.car, kind: PLANE.kind,
     groups: Object.fromEntries(Object.entries(PLANE.groups).map(([k, g]) => [k, g.visible])),   // #1946: which flyer's own group is in sight -- the twin is hidden while the Cub is parked
     view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
     gear: g?.userData.gear ? g.userData.gear.visible : null,   // #1994: the Venom's own gear -- true down, false retracted, null on the gearless Cub
