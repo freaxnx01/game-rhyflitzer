@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 13:51` Das **Schulhaus**, die Primarschule, die Turnhalle, der Kindergarten und das Gemeindehaus in Sisseln haben jetzt **Fenster und Türen**; Primarschule und Kindergarten zeigen ihre senkrechte **Holzlattung**.
+  - en: The **school**, the primary school, the gym, the kindergarten and the municipal building in Sisseln now have **windows and doors**; the primary school and the kindergarten show their vertical **wood battens**.
 - `2026-12-23 10:48` Das **Schulhaus**, die **Turnhalle**, der Kindergarten und das Gemeindehaus in Sisseln stehen jetzt in ihrer echten Form und mit ihren echten Farben da; die Turnhalle ist nicht mehr flach.
   - en: The **school**, the **gym**, the kindergarten and the municipal building in Sisseln now stand in their real shape and colours; the gym is no longer flat.
 - `2026-12-23 08:07` <kbd>Ctrl</kbd>+<kbd>G</kbd> (am Tablet: im Menü ☰) zeigt die ganze Welt als **Drahtgitter**: Häuser, Boden und Fahrzeuge bestehen aus lauter **Dreiecken**. Nochmals drücken bringt Dir die normale Ansicht zurück.
