@@ -1,5 +1,6 @@
 """#2381: the scripts that need Chromium use the GPU browser or stop. No browser is started here."""
 import importlib
+import re
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ STARTS = {
     "attract_video": lambda script, out: script.run(None),
     "attract_stills": lambda script, out: script.main([]),
     "tlm_compare": lambda script, out: script.main(["--zip", str(out / "missing.zip"), "--out", str(out / "x.json")]),
+    "perfprobe": lambda script, out: script.main(["--out", str(out / "perf")]),
 }
 
 
@@ -38,3 +40,10 @@ def test_shots_list_needs_no_gpu_browser(monkeypatch, capsys):
     monkeypatch.delenv("PW_CDP_ENDPOINT", raising=False)
     assert shots.main(["--list"]) == 0
     assert "dsm-sisseln" in capsys.readouterr().out
+
+
+def test_no_script_can_start_a_software_chromium():
+    banned = re.compile(r"chromium\.launch\(|use-angle=swiftshader|enable-unsafe-swiftshader")
+    guilty = [str(path.relative_to(ROOT)) for path in sorted((ROOT / "scripts").rglob("*.py"))
+              if banned.search(path.read_text(encoding="utf-8"))]
+    assert guilty == [], "use gpu_browser.require_endpoint and gpu_browser.connect (tests/gpu_browser.py)"
