@@ -5,6 +5,8 @@ import { loadHochrheinNode, ringXZ } from '../pipeline/hochrhein-node.mjs';
 import { stripData, resample, ribbonFrame, ribbonHeights, ribbonFinish } from '../hochrhein-roadbuild.js';
 import { dropRepeats, ribbonLift } from '../world.js';
 import { probeValue } from '../worldprobe.js';
+import { decodeRoadBake } from '../roadbake.js';
+import { ribbonHeightsFor } from '../pipeline/bake_roads.mjs';
 
 test('roadbuild (#2239): the module imports no three.js and touches no DOM', () => {
   const src = readFileSync(new URL('../hochrhein-roadbuild.js', import.meta.url), 'utf8');
@@ -20,7 +22,10 @@ const HEIGHT_EPS = 1e-4;
 const closeTo = (got, want, label) => assert.ok(Math.abs(got - want) <= HEIGHT_EPS, `${label}: got ${got}, want ${want} (within ${HEIGHT_EPS})`);
 
 test('roadbuild: Node road surfaces give the fingerprint\'s roadTopH at every probe point (full, baked terrain)', async () => {
-  const { HW } = await loadHochrheinNode({ fitN: 4, baked: true, roads: true });
+  // the browser draws the baked ribbon heights, which #2539 computes on the exact terrain, not on the cm-quantised terrain
+  // bake: where a ribbon is lifted over the ground (ribbonLift) the two differ by under a mm, so Node reads the same record
+  const ribbons = decodeRoadBake(new Uint8Array(readFileSync(new URL('../data/bake_hochrhein_full_roads.bin', import.meta.url)))).ribbons;
+  const { HW } = await loadHochrheinNode({ fitN: 4, baked: true, roads: true, heightsFor: ribbonHeightsFor(ribbons) });
   const fp = JSON.parse(readFileSync(new URL('./world_fingerprint/hochrhein.json', import.meta.url), 'utf8')).values;
   let onRoad = 0;
   for (let i = 0; fp[`point/${i}`]; i++) {
