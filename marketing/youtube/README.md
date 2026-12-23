@@ -18,9 +18,8 @@ Das Skript weigert sich, in ein Verzeichnis innerhalb des Repos zu rendern.
 
 - `ffmpeg` im PATH (encodiert H.264).
 - Python mit Playwright (wie für die Browsertests).
-- Möglichst der **GPU-Browser**: `PW_CDP_ENDPOINT` setzen (siehe `tests/gpu_browser.py`,
-  lokal via direnv). Ohne die Variable startet ein lokales SwiftShader-Chromium — das
-  rendert dieselben Bilder, braucht aber ein Vielfaches an Zeit.
+- Der **GPU-Browser**: `PW_CDP_ENDPOINT` setzen (siehe `tests/gpu_browser.py`, lokal via
+  direnv). Ohne ihn bricht das Skript mit einer Fehlermeldung ab.
 
 Der Renderer friert die Spieluhr ein und schaltet pro Bild genau 1/fps Sekunde weiter.
 Das Video ist darum auch dann flüssig, wenn der Browser nur ein paar Bilder pro Sekunde
