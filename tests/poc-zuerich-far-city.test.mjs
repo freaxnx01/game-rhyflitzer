@@ -6,7 +6,7 @@ import { parseMmh } from '../worlds.js';
 import { FIXTURE_GRID, tileCell, parseTileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { LANDMARKS } from '../poc/webgpu-zuerich/js/zuerich-jump.js';
 import { cutWorld } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
-import { buildFarCity, farBoxArrays, farMatrix, hiddenFarSlots, setFarBoxShown } from '../poc/webgpu-zuerich/js/zuerich-far-city.js';
+import { buildFarCity, farBoxArrays, farMatrix, farTileSphere, hiddenFarSlots, setFarBoxShown, setFarCulling } from '../poc/webgpu-zuerich/js/zuerich-far-city.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
@@ -29,7 +29,9 @@ class InstancedMesh {
   // like three: every instance starts at the identity
   constructor(geometry, material, count) { this.geometry = geometry; this.material = material; this.count = count; this.instanceMatrix = { array: new Float32Array(count * 16).map((_, i) => (i % 16) % 5 === 0 ? 1 : 0) }; this.castShadow = true; }
 }
-const lib = { THREE: { BufferGeometry: Geometry, BufferAttribute: Attribute, InstancedBufferAttribute: Attribute, InstancedMesh } };
+class Vector3 { constructor(x = 0, y = 0, z = 0) { Object.assign(this, { x, y, z }); } }
+class Sphere { constructor(center, radius) { this.center = center; this.radius = radius; } }
+const lib = { THREE: { BufferGeometry: Geometry, BufferAttribute: Attribute, InstancedBufferAttribute: Attribute, InstancedMesh, Vector3, Sphere } };
 const meshes = buildFarCity(far, FIXTURE_GRID, { grey: true }, lib);
 
 const apply = (m, o, [x, y, z]) => [m[o] * x + m[o + 4] * y + m[o + 8] * z + m[o + 12], m[o + 1] * x + m[o + 5] * y + m[o + 9] * z + m[o + 13], m[o + 2] * x + m[o + 6] * y + m[o + 10] * z + m[o + 14]];
@@ -95,4 +97,37 @@ test('hiddenFarSlots_skipsMissingLandmarks', () => {
   const slots = { a: [['1_1', 3]], b: [['2_0', 0], ['2_0', 5]] };
   assert.deepEqual([...hiddenFarSlots(slots, new Set())].sort(), ['1_1 3', '2_0 0', '2_0 5']);
   assert.deepEqual([...hiddenFarSlots(slots, new Set(['b']))], ['1_1 3']);
+});
+
+// #2593: three culls a tile by its boundingSphere; a hidden slot (zero matrix) must not break it, and no box may lie outside it
+test('farCity_sphere_holdsEveryCorner_hiddenBoxesToo', () => {
+  const hidden = new Set(Object.keys(far).filter((id) => far[id].length > 0).map((id) => `${id} 0`));
+  for (const [id, mesh] of buildFarCity(far, FIXTURE_GRID, { grey: true }, lib, hidden)) {
+    const { center, radius } = mesh.boundingSphere;
+    assert.ok([center.x, center.y, center.z, radius].every(Number.isFinite), id);
+    for (const box of far[id]) {
+      const m = farMatrix(box);
+      for (const x of [-0.5, 0.5]) for (const y of [0, 1]) for (const z of [-0.5, 0.5]) {
+        const [px, py, pz] = apply(m, 0, [x, y, z]);
+        const distance = Math.hypot(px - center.x, py - center.y, pz - center.z);
+        assert.ok(distance <= radius + 1e-2, `${id}: corner ${distance} m from the centre, radius ${radius}`);
+      }
+    }
+  }
+});
+
+test('farTileSphere_oneTurnedBox_isItsOwnSphere', () => {
+  const { center, radius } = farTileSphere([[100, -50, 30, 40, Math.PI / 2, 10, 130]]);
+  assert.deepEqual(center.map((v) => Math.round(v * 1e6) / 1e6), [100, 70, -50]);
+  assert.ok(Math.abs(radius - 65) < 1e-6, `${radius}`);   // half the diagonal of 30 x 40 x 120
+});
+
+test('setFarCulling_offAfterTheBuild_thenOnForEveryTile', () => {
+  const built = buildFarCity(far, FIXTURE_GRID, { grey: true }, lib);
+  const culled = () => [...built.values()].map((mesh) => mesh.frustumCulled);
+  assert.ok(culled().every((value) => value === false), 'the first frame draws every tile');
+  setFarCulling(built, true);
+  assert.ok(culled().every((value) => value === true));
+  setFarCulling(built, false);
+  assert.ok(culled().every((value) => value === false));
 });
