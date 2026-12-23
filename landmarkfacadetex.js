@@ -3,6 +3,7 @@
 // the iPad 7 (#2200) pays nothing for them. Each draw takes a 2d context and its size; the game wraps them in makeTex.
 
 import { ATLAS_CELLS } from './landmarkfacade.js';
+import { drawArms } from './infoboardart.js';
 
 export const BATTEN_SIZE = [128, 256];   // 1 m x 2 m
 export const ATLAS_SIZE = [64 * ATLAS_CELLS.count, 128];
@@ -58,4 +59,20 @@ export function drawGlassAtlas(g) {
 export function drawSign(g, w, h, text) {
   g.clearRect(0, 0, w, h); g.fillStyle = '#7d6a4c'; g.font = `600 ${Math.round(h * 0.78)}px "Barlow Condensed", sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2, w - 8);
+}
+
+// #2570: the round coat of arms on a wall, plain grey stone: a disc with a shaded rim and the arms of Sisseln raised in lighter
+// grey, no colour. The arms are drawn as everywhere else, then every colour inside the disc is taken out and the contrast lowered.
+export const RELIEF_SIZE = [256, 256];
+export function drawRelief(g, w, h) {
+  const r = w / 2;
+  g.clearRect(0, 0, w, h);
+  g.beginPath(); g.arc(r, h / 2, r - 2, 0, Math.PI * 2); g.fillStyle = '#cbc7bf'; g.fill();
+  g.beginPath(); g.arc(r, h / 2, r - 9, 0, Math.PI * 2); g.strokeStyle = '#8f8b84'; g.lineWidth = 6; g.stroke();
+  drawArms(g, w * 0.27, h * 0.24, w * 0.46, h * 0.52);
+  g.save();
+  g.beginPath(); g.arc(r, h / 2, r - 2, 0, Math.PI * 2); g.clip();
+  g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);   // grey stone: no green, no black
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.4; g.fillStyle = '#cbc7bf'; g.fillRect(0, 0, w, h);   // the arms stand only slightly out of the disc
+  g.restore();
 }

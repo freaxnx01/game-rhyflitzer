@@ -40,7 +40,7 @@ import { drawnWall, plateSpot, plateWidth, PLATE_H } from './houseplate.js';   /
 import { chLandmarksFor, roofOrWall, plateBuildings, replacedOsmIds, landmarkColors } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { outerWalls } from './landmarkwalls.js';   // #2558: the walls of a landmark model, and the windows, doors and cladding laid over them
 import { buildFacade, hexToRgb } from './landmarkfacade.js';
-import { BATTEN_SIZE, ATLAS_SIZE, SIGN_SIZE, drawBattens, drawGlassAtlas, drawSign } from './landmarkfacadetex.js';
+import { BATTEN_SIZE, ATLAS_SIZE, SIGN_SIZE, RELIEF_SIZE, drawBattens, drawGlassAtlas, drawSign, drawRelief } from './landmarkfacadetex.js';
 import { siloTowerParts, siloToWorld } from './silotower.js';   // #2358: the LANDI tower's façade parts
 import { REGIONS, regionFromQuery, regionSearch } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
@@ -3465,21 +3465,24 @@ function signMat(lm) {   // the entrance lettering: one text per landmark, drawn
   const text = Object.values(lm.facade.walls || {}).map(w => w.door && w.door.sign).find(Boolean);
   return text ? new THREE.MeshLambertMaterial({ map: makeTex(SIGN_SIZE[0], SIGN_SIZE[1], (g, w, h) => drawSign(g, w, h, text), { alpha: true }), alphaTest: 0.5, vertexColors: true }) : null;
 }
+function reliefMat(lm) {   // #2570: the round coat of arms
+  return lm.facade.relief ? new THREE.MeshLambertMaterial({ map: makeTex(RELIEF_SIZE[0], RELIEF_SIZE[1], drawRelief, { alpha: true }), alphaTest: 0.5, vertexColors: true }) : null;
+}
 function landmarkFacade(lm, model) {
   const pos = [];
   model.updateMatrixWorld(true);
   model.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); } });
   const walls = outerWalls(pos), colors = landmarkColors(lm), mats = lmFacadeMats();
-  const { bufs, windows, doors } = buildFacade(walls, lm.facade, hexToRgb(colors.wall), (x, z) => WV.heightAt(x, z));
+  const { bufs, windows, doors, glassPanes } = buildFacade(walls, lm.facade, hexToRgb(colors.wall), (x, z) => WV.heightAt(x, z));
   const group = new THREE.Group(); group.name = `${lm.id}-facade`;
-  for (const [key, mat] of [['clad', lm.facade.slat === 'open' ? mats.cladOpen : mats.clad], ['frame', mats.frame], ['glass', mats.glass], ['sign', signMat(lm)]]) {
+  for (const [key, mat] of [['clad', lm.facade.slat === 'open' ? mats.cladOpen : mats.clad], ['frame', mats.frame], ['glass', mats.glass], ['sign', signMat(lm)], ['relief', reliefMat(lm)]]) {
     const b = bufs[key]; if (!b.idx.length || !mat) continue;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nrm, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setIndex(b.idx);
     const mesh = new THREE.Mesh(g, mat); mesh.name = `${lm.id}-${key}`; mesh.receiveShadow = true; group.add(mesh);
   }
-  group.userData = { windows: windows.length, doors: doors.length, walls: walls.length, doorList: doors };
+  group.userData = { windows: windows.length, doors: doors.length, walls: walls.length, glassPanes, doorList: doors };
   return group;
 }
 // #649: the swissBUILDINGS3D landmarks, untextured: plaster walls and a dark roof by face normal; DoubleSide because CityGML

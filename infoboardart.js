@@ -63,7 +63,7 @@ function traceShield(g, x, y, w, h) {
   g.closePath();
 }
 
-function drawArms(g, x, y, w, h) {
+export function drawArms(g, x, y, w, h) {
   const outline = w * 0.022;
   g.save();
   traceShield(g, x, y, w, h);

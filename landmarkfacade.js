@@ -2,7 +2,10 @@
 // walls off the model). Pure: no three.js, no DOM. The data is the landmark's `facade:` block of landmarks.yaml:
 //   style 'plaster' (the model's wall stays, only openings are added) | 'battens' (vertical timber cladding over every wall)
 //   floors, floorH, size [w, h, sill], panes 1|2|4, frame '#rrggbb', depth (m the frame stands out), shutters (fraction of the window)
-//   walls { n|e|s|w: { bay, size, rows [[sill, h]], floors, door { u, w, h, colour, sign }, shutters, peaks { size [w, h], drop } } }  (a side that is not listed has no openings)
+//   glassBand { drop, h, pitch, frame, spans { s0: [from, to] }, back { from [wall, u], to [wall, u], h } }  (#2570: a glazed storey hung from the roof edge)
+//   relief { wall, u, y, d }  (#2570: a round coat of arms, u and y of its centre in metres, y above the ground)
+//   walls { n|e|s|w: { bay, size, rows [[sill, h]], floors, door { u, w, h, colour, sign }, shutters, standoff, peaks { size [w, h], drop } } }  (a side that is not listed has no openings)
+//   standoff: metres everything on that wall moves out of the fitted line (#2570: one fitted line can lie up to 0.3 m behind the real face and bury the openings)
 // u is metres from the wall's left end, seen from outside; a door's u is a fraction of the wall's length.
 
 import { topAt } from './landmarkwalls.js';
@@ -153,16 +156,92 @@ export function shutterQuad(wall, win, share, bufs) {
   flatRect(f, bufs.glass, win.u0 + ft, win.u1 - ft, y1 - (win.y1 - win.y0 - 2 * ft) * share, y1, LAYOUT.lift + 0.06, [cell * cw, 0, (cell + 1) * cw, 1], [0.78, 0.78, 0.76]);
 }
 
-// every opening of a landmark; groundAt(x, z) is the terrain. Returns the buffers (clad, frame, glass, sign) and what was laid out (for tests and the debug hook)
-export function buildFacade(walls, facade, wallRgb, groundAt) {
-  const bufs = { clad: newBuf(), frame: newBuf(), glass: newBuf(), sign: newBuf() }, windows = [], doors = [];
+// ---- #2570: a glazed top storey and a round relief
+
+const wallName = (wall) => wall.compass + wall.idx;
+
+function wallNamed(walls, name) {
+  const wall = walls.find(w => wallName(w) === name);
+  if (!wall) throw new Error(`facade names wall ${name}, the model has ${walls.map(wallName).join(' ')}`);
+  return wall;
+}
+
+// the roof edge over u0..u1: the highest point, because an edge read off the model slopes down towards a lower neighbour
+function roofEdge(wall, u0, u1) {
+  return Math.max(topAt(wall, u0), topAt(wall, u1), ...wall.edge.filter(([u]) => u >= u0 && u <= u1).map(([, y]) => y));
+}
+
+function pointOn(wall, u) { return [wall.a[0] + wall.t[0] * u, wall.a[1] + wall.t[1] * u]; }
+
+// the side of the glazed block that outerWalls leaves out because a neighbour stands against it: from corner to corner,
+// left to right seen from outside
+function backBand(walls, { back, drop }) {
+  const [fromName, fromU] = back.from, [toName, toU] = back.to, first = wallNamed(walls, fromName);
+  const a = pointOn(first, fromU), b = pointOn(wallNamed(walls, toName), toU), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const t = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], y1 = roofEdge(first, 0, fromU) - drop;
+  return { wall: { a, b, t, n: [-t[1], t[0]], len }, u0: 0, u1: len, y0: y1 - back.h, y1 };
+}
+
+// the stretches of glass of a facade.glassBand: [{ wall, u0, u1, y0, y1 }]
+export function glassBands(walls, cfg) {
+  if (!cfg) return [];
+  const bands = Object.entries(cfg.spans).map(([name, [u0, u1]]) => {
+    const wall = wallNamed(walls, name), y1 = roofEdge(wall, u0, u1) - cfg.drop;
+    return { wall, u0, u1, y0: y1 - cfg.h, y1 };
+  });
+  return cfg.back ? [...bands, backBand(walls, cfg)] : bands;
+}
+
+export function paneCount(band, pitch) { return Math.max(1, Math.round((band.u1 - band.u0) / pitch)); }
+
+// one stretch of glass: panes side by side, a rail above and below, a slim post at every joint
+export function bandQuads(band, cfg, bufs) {
+  const f = frameOf(band.wall), { u0, u1, y0, y1 } = band, rail = 0.14, half = 0.035, n = paneCount(band, cfg.pitch), step = (u1 - u0) / n;
+  const glass = LAYOUT.lift + 0.02, front = glass + 0.03, fc = hexToRgb(cfg.frame), cw = 1 / ATLAS_CELLS.count, cell = ATLAS_CELLS[1];
+  for (let i = 0; i < n; i++) flatRect(f, bufs.glass, u0 + i * step, u0 + (i + 1) * step, y0 + rail, y1 - rail, glass, [cell * cw, 0, (cell + 1) * cw, 1], [1, 1, 1]);
+  for (const [b0, b1] of [[y0, y0 + rail], [y1 - rail, y1]]) flatRect(f, bufs.frame, u0, u1, b0, b1, front, [0, 0, 1, 1], fc);
+  for (let i = 0; i <= n; i++) {
+    const u = Math.min(u1 - half, Math.max(u0 + half, u0 + i * step));
+    flatRect(f, bufs.frame, u - half, u + half, y0 + rail, y1 - rail, front, [0, 0, 1, 1], fc);
+  }
+}
+
+function reliefRect(relief, floor0) {
+  const r = relief.d / 2;
+  return { u0: relief.u - r, u1: relief.u + r, y0: floor0 + relief.y - r, y1: floor0 + relief.y + r };
+}
+
+const covers = (area, win) => win.u0 < area.u1 && win.u1 > area.u0 && win.y0 < area.y1 && win.y1 > area.y0;
+
+// every opening of a landmark; groundAt(x, z) is the terrain. Returns the buffers (clad, frame, glass, sign, relief) and what was laid out (for tests and the debug hook)
+// the walls with each one's spec.standoff applied: its line moved that far out along the normal
+function placedWalls(walls, facade) {
+  return walls.map(wall => {
+    const standoff = resolveSpec(facade, wall.compass, wall.idx).standoff;
+    if (!standoff) return wall;
+    const move = (p) => [p[0] + wall.n[0] * standoff, p[1] + wall.n[1] * standoff];
+    return { ...wall, a: move(wall.a), b: move(wall.b) };
+  });
+}
+
+export function buildFacade(sourceWalls, facade, wallRgb, groundAt) {
+  const walls = placedWalls(sourceWalls, facade);
+  const bufs = { clad: newBuf(), frame: newBuf(), glass: newBuf(), sign: newBuf(), relief: newBuf() }, windows = [], doors = [];
+  const bands = glassBands(walls, facade.glassBand), reliefWall = facade.relief ? wallNamed(walls, facade.relief.wall) : null;
   for (const wall of walls) {
     const spec = resolveSpec(facade, wall.compass, wall.idx), g = [0, 0.5, 1].map(s => groundAt(wall.a[0] + wall.t[0] * wall.len * s, wall.a[1] + wall.t[1] * wall.len * s));
+    const floor0 = Math.max(...g), covered = bands.filter(b => b.wall === wall);
     if (spec.style === 'battens') cladWall(wall, bufs.clad, wallRgb.map(c => Math.min(1, c * LAYOUT.cladLift)), Math.min(...g) - 0.2);
-    const { windows: ws, doors: ds } = layoutWall(wall, spec, Math.max(...g));
+    if (wall === reliefWall) {
+      const r = reliefRect(facade.relief, floor0);
+      covered.push(r);
+      flatRect(frameOf(wall), bufs.relief, r.u0, r.u1, r.y0, r.y1, LAYOUT.lift + 0.05, [0, 0, 1, 1], [1, 1, 1]);
+    }
+    const laid = layoutWall(wall, spec, floor0), ds = laid.doors, ws = laid.windows.filter(win => !covered.some(area => covers(area, win)));
     ws.forEach(win => { windowQuads(wall, win, spec, bufs); if (spec.shutters && (win.col + win.row) % 3 === 0) shutterQuad(wall, win, spec.shutters, bufs); });
     ds.forEach(door => { doorQuads(wall, door, bufs); if (door.sign) signQuad(wall, door, bufs); });
     windows.push(...ws.map(win => ({ ...win, compass: wall.compass }))); doors.push(...ds.map(door => ({ ...door, compass: wall.compass })));
   }
-  return { bufs, windows, doors };
+  for (const band of bands) bandQuads(band, facade.glassBand, bufs);
+  return { bufs, windows, doors, glassPanes: bands.reduce((sum, b) => sum + paneCount(b, facade.glassBand.pitch), 0) };
 }
