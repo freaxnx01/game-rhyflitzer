@@ -38,6 +38,7 @@ test('pediaEntries_flying_numbersComeFromTheFlightConfigs', () => {
   assert.deepEqual(paras('takeoff')[0], ['pediaTakeoff1', kmh5(PLANE.vRotate), kmh5(JET.vRotate)]);
   assert.deepEqual(paras('stunts')[0], ['pediaStunts1', String(PLANE.loopHoldS), kmh5(PLANE.vLoop), kmh5(JET.vLoop)]);
   assert.deepEqual(paras('stunts')[1], ['pediaStunts2', kmh5(PLANE.vRoll), kmh5(JET.vRoll)]);
+  assert.deepEqual(paras('stunts').slice(2), [['pediaStunts3'], ['pediaStunts4']]);   // #2580
   assert.deepEqual(paras('stall')[0], ['pediaStall1', kmh5(PLANE.vStall), kmh5(JET.vStall)]);
 });
 

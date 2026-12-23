@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 22:36` **Rückenflug**: Lass in der Rolle <kbd>A</kbd> oder <kbd>D</kbd> los, wenn die Super Cub oder die Venom **kopfüber** liegt, und sie bleibt auf dem Rücken. Nochmals halten rollt sie weiter oder zurück.
+  - en: **Inverted flight**: let go of <kbd>A</kbd> or <kbd>D</kbd> in a roll while the Super Cub or the Venom is **upside down**, and she stays on her back. Hold a key again to roll on or back.
 - `2026-12-23 21:27` Im **Lieferdienst** gehen Bestellungen jetzt auch an **Kirchen** und **Kapellen**, etwa die Kirche Bruder Klaus in Stein oder die Fridolinskapelle in Sisseln.
   - en: In the **delivery job** orders now also go to **churches** and **chapels**, such as the Bruder Klaus church in Stein or the Fridolinskapelle in Sisseln.
 - `2026-12-23 18:39` Das **Regionsschild** im Hauptmenü erscheint erst, wenn es gefüllt ist, und blendet dann weich ein, statt beim Laden als leerer Platzhalter zu stehen.
