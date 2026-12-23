@@ -293,11 +293,12 @@ export const hitDamage = (v, cfg = PLANE) => impactDamage(impactStrength(v), cfg
 
 // car-only keys that do nothing in the plane (lights, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass;
 // B looks back (#1675), C cycles the plane's own camera views (#1676), N is the plane's own nitro boost (#1867)
-export const PLANE_BLOCKED = ['KeyF', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
+export const PLANE_BLOCKED = ['KeyF', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyQ', 'KeyV',
   'Enter', 'NumpadEnter', 'Comma', 'Period', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight'];
 export function planeKeyAction(code, grounded = true) {
   if (code === 'KeyE') return grounded ? 'leave' : 'block';
   if (code === 'KeyR') return 'reset';
+  if (code === 'KeyK') return 'catapult';   // #2140: on the carrier deck K is the catapult (game.js decides whether it acts)
   return PLANE_BLOCKED.includes(code) ? 'block' : 'pass';
 }
 

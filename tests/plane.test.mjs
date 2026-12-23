@@ -808,3 +808,10 @@ test('CAM_LAG / lagClamp: clamps a value to within max of the target, otherwise 
   assert.equal(lagClamp(-10, 0, 4), -4);
   assert.equal(lagClamp(2, 0, 4), 2);
 });
+
+// #2140: K on the carrier deck is the catapult -- a plane action, no longer one of the car-only blocked keys
+test('planeKeyAction_kOnTheGround_isTheCatapult', () => {
+  assert.equal(planeKeyAction('KeyK', true), 'catapult');
+  assert.equal(planeKeyAction('KeyK', false), 'catapult');
+  assert.ok(!PLANE_BLOCKED.includes('KeyK'));
+});

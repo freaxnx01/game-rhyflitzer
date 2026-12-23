@@ -77,6 +77,7 @@ const TABLE = {
     entry('pullUp', ['ArrowDown', 'KeyS'], { hold: true, core: true, label: 'barPullUp', cap: '↓' }), entry('pushDown', ['ArrowUp', 'KeyW'], { hold: true, core: true, label: 'barPushDown', cap: '↑' }),
     entry('leavePlane', ['KeyE', 'KeyZ'], { core: true, touch: 'menu', label: 'barGetOut', cap: 'E' }), camera(),   // #1676: C cycles the Cub's views, cockpit included
     menu('planeReset', ['KeyR'], 'keyReset'),
+    entry('catapult', ['KeyK'], { label: 'barCatapult' }),   // #2140: only on the carrier deck; the key bar adds it there (stepKeybar)
     wireframe(),
     entry('lookBack', ['KeyB'], { hold: true, label: 'keyLookBack' }),   // #1675: B looks back, not core, so the key bar stays as it was
     entry('planeNitro', ['KeyN'], { hold: true, label: 'keyNitro' }),    // #1867: a held N boosts the thrust from the plane's own tank

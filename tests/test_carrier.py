@@ -195,3 +195,95 @@ def test_takeoff_roll_from_the_deck_is_no_bolter_and_still_brakes(server):
     assert fast["v"] > 5 and flag is False and toast != "Bolter – go around!", (fast, flag, toast)
     assert braked["v"] < 11 and braked_flag is False, braked
     assert errors == []
+
+
+def land_and_stop_on_deck(page, kind):
+    """Bring the Venom (caught wire) or the Cub (free landing, brake held) to rest on the deck."""
+    if kind == "venom":
+        on_deck_pose(page, 33, agl=0.1, v=45, vy=-1, throttle=0)
+        return plane_sim(page, 2)
+    plane_pose(page, x=STERN_X + 20, z=STERN_Z, agl=2, v=25, vy=-1.5, th=0, throttle=0)
+    return plane_sim(page, 12, ["AltLeft"])
+
+
+def catapult_launch(server, kind):
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        if kind == "venom":
+            jump_into(page, "Venom (ready")
+        else:
+            board(page)
+        before = plane(page)["crashes"]
+        rest = land_and_stop_on_deck(page, kind)
+        page.keyboard.press("KeyK")
+        armed = plane(page)
+        end = plane_sim(page, 6, ["Space"])
+        b.close()
+    assert rest["ground"] is True and rest["v"] < 0.5, rest
+    assert armed["x"] > STERN_X + 160 and abs(armed["z"] - (STERN_Z - 6)) < 1, armed   # K put it on the catapult line
+    assert end["ground"] is False and end["x"] > STERN_X + 267, end   # airborne east of the bow
+    assert end["crashes"] == before and end["last"] != "crash", end
+    return end
+
+
+@needs_world
+def test_catapult_launches_the_venom_off_the_bow(server):
+    """After a caught wire K puts the jet on the catapult; with full throttle it is flung off the bow and flies."""
+    end = catapult_launch(server, "venom")
+    assert end["v"] >= 48, end
+
+
+@needs_world
+def test_catapult_launches_the_cub_too(server):
+    """The same for the Cub after a free landing."""
+    end = catapult_launch(server, "cub")
+    assert end["v"] >= 23, end
+
+
+@needs_world
+def test_k_does_nothing_off_the_deck(server):
+    """K in the air and on the runway changes nothing and arms no catapult."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        on_runway = plane(page)
+        page.keyboard.press("KeyK")
+        runway_after = plane(page)
+        plane_pose(page, x=STERN_X + 100, z=STERN_Z, agl=60, v=60, th=0, throttle=0.6)
+        air = plane(page)
+        page.keyboard.press("KeyK")
+        air_after = plane(page)   # the live loop keeps flying it a little: compare the state, not the exact position
+        cat = page.evaluate("() => window.__mm.carrier().cat")
+        b.close()
+    assert runway_after["x"] == on_runway["x"] and runway_after["z"] == on_runway["z"], (on_runway, runway_after)
+    assert air_after["ground"] is False and air_after["agl"] > 30 and abs(air_after["z"] - air["z"]) < 5, (air, air_after)
+    assert not cat, cat
+    assert errors == []
+
+
+@needs_world
+def test_leaving_or_resetting_clears_the_carrier_state(server):
+    """R mid-catapult and E after a trap leave trap, bolter and cat cleared, and the carrier is hidden after E."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        land_and_stop_on_deck(page, "venom")
+        page.keyboard.press("KeyK")
+        armed = carrier(page)
+        page.keyboard.press("KeyR")
+        after_r = carrier(page)
+        on_deck_pose(page, 33, agl=0.1, v=45, vy=-1, throttle=0)
+        plane_sim(page, 0.3)
+        mid_trap = carrier(page)
+        plane_sim(page, 1.7)
+        page.keyboard.press("KeyE")
+        after_e = carrier(page)
+        b.close()
+    assert armed["cat"] is True, armed
+    assert after_r["cat"] is False and after_r["trap"] is None and after_r["bolter"] is False, after_r
+    assert mid_trap["trap"] is not None, mid_trap
+    assert after_e["cat"] is False and after_e["trap"] is None and after_e["bolter"] is False and after_e["shown"] is False, after_e
+    assert errors == []
