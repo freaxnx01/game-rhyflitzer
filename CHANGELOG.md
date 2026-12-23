@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-24 00:10` Auf dem **Rhein** liegt etwas Unerwartetes, das Du nur **im Flug** findest. Mit dem **Venom** musst Du dort mit dem **Haken** einen Fangdraht erwischen, sonst heisst es durchstarten und nochmals anfliegen; mit <kbd>K</kbd> startet der **Katapult**. Die **Cub** landet dort ganz frei.
+  - en: Something unexpected lies on the **Rhine**, and you only find it **while flying**. The **Venom** has to catch an arrester wire with its **hook**, otherwise go around and try again; <kbd>K</kbd> fires the **catapult**. The **Cub** can land there freely.
 - `2026-12-23 13:40` Die Sisseler Schulgebäude haben jetzt **Fenster und Türen** wie in Wirklichkeit: Primarschule und Kindergarten mit senkrechter **Holzverkleidung**, das Schulhaus mit Dachfenstern, das Gemeindehaus mit Glaseingang und Schriftzug.
   - en: The Sisseln school buildings now have **windows and doors** like the real ones: the Primarschule and the kindergarten with vertical **timber cladding**, the school with dormer windows, the municipal building with a glass entrance and lettering.
 - `2026-12-23 10:48` Das **Schulhaus**, die **Turnhalle**, der Kindergarten und das Gemeindehaus in Sisseln stehen jetzt in ihrer echten Form und mit ihren echten Farben da; die Turnhalle ist nicht mehr flach.
@@ -91,6 +93,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-24 00:10` Flugzeuge können jetzt **unter Brücken** durchfliegen, statt am Brückenboden zu **zerschellen**; von oben auf der Brücke landen geht weiterhin.
+  - en: Planes can now fly **under bridges** instead of **crashing** into the deck from below; landing on top of a bridge still works.
 - `2026-12-23 06:51` An einigen Stellen lag die **Strasse** unter dem Boden, am stärksten in der **Ankengasse** (bis 49 cm). Strassen, Gleise und Markierungen liegen jetzt überall auf der richtigen Höhe.
   - en: In a few places the **road** lay under the ground, worst in the **Ankengasse** (up to 49 cm). Roads, tracks and markings now lie at the right height everywhere.
 - `2026-12-23 02:52` Die blauen **Hausnummern** hängen nicht mehr über Fenstern: Sie sitzen neben oder über der **Haustür** oder auf einem freien Stück Wand.
