@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { outerWalls, topAt, compassOf } from '../landmarkwalls.js';
-import { windowCentres, layoutWall, resolveSpec, peaksOf, buildFacade, hexToRgb } from '../landmarkfacade.js';
+import { windowCentres, layoutWall, resolveSpec, peaksOf, buildFacade, hexToRgb, glassBands, paneCount } from '../landmarkfacade.js';
+import { drawRelief, RELIEF_SIZE } from '../landmarkfacadetex.js';
 
 // a box 10 x 6 (x east, z south) 6 m high from y 0, as the export writes it: floor, vertical wall quads, flat roof
 function box(x0, z0, x1, z1, h) {
@@ -115,4 +116,62 @@ test('buildFacade_overlay_standsOutsideTheWallPlane', () => {
   const zs = r.bufs.clad.pos.filter((_, i) => i % 3 === 2);
   assert.ok(zs.every(z => z >= -0.05 && z <= 6.05));   // no quad inside the box; the south cladding is 3 cm out
   assert.ok(Math.max(...zs) > 6.02 && Math.max(...zs) < 6.05);
+});
+
+// #2570: a glass band under the roof edge and a round relief
+const BAND = { drop: 0.5, h: 2, pitch: 1, frame: '#3c4044', spans: { s0: [0, 4] } };
+const PLAIN = { floors: 2, floorH: 3, size: [1, 1, 1], walls: { s: { bay: 3 } } };   // rows at 1-2 m and 4-5 m, columns at u 2.95 and 7.05
+
+test('glassBands_span_hangsFromTheRoofEdge', () => {
+  const [band] = glassBands(outerWalls(box(0, 0, 10, 6, 6)), BAND);
+  assert.deepEqual([band.u0, band.u1, band.y0, band.y1], [0, 4, 3.5, 5.5]);
+  assert.equal(paneCount(band, 1), 4);
+  assert.equal(paneCount(band, 9), 1);
+});
+
+test('glassBands_noConfig_givesNothing', () => {
+  assert.deepEqual(glassBands(outerWalls(box(0, 0, 10, 6, 6)), undefined), []);
+});
+
+test('glassBands_unknownWall_throwsItsName', () => {
+  assert.throws(() => glassBands(outerWalls(box(0, 0, 10, 6, 6)), { ...BAND, spans: { s7: [0, 4] } }), /s7/);
+});
+
+test('glassBands_back_facesAwayFromTheSpanBetweenTheTwoCorners', () => {
+  const walls = outerWalls(box(0, 0, 10, 6, 6));
+  const back = glassBands(walls, { ...BAND, back: { from: ['s0', 4], to: ['n0', 6], h: 1 } })[1];
+  assert.ok(Math.abs(back.wall.len - 6) < 0.01);
+  assert.ok(back.wall.n[0] > 0.99, 'faces east');
+  assert.ok(Math.abs(back.wall.a[0] - 4) < 0.01 && Math.abs(back.wall.a[1] - 6) < 0.01, 'starts at the south corner');
+  assert.ok(Math.abs(back.y1 - 5.5) < 1e-9 && Math.abs(back.y0 - 4.5) < 1e-9);
+});
+
+test('buildFacade_glassBand_replacesOnlyTheWindowsItCovers', () => {
+  const walls = outerWalls(box(0, 0, 10, 6, 6)), ground = () => 0;
+  const before = buildFacade(walls, PLAIN, [1, 1, 1], ground), after = buildFacade(walls, { ...PLAIN, glassBand: BAND }, [1, 1, 1], ground);
+  assert.equal(before.windows.length, 4); assert.equal(before.glassPanes, 0);
+  assert.equal(after.windows.length, 3); assert.equal(after.glassPanes, 4);
+  assert.ok(!after.windows.some(w => w.row === 1 && w.u0 < 4));
+  assert.equal(after.bufs.glass.idx.length / 6, 3 + 4);
+});
+
+test('buildFacade_relief_oneQuadInFrontOfTheWallAndNoWindowBehindIt', () => {
+  const walls = outerWalls(box(0, 0, 10, 6, 6));
+  const r = buildFacade(walls, { ...PLAIN, relief: { wall: 's0', u: 2.95, y: 4.5, d: 1.2 } }, [1, 1, 1], () => 0);
+  assert.equal(r.bufs.relief.idx.length / 6, 1);
+  assert.equal(r.windows.length, 3);
+  const zs = r.bufs.relief.pos.filter((_, i) => i % 3 === 2), ys = r.bufs.relief.pos.filter((_, i) => i % 3 === 1);
+  assert.ok(zs.every(z => z > 6.05 && z < 6.15));
+  assert.ok(Math.abs(Math.min(...ys) - 3.9) < 1e-6 && Math.abs(Math.max(...ys) - 5.1) < 1e-6);
+});
+
+test('buildFacade_reliefOnUnknownWall_throwsItsName', () => {
+  assert.throws(() => buildFacade(outerWalls(box(0, 0, 10, 6, 6)), { ...PLAIN, relief: { wall: 'e9', u: 1, y: 1, d: 1 } }, [1, 1, 1], () => 0), /e9/);
+});
+
+test('drawRelief_fillsADiscAndTheGreenShield', () => {
+  const fills = [], g = new Proxy({}, { get: (o, k) => k in o ? o[k] : k === 'fill' ? () => fills.push(o.fillStyle) : () => {}, set: (o, k, v) => { o[k] = v; return true; } });
+  drawRelief(g, ...RELIEF_SIZE);
+  assert.equal(fills[0], '#cbc7bf', 'the stone disc first');
+  assert.ok(fills.includes('#0f9a47'), 'the green of the Sisseln arms');
 });
