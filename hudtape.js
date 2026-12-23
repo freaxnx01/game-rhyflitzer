@@ -3,10 +3,11 @@
 // HUD's pieces occupy on a screen. No DOM, no three.js, so `node --test tests/hudtape.test.mjs` runs it.
 // Spec: docs/superpowers/specs/2026-12-19-venom-flight-hud-design.md
 //
-// The layout keeps everything between the canopy bow and the glareshield: the bow ends at NDC 0.5 = 25 %
-// of the height, the glareshield sits at NDC -0.32 = 66 % (docs/superpowers/specs/2026-12-19-venom-cockpit-
-// design.md), so the band is y 27 %..64 %, with the flight-path symbol over the gunsight and the tapes at
-// its sides, clear of the cockpit's own dials (#2132 keeps those).
+// The layout keeps everything between the windscreen's arch and the glareshield: the arch crowns at NDC 0.56
+// (#2594: the slim arch over the windscreen, where #2132's canopy bow stood at 0.5 = 25 % of the height), the
+// glareshield sits at NDC -0.32 = 66 % (docs/superpowers/specs/2026-12-19-venom-cockpit-design.md), so the
+// band is y 27 %..64 %, with the flight-path symbol over the gunsight and the tapes at its sides, clear of the
+// cockpit's own dials (#2132 keeps those).
 
 // every multiple of `step` inside `value ± span/2`, as { value, pos, major } with pos -1..1 interpolated
 // between the edges of the span; a tick is major when its value is a multiple of `major`
