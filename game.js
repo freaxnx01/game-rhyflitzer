@@ -11644,17 +11644,22 @@ function syncAttract() {
   if (want === ATTRACT.on) return;
   if (want) startAttract(); else stopAttract();
 }
-/* #2499: the take-over gesture -- two clicks on the free picture band of the menu, within TAKEOVER_TAP's window.
+/* #2499: the take-over gesture -- two clicks on the free picture of the menu, within TAKEOVER_TAP's window.
    click (not pointerdown, not dblclick) so the gesture is over before the overlay hides, and the trailing dblclick
-   reaches #gl only after BEAM.t has blocked the beam (A14). The free band is #overlay, .start and .mid itself: the
-   logo, tags, slot, bar, foot and every button carry their own content and start nothing -- tapStep sorts that out. */
+   reaches #gl only after BEAM.t has blocked the beam (A14). Free is every spot of the menu that is not a control
+   (A17, maintainer 2026-12-23: "Alles ausser Kacheln/Buttons"): the plain layout boxes (#overlay, .start, .mid, .bar,
+   .tiles, .links, .foot) take it; a tile, a button, a link, an input, the logo text with its world plate, the text
+   slot and an open sub-row start nothing -- tapStep sorts that out. */
+const TAKEOVER_CONTROLS = 'button, a, input, select, textarea, summary, label, [role="button"], [role="switch"], .logo h1, .edition, .slot, .subrow, #loadbox';
 let tapPrev = null;
 $('overlay').addEventListener('click', (e) => {
   if (!ATTRACT.on) { tapPrev = null; return; }   // no tour behind the menu, nothing to take over
-  const free = ['overlay', 'start', 'mid'].some((c) => e.target.id === c || e.target.classList.contains(c));
+  const free = !e.target.closest(TAKEOVER_CONTROLS);
   const r = tapStep(tapPrev, { t: performance.now() / 1000, x: e.clientX, y: e.clientY, free });
   tapPrev = r.prev;
-  if (r.fired) takeOverTour();
+  if (!r.fired) return;
+  console.info('Intro take-over: a double-click on the free menu picture, taking the tour over.');
+  takeOverTour();
 });
 function startAttract() {
   if (ATTRACT.on) return;
@@ -11873,7 +11878,7 @@ function tourSnapshot() {
 }
 function takeOverTour() {
   const snap = tourSnapshot();
-  if (!snap) return;
+  if (!snap) { console.info('Intro take-over: nothing to take over right now (an unplaced dip, the loading still or a busy menu), the gesture is ignored.'); return; }
   SFX.start();
   startRace('cruise');   // stops the tour, frees its vehicles and places the car at the Cruise start -- after the snapshot
   if (snap.layer === '1952') toggleEra();   // as startEra1952: the layer brings the Ente with it (A6)
@@ -11884,6 +11889,7 @@ function takeOverTour() {
   else takeOverFoot(snap);   // no drivable vehicle, or a heli scene where the sky is off limits: on foot at the camera
   BEAM.t = performance.now();   // the gesture's trailing dblclick reaches #gl once the overlay hides -- it must not beam
   clearTimeout(footLockTimer);   // and a foot take-over must not grab the pointer lock either
+  console.info(`Intro take-over: Cruise runs from the ${snap.scene.id} scene (${snap.rule.kind}).`);
 }
 // the pose resetCar would set, without its P.safe (A15): place, heading, the tour's speed along it, trailer straight
 function takeOverCar(snap) {

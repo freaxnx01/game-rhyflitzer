@@ -18,24 +18,38 @@ STILLS_GONE = "() => !['holding', 'fading'].includes(window.__mm.stills().state)
 SHOW_TAB = "() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); }"
 
 
+# the menu's controls (game.js TAKEOVER_CONTROLS): a tap on one of them, or near enough that the browser's touch
+# adjustment snaps it there, is the control's, never the take-over's
+CONTROLS = ('button, a, input, select, textarea, summary, label, [role="button"], [role="switch"], .logo h1, .edition, '
+            '.slot, .subrow, #loadbox')
+TAKEN_LOG = "Intro take-over:"
+
+
 def band_point(page):
-    """A point on the free picture band (between logo and button bar): its hit target is #overlay, .start or .mid
-    itself, never the logo, the text slot, a button or the footer."""
-    pt = page.evaluate("""() => {
-      const logo = document.querySelector('#overlay .logo').getBoundingClientRect();
-      const bar = document.querySelector('#overlay .bar').getBoundingClientRect();
-      const free = (el) => el && (el.id === 'overlay' || el.classList.contains('start') || el.classList.contains('mid'));
-      const top = logo.bottom + 8, bottom = Math.min(Math.max(bar.top - 8, top + 4), innerHeight - 12);
-      for (let i = 0; i <= 10; i++) {
-        const y = Math.round(top + (bottom - top) * i / 10);
-        for (const fx of [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, 0.95, 0.02, 0.98]) {
-          const x = Math.round(innerWidth * fx);
-          if (free(document.elementFromPoint(x, y))) return { x, y };
+    """A free point of the menu picture (#2499 A17: everything but the controls), at least 40 px from every visible
+    control so a touch tap is not snapped onto one: searched from the middle of the gap between the logo and the
+    tiles outwards, the centre column first."""
+    pt = page.evaluate("""(sel) => {
+      const shown = [...document.querySelectorAll('#overlay .start :is(' + sel + ')')]
+        .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      const clear = (x, y) => shown.every((r) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)) >= 40);
+      const free = (x, y) => { const el = document.elementFromPoint(x, y);
+        return !!el && !!el.closest('#overlay') && !el.closest(sel) && clear(x, y); };
+      const top = document.querySelector('#overlay .logo').getBoundingClientRect().bottom;
+      const bottom = document.querySelector('#overlay .tiles').getBoundingClientRect().top;
+      const mid = (top + bottom) / 2;
+      for (let d = 0; d <= innerHeight; d += 8) {
+        for (const y of [Math.round(mid - d), Math.round(mid + d)]) {
+          if (y < 4 || y > innerHeight - 4) continue;
+          for (const fx of [0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92]) {
+            const x = Math.round(innerWidth * fx);
+            if (free(x, y)) return { x, y };
+          }
         }
       }
       return null;
-    }""")
-    assert pt, "no free point on the picture band"
+    }""", CONTROLS)
+    assert pt, "no free point on the menu picture"
     return pt
 
 
@@ -201,34 +215,57 @@ def test_heli_plattform_and_cablecar_takeovers(server):
 
 
 def test_non_free_taps_start_nothing(server):
-    """The logo, the tags text, the footer fold and a bar button are not the band: a double-click there starts
-    nothing, and a first tap on the band followed by one on a button starts nothing either. (The text slot is
-    pointer-events:none while the tour runs, so the tags stand in for the menu's text.)"""
+    """Every control of the four-tile menu (#2492) is the control's own: a real double-click on the logo text, the
+    world plate, each of the four tiles, the text links (First steps only exists on the full world) and the credit line never takes the tour over (whatever the
+    control itself opens or starts), and a first click on the picture followed by one on a tile takes nothing over
+    either. The take-over logs every gesture it sees ("Intro take-over: ..."), so a fired gesture cannot hide behind
+    a dialog the control opened."""
     with sync_playwright() as p:
-        b, page, errors, _ = boot(p, server)
+        b, page, errors, logs = boot(p, server)
         loaded(page)
         go(page, "train")
         page.wait_for_function(ENABLED, timeout=60000)
+        page.wait_for_function(STILLS_GONE, timeout=60000)
 
-        def menu_stands_still():
-            state = page.evaluate("""() => ({ overlay: document.getElementById('overlay').hidden,
-              attract: window.__mm.attract().on, state: window.__mm.pause().state })""")
-            assert state["overlay"] is False and state["attract"] and state["state"] == "ready", state
+        def back_to_the_tour(restore):
+            if restore == "menu":
+                page.evaluate("() => window.__mm.toMenu()")
+            elif restore and page.locator(restore).is_visible():
+                page.locator(restore).click()
+            page.wait_for_function(TOURING, timeout=60000)
+            page.wait_for_function(ENABLED, timeout=60000)
 
-        for probe in ("#overlay .logo h1", "#overlay .tags", "#sources summary", "#musicbtn"):
+        probes = (("#overlay .logo h1", None), ("#editionbtn", "#worldsback"), ("#challengesbtn", None),
+                  ("#timebtn", None), ("#mpbtn", "#mpclose"), ("#aboutbtn", "#aboutback"),
+                  ("#settingsbtn", "#settingsback"), ("#credit", "#aboutback"), ("#cruisebtn", "menu"))
+        for probe, restore in probes:
             box = page.locator(probe).bounding_box()
-            double_click(page, {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2})
-            page.wait_for_timeout(200)
-            menu_stands_still()
+            assert box, f"{probe} is on the menu"
+            touring = page.evaluate(TOURING)
+            page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.wait_for_timeout(300)
+            taken = [m for m in logs if m.startswith(TAKEN_LOG)]
+            assert touring and not taken, f"{probe}: the tour ran ({touring}) and nothing was taken over: {taken}"
+            back_to_the_tour(restore)
 
         band = band_point(page)
-        page.mouse.click(band["x"], band["y"])                       # the first tap: free
+        page.mouse.click(band["x"], band["y"])                       # the first click: free
         page.wait_for_timeout(60)
-        box = page.locator("#musicbtn").bounding_box()
-        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)   # the second: on a button
-        page.wait_for_timeout(200)
-        menu_stands_still()
+        box = page.locator("#challengesbtn").bounding_box()
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)   # the second: on a tile
+        page.wait_for_timeout(300)
+        mixed = {"taken": [m for m in logs if m.startswith(TAKEN_LOG)],
+                 "overlay": page.evaluate("() => document.getElementById('overlay').hidden"),
+                 "state": page.evaluate("() => window.__mm.pause().state")}
+
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)   # the sub-row closes again
+        band = band_point(page)
+        page.mouse.dblclick(band["x"], band["y"])               # the same double-click on the picture: taken over
+        page.wait_for_function("() => document.getElementById('overlay').hidden", timeout=10000)
+        control = [m for m in logs if m.startswith(TAKEN_LOG)]
         b.close()
+    assert not mixed["taken"] and mixed["overlay"] is False and mixed["state"] == "ready", mixed
+    assert any("Cruise runs from" in m for m in control), f"the probe can see a take-over: {control}"
     assert errors == []
 
 
