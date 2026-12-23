@@ -431,8 +431,9 @@ html:not(.installed) #pausereload{display:none}   /* #1076 */
  #about a{color:#8fd8e8}
 .ab-foot{margin:0;padding-top:10px;border-top:3px solid var(--steel);color:var(--steel-l)}
 /* #842 Settings: the frame like #about, one stacked section now (Audio); #546 appends .st-sec blocks later */
-#settings{position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;gap:16px;padding:16px 24px 24px;box-sizing:border-box;overflow:hidden;background:var(--ink);color:#f5efe0}
-#settings[hidden]{display:none}
+/* #2448 the encyclopedia: the same frame */
+#settings,#pedia{position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;gap:16px;padding:16px 24px 24px;box-sizing:border-box;overflow:hidden;background:var(--ink);color:#f5efe0}
+#settings[hidden],#pedia[hidden]{display:none}
 .st-panels{flex:1;min-height:0;overflow-y:auto}
 .st-sec h2{margin:0 0 8px;font-size:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel)}
 .st-row{display:grid;grid-template-columns:minmax(120px,1fr) auto minmax(160px,2fr) auto;gap:12px 16px;align-items:center;padding:14px 0;border-bottom:3px solid var(--steel)}
@@ -442,12 +443,37 @@ html:not(.installed) #pausereload{display:none}   /* #1076 */
 #settings input[type=range]{width:100%;height:44px;accent-color:var(--sun);margin:0}
 #settings input[type=range]:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 @media (max-width:600px){.st-row{grid-template-columns:1fr auto}.st-row input{grid-column:1/-1}}
+/* #2448 the encyclopedia: the entry list left, the entry itself right, each scrolls on its own */
+#pediabody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:24px}
+#pedialist,#pediaentry{overflow-y:auto}
+#pedialist h2{margin:0 0 8px;font-size:14px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--steel)}
+#pedialist h2:not(:first-child){margin-top:20px}
+#pedialist button{display:block;width:100%;min-height:44px;padding:8px 10px;text-align:left;font:inherit;font-size:17px;color:var(--cream);background:none;border:none;cursor:pointer;overflow-wrap:anywhere}
+#pedialist button[aria-current=true]{color:var(--sun)}
+#pedialist button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+#pediaentry{max-width:65ch;font-size:19px;line-height:1.45}
+#pediaentry h2{margin:0 0 10px;font-size:26px;font-weight:800;font-style:italic;letter-spacing:1px;text-transform:uppercase;color:var(--sun)}
+#pediaentry p{margin:0 0 14px}
+#pediaentry dl{margin:16px 0 0;overflow-wrap:anywhere}
+#pediaentry dt{margin-top:12px;font-weight:800}
+#pediaentry dd{margin:0}
+.pd-fig{position:relative;overflow:hidden;max-width:640px;background:#14171d;margin:0 0 20px}
+.pd-fig canvas{position:absolute;left:0;width:100%}
+.pd-mark{position:absolute;width:22px;height:22px;border-radius:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;background:var(--sun);color:var(--ink);font-size:13px;font-weight:800}
+@media (max-width:600px){
+  #pediabody{display:block;overflow-y:auto}
+  #pedialist,#pediaentry{overflow:visible}
+  #pedialist{display:grid;grid-template-columns:1fr 1fr;column-gap:8px}
+  #pedialist h2{grid-column:1/-1}
+  .pd-mark{width:16px;height:16px;font-size:11px}
+}
 /* the speedo, clock, map and driving buttons mean nothing on the start screen or while choosing a world; #toast and #debug stay */
 body:has(#overlay:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
 body:has(#worlds:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
 body:has(#about:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
 body:has(#settings:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
-body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])) #tc>:not(#toast),body:has(#about:not([hidden])) #tc>:not(#toast),body:has(#settings:not([hidden])) #tc>:not(#toast){display:none}
+body:has(#pedia:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,#keybar,#radiobtn,#radiopanel),
+body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])) #tc>:not(#toast),body:has(#about:not([hidden])) #tc>:not(#toast),body:has(#settings:not([hidden])) #tc>:not(#toast),body:has(#pedia:not([hidden])) #tc>:not(#toast){display:none}
 @media (max-width:600px){
   .logo{padding:14px 12px 0;gap:8px}.start h1{font-size:48px;letter-spacing:-1px;text-shadow:3px 3px 0 var(--signal),6px 6px 0 var(--burnt),9px 9px 0 var(--charcoal)}
   .edition i{width:28px}.edition button{font-size:15px;padding:4px 10px;gap:6px}.edition button b{font-size:11px}
@@ -662,6 +688,8 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 #adventfoot{display:block;margin-top:12px;color:var(--steel-l);font-size:15px;font-weight:600}
 #pause .col,#abandon .col,#studio .col{display:flex;flex-direction:column;gap:12px}
 #pause .btn,#abandon .btn,#studio .btn{width:100%;height:auto;min-height:56px;padding:8px 14px;font-size:clamp(18px,5.5vw,26px);white-space:normal;overflow-wrap:anywhere}
+/* #2448: nine buttons on a short phone screen -- lower buttons keep the title and Resume on it */
+@media (max-height:700px){#pause .col{gap:6px}#pause .btn{min-height:44px;padding:2px 14px;line-height:1.1}}
 #abandon h1{font-size:clamp(26px,9vw,44px);overflow-wrap:anywhere}
 #pause small,#abandon small{font-size:15px;font-weight:600;color:var(--steel-l)}
 /* #834 multiplayer part 1: the connect dialog and the lobby -- the pause menu's frame and dim over the start screen */
@@ -864,6 +892,7 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <kbd data-cmd="ctrl+KeyD">Ctrl · D</kbd><span data-i18n="keyDebug">debug: coordinates, building heights, map links (click the panel to copy · ?debug in the URL)</span>
       <kbd data-cmd="none">Ctrl · P</kbd><span data-i18n="keyCmdSearch">command search: type, ↑ ↓ choose, Enter runs it</span>
       <kbd data-cmd="action:about">ⓘ</kbd><span data-i18n="keyAbout">About Rhyflitzer: dedication, credits, how it is built</span>
+      <kbd data-cmd="action:pedia">☰</kbd><span data-i18n="keyPedia">encyclopedia: the Venom HUD, flying, gauges and modes explained</span>
       <kbd data-cmd="none">F1 · ?</kbd><span data-i18n="keyHelp">this help</span>
     </div>
     <div id="helpnone" hidden data-i18n="helpNone">No command matches</div></div>
@@ -1243,6 +1272,13 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
   <p class="ab-foot"><span data-i18n="setHint">Esc: back</span></p>
 </div>
 
+<!-- #2448 the encyclopedia: entries from pedia.js, filled by renderPedia(). Framed like #settings; opened from the pause menu (#pausepedia) and the command search (action:pedia). -->
+<div id="pedia" hidden role="dialog" aria-modal="true" aria-labelledby="pediatitle">
+  <div class="ws-head"><h1 id="pediatitle" data-i18n="pediaBtn">Encyclopedia</h1><span class="ws-sub" data-i18n="pediaSub">How the complicated things work</span>
+    <button id="pediaback" class="btn" type="button" data-i18n="carselBack">‹ Back</button></div>
+  <div id="pediabody"><nav id="pedialist" data-i18n-aria="pediaList" aria-label="Entries"></nav><article id="pediaentry" tabindex="0"></article></div>
+</div>
+
 <!-- #7 car selection: the stage is a see-through cut-out onto the live scene (the real car turns on it); the subtitle is the current mode -->
 <div id="carsel" hidden role="dialog" aria-modal="true" aria-labelledby="carseltitle">
   <div class="cs-head"><h1 id="carseltitle" data-i18n="carselTitle">Choose car</h1><div id="carselmode" class="cs-sub"></div></div>
@@ -1364,6 +1400,8 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
       <button id="pauseabout" class="btn" type="button" data-i18n="aboutBtn">About</button>
       <!-- #842: Settings after About, like the start screen -->
       <button id="pausesettings" class="btn" type="button" data-i18n="settingsBtn">Settings</button>
+      <!-- #2448: the encyclopedia, right after Settings -->
+      <button id="pausepedia" class="btn" type="button" data-i18n="pediaBtn">Encyclopedia</button>
       <!-- #2074: the video studio plays a written scene on its own and records it; hidden in a shared drive -->
       <button id="pausestudio" class="btn" type="button" data-i18n="studioBtn">Video studio</button>
       <button id="pauserestart" class="btn" type="button" data-i18n="pauseRestart">Restart race</button>
@@ -1459,9 +1497,9 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
   /* Wider screens keep the nav (the language toggle lives in it) but drop it to the
      bottom edge while the start/result dialog is open, clear of that dialog's buttons. */
   body:has(#overlay:not([hidden])) #game-nav { bottom: calc(8px + env(safe-area-inset-bottom,0px)) !important; }
-  @media (max-width: 600px) { body:has(#overlay:not([hidden])) #game-nav, body:has(#worlds:not([hidden])) #game-nav, body:has(#about:not([hidden])) #game-nav, body:has(#carsel:not([hidden])) #game-nav, body:has(#pause:not([hidden])) #game-nav, body:has(#abandon:not([hidden])) #game-nav { display: none !important; } }
+  @media (max-width: 600px) { body:has(#overlay:not([hidden])) #game-nav, body:has(#worlds:not([hidden])) #game-nav, body:has(#about:not([hidden])) #game-nav, body:has(#carsel:not([hidden])) #game-nav, body:has(#pause:not([hidden])) #game-nav, body:has(#abandon:not([hidden])) #game-nav, body:has(#pedia:not([hidden])) #game-nav { display: none !important; } }
   /* #776, #773: the footer is for dialogs only; while driving it is clutter (and on a phone it lay over the minimap) */
-  body:not(:has(:is(#overlay,#worlds,#about,#carsel,#pause,#abandon):not([hidden]))) #game-nav { display: none !important; }
+  body:not(:has(:is(#overlay,#worlds,#about,#carsel,#pause,#abandon,#pedia):not([hidden]))) #game-nav { display: none !important; }
 </style>
 <script src="./version.js"></script>
 <script src="./i18n.js"></script>

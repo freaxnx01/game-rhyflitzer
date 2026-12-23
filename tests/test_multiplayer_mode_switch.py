@@ -53,3 +53,15 @@ def test_guest_with_open_pause_menu_follows_into_the_lobby(pair):
     assert guest.is_hidden("#pause") and guest.is_hidden("#settings")
     assert guest.evaluate("() => window.__mm.pause().on") is False
     assert errors == []
+
+
+def test_guest_reading_the_encyclopedia_follows_into_the_lobby(pair):
+    host, guest, errors = pair
+    start_cruise(host, guest)
+    guest.click("#pausebtn")
+    guest.click("#pausepedia")
+    host.click("#pausebtn")
+    host.click("#pauselobby")
+    guest.wait_for_function(IN_LOBBY, timeout=T)
+    assert guest.is_hidden("#pause") and guest.is_hidden("#pedia")
+    assert errors == []
