@@ -47,6 +47,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-23 19:02` Ab dem **zweiten Besuch** holt das Spiel die **Weltdaten** (Karte, Gelände, vorberechnete Teile) vom Gerät statt sie neu herunterzuladen, solange sie sich nicht geändert haben – auch nach einem Update des Spiels. Das spart auf langsamem Netz (Schul-WLAN) einige Sekunden bis zum Menü.
+  - en: From the **second visit** on, the game takes the **world data** (map, terrain, pre-computed parts) from the device instead of downloading it again, as long as it has not changed – also after a game update. On a slow line (school Wi-Fi) that saves a few seconds to the menu.
 - `2026-12-23 19:11` Im **leichten Grafikprofil** (Tablets wie das Galaxy Tab A8) rechnet das Spiel die Lage von **Wald** und Boden nur noch einmal statt in jedem Bild aus: Pro Bild bleibt mehr Zeit, das Spiel läuft **flüssiger**. Zu sehen ist alles wie vorher.
   - en: In the **light graphics profile** (tablets like the Galaxy Tab A8) the game now works out where the **forest** and the ground sit once instead of every frame: each frame has more time left and the game runs **smoother**. Everything looks as before.
 

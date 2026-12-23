@@ -84,7 +84,7 @@ test('dropEarly_forgetsWhatNobodyTook', async () => {
 
 // game.js starts the list before the map stage and takes the world file, the terrain and the bakes through it
 test('gameJs_startsEarlyBeforeTheMapStage_andTakesTheFilesThroughEarlyFetch', () => {
-  const started = GAME.indexOf('startEarly(earlyUrls({ search: location.search, profile: GFX.profile }));');
+  const started = GAME.indexOf('startEarly(earlyUrls({ search: location.search, profile: GFX.profile }), DATA_CACHE.fetch);');   // #2163: through the data cache
   assert.ok(started > GAME.indexOf('const GFX = (() => {'));
   assert.ok(started < GAME.indexOf("await loadStage('map');"));
   assert.equal((GAME.match(/fetch: \(u\) => earlyFetch\(u\)/g) || []).length, 2);
