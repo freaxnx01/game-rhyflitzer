@@ -39,6 +39,14 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
   `js/zuerich-spots.js`: key code, street key, display name.
 - `M` toggles the big map (see Map), `F3` or `Ctrl+D` (also `?debug=1`) the debug window (see Debug window)
 - `P` starts and stops the patrol from where the car is (see Patrol)
+- Touch driving (#2217, `js/zuerich-touch.js` on the game's own `touch.js`): on a device whose primary pointer is coarse
+  (a tablet or a phone) the page shows a joystick bottom left, ▲ gas and ▼ brake bottom right and ↺ above them; with a
+  mouse there are none. The stick steers analog (right turns right) and works together with the buttons and with the
+  keys, which never add up past full lock. ▲ gives gas, ▼ brakes and, held at rest, reverses; letting go — also a
+  `pointercancel`, a lost pointer capture or a window blur — ends the input. ↺ does what `R` does: the car stands
+  upright and stopped on the nearest road. The touch layout moves the minimap to the top left and the speed panel to
+  the bottom centre and hides the key bar; a screen at most 500 px high has no room for the minimap, so it is hidden
+  there. `__poc.touch()` reports what the controls hold ({ x, y, g, b }).
 
 ## Map
 
