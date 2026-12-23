@@ -61,14 +61,14 @@ All eight car ids are in `ATTRACT_CARS` (game.js:11350) and selectable (`STAND_I
 - **A11** [med] Plane and helicopter take over in flight, no stall: plane speed at least `vFull`, throttle 0.6 (`BEAM.throttle`), helicopter without the take-off climb. Rejected: landing or a stand start. `plane.js:61-64`, `game.js:5497`, `game.js:6022`.
 - **A12** [med] On foot: eye height `WALKER.eye` under the camera, hover above 3 m over the ground, the car stays at the Cruise start (R or J ends the walk; getting in is `footTooFar` from afar). Rejected: moving the car to the camera. `foot.js:3`, `game.js:6027`, `game.js:6296`.
 - **A13** [med] Dip: use the placed scene about to play, else ignore the tap; also ignored while the loading still covers the tour. Rejected: always ignore (a dip lasts 0.5 s and more, a dead double-click reads as broken). `attract.js:118-126`, `game.js:11384`.
-- **A14** [med] Gesture: two `click`s within 350 ms and 40 px on `#overlay`/`.start`/`.mid` itself; own counter for mouse and touch, not `dblclick`. Rejected: `dblclick` alone (iOS) and `pointerdown` (the hidden overlay lets the second tap through to `#gl`, which beams). The map's 300 ms / 30 px (`game.js:10715`) is a bit tight for a thumb on a phone.
+- **A14** [confirmed] Gesture: two `click`s within 350 ms and 40 px on a free spot of the menu (see A17); own counter for mouse and touch, not `dblclick`. Rejected: `dblclick` alone (iOS) and `pointerdown` (the hidden overlay lets the second tap through to `#gl`, which beams). The map's 300 ms / 30 px (`game.js:10715`) is a bit tight for a thumb on a phone.
 - **A15** [med] `P.safe` stays the normal Cruise start. Rejected: the take-over pose (J and R would then cheat a bridge deck: "safe spots are never on a bridge", `game.js:5590`).
 - **A16** [med] Start like the button: `SFX.start()`, no extra toast, no new strings. `game.js:7823`, `game.js:7528`.
-- **A17** [med] Soft dependency on #2492 (four-tile menu, in the pipeline): it rebuilds the start screen DOM. The free-area test (`#overlay`, `.start`, `.mid`) must be re-checked against the menu on `main` when this is implemented.
+- **A17** [confirmed] Free area with the four-tile menu (#2492, on `main`): everything but the controls. Maintainer answer 2026-12-23: "Alles ausser Kacheln/Buttons" -- every spot of the Intro picture that is not an interactive control (tiles, buttons, links, inputs, the logo text, the open slot/panel content) takes the double-click/double-tap; on a phone that is mainly the area above and between the tiles. In code: a click is free unless its target or an ancestor matches `TAKEOVER_CONTROLS` (game.js: `button, a, input, select, textarea, summary, label, [role=button], [role=switch], .logo h1, .edition, .slot, .subrow, #loadbox`). A touch tap close to a control is snapped onto it by the browser's touch adjustment, so it counts as the control's.
 
 ## Consequences
 
-- The menu overlay lies over the tour: only the free picture band between logo and buttons takes the gesture; taps on logo, buttons and text do nothing.
+- The menu overlay lies over the tour: every spot that is not a control takes the gesture (A17); taps on the logo text, the tiles, buttons, links and the text slot do nothing but their own action.
 - `touch-action: manipulation` also removes the double-tap zoom everywhere on the menu.
 - The tour does not resume where it was: back at the menu it starts again from scene 1.
 - Landscape and Plattform cameras above 150 m over the ground are pulled down by `clampHover` (`game.js:6524`) on take-over.

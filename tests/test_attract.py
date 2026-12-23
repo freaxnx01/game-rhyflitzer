@@ -22,7 +22,7 @@ def from_disk(route):
     route.fulfill(path=str(ROOT / urlparse(route.request.url).path.lstrip("/")))
 
 
-def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=False, init_script=None, served=()):
+def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=False, init_script=None, served=(), has_touch=False):
     """The game on the hand-traced layout (the world file and the terrain are 404ed, as the other page tests do),
     so a run costs seconds instead of the full OSM build. full_world=True loads the real Hochrhein world: the 1952
     and future layers exist only there, so the tour's 1952 and cable-car scenes can only run with it. init_script is
@@ -30,10 +30,10 @@ def boot(p, server, query="", motion=None, viewport=(1280, 720), full_world=Fals
     transient state the test-layout build leaves too fast for a Playwright poll (#2346). served is a list of URL
     globs answered straight from the repo file: the build's own asset flood queues a small fetch behind every .glb
     on the same six connections, and a queued one can even fail outright -- real, but not what a test of what
-    happens *after* the build is about."""
+    happens *after* the build is about. has_touch=True gives the context a touchscreen (#2499: the double-tap)."""
     b = p.chromium.launch(args=ARGS)
     ctx = b.new_context(viewport={"width": viewport[0], "height": viewport[1]}, locale="en-US",
-                        reduced_motion=motion)
+                        reduced_motion=motion, has_touch=has_touch)
     page = ctx.new_page()
     errors, logs = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
