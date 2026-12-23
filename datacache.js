@@ -5,6 +5,9 @@
 // (blocked, full, hanging, malformed) is a normal fetch. Pure: storage, fetch and hashing come in (node --test imports it).
 
 export const DATA_CACHE_TIMEOUT_MS = 1500;   // an IndexedDB open that never answers (another tab upgrading it) must not hold the load
+// once the store has answered, reading a file's copy may take longer: a weak tablet still evaluating the game's modules
+// delivers a multi-MB read late, and a 1.5 s cut there refetched 5 of 7 files at 4x CPU throttling
+export const DATA_CACHE_READ_TIMEOUT_MS = 20000;
 export const storeKey = (url) => `data:${url}`;
 
 // ?datacache=0 / =1 win; otherwise on unless the page blocked it (the browser tests do, see tests/hermetic_api.py)
@@ -20,22 +23,30 @@ function validEntry(entry, want) {
   return entry.buf instanceof ArrayBuffer && entry.buf.byteLength === want.size;
 }
 
-function readWithin(get, key, timeoutMs) {
+const LATE = Symbol('late');
+function within(promise, timeoutMs) {
   let timer;
-  const late = new Promise((res) => { timer = setTimeout(() => res(null), timeoutMs); });
-  const read = Promise.resolve().then(() => get(key)).catch(() => null);
-  return Promise.race([read, late]).finally(() => clearTimeout(timer));
+  const late = new Promise((res) => { timer = setTimeout(() => res(LATE), timeoutMs); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
+const answer = (get, key) => Promise.resolve().then(() => get(key));
 
 // the load reads every early response with .ok and .arrayBuffer() only (hochrhein-load.js, game.js's bake fetches)
 const storedResponse = (buf) => ({ ok: true, arrayBuffer: async () => buf });
 
 // a fetch for startEarly: a file datahash.js names is taken from the store when the copy matches, else fetched
-export function cachedFetch({ hashes, get, fetchFn, log, timeoutMs = DATA_CACHE_TIMEOUT_MS }) {
+export function cachedFetch({ hashes, get, fetchFn, log, timeoutMs = DATA_CACHE_TIMEOUT_MS, readTimeoutMs = DATA_CACHE_READ_TIMEOUT_MS }) {
+  let answers = null;   // does the store answer at all? asked once, with a key that is never stored
+  const storeAnswers = () => (answers ??= within(answer(get, storeKey('probe')).then(() => true, () => false), timeoutMs).then((v) => v === true));
+  const readCopy = async (url) => {
+    if (!(await storeAnswers())) return null;
+    const entry = await within(answer(get, storeKey(url)).catch(() => null), readTimeoutMs);
+    return entry === LATE ? null : entry;
+  };
   return async (url, opts) => {
     const want = hashes[url];
     if (!want) return fetchFn(url, opts);
-    const entry = await readWithin(get, storeKey(url), timeoutMs);
+    const entry = await readCopy(url);
     if (validEntry(entry, want)) { log.hits.push(url); return storedResponse(entry.buf); }
     log.misses.push(url);
     return fetchFn(url, opts);

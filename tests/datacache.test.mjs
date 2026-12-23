@@ -1,7 +1,7 @@
 // #2163: datacache.js puts the device's copy of a data file in front of the early fetch and fills it after the load
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cachedFetch, fillCache, dataCacheOn, storeKey, DATA_CACHE_TIMEOUT_MS } from '../datacache.js';
+import { cachedFetch, fillCache, dataCacheOn, storeKey, DATA_CACHE_TIMEOUT_MS, DATA_CACHE_READ_TIMEOUT_MS } from '../datacache.js';
 import { fnv1a } from '../terrainbake.js';
 
 const bytes = (s) => new TextEncoder().encode(s);
@@ -17,7 +17,7 @@ function fakeFetch(map = { './a.bin': A, './b.bin': B }) {
   return { fn, calls };
 }
 
-test('storeKey_prefixesTheUrl', () => { assert.equal(storeKey('./a.bin'), 'data:./a.bin'); assert.equal(DATA_CACHE_TIMEOUT_MS, 1500); });
+test('storeKey_prefixesTheUrl', () => { assert.equal(storeKey('./a.bin'), 'data:./a.bin'); assert.equal(DATA_CACHE_TIMEOUT_MS, 1500); assert.equal(DATA_CACHE_READ_TIMEOUT_MS, 20000); });
 
 test('cachedFetch_validEntry_noNetwork', async () => {
   const net = fakeFetch(), log = newLog();
@@ -76,6 +76,29 @@ test('cachedFetch_unknownUrl_plainFetch', async () => {
   assert.equal(asked, 0);
   assert.deepEqual(net.calls, [['./c.bin', { priority: 'low' }]]);
   assert.deepEqual(log, { hits: [], misses: [] });
+});
+
+test('cachedFetch_storeAnswersButTheReadIsSlow_stillAHit', async () => {
+  const net = fakeFetch(), log = newLog();
+  const get = async (k) => { if (k === 'data:probe') return undefined; await new Promise((r) => setTimeout(r, 40)); return { hash: HASHES['./a.bin'].hash, buf: A.slice().buffer }; };
+  await cachedFetch({ hashes: HASHES, get, fetchFn: net.fn, log, timeoutMs: 10 })('./a.bin');
+  assert.equal(net.calls.length, 0);
+  assert.deepEqual(log.hits, ['./a.bin']);
+});
+
+test('cachedFetch_readHangsAfterTheStoreAnswered_fetchesAfterTheReadTimeout', async () => {
+  const net = fakeFetch(), log = newLog();
+  const get = (k) => (k === 'data:probe' ? Promise.resolve(undefined) : new Promise(() => {}));
+  await cachedFetch({ hashes: HASHES, get, fetchFn: net.fn, log, timeoutMs: 10, readTimeoutMs: 30 })('./a.bin');
+  assert.equal(net.calls.length, 1);
+  assert.deepEqual(log.misses, ['./a.bin']);
+});
+
+test('cachedFetch_storeAskedOnceForAllFiles', async () => {
+  const net = fakeFetch(), log = newLog(), keys = [];
+  const fetchA = cachedFetch({ hashes: HASHES, get: async (k) => { keys.push(k); return null; }, fetchFn: net.fn, log });
+  await Promise.all([fetchA('./a.bin'), fetchA('./b.bin')]);
+  assert.deepEqual(keys.filter((k) => k === 'data:probe').length, 1);
 });
 
 test('fillCache_matchingBytes_storedUnderTheKey', async () => {

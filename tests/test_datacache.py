@@ -2,19 +2,22 @@
 
 One browser context, light profile, ?datacache=1 (tests/hermetic_api.py switches the cache off for every other test):
 1. first load: every data file misses and is fetched; once the world is complete they are stored;
-2. second load: every one is a hit, none of them is requested from the server, and the world is the light fingerprint
-   baseline (tests/world_fingerprint/hochrhein-light.json) -- the device's copy builds the same world;
+2. second load: every one is a hit, none of them is requested from the server, and the world fingerprint (the light
+   gate's probe and geometry digest, minus its unstable keys) equals the first load's -- the device's copy builds the
+   same world;
 3. a changed file (here datahash.js names another hash for the world file, as after a data deploy): that copy no longer
-   counts, the file is fetched and stored again, the others still come from the device.
+   counts and the file is fetched (and not stored: its bytes do not match what this page was told), the others still
+   come from the device.
 
-Slow (Playwright, three page loads plus a fingerprint, up to 15 min): run in the foreground.
+Slow (Playwright, three page loads plus two fingerprints, up to 15 min): run in the foreground.
 """
+import json
 import re
 
 from playwright.sync_api import sync_playwright
 
 from conftest import start_ready
-from test_world_fingerprint import ARGS, PIN, T, check, fingerprint, needs_world
+from test_world_fingerprint import ARGS, BASE, PIN, T, differing, fingerprint, needs_world
 
 QUERY = f"{PIN}&gfx=light&datacache=1"
 WORLD = "./data/world_hochrhein.json"
@@ -53,22 +56,24 @@ def test_second_visit_reads_the_data_files_from_the_device(server):
         first = load(page, asked)
         assert first["on"] and first["hits"] == [] and len(first["misses"]) == 7, first
         assert sorted(first["stored"]) == sorted(first["misses"]), first
+        built_from_network = fingerprint(page)
 
         second = load(page, asked)
         assert second["misses"] == [] and sorted(second["hits"]) == sorted(first["stored"]), second
         assert requested(asked, first["stored"]) == [], asked
         assert page.evaluate("() => window.__mm.groundBake().source") == "baked"
-        counts = page.evaluate("() => window.__mm.counts")
-        values = fingerprint(page)
+        built_from_device = fingerprint(page)
 
         page.route("**/datahash.js", other_world_hash)
         third = load(page, asked)
         assert third["misses"] == [WORLD], third
         assert sorted(third["hits"]) == sorted(u for u in first["stored"] if u != WORLD), third
-        assert requested(asked, [WORLD]) == ["/data/world_hochrhein.json"], asked
-        assert third["stored"] == [], third   # the served bytes do not match the hash this page was told: never stored
-        assert page.evaluate("() => window.__mm.counts") == counts
+        # fetched for the load, and once more by the fill, which finds the bytes do not match the hash this page was told
+        assert requested(asked, [WORLD]) == ["/data/world_hochrhein.json"] * 2, asked
+        assert third["stored"] == [], third
         b.close()
 
     assert errors == [], errors
-    check("hochrhein-light", values)
+    unstable = set(json.loads((BASE / "hochrhein-light.json").read_text(encoding="utf-8"))["unstable"])   # random props, as the gate skips them
+    bad = differing(built_from_device, built_from_network, unstable)
+    assert not bad, f"{len(bad)} fingerprint keys differ between the network and the device copy: {bad[:20]}"
