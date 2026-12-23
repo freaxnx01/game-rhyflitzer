@@ -80,7 +80,10 @@ export const STAGES = {
     yield;
     // #1989: in a street cutting the ribbon and its lamps lie level on the cutting floor, so its edges no longer climb the bank;
     // a portal's own cutting still wins over it (roadFloorAt gives the ground it is handed back where no portal governs)
-    const { surface, lamps, spots, ribbon } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib);
+    // #2057: the lamps are placed against the view's roadsNear, so a spot beside this tile's road does not land on the
+    // neighbour's ribbon at a tile edge (the tile's own cut roads cannot see it)
+    const nearRoads = (x, z) => view.roadsNear(x, z, 12);
+    const { surface, lamps, spots, ribbon } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
     context.ribbon = ribbon;
