@@ -150,7 +150,7 @@ for (const [name, sharp] of [['hochrhein', [131, 131, 131, 227, 237]], ['ehrendi
 The pipeline agent skips this task and copies it into the PR body. On the PR branch, in a session with `PW_CDP_ENDPOINT`:
 
 - [ ] **Step 1:** Run `RECORD_WORLD_FINGERPRINT=1 python -m pytest tests/test_world_fingerprint.py tests/test_world_fingerprint_light.py -q`, then again with `=2`, then without the variable (must pass).
-- [ ] **Step 2:** Check `git diff --stat tests/world_fingerprint`. `hand.json` must not change. In the others, expect the water mesh, and possibly trees and probe points at a stream. The water mesh gains 22,560 vertices in Hochrhein and 10,734 in Ehrendingen. A changed terrain or road mesh is a bug.
+- [ ] **Step 2:** Check `git diff --stat tests/world_fingerprint`. `hand.json` must not change. In the others, expect the water mesh, and possibly trees and probe points at a stream. The water mesh gains 7,520 triangles in Hochrhein and 3,578 in Ehrendingen. A changed terrain or road mesh is a bug.
 - [ ] **Step 3:** Run `python -m pytest tests/test_bake_ground.py "tests/test_smoke.py::test_sissle_visible_along_its_course" -q`. Expected: PASS.
 - [ ] **Step 4:** Look at the stream at (-927, 5157) from above, as in row 3 of `docs/ai-notes/2026-12-21-coupe-drift-scout.webp`: no hard corners.
 - [ ] **Step 5: Commit** the baselines: `test(world): re-record the fingerprint for the rounded streams (#2415)`.
