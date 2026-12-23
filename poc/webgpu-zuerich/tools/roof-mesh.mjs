@@ -301,7 +301,7 @@ export function meshOf(ring, faces, rr, rb) {
 }
 
 /**
- * Why a mesh cannot ship: a node outside the footprint (0.15 m slack), a height outside `0 .. rr · 10 + 1`, or a plan
+ * Why a mesh cannot ship: a node outside the footprint (0.15 m slack), a height outside `0 .. rr + 0.1`, or a plan
  * area more than AREA_TOLERANCE off the ring's. Null when the mesh is good.
  */
 export function checkMesh(ring, rr, rm) {
@@ -311,7 +311,7 @@ export function checkMesh(ring, rr, rm) {
   for (let i = 0; i < rm.n.length; i += 3) nodes.push([x0 + rm.n[i] / 10, z0 + rm.n[i + 1] / 10, rm.n[i + 2] / 10]);
   for (const [x, z, h] of nodes) {
     if (!insideRing(x, z, ring) && distanceToRing(x, z, ring) > 0.15) return 'node outside';
-    if (!(h >= 0 && h <= rr * 10 + 1)) return 'height';
+    if (!(h >= 0 && h <= rr + 0.1)) return 'height';
   }
   const at = (index) => (index < ring.length ? [ring[index][0], ring[index][1]] : [nodes[index - ring.length][0], nodes[index - ring.length][1]]);
   let area = 0;

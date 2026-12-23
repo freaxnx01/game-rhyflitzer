@@ -115,7 +115,7 @@ test('checkMesh_AreaOff_NodeOutside_HeightOverRr_NamesTheReason', () => {
   outside.n[1] = -60;                                                   // the ridge node pushed 6 m south of the wall
   assert.equal(checkMesh(RING, 5, outside), 'node outside');
   const high = structuredClone(good);
-  high.n[2] = 520;                                                      // 52 m of ridge on rr 5
+  high.n[2] = 150;                                                      // 15 m of ridge on rr 5: 3x too tall, a realistic defect
   assert.equal(checkMesh(RING, 5, high), 'height');
 });
 
