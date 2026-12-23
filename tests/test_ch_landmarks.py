@@ -175,3 +175,25 @@ def test_car_stops_at_the_chapel(server):
     assert r["speed"] < 1, r
     assert not _inside(ring, r["x"], r["z"]), r
     assert _ring_dist(ring, r["x"], r["z"]) <= rad + 0.5, (r, rad)   # stopped at the chapel, not anywhere in the lane
+
+
+FACADE_MIN = {   # #2558: id -> (min windows, min doors, cladding mesh expected)
+    "gemeindehaus-sisseln": (40, 1, False), "schulhaus-sisseln": (40, 1, False), "neues-schulhaus-sisseln": (25, 1, True),
+    "turnhalle-sisseln": (10, 1, False), "kindergarten-sisseln": (4, 1, True)}
+
+
+@needs_world
+def test_school_quarter_facades_have_windows_doors_and_cladding(server):
+    """#2558: every school landmark carries a facade group: windows, a door, battens where the style says so; the overlay adds no collider."""
+    with sync_playwright() as p:
+        b, page = open_world(p, server)
+        try:
+            page.wait_for_function(f"() => {list(FACADE_MIN)}.every(id => window.__mm.landmarkFacade(id))", timeout=120000)
+            out = {lm: page.evaluate(f"() => window.__mm.landmarkFacade('{lm}')") for lm in FACADE_MIN}
+        finally:
+            b.close()
+    for lm, (windows, doors, clad) in FACADE_MIN.items():
+        f = out[lm]
+        assert f["windows"] >= windows and f["doors"] >= doors, (lm, f)
+        assert (f"{lm}-clad" in f["meshes"]) == clad, (lm, f["meshes"])
+        assert f["triangles"] < 12000, (lm, f["triangles"])   # tiny: iPad 7 (#2200)
