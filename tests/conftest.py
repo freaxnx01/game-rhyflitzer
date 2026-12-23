@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import Browser, BrowserType
 
 import context_loss
+import failed_requests
 import fixture_server
 import gpu_browser
 import hermetic_api
@@ -26,6 +27,7 @@ MUTE_HOOK = {"launch": None}
 # #348: every new browser context answers the production /api/gallery, so no test reaches the deployed API
 API_HOOK = {"new_context": None, "new_page": None}
 # #747: every new browser context logs a lost WebGL context on stderr, so a context loss is not mistaken for a game bug
+# #2388: and names a failed request the same way, so a page that never starts shows what it lost
 LOSS_HOOK = {"new_context": None, "new_page": None}
 
 
@@ -69,8 +71,8 @@ def _remove_api_hook():
 
 def _install_loss_hook():
     LOSS_HOOK["new_context"], LOSS_HOOK["new_page"] = Browser.new_context, Browser.new_page
-    Browser.new_context = context_loss.logging_new_context(Browser.new_context)
-    Browser.new_page = context_loss.logging_new_page(Browser.new_page)
+    Browser.new_context = failed_requests.logging_new_context(context_loss.logging_new_context(Browser.new_context))
+    Browser.new_page = failed_requests.logging_new_page(context_loss.logging_new_page(Browser.new_page))
 
 
 def _remove_loss_hook():
