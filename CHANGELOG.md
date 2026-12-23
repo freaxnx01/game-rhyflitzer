@@ -12,8 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
-- `2026-12-23 21:21` Das **Gemeindehaus** in Sisseln hat jetzt sein **verglastes Obergeschoss** rund um den Neubau und das runde **Wappen** an der Westwand.
-  - en: The **municipal building** in Sisseln now has its **glass top storey** all round the new part and the round **coat of arms** on the west wall.
+- `2026-12-23 21:21` Das **Gemeindehaus** in Sisseln hat jetzt sein **verglastes Obergeschoss** rund um den Neubau und das runde **Wappen** an der Westwand. Dazu: grosse **Westfenster** an der Turnhalle.
+  - en: The **municipal building** in Sisseln now has its **glass top storey** all round the new part and the round **coat of arms** on the west wall. Also: big **west windows** on the gym.
 - `2026-12-23 18:39` Das **Regionsschild** im Hauptmenü erscheint erst, wenn es gefüllt ist, und blendet dann weich ein, statt beim Laden als leerer Platzhalter zu stehen.
   - en: The main-menu **region plate** only appears once it is filled and then fades in, instead of showing as an empty placeholder while loading.
 - `2026-12-23 15:45` Auf dem Handy passt **Herausforderungen** jetzt in seine Kachel, das ☰-Menü im Spiel überlappt nichts mehr (opak, Zeilen laufen nicht mehr ineinander, Navi tritt zur Seite), **Schwarzweiss** ist dort ein Eintrag mit An/Aus, ein Tipp daneben schliesst das Menü, und der Pfeil der **Regionswahl** ist gross und gelb.
