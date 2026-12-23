@@ -632,6 +632,57 @@ The world has no Gemeinde boundary, so the whole frame counts as Zürich. Of 52 
 and 31 rejected (tram, cars or umbrellas in front, trees, ground floor only, thin strips, wrong building); the
 decisions with notes are in `pipeline/facades_zuerich.json`. The crops are at most 512 px, 889 KB in total.
 
+## Roof shapes (#1661)
+
+Where the OSM data has no roof shape a house is a flat-topped box — 9,734 of the frame's 29,848 buildings, most of the
+Altstadt among them, though they really carry pitched clay roofs. `pipeline/roof_shapes.py` measures the real roof over
+every shipped building from the swisstopo LoD2 triangles of
+[swissBUILDINGS3D 3.0](https://www.swisstopo.admin.ch/en/landscape-model-swissbuildings3d-3-0-beta) and writes one
+**roof record** per building into the sidecar `pipeline/roof_shapes_zuerich.json`. The page is not touched by this
+step: parts 2 and 3 of #1661 bake the records into the tiles as roof meshes.
+
+```json
+"roofs": {
+  "37024808": ["flat"],
+  "37024809": ["gable", 4.8, "egeg"],
+  "37024810": ["gambrel", 4.5, "egeg", 3.0]
+}
+```
+
+A record is `["flat"]`, `[name, rr, roles]` or `[name, rr, roles, rb]`:
+
+- **name** — `gable`, `hipped`, `gambrel` or `mansard`, the OSM `roof:shape` words. A mono-pitch roof is a `gable` with
+  a single eaves edge; it gets no name of its own.
+- **rr** — the ridge rise above the eaves in m, clamped to 1.0 … 8.0, one decimal.
+- **roles** — one character per footprint edge, in the ring's own order, edge `i` running from ring vertex `i` to
+  `i + 1`: `e` where the roof slopes down to that wall (eaves), `g` where the wall rises to the roof (a gable or a
+  party wall). A row house that slopes to the street and to the yard comes out `egeg`, a pyramid `eeee`. This is what
+  puts the ridge of a row house parallel to the street and gives an L-shaped house two ridges.
+- **rb** — a mansard's break above the eaves in m, only on `gambrel` and `mansard`.
+- **lowCover** (top level, next to `roofs`) — ids of listed buildings whose footprint the roof triangles cover under
+  75 %. Their edges without any roof underneath read as `e` (a plain slope: a gable needs evidence), so the bake may
+  prefer a hip or flat roof for them.
+
+Measured, not modelled: a face tilted under 10° counts as flat and a roof is `flat` when at least 70 % of its area is;
+a mansard needs faces of 55° or steeper over 30 % of the pitched area with other faces above them. A building is left
+out — and stays exactly as it looks today — when the roof triangles cover under half of its footprint, when its ring has
+more than 40 vertices, or when a pitched roof came out without a single eaves edge.
+
+The run is a session step on `agent-jobs`, not part of the world build: it downloads the newest tiled CityGML item of
+each of the nine map sheets over the frame (about 2 GB, cached by SHA-256, so a re-run downloads nothing) and scans
+each in well under a minute.
+
+```bash
+systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 \
+  python pipeline/roof_shapes.py build \
+    --tiles poc/webgpu-zuerich/data/tiles --meta poc/webgpu-zuerich/data/meta.json \
+    --cache pipeline/cache/sb3d --out pipeline/roof_shapes_zuerich.json
+```
+
+An XML tree parser is no use here — one sheet is a 2.46 GB GML file with 3.54 million polygons, and `iterparse` ran out
+of the same 2 GB cap twice. The reader scans the file as lines and keeps the `posList` lines inside a
+`bldg:RoofSurface`, which the FME output writes one per line.
+
 ## What it draws
 
 - **Procedural facades on every building** (`js/zuerich-facades.js`, rules in `js/zuerich-facade-rules.js`): a TSL
