@@ -3,10 +3,10 @@
 // HUD's pieces occupy on a screen. No DOM, no three.js, so `node --test tests/hudtape.test.mjs` runs it.
 // Spec: docs/superpowers/specs/2026-12-19-venom-flight-hud-design.md
 //
-// The layout keeps everything between the canopy bow and the glareshield: the bow ends at NDC 0.5 = 25 %
-// of the height, the glareshield sits at NDC -0.32 = 66 % (docs/superpowers/specs/2026-12-19-venom-cockpit-
-// design.md), so the band is y 27 %..64 %, with the flight-path symbol over the gunsight and the tapes at
-// its sides, clear of the cockpit's own dials (#2132 keeps those).
+// #2594: the layout keeps everything between the windscreen frame and the hood: the frame's top is at NDC 0.87 = 6 %
+// of the height, the hood's edge at NDC -0.39 = 70 % (jetcockpit.js), so the band is y 24 %..64 %, its top held down
+// by the wind cell (#fl-nav), with the flight-path symbol over the gunsight and the tapes at its sides, clear of the
+// cockpit's own dials (#2132 keeps those).
 
 // every multiple of `step` inside `value ± span/2`, as { value, pos, major } with pos -1..1 interpolated
 // between the edges of the span; a tick is major when its value is a multiple of `major`
@@ -29,13 +29,13 @@ export function headingTicks(deg, opts) {
 
 // the HUD's rectangles for a screen size, as { x, y, w, h } in CSS pixels: the speed tape left, the
 // altitude tape right, the heading tape top, the flight-path symbol centre, G under the speed tape,
-// VS under the altitude tape, THR under the symbol — all inside y 27 %..64 %, none overlapping
+// VS under the altitude tape, THR under the symbol — all inside y 24 %..64 %, none overlapping
 export function hudLayout(w, h) {
   const rect = (x0, x1, y0, y1) => ({ x: x0 * w, y: y0 * h, w: (x1 - x0) * w, h: (y1 - y0) * h });
   return {
     speed: rect(0.05, 0.22, 0.30, 0.58),
     alt: rect(0.78, 0.95, 0.30, 0.58),
-    heading: rect(0.30, 0.70, 0.27, 0.365),
+    heading: rect(0.30, 0.70, 0.24, 0.335),
     symbol: rect(0.47, 0.53, 0.42, 0.51),
     g: rect(0.05, 0.22, 0.585, 0.64),
     vs: rect(0.78, 0.95, 0.585, 0.64),

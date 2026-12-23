@@ -3,7 +3,7 @@ wind, AGL, vertical speed, g and throttle in three regions of the screen (the Cu
 the g reads about 1 in level flight and above 1.2 in a bank, and the cells keep clear of the mission plate, the
 clock, the map, the pause button, the speed plate and the touch buttons at a desktop and two phone sizes. In
 the Venom's cockpit view the green HUD canvas draws instead: body.jethud, green pixels, the doubled readouts
-hidden, and its layout between the canopy bow and the glareshield (cockpitNdc).
+hidden, and its layout between the windscreen frame and the glareshield (cockpitNdc).
 Real world file (the airfield is in it). Slow (Playwright): run in the foreground."""
 import math
 import re
@@ -116,7 +116,7 @@ def test_the_venoms_flight_cells_show_the_values_in_three_regions(server):
 @needs_world
 def test_the_venoms_cockpit_view_draws_the_green_hud_and_no_value_twice(server):
     """C into the seat: body.jethud, green pixels on #jethud, the speedometer, the speed and altitude plates
-    and the doubled cells hidden, the wind cell allowed; the HUD's rectangles stay between the canopy bow and
+    and the doubled cells hidden, the wind cell allowed; the HUD's rectangles stay between the windscreen frame and
     the glareshield (cockpitNdc)."""
     errors = []
     with sync_playwright() as p:
@@ -132,6 +132,12 @@ def test_the_venoms_cockpit_view_draws_the_green_hud_and_no_value_twice(server):
             "(id) => { const e = document.getElementById(id); return !e || e.hidden || getComputedStyle(e).display === 'none'; }", k)
             for k in ("speedo", "speedplate", "altplate", "fl-alt", "fl-eng", "fl-hdg")}
         ndc = page.evaluate("() => window.__mm.cockpitNdc()")
+        wind = []
+        for size in ({"width": 390, "height": 844}, {"width": 1280, "height": 720}):
+            page.set_viewport_size(size)
+            page.evaluate(FRAMES)
+            wind.append(page.evaluate("""() => { const e = document.getElementById('fl-wind'); e.hidden = false; e.textContent = '270° 12 km/h';
+              const r = e.getBoundingClientRect(); return { h: r.height, bottom: r.bottom, tape: window.__mm.jetHud().layout.heading.y }; }"""))
         page.keyboard.press("Control+h")        # Ctrl+H hides the HUD canvas with the rest
         page.evaluate(FRAMES)
         hud_off = page.evaluate("() => window.__mm.jetHud().on && getComputedStyle(document.getElementById('jethud')).visibility === 'hidden'")
@@ -143,8 +149,10 @@ def test_the_venoms_cockpit_view_draws_the_green_hud_and_no_value_twice(server):
     for name, r in hud["layout"].items():
         top = 1 - 2 * r["y"] / hud["h"]
         bottom = 1 - 2 * (r["y"] + r["h"]) / hud["h"]
-        assert top < ndc["topRail"], (name, "below the canopy bow", top, ndc)
+        assert top < ndc["topRail"], (name, "below the windscreen frame", top, ndc)
         assert bottom > ndc["panelTop"], (name, "above the glareshield", bottom, ndc)
+    for w in wind:   # #2594: the heading tape moved up, still clear of the wind cell
+        assert w["h"] > 0 and w["bottom"] < w["tape"], wind
     assert hud_off, "Ctrl+H hides the canvas too"
     assert not errors, errors
 

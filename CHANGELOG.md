@@ -55,6 +55,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-24 00:22` Im Cockpit der **Venom** sitzt Du jetzt unter einer **Glaskuppel** wie von aussen gesehen: kein Bügel mehr über dem Kopf, nur ein schmaler Rahmen um die Frontscheibe, und mehr Himmel ringsum.
+  - en: In the **Venom's** cockpit you now sit under a **bubble canopy**, as seen from outside: no more bar over your head, just a slim frame round the windscreen, and more sky all round.
 - `2026-12-23 23:04` Stürzt das Spiel auf einem **schwachen Gerät** (z. B. einem iPad) ab, obwohl es schon mit Grafik «leicht» lief, schaltet es beim nächsten Öffnen auf eine **sparsame Stufe**: ohne die fernen Häuser, mit weniger Bäumen und näherem Nebel, damit es nicht wieder abstürzt. Erkannt wird jetzt auch ein Absturz **während des Fahrens**. Eine Grafik-Wahl in den Einstellungen beendet die Stufe.
   - en: If the game crashes on a **slow device** (e.g. an iPad) although it already ran with graphics "light", it opens next time in a **spare tier**: without the far houses, with fewer trees and the fog nearer, so it does not crash again. A crash **while driving** is now noticed too. A graphics choice in the settings ends the tier.
 - `2026-12-23 22:56` Mit <kbd>R</kbd> zurück auf den Stand kommen die **Flug-Sprüche** gleich wieder, ohne die 45-Sekunden-Sperre: Der nächste Start sagt seinen **Startspruch** sofort.
