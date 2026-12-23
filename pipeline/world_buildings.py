@@ -44,6 +44,29 @@ def roof_rise(tags):
     return lv * FLOOR_H if lv else None
 
 
+FLATS = {"apartments", "residential", "dormitory"}   # #2563: people live there, so never a hall's cladding
+FARM = {"farm", "farmhouse", "barn", "farm_auxiliary", "cowshed", "stable"}
+
+
+def start_year(tags):
+    """#2563: the year OSM's start_date names, when it names one (2007, 2007-05-01, 1973..1974, ~1950, 1960s)."""
+    m = re.match(r"\s*~?\s*(\d{4})(?!\d)", tags.get("start_date") or "")
+    return int(m.group(1)) if m else None
+
+
+def kind_keys(tags):
+    """#2563: what OSM knows about the building's kind: gy (year), flats, farm -- each key only when OSM says it."""
+    out = {}
+    year = start_year(tags)
+    if year:
+        out["gy"] = year
+    if tags.get("building") in FLATS:
+        out["flats"] = True
+    if tags.get("building") in FARM:
+        out["farm"] = True
+    return out
+
+
 def _hex(v):
     v = (v or "").strip().lower()
     if re.fullmatch(r"#[0-9a-f]{3}", v):
@@ -195,7 +218,8 @@ def build(areas, roads, clip, house_dist=30.0, big_area=1000.0, exclude_ids=froz
         pal = "industrial" if sites is not None and sites.contains(p.centroid) else "village"
         ring = [[round(x, 1), round(z, 1)] for x, z in p.exterior.coords[:-1]]
         rise = roof_rise(t)
-        rec = {"id": a.id, "h": height(t, rise, kind), "roof": kind, "palette": pal, "rect": rect, "ring": ring, **colours(t)}
+        rec = {"id": a.id, "h": height(t, rise, kind), "roof": kind, "palette": pal, "rect": rect, "ring": ring,
+               **colours(t), **kind_keys(t)}
         if rise and kind != "flat":
             rec["rh"] = round(rise, 1)
         out.append(rec); polys.append(p); own.append(join_numbers([t.get("addr:housenumber", "")]))

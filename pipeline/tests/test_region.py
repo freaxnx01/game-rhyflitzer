@@ -299,8 +299,6 @@ def test_build_world_passes_the_flat_tagged_roofs(tmp_path, monkeypatch):
     assert seen["ids"] == {900, 901} and seen["flat_ids"] == {900}
 
 
-def test_pipeline_version_is_2():
-    """#1620: the 30 m rule was dropped, so every frame gets a new world id."""
-    assert region.PIPELINE_VERSION == "2"
-    """#1620: the 30 m rule was dropped, so every frame gets a new world id."""
-    assert region.PIPELINE_VERSION == "2"
+def test_pipeline_version_is_3():
+    """#2563: flat-tagged roofs and the gy/flats/farm keys change every world, so every frame gets a new id."""
+    assert region.PIPELINE_VERSION == "3"
