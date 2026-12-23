@@ -151,3 +151,40 @@ def test_label_material_cache_stays_bounded(server):
         br.close()
     assert len(seen) > cap, (len(seen), cap)                             # the drive really overflows the cache
     assert max(sizes) <= cap, sizes
+
+
+@needs_world
+def test_house_numbers_keep_off_windows_and_doors(server):
+    """#2349: the wall grid houseplate.js places by is the one the game drew, and the reported number 11 covers no opening."""
+    w = json.loads(WORLD.read_text(encoding="utf-8"))
+    b = next(x for x in w["buildings"] if x["id"] == 171822842)        # Hauptstrasse 11, Stein: the tester's screenshot
+    with sync_playwright() as p:
+        br, page = open_page(p, server)
+        drift = page.evaluate("""() => {
+          const same = (a, b) => Math.abs(a - b) < 1e-3, out = { checked: 0, bad: [] };
+          for (const id of window.__mm.facadeLayoutIds()) {
+            const wall = window.__mm.plateWall(id);
+            if (!wall || !wall.floors) continue;                       // no number, or a sliver wall without windows
+            out.checked++;
+            const grid = window.__mm.facadeLayout(id).some(e => same(e.len, wall.len) && same(2 * e.cw, wall.tw) && same(e.floor0, wall.floor0)
+              && same(e.sh, wall.sh) && e.floors === wall.floors && e.k0 === wall.k0 && same(e.top, wall.top));
+            let door = true;
+            if (wall.door) {
+              const d = window.__mm.houseDoor(id), { a, b } = wall.face, t = wall.door.u / wall.len;
+              door = !!d && same(d.x, a[0] + (b[0] - a[0]) * t) && same(d.z, a[1] + (b[1] - a[1]) * t);
+            }
+            if (!grid || !door) out.bad.push({ id, grid, door });
+          }
+          return out;
+        }""")
+        spots = page.evaluate("() => window.__mm.plateSpots('11')")
+        wall = page.evaluate("() => window.__mm.plateWall(171822842)")
+        br.close()
+    assert drift["checked"] > 1000 and not drift["bad"], (drift["checked"], len(drift["bad"]), drift["bad"][:10])
+    spot = min(spots, key=lambda s: math.dist((s["x"], s["z"]), b["rect"][:2]))
+    (ax, az), (bx, bz) = wall["face"]["a"], wall["face"]["b"]
+    u = ((spot["x"] - ax) * (bx - ax) + (spot["z"] - az) * (bz - az)) / wall["len"]
+    half_w, half_h = 0.5 * spot["k"], 0.25 * spot["k"]                 # "11" is 1.0 x 0.5 m at scale 1
+    hit = [o for o in wall["openings"] if o["u0"] < u + half_w and o["u1"] > u - half_w and o["y0"] < spot["y"] + half_h and o["y1"] > spot["y"] - half_h]
+    assert not hit, (spot, u, hit)
+    assert abs(u - wall["door"]["u"]) < 1.5, (u, wall["door"])          # by the front door
