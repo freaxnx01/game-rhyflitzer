@@ -87,9 +87,9 @@ function flatWall(b, face, len, base, deps) {
   const top = flatRoofLevels(b.ring, Math.max(b.h, 3), deps.groundAt).top, wallH = top - base;
   if (isRowHouse(b)) { const [tw, sh] = rowHouseTile(b); return { len, tw, sh, floor0: base, k0: 0, floors: Math.ceil(wallH / sh), top, windows: WALL_WINDOWS.rowHouse }; }
   const role = flatWallRole(b);
-  if (role === 'wall') {
+  if (role === 'wall' || role === 'modernWall') {   // #2563: a modern residential block keeps the storey grid, only the tile changes
     const rows = facadeRows(base, wallH, base), { n, cw } = facadeColumns(len);
-    return { len, tw: 2 * cw, sh: rows.sh, floor0: rows.floor0, k0: wallRowStart(rows, edgeHigh(face.a, face.b, deps.groundAt)), floors: n ? rows.floors : 0, top, windows: WALL_WINDOWS[b.own ? 'ownWall' : 'wall'] };
+    return { len, tw: 2 * cw, sh: rows.sh, floor0: rows.floor0, k0: wallRowStart(rows, edgeHigh(face.a, face.b, deps.groundAt)), floors: n ? rows.floors : 0, top, windows: WALL_WINDOWS[b.own ? 'ownWall' : role] };
   }
   const [tw, sh] = flatWallTile(role, wallH), fit = fitTiles(len, tw);
   return { len, tw: fit.n ? fit.tw : tw, sh, floor0: base, k0: 0, floors: Math.ceil(wallH / sh - 1e-9), top, windows: WALL_WINDOWS[role] };

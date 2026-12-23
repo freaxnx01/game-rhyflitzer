@@ -140,10 +140,11 @@ def build_world(pbf, mmh_path, bbox, origin, house_dist, big_area, anchors_path,
     forests, forest_stats = world_forests.build(data.areas, osm_roads + game_roads, clip)
     if dsm_cache:
         tall = {a.id for a in data.areas if building_heights.tall_ok(a.tags)}
+        flat = {a.id for a in data.areas if building_heights.tagged_flat(a.tags)}   # #2563: roof:shape=flat stays flat
         hstats = building_heights.apply(buildings, frame,
                                         terrain.swiss_tiles(bbox, Path(dsm_cache) / "swisssurface3d", 0.5, "ch.swisstopo.swisssurface3d-raster"),
                                         terrain.swiss_tiles(bbox, Path(dsm_cache) / "swissalti3d", 2.0),
-                                        tall_ok_ids=tall)
+                                        tall_ok_ids=tall, flat_ids=flat)
         log(f"building heights from swissSURFACE3D: {dict(hstats)}")
     rail, rail_bridges = world_rail.build(data.ways, clip)
     # #506: the cantonal parcels first (crop per parcel), OSM landuse where they leave room; the cut runs on the

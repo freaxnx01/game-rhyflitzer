@@ -60,6 +60,19 @@ test('plateSpot_flatHouse_keepsToTheRightCornerPier', () => {
   assert.deepEqual(covered(b, p, [0, 50], flat), []);
 });
 
+test('plateSpot_modernBlock_coversNoWindow (#2563)', () => {
+  const b = house({ roof: 'flat', rh: 2.1, h: 23, flats: true, gy: 2007, rect: [0, 0, 27, 12, 0], ring: rect(27, 12) });
+  const p = plateSpot(b, [0, 50], flat), wall = drawnWall(b, plateEdge(b.ring, 0, 0, [0, 50]), flat);
+  assert.equal(wall.windows, WALL_WINDOWS.modernWall);
+  assert.ok(wall.floors >= 7 && wall.sh < 3.5, JSON.stringify([wall.floors, wall.sh]));
+  assert.deepEqual(covered(b, p, [0, 50], flat), []);
+});
+
+test('drawnWall_ownFlatInAModernBlock_keepsTheOwnWall (#2563)', () => {
+  const b = house({ roof: 'flat', rh: 0, h: 23, flats: true, gy: 2007, own: { garage: null }, rect: [0, 0, 27, 12, 0], ring: rect(27, 12) });
+  assert.equal(drawnWall(b, plateEdge(b.ring, 0, 0, [0, 50]), flat).windows, WALL_WINDOWS.ownWall);
+});
+
 test('plateSpot_garageOfTheOwnHouse_staysFree', () => {
   const b = house({ own: { garage: '#888888' }, rect: [0, 0, 14, 8, 0], ring: rect(14, 8) }), p = plateSpot(b, [0, 50], flat);
   assert.deepEqual(covered(b, p, [0, 50], flat), []);

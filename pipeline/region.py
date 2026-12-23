@@ -25,7 +25,7 @@ import world_boundaries
 import world_buildings
 import world_stations
 
-PIPELINE_VERSION = "2"
+PIPELINE_VERSION = "3"
 PAD = 1000.0                       # m of OSM around the frame (roads and woods at the edge, Gemeinde lines)
 STEP = 4.0                         # m terrain grid
 TILE_CACHE_BYTES = 2_000_000_000   # per tile cache (TILE_CACHES), kept after a build, oldest deleted first

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { FACADE_TYPES, FACADE_TILES, HALL_IDS, facadeType, facadeVariant, tileFor, flatWallRole, flatWallTile } from '../facadetiles.js';
+import { FACADE_TYPES, FACADE_TILES, HALL_IDS, facadeType, facadeVariant, flatWallRole, flatWallTile, markGenerated, tileFor } from '../facadetiles.js';
 
 const H = { pitched: new Set(['gable', 'hipped']), isRowHouse: () => false, isBodenacker6: () => false };
 const B = (o) => ({ id: 1, palette: 'village', roof: 'gable', h: 6, ...o });
@@ -79,4 +79,26 @@ test('flatWallTile_hall_spansTheWholeWallHeight', () => {
 test('HALL_IDS_shipped_isTheSchupfartHangarRow', () => {
   assert.ok(HALL_IDS.has(57688327));
   assert.equal(HALL_IDS.size, 1);
+});
+
+// #2563: a generated world knows no register ages, so only what OSM calls a farm building is a farm there
+test('facadeType_generatedWorld_farmOnlyWhenTagged', () => {
+  const [house, farm, flat] = [B({}), B({ farm: true }), B({ roof: 'flat', h: 23 })];
+  assert.equal(markGenerated([house, farm, flat]), 3);
+  assert.equal(facadeType(house, H), 'house');
+  assert.equal(tileFor(house, H), null);          // no photo tile: the canvas wall
+  assert.equal(facadeType(farm, H), 'farm');
+  assert.equal(facadeType(flat, H), 'block');
+  assert.equal(facadeType(B({}), H), 'farm');     // a hand-made region: as before
+});
+
+test('flatWallRole_flats_neverAHall', () => {
+  const block = (o) => flatWallRole(B({ roof: 'flat', h: 23, flats: true, ...o }));
+  assert.equal(block({ gy: 2007 }), 'modernWall');
+  assert.equal(block({ gy: 1990 }), 'modernWall');
+  assert.equal(block({ gy: 1989 }), 'wall');
+  assert.equal(block({}), 'wall');
+  assert.equal(block({ gy: 2007, h: 6 }), 'modernWall');
+  assert.equal(block({ gy: 2007, palette: 'industrial' }), 'hallBand');
+  assert.equal(flatWallRole(B({ roof: 'flat', h: 23, gy: 2007 })), 'hall');   // not residential: as before
 });

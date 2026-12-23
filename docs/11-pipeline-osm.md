@@ -336,13 +336,16 @@ race. The tests that need it (`test_race.py`'s bridge test, `test_region.py`'s r
 
 **The three files (`region.py`).** `region.build_world(rect, out_dir, extract=… | pbf=…)` runs
 cut → terrain → `osm.build_world` (no anchors file, clipped to the frame) → generated content, and writes:
-`house_dist=None` by default, so every building is kept (#1620; `PIPELINE_VERSION` is `"2"` since #1620); the < 20 m² and SKIP (`roof`/`carport`) rules still apply, and `--house-dist` on `osm.py build` keeps the street rule for hand-made regions.
+`house_dist=None` by default, so every building is kept (#1620; `PIPELINE_VERSION` is `"3"` since #2563); the < 20 m² and SKIP (`roof`/`carport`) rules still apply, and `--house-dist` on `osm.py build` keeps the street rule for hand-made regions.
 
 - `world.json` — the ordinary MMW1 world file plus generated `anchors`
   (`landmarks: {}`, `areas: {}`, `labels` = the village signs, `start` when there is one, and from the race
   `cps` = the 5 checkpoints `{n, x, z}` and `finish`; `cps: []` and no `finish` without a race),
   `forests`, `stations` (#1619) and a new `region` block: `{id, name, gemeinden, villages, jlist, treeBox, forestAbove, race}` —
-  `race` is `{par, len}` or `null`. Each J entry is `{n, kind, x, z, g}` (`g` = its Gemeinde).
+  `race` is `{par, len}` or `null`. Each J entry is `{n, kind, x, z, g}` (`g` = its Gemeinde). Buildings carry
+  three optional keys from their OSM tags (#2563): `gy` (int, the year `start_date` names, when it names one),
+  `flats` (true for `apartments`/`residential`/`dormitory`) and `farm` (true for farm buildings), each left out
+  when OSM does not say it.
 - `terrain.mmh` — step 4 m, `base` = the **lowest point of the frame** rounded down to a whole metre, so the
   valley floor sits near 0 (no hand-picked river level per region). Grid cells without swissALTI3D data (the
   grid edge reaching a few metres past the Swiss border) do not count for the lowest point and are set to 0; a
