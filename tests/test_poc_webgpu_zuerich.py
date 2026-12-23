@@ -311,7 +311,7 @@ def test_tiles_hook_reports_loaded_tiles(poc_page):
     assert len(expected) == 19, expected
     assert sorted(poc_page.evaluate(f"{TILES}.loaded")) == expected
     assert (round(start["x"], 1), round(start["z"], 1)) == (16.0, -125.5)
-    assert state["tile"] == tile_of(index, start["x"], start["z"]) == "8_5", state["tile"]
+    assert state["tile"] == tile_of(index, start["x"], start["z"]) == "14_7", state["tile"]
 
 
 @BOTH_BACKENDS
@@ -542,7 +542,7 @@ def test_rail_tracks_are_drawn_behind_the_hauptbahnhof(poc_page):
     assert rail["sleepers"] == sum(r["sleepers"] for r in per_tile if r) > 0, rail
     assert rail["drawCalls"] == sum(r["draws"] for r in per_tile if r), rail
     # the track field 330 m west of the station hall: sixteen tracks side by side
-    assert "7_3" in loaded, loaded
+    assert "13_5" in loaded, loaded
     assert poc_page.evaluate("window.__poc.railNear(-600, -810, 60)") >= 1000
     # Bahnhofplatz: the SZU and Löwenstrasse stations lie under it, nothing is drawn on it
     assert poc_page.evaluate("window.__poc.railNear(-150, -570, 40)") == 0
@@ -1002,6 +1002,29 @@ def test_j_street_row_with_kreis_then_numbers_step_then_jump_to_the_house(poc_pa
     assert errors == []
 
 
+def test_j_farbhofstrasse_jumps_into_the_new_west_and_streams_it(poc_page):
+    """#1775: Farbhof lies west of the old frame edge (x -4376); J finds it, jumps, and the tile it lands on is drawn."""
+    errors = watch_console_errors(poc_page)
+    open_jump_page(poc_page)
+    poc_page.keyboard.press("KeyJ")
+    poc_page.keyboard.type("farbhofstrasse")
+    streets = poc_page.locator("#jump-list li", has_text="Strassen")
+    assert streets.count() == 1
+    poc_page.keyboard.press("ArrowDown")
+    poc_page.keyboard.press("Enter")
+    assert poc_page.locator("#jump-list.numbers").count() == 1
+    poc_page.keyboard.press("Enter")   # "Strasse (Mitte)" is the first row
+    assert poc_page.is_hidden("#jump")
+    poc_page.evaluate("() => window.__poc.waitTiles()")
+    state = poc_page.evaluate("window.__poc.state()")
+    loaded = poc_page.evaluate("window.__poc.tiles.loaded")
+    position = poc_page.evaluate("window.__poc.state().position")
+    assert state["tile"] in loaded, (state["tile"], loaded)
+    assert int(state["tile"].split("_")[0]) < 6, state["tile"]   # a column of the new west strip
+    assert position["x"] < -4376, position
+    assert errors == []
+
+
 def test_j_lists_every_model_landmark_and_jumps_to_one_that_was_missing(poc_page):
     """#1782: the landmarks the page draws as models are all in the J directory (data/jump.json); a newly listed one can be picked."""
     errors = watch_console_errors(poc_page)
@@ -1226,7 +1249,7 @@ def beam_by_double_click(page, street, hold_tab=False):
     else:
         page.keyboard.press("KeyM")
     page.wait_for_function("() => document.getElementById('map-big').offsetWidth > 0", timeout=60000)
-    # #1551: the map is the whole frame (8500 x 6500 m), fitted into the canvas by its aspect; the held-Tab canvas is the viewport
+    # #1551: the map is the whole frame (11500 x 7500 m), fitted into the canvas by its aspect; the held-Tab canvas is the viewport
     aspect = (frame["x1"] - frame["x0"]) / (frame["z1"] - frame["z0"])
     box = page.eval_on_selector("#map-big", "e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
     map_h = min(box[1], box[0] / aspect)

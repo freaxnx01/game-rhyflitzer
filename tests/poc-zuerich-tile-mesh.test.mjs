@@ -819,11 +819,11 @@ test('trees_widestCrownFitsTheCutReach', () => {
 });
 
 // The tester's house in the forest (Weiherholzstrasse 201, bldg 58743743): a fir stood in its roof.
-test('trees_15_5_houseInTheForestHasNoTreeInIt', () => {
-  const tile = realTree('15_5');
+test('trees_21_7_houseInTheForestHasNoTreeInIt', () => {
+  const tile = realTree('21_7');
   const house = tile.data.buildings.find((building) => building.id === 58743743);
-  assert.ok(house, 'bldg 58743743 is homed in 15_5');
-  assertClear(treeSpots(tile), tile.data.buildings.map((building) => building.ring).concat(tile.data.treeKeepOut ?? []), '15_5');
+  assert.ok(house, 'bldg 58743743 is homed in 21_7');
+  assertClear(treeSpots(tile), tile.data.buildings.map((building) => building.ring).concat(tile.data.treeKeepOut ?? []), '21_7');
 });
 
 test('disposeTile_freesTreeInstances', () => {

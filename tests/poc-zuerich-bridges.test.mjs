@@ -339,7 +339,7 @@ function tileBridgeEnds(id) {
 const endOfRoad = (ends, roadId, index) => ends.find((end) => end.piece.road.id === roadId && end.index === index);
 
 test('checkBridgeEnd_lindenhofstrasseOverTheStreet_isNoStep', () => {
-  const end = endOfRoad(tileBridgeEnds('8_4'), 24978194, 1);
+  const end = endOfRoad(tileBridgeEnds('14_6'), 24978194, 1);
   assert.ok(end, 'the Lindenhofstrasse deck end meets a street');
   const flag = checkBridgeEnd(end);
   assert.equal(flag, null, flag && flag.text);
