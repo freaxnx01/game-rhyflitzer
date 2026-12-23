@@ -134,6 +134,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-23 02:58` Die **Ente** ist hinten sauber: Die hinteren **Kotflügel** enden ohne Zacken und ohne Loch, auch aus der Nähe.
+  - en: The **Tin Snail** is tidy at the back: its rear **fenders** end without a spike or a hole, even close up.
 - `2026-12-22 20:49` An der **Fridolinsbrücke** zwischen Stein und Bad Säckingen liegen keine **grauen Scheiben** mehr auf dem Rhein, und der Strassenname **Fridolinsbrücke** steht auf der **Fahrbahn** statt gespiegelt im Wasser neben dem Pfeiler.
   - en: At the **Fridolinsbrücke** between Stein and Bad Säckingen there are no more **grey discs** on the Rhine, and the street name **Fridolinsbrücke** now lies on the **deck** instead of mirrored on the water beside the pier.
 - `2026-12-22 17:07` Im **Intro** steht die **Ente** am Ende ihrer Fahrt beim **Smiley-Kreisel** wieder **auf der Strasse** und nicht mehr ein halber Meter darin.
