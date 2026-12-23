@@ -47,3 +47,13 @@ def test_no_script_can_start_a_software_chromium():
     guilty = [str(path.relative_to(ROOT)) for path in sorted((ROOT / "scripts").rglob("*.py"))
               if banned.search(path.read_text(encoding="utf-8"))]
     assert guilty == [], "use gpu_browser.require_endpoint and gpu_browser.connect (tests/gpu_browser.py)"
+
+
+def test_no_tool_connects_past_the_lease():
+    """#2458: a raw connect_over_cdp puts a second full-world page on a busy GPU browser and gets Chrome OOM-killed."""
+    allowed = {"scripts/gpu_browser_check.py",   # a health check must work on a busy browser
+               "tools/load_peak.py"}             # async API, inside gpu_browser.leased_endpoint
+    files = [path for folder in ("scripts", "tools", "poc") for path in sorted((ROOT / folder).rglob("*.py"))]
+    raw = {path.relative_to(ROOT).as_posix() for path in files if "connect_over_cdp(" in path.read_text(encoding="utf-8")}
+    assert raw - allowed == set(), "use gpu_browser.connect or gpu_browser.leased_endpoint (tests/gpu_browser.py)"
+    assert "gpu_browser.leased_endpoint(" in (ROOT / "tools/load_peak.py").read_text(encoding="utf-8")
