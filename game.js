@@ -8,7 +8,8 @@ import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, bu
 import { edgeGaps, gapStats, gridSegments, stiltSegments, gapLine } from './groundgap.js';
 import { splitTiles, createTopologyKeeper } from './tiles.js';
 import { WIRE, isWireKey, createWireView } from './wireframe.js';   // #2438
-import { fogReach, sphereBeyond } from './fogcull.js';
+import { fogReach, sphereBeyond, fogPass } from './fogcull.js';
+import { setText, setHtml, setHidden } from './domwrite.js';
 import { freezeStatic, freezeContainers, matrixWalk } from './staticfreeze.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
@@ -5241,7 +5242,7 @@ const CAB_CAP_MAT = CAB_WALL_MAT.clone(); CAB_CAP_MAT.map = CAB_WALL_MAT.map.clo
 const CAB = new THREE.Mesh(new THREE.BoxGeometry(2 * LIFT.hd - 0.2, 7, 2 * LIFT.hw - 0.2), CAB_FACE_SCROLLS.map(scrolls => scrolls ? CAB_WALL_MAT : CAB_CAP_MAT));
 CAB.visible = false; CAB.rotation.y = -LIFT.th; scene.add(CAB); ROOM.cab = CAB; for (const m of [CAB_WALL_MAT, CAB_CAP_MAT]) { m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.repeat.set(4, 2); }
 const levelFloorY = () => WV.levels.isSurface() ? (HIDE && HIDE.floor) : levelY(WV.levels.id);
-function liftIndicator(text) { const el = $('liftfloor'); el.hidden = text === null; if (text !== null) el.textContent = text; }
+function liftIndicator(text) { const el = $('liftfloor'); setHidden(el, text === null); if (text !== null) setText(el, text); }
 function stepLift(dt) {
   if (!HIDE) return;
   stepSpokes();
@@ -6295,7 +6296,7 @@ window.__mm.hints = () => ({ on: HINTS_S.on, store: HINTS_S.store, play: HINTS_S
 window.__mm.hintsStep = (secs, extra = {}) => { if (extra.cruiseS) HINT_CARD.sess = { ...HINT_CARD.sess, cruiseS: HINT_CARD.sess.cruiseS + extra.cruiseS }; stepHints(secs); return window.__mm.hints(); };
 window.__mm.hintsSeen = (ids) => { if (!HINTS_S.store) return; for (const id of ids) HINTS_S.store[id] = { shown: 1, seen: true }; saveHintStore(); };
 // #887: the Verein's plate rides with the walker on the deck -- gone while paused or behind the overlay, like the rest of the HUD
-function stepVereinPlate() { $('vereinplate').hidden = !platOnDeck() || PAUSE.on || !$('overlay').hidden; }
+function stepVereinPlate() { setHidden($('vereinplate'), !platOnDeck() || PAUSE.on || !$('overlay').hidden); }
 function stepEnter() {
   stepEnterGlow();   // #409: the E prompt at a ready entrance (on foot only; in the car E boards a parked depot vehicle, #553)
   stepVereinPlate();
@@ -6515,7 +6516,7 @@ function liftTowerEvent(ev) { if (ev.type === 'start') SFX.hum(2 * TOWER_LIFT.do
 const FREIGHT_PAD = { open: false, btns: [] };
 function relabelFreightPad() { for (const btn of FREIGHT_PAD.btns) btn.textContent = freightPadLabel(btn.dataset.stop, window.GG_LANG); $('freightpad').querySelector('.padtitle').textContent = tr('liftPadTitle'); }
 function setFreightPad(show) {
-  const opens = show && !FREIGHT_PAD.open; FREIGHT_PAD.open = show; $('freightpad').hidden = !show;
+  const opens = show && !FREIGHT_PAD.open; FREIGHT_PAD.open = show; setHidden($('freightpad'), !show);
   if (!show) return;
   if (opens) releaseFootLock();   // the buttons need the cursor back, as on the 6c pad
   freightPadView(LIFT_RIDE).forEach((b, i) => { FREIGHT_PAD.btns[i].disabled = b.disabled; FREIGHT_PAD.btns[i].classList.toggle('on', b.on); });
@@ -7484,10 +7485,14 @@ function camTail() { CAM.prevView = camView;   /* #1106: the side view snaps on 
 }   // #101: the look follows the camera, not the car
 // #2200: light skips what lies wholly in its fog (fogcull.js) -- at the Sisseln Hauptstrasse ~500 of the Tab A8's ~770 draw
 // calls. A pass every 0.2 s, or at once after the camera jumped or turned; only meshes without children. It hides by moving a
-// mesh to its own three.js layer, which the camera does not render, so it never fights the visible flags the game sets
-const FOGCULL = { hidden: new Map(), t: 0, pos: new THREE.Vector3(Infinity, 0, 0), fwd: new THREE.Vector3(), reach: Infinity }, FOG_LAYER = 31;   // hidden: mesh -> its own layer mask
+// mesh to its own three.js layer, which the camera does not render, so it never fights the visible flags the game sets.
+// The timer's pass only gives back what came out of the fog; the sweep that hides anew (every visible mesh, ~5 ms a sweep
+// on the GPU browser, three times that on the Tab A8) waits for its own 0.6 s clock unless the camera jumped or turned (fogPass)
+const FOGCULL = { hidden: new Map(), t: 0, sweepT: 0, pos: new THREE.Vector3(Infinity, 0, 0), fwd: new THREE.Vector3(), reach: Infinity }, FOG_LAYER = 31;   // hidden: mesh -> its own layer mask
+const FOG_SWEEP_S = 0.6;
 const FC_C = new THREE.Vector3(), FC_F = new THREE.Vector3(), FC_CAM = [0, 0, 0], FC_FWD = [0, 0, 0], FC_S = [0, 0, 0];
-function fogCullable(o) { if (!(o.isMesh || o.isLine || o.isPoints) || !o.geometry || o.children.length) return false; const ms = Array.isArray(o.material) ? o.material : [o.material]; return ms.every((m) => m && m.fog !== false); }
+function fogCullable(o) { if (!(o.isMesh || o.isLine || o.isPoints) || !o.geometry || o.children.length) return false; const m = o.material; if (!Array.isArray(m)) return fogged(m); for (const x of m) if (!fogged(x)) return false; return true; }   // no array or closure per mesh: it runs for every visible mesh in a sweep
+function fogged(m) { return !!m && m.fog !== false; }
 function wholeInFog(o) {
   const g = o.isInstancedMesh ? o : o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
   const s = g.boundingSphere; if (!s || !Number.isFinite(s.radius)) return false;
@@ -7496,15 +7501,25 @@ function wholeInFog(o) {
 }
 function stepFogCull(dt) {
   if (!GFX.fogCull) return;
-  camera.getWorldDirection(FC_F); FOGCULL.t -= dt;
-  if (FOGCULL.t > 0 && camera.position.distanceToSquared(FOGCULL.pos) < 900 && FC_F.dot(FOGCULL.fwd) > 0.985) return;
+  camera.getWorldDirection(FC_F); FOGCULL.t -= dt; FOGCULL.sweepT -= dt;
+  const pass = fogPass({ t: FOGCULL.t, sweepT: FOGCULL.sweepT, moved: camera.position.distanceToSquared(FOGCULL.pos) >= 900 || FC_F.dot(FOGCULL.fwd) <= 0.985 });
+  if (pass === 'none') return;
   FOGCULL.t = 0.2; FOGCULL.pos.copy(camera.position); FOGCULL.fwd.copy(FC_F); FOGCULL.reach = fogReach(WIRE_VIEW.on ? WIRE_VIEW.fog : scene.fog);
   FC_CAM[0] = camera.position.x; FC_CAM[1] = camera.position.y; FC_CAM[2] = camera.position.z; FC_FWD[0] = FC_F.x; FC_FWD[1] = FC_F.y; FC_FWD[2] = FC_F.z;
   for (const [o, mask] of FOGCULL.hidden) if (!o.parent || !wholeInFog(o)) { o.layers.mask = mask; FOGCULL.hidden.delete(o); }
-  scene.traverseVisible((o) => { if (!FOGCULL.hidden.has(o) && fogCullable(o) && wholeInFog(o)) { FOGCULL.hidden.set(o, o.layers.mask); o.layers.set(FOG_LAYER); } });
+  if (pass !== 'full') return;
+  FOGCULL.sweepT = FOG_SWEEP_S; fogSweep(scene);
+}
+// the meshes traverseVisible would reach, tested where fogCullable can say yes (only a mesh without children); a plain
+// recursion, no callback per object
+function fogSweep(o) {
+  if (!o.visible) return;
+  const ch = o.children;
+  for (let i = 0; i < ch.length; i++) fogSweep(ch[i]);
+  if (!ch.length && !FOGCULL.hidden.has(o) && fogCullable(o) && wholeInFog(o)) { FOGCULL.hidden.set(o, o.layers.mask); o.layers.set(FOG_LAYER); }
 }
 // everything back on its own layer and a pass on the next frame: a teleport (place) must not find the new spot still culled
-function fogCullReset() { for (const [o, mask] of FOGCULL.hidden) o.layers.mask = mask; FOGCULL.hidden.clear(); FOGCULL.t = 0; }
+function fogCullReset() { for (const [o, mask] of FOGCULL.hidden) o.layers.mask = mask; FOGCULL.hidden.clear(); FOGCULL.t = 0; FOGCULL.sweepT = 0; }
 // #7 turntable: orbit the standing car at the chase distance, car.visible whatever V / the eye views say, look target shifted so the car sits in the stage's centre
 function stepTurntable(dt) { CARSEL.spin = spinStep(CARSEL.spin, dt, { dir: CARSEL.dir, drag: CARSEL.drag }); CARSEL.drag = 0; const a = CARSEL.spin.angle, d = VEH.camera.chase.dist * 1.5, h = VEH.camera.chase.h * 0.75, s = stageAt(), cy = s.y + 0.8 * VEH.scale; car.visible = true; heli.visible = false; camPos.set(s.x + Math.cos(a) * d, s.y + h, s.z + Math.sin(a) * d); camera.position.copy(camPos); const r = $('csstage').getBoundingClientRect(), ox = (r.left + r.width / 2) / innerWidth * 2 - 1, oy = 1 - (r.top + r.height / 2) / innerHeight * 2; const [sx, sy] = lookShift(ox, oy, Math.hypot(d, h - 0.8 * VEH.scale), camera.fov, camera.aspect); camera.lookAt(s.x + Math.sin(a) * sx, cy + sy, s.z - Math.cos(a) * sx); }   // right vector of a camera at angle a looking at the car: (sin a, 0, -cos a)
 
@@ -11365,12 +11380,12 @@ function applyDial(dial) {
   const texts = $('speedolabels').children;
   dialLabels(dial).forEach((t, i) => { texts[i].textContent = t; });
 }
-function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; $('maphead').textContent = headingText(bearing(), tr('compassEast')); $('trip').textContent = P.trip.toFixed(P.trip < 100 ? 1 : 0); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; $('watername').textContent = HUD.water; HUD.road = roadNameAt(WV.roadSegmentsNear(P.x, P.z, 1), P.x, P.z); $('roadname').textContent = HUD.road; $('autoline').textContent = AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''; { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); $('prompt').textContent = pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''; } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); $('kmh').textContent = $('kmhplate').textContent = Math.round(kmh); const dial = hudDial(); applyDial(dial); $('needle').setAttribute('transform', `rotate(${needleAngle(kmh, dial)} 150 150)`); $('gearn').textContent = gearLabel(kmh, P.vx * Math.cos(P.th) + P.vz * Math.sin(P.th), VEH.sound.gears);   /* R while rolling backwards */ showDamage(); showAltitude(); stepPlanePlate(); drawJetHud(jetHudCtx, innerWidth, innerHeight, jetHudState());   // #2133: the Venom's green cockpit HUD, after the cells (whose doubling it replaces) are in place
- if (R.mode === 'blitz') { $('time').innerHTML = fmt(R.left); $('time').classList.toggle('low', R.left < BLITZ.low); $('best').textContent = tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, '')); } else { $('time').innerHTML = fmt(R.t); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; $('best').textContent = tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, '')); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { $('dist').textContent = ''; $('cpname').textContent = ''; }   // every present found: nothing left to point at
-  if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; $('dist').textContent = Math.round(R.target.dist ?? Math.hypot(dx, dz)) + ' m'; $('cpname').textContent = R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
+function hud(dt) { const kmh = Math.hypot(P.vx, P.vz) * 3.6; setText($('maphead'), headingText(bearing(), tr('compassEast'))); setText($('trip'), P.trip.toFixed(P.trip < 100 ? 1 : 0)); HUD.odoT = (HUD.odoT || 0) + dt; if (R.mode === 'cruise' && R.state !== 'ready' && !NET.race) HINTS_S.play += dt;   /* #1090: Cruise seconds across sessions -- the hideout wink waits for an hour of them */ if (HUD.odoT > 1) { HUD.odoT = 0; renderOdo(); try { localStorage.setItem('mm.odo', String(P.odo)); localStorage.setItem(PLAY_TIME_KEY, String(Math.round(HINTS_S.play))); } catch (e) { } } applyLamps(); if (performance.now() - HUD.waterT > 250) { HUD.waterT = performance.now(); HUD.water = L ? waterNameNear(P.x, P.z) : ''; setText($('watername'), HUD.water); HUD.road = roadNameAt(WV.roadSegmentsNear(P.x, P.z, 1), P.x, P.z); setText($('roadname'), HUD.road); setText($('autoline'), AUTOP.on ? tr('autoLine', AUTOP.dest.n, ((AUTOP.st.route.len - AUTOP.st.s) / 1000).toFixed(1)) : ''); { const pp = pontoonBlocked() ? null : pontoonPrompt(ownDeck(), !FLY.on && !PLANE.on && atRhineBank(pontoonEnv(), P.x, P.z), nearestDeck(decksOnly(), P.x, P.z) !== null); setText($('prompt'), pp ? tr({ build: 'pontoonBuild', remove: 'pontoonRemove', move: 'pontoonMove' }[pp]) : ''); } } if (performance.now() - LABELS.t > 250) { LABELS.t = performance.now(); updateLabels(P.x, P.z); } updateVillageNames(P.x, P.z); { const shown = Math.round(kmh); setText($('kmh'), shown); setText($('kmhplate'), shown); } const dial = hudDial(); applyDial(dial); $('needle').setAttribute('transform', `rotate(${needleAngle(kmh, dial)} 150 150)`); setText($('gearn'), gearLabel(kmh, P.vx * Math.cos(P.th) + P.vz * Math.sin(P.th), VEH.sound.gears));   /* R while rolling backwards */ showDamage(); showAltitude(); stepPlanePlate(); drawJetHud(jetHudCtx, innerWidth, innerHeight, jetHudState());   // #2133: the Venom's green cockpit HUD, after the cells (whose doubling it replaces) are in place
+ if (R.mode === 'blitz') { setHtml($('time'), fmt(R.left)); $('time').classList.toggle('low', R.left < BLITZ.low); setText($('best'), tr('blitzBest', R.blitzBest === null ? null : fmt(R.blitzBest).replace(/<[^>]+>/g, ''))); } else { setHtml($('time'), fmt(R.t)); $('time').classList.remove('low'); const hb = R.mode === 'hunt' ? R.huntBest : R.best; setText($('best'), tr('best', hb === null ? null : fmt(hb).replace(/<[^>]+>/g, ''))); } deliveryHud(); showNitroRow(); $('arrow').style.visibility = R.target ? '' : 'hidden'; if (!R.target) { setText($('dist'), ''); setText($('cpname'), ''); }   // every present found: nothing left to point at
+  if (R.target) { const dx = R.target.x - P.x, dz = R.target.z - P.z; const ang = Math.atan2(dz, dx) - P.th; $('arrow').style.transform = `rotate(${ang * 180 / Math.PI}deg)`; setText($('dist'), Math.round(R.target.dist ?? Math.hypot(dx, dz)) + ' m'); setText($('cpname'), R.target.tutLabel !== undefined ? R.target.tutLabel : R.target.view ? tr(R.target.view === 'aim' ? 'viewAimTarget' : 'viewTarget', R.target.n) : R.target.flag ? tr(R.target.chaser ? 'flagChaserTarget' : 'flagTarget', R.target.n) : R.target.hunt ? tr('presentTarget') : R.target.i < 0 ? tr('finishTarget', R.target.n) : tr('cpTarget', R.target.i + 1, R.target.n)); } updateNaviPanel(); fadeToast(dt); debugTick(); clampDebugHeights(); setFullMap(!!keys.Tab && $('overlay').hidden); stepHudFade(dt); drawMap();
   // #462: the switch arrow (the choice for the next switch) and the steam plate while driving the loco
-  $('switcharrow').hidden = !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st);
-  if (TRAIN.on) { $('switcharrow').textContent = ['←', '↑', '→'][TRAIN.st.choice + 1]; $('gearn').textContent = tr('steam'); } }
+  setHidden($('switcharrow'), !TRAIN.on || !nextSwitch(TRAIN.graph, TRAIN.st));
+  if (TRAIN.on) { setText($('switcharrow'), ['←', '↑', '→'][TRAIN.st.choice + 1]); setText($('gearn'), tr('steam')); } }
 
 // ---------- photo (#113) ----------
 // The renderer has no preserveDrawingBuffer, so the canvas only holds a readable image inside the task that drew it.

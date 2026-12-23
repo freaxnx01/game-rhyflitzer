@@ -47,6 +47,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-23 20:01` Das Spiel läuft **flüssiger**, vor allem auf schwachen Geräten: Tempo, Kompass, Kilometer und Zeit werden nur noch neu geschrieben, wenn sich die Zahl ändert (vorher musste der Browser die **Anzeigen** jedes Bild neu anordnen), die Höhe formatiert nicht mehr jedes Bild neu, und das Ausblenden im **Nebel** (Grafik «leicht») prüft die ganze Welt seltener.
+  - en: The game runs **smoother**, above all on slow devices: speed, compass, trip and time are only rewritten when the number changes (before, the browser had to lay out the **HUD** again every frame), the altitude is no longer formatted anew every frame, and hiding what lies in the **fog** (graphics "light") checks the whole world less often.
 - `2026-12-23 19:02` Ab dem **zweiten Besuch** holt das Spiel die **Weltdaten** (Karte, Gelände, vorberechnete Teile) vom Gerät statt sie neu herunterzuladen, solange sie sich nicht geändert haben – auch nach einem Update des Spiels. Das spart auf langsamem Netz (Schul-WLAN) einige Sekunden bis zum Menü.
   - en: From the **second visit** on, the game takes the **world data** (map, terrain, pre-computed parts) from the device instead of downloading it again, as long as it has not changed – also after a game update. On a slow line (school Wi-Fi) that saves a few seconds to the menu.
 - `2026-12-23 19:11` Im **leichten Grafikprofil** (Tablets wie das Galaxy Tab A8) rechnet das Spiel die Lage von **Wald** und Boden nur noch einmal statt in jedem Bild aus: Pro Bild bleibt mehr Zeit, das Spiel läuft **flüssiger**. Zu sehen ist alles wie vorher.
