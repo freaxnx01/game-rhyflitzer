@@ -12,6 +12,7 @@ unrealistic. conftest.py then blocks every local chromium.launch() with Software
 on the GPU browser (PW_CDP_ENDPOINT) or on the PR's Tests workflow (GPU runners)."""
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 from urllib.parse import urlparse
@@ -168,3 +169,36 @@ def remote_launch(endpoint, original, restart=None, probe=reachable, run=run_she
             return original(self, *args, **kwargs)
         return connect_in_order(self)
     return launch
+
+
+def gpu_launch(env, endpoint, original=None):
+    """remote_launch wired from the environment. The restart command belongs to the primary browser: a fallback that was
+    chosen at start-up is not restarted, and the primary then becomes one of its fallbacks."""
+    primary = endpoint_from(env)
+    restart = restart_from(env) if endpoint == primary else None
+    fallbacks = [e for e in [primary, *fallbacks_from(env)] if e != endpoint]
+    return remote_launch(endpoint, original, restart=restart, fallbacks=fallbacks)
+
+
+def require_endpoint(env, probe=reachable):
+    """#2381, for scripts: the GPU browser to use, or exit. A script never starts a local Chromium (it would be SwiftShader)."""
+    try:
+        endpoint, warning = resolve_endpoint(env, probe)
+    except NoGpuBrowser as error:
+        raise SystemExit(_no_gpu_message(error)) from error
+    if endpoint is None:
+        primary = endpoint_from(env)
+        raise SystemExit(_no_gpu_message(f"{ENV}={primary} is not reachable" if primary else f"{ENV} is not set"))
+    if warning:
+        print(warning, file=sys.stderr)
+    return endpoint
+
+
+def _no_gpu_message(reason):
+    return (f"no GPU browser ({reason}). This script never starts a local Chromium: it would render in SwiftShader. "
+            f"Set {ENV} to a running GPU browser and check it with scripts/gpu_browser_check.py.")
+
+
+def connect(chromium, endpoint, env):
+    """#2381, for scripts: Playwright's chromium connected to the GPU browser, with the tests' restart and fallbacks."""
+    return gpu_launch(env, endpoint)(chromium)

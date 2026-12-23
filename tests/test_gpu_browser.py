@@ -293,3 +293,53 @@ def test_local_launch_reason_NoEndpoint_SaysNotSet():
 def test_local_launch_reason_UnreachableEndpoint_KeepsTheWarning():
     warning = "PW_CDP_ENDPOINT=http://gpu:9223 is not reachable; using the local browser"
     assert gpu_browser.local_launch_reason({"PW_CDP_ENDPOINT": "http://gpu:9223"}, warning=warning) == warning
+
+
+# ---------- #2381: the shared helpers the scripts use (require_endpoint / connect / gpu_launch) ----------
+
+def _launch_options(monkeypatch, env, endpoint):
+    """What gpu_launch hands to remote_launch."""
+    seen = {}
+    monkeypatch.setattr(gpu_browser, "remote_launch", lambda target, original, **options: seen.update(target=target, **options))
+    gpu_browser.gpu_launch(env, endpoint)
+    return seen
+
+
+def test_gpu_launch_restarts_the_primary_and_keeps_the_fallbacks(monkeypatch):
+    env = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2", "PW_CDP_RESTART": "restart-it"}
+    assert _launch_options(monkeypatch, env, "http://a:1") == {
+        "target": "http://a:1", "restart": "restart-it", "fallbacks": ["http://b:2"]}
+
+
+def test_gpu_launch_never_restarts_a_fallback(monkeypatch):
+    env = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2", "PW_CDP_RESTART": "restart-it"}
+    assert _launch_options(monkeypatch, env, "http://b:2") == {
+        "target": "http://b:2", "restart": None, "fallbacks": ["http://a:1"]}
+
+
+def test_require_endpoint_returns_the_reachable_browser():
+    assert gpu_browser.require_endpoint({"PW_CDP_ENDPOINT": "http://gpu:9223"}, probe=lambda e: True) == "http://gpu:9223"
+
+
+@pytest.mark.parametrize("env, reason", [
+    ({}, "PW_CDP_ENDPOINT is not set"),
+    ({"PW_CDP_ENDPOINT": "http://gpu:9223"}, "PW_CDP_ENDPOINT=http://gpu:9223 is not reachable"),
+    ({"PW_CDP_ENDPOINT": "http://gpu:9223", "PW_CDP_FALLBACKS": "http://b:2"}, "every endpoint in PW_CDP_FALLBACKS are unreachable"),
+])
+def test_require_endpoint_exits_without_a_gpu_browser(env, reason):
+    with pytest.raises(SystemExit) as stop:
+        gpu_browser.require_endpoint(env, probe=lambda e: False)
+    message = str(stop.value)
+    assert message.startswith("no GPU browser") and reason in message
+    assert "using the local browser" not in message
+
+
+def test_require_endpoint_reports_the_switch_to_a_fallback(capsys):
+    env = {"PW_CDP_ENDPOINT": "http://a:1", "PW_CDP_FALLBACKS": "http://b:2"}
+    assert gpu_browser.require_endpoint(env, probe=lambda e: e == "http://b:2") == "http://b:2"
+    assert "using the fallback GPU browser http://b:2" in capsys.readouterr().err
+
+
+def test_connect_goes_over_cdp_and_never_launches(monkeypatch):
+    monkeypatch.setattr(gpu_browser, "gpu_launch", lambda env, endpoint: lambda chromium: (chromium, endpoint, env))
+    assert gpu_browser.connect("chromium", "http://gpu:9223", {"X": "1"}) == ("chromium", "http://gpu:9223", {"X": "1"})
