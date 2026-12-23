@@ -79,6 +79,11 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 - `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.
   - en: While **loading**, the first **Intro picture** is new: the **plane** flies past the Holzbrücke and the old town of Bad Säckingen and is no longer hidden behind the load box.
 
+### Fixed
+
+- `2026-12-23 02:52` Die blauen **Hausnummern** hängen nicht mehr über Fenstern: Sie sitzen neben oder über der **Haustür** oder auf einem freien Stück Wand.
+  - en: The blue **house numbers** no longer hang over windows: they sit beside or above the **front door** or on a free piece of wall.
+
 ### Added
 
 - `2026-12-21 19:19` Das **Intro** startet jetzt mit einer neuen Szene: Ein oranger **Rhy Coupé** fährt die Eikerstrasse hinab und dreht am Lampet eine **Handbremskehre** mit **Reifenqualm** — gezeigt in vier harten Kameraschnitten.
