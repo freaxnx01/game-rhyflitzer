@@ -17,6 +17,7 @@ import { landmarksInBox } from './zuerich-landmark-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { createFacadeSwitch } from './zuerich-facade-switch.js';
 import { createCar, createDriveInput } from './zuerich-car.js';
+import { createTouchControls, NO_TOUCH, touchStrings } from './zuerich-touch.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
 import { spotPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
@@ -489,7 +490,7 @@ async function initApp() {
     root: document.getElementById('jump'), input: document.getElementById('jump-q'), list: document.getElementById('jump-list'),
     chips: document.getElementById('jump-chips'), title: document.getElementById('jump-title'), filterLine: document.getElementById('jump-filter'),
     loadIndex: loadJumpIndex,
-    onOpen: () => input.clear(),   // a drive key still held when the dialog opens must not stay "down"
+    onOpen: () => { input.clear(); touch.clear(); },   // a drive key or thumb still held when the dialog opens must not stay "down"
     onPick: (entry) => {
       jumpTo(entry).then((pose) => showSpotLabel(pose ? (entry.title ?? entry.label) : 'Hier kann nicht gesprungen werden'));
     }
@@ -503,6 +504,22 @@ async function initApp() {
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
   const flight = createFlight({ car, view });
+  // #2217: touch driving on a tablet or phone -- the stick steers, ▲ gives gas, ▼ brakes and reverses, ↺ does what R does.
+  // The CSS shows the controls on a coarse pointer only; carTouch() keeps the parked car still and silent while flying (#1779).
+  const touch = createTouchControls({
+    stick: document.getElementById('tStick'), gas: document.getElementById('tG'),
+    brake: document.getElementById('tB'), reset: document.getElementById('tR'), onReset: resetCar
+  });
+  const carTouch = () => (flight.on ? NO_TOUCH : touch.state);
+  function applyTouchStrings() {
+    const strings = touchStrings(currentLang());
+    for (const [id, name] of [['tStick', strings.stick], ['tG', strings.gas], ['tB', strings.brake], ['tR', strings.reset]]) {
+      document.getElementById(id)?.setAttribute('aria-label', name);
+    }
+  }
+  applyTouchStrings();
+  window.addEventListener('gg-langchange', applyTouchStrings);
+  window.addEventListener('blur', () => touch.clear());   // a hold the page never sees end must not stay pressed
   // #1551: the nearest building comes from the tiles (`view.buildingsNear`), its facts from the GWR rows of the tile it is homed in
   const gwrFor = (building) => {
     const [cx, cz] = ringCentre(building.ring);
@@ -611,7 +628,7 @@ async function initApp() {
   if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
   const sound = createSound(car, () => {
-    const drive = driveInput(flight.on ? flight.idle : input);
+    const drive = driveInput(flight.on ? flight.idle : input, carTouch());
     return { gas: drive.gas, nitro: drive.nitro, off: flight.on };   // #1779: no engine noise from the parked car while flying
   });
 
@@ -775,6 +792,7 @@ async function initApp() {
     if (debug.on) debug.toggle();
     recorder.stop();
     input.clear();
+    touch.clear();
     document.activeElement?.blur();
     window.scrollTo(0, 0);
     document.body.classList.remove('clean-view');
@@ -890,6 +908,8 @@ async function initApp() {
       for (let node = mesh; node; node = node.parent) if (!node.visible) return false;
       return /^(walls|photo) /.test(mesh.name);
     }).map((mesh) => mesh.name),
+    /** #2217: what the touch controls hold right now ({ x stick, y stick, g ▲, b ▼ }); all zero when nothing is touched. */
+    touch: () => ({ ...touch.state }),
     /** #1547: the car body's pitch and roll as drawn, and how far the car is from the nearest drivable road (R's target). */
     tilt: () => car.tilt,
     roadGap: () => {
@@ -1094,7 +1114,7 @@ async function initApp() {
 
     flight.step(dt, input);
     const pilot = patrol.drive ?? (driving ? drivePilot : null);
-    car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1));
+    car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1), carTouch());
     patrol.observe(dt);
     if (flight.on) flight.applyCamera(camera, dt, input);
     else car.applyCamera(camera, dt);
