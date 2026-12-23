@@ -62,3 +62,13 @@ test('DUCK_Glass_StaysBlendedAndOutOfTheFlag', () => {
   const m = glbJson('assets/duck.glb').materials.find((x) => x.name === 'Glass');
   assert.equal(m.alphaMode, 'BLEND');
 });
+
+// #2362: the simplifier deleted corners of the single-face paint panels (holes behind the rear fenders, a spike at the tail). A count
+// cannot see a hole, but every build that had them kept under 7,000 paint triangles; the clean one keeps 11,192.
+test('DUCK_Paint_KeepsItsPanelsThroughSimplification', () => {
+  const j = glbJson('assets/duck.glb'), prims = j.meshes.flatMap((m) => m.primitives);
+  const count = (list) => list.reduce((n, p) => n + j.accessors[p.indices].count / 3, 0);
+  const paint = count(prims.filter((p) => j.materials[p.material].extras?.paint === true));
+  assert.ok(paint >= 10000, `paint triangles ${paint}`);
+  assert.ok(count(prims) <= 38000, `triangles ${count(prims)}`);
+});
