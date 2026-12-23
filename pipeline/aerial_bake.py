@@ -62,6 +62,12 @@ def lv95_box(box: dict, origin: dict) -> tuple[float, float, float, float]:
             box["x1"] + origin["E"] + MARGIN, origin["N"] - box["z0"] + MARGIN)
 
 
+def water_near(water: list, box: dict) -> list:
+    """The water bodies whose bounding box reaches into the tile box grown by MARGIN."""
+    reach = {"x0": box["x0"] - MARGIN, "x1": box["x1"] + MARGIN, "z0": box["z0"] - MARGIN, "z1": box["z1"] + MARGIN}
+    return [w for w in water if w.get("rings") and ground_photo.touches_box(w["rings"][0], reach)]
+
+
 def squares_under(hrefs: dict, read_box) -> dict:
     """The km squares of `aerial.hrefs_by_year` the read box touches, so a tile opens four COGs and not eighty."""
     e0, n0, e1, n1 = read_box
@@ -77,7 +83,7 @@ def squares_under(hrefs: dict, read_box) -> dict:
 # ---------- one tile ----------
 
 def bake_tile(tile: dict, box: dict, origin: dict, hrefs: dict, areas: list, out_dir: Path,
-              read=aerial.read_years) -> dict:
+              read=aerial.read_years, water: list = ()) -> dict:
     """Bake the tile's two ground maps into `out_dir` and report how the bake went.
 
     The report row is `{"years", "usable", "agreement", "pixels", "agree", "matrix"}`: the survey years the maps are
@@ -90,14 +96,19 @@ def bake_tile(tile: dict, box: dict, origin: dict, hrefs: dict, areas: list, out
     margin_px = round(MARGIN / WORK_RES)
     shape = next(iter(years.values())).shape[1:]
     ground = ground_photo.ground_mask(tile, shape, _work_transform(box, margin_px))
+    ground &= ~ground_photo.water_mask(water, shape, _work_transform(box, margin_px))     # no ground colour under water
     rgb, weight = ground_photo.composite(years, ground)
     usable = float((weight[ground] >= 1.0).mean()) if ground.any() else 0.0
     colour = ground_photo.colour_map(rgb, ground_photo.drop_outliers(rgb, weight), ground, margin_px)
+    texel_grid = (MAP_PX, MAP_PX), ground_photo.texel_transform(box)
+    wet = ground_photo.water_mask(water, *texel_grid)
+    colour[:, wet] = np.array(ground_photo.WATER_RGB, np.uint8)[:, None]
 
     green = sum(aerial.exg(year) > aerial.VEG_EXG for year in years.values()).astype(np.float32)
     photo = ground_photo.photo_rule(colour.astype(np.float32), ground_photo.sample_texels(green, margin_px))
     prior = ground_photo.prior_map(tile, areas, box)
-    buildings = ~ground_photo.ground_mask(tile, (MAP_PX, MAP_PX), ground_photo.texel_transform(box))
+    prior[wet] = ground_photo.NONE
+    buildings = ~ground_photo.ground_mask(tile, *texel_grid) | wet                # nothing of the ground shows under a roof or water
     _write_map(out_dir / f"{tile['id']}.gc.webp", colour, "WEBP", QUALITY=QUALITY)
     _write_map(out_dir / f"{tile['id']}.gm.png", ground_photo.material_map(prior, photo, buildings)[None], "PNG")
 
@@ -167,6 +178,7 @@ def _bake_tiles(args) -> int:
     grid, origin = index["tile"], meta["origin"]
     areas = _load_json(args.surfaces, {"areas": []})["areas"] if args.surfaces else []
     hrefs = aerial.hrefs_by_year(meta["bbox"]["lonlat"])
+    water = _load_json(args.meta.parent / "global.json", {"water": []})["water"]
     rows = _load_json(args.report, {"tiles": {}})["tiles"]
 
     ids = sorted(index["tiles"]) if args.ids is None else args.ids
@@ -182,7 +194,7 @@ def _bake_tiles(args) -> int:
         tile = json.loads((args.tiles / f"{id_}.json").read_text(encoding="utf-8"))
         print(f"{tag}: reading the survey years", file=sys.stderr)
         rows[id_] = row = bake_tile(tile, box, origin, squares_under(hrefs, lv95_box(box, origin)), areas,
-                                    args.tiles, read=aerial.read_years)
+                                    args.tiles, read=aerial.read_years, water=water_near(water, box))
         _write_report(args.report, rows)
         if not row["years"]:
             print(f"{tag}: no complete survey year, no maps written", file=sys.stderr)

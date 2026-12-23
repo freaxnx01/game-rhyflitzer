@@ -181,3 +181,21 @@ def test_Composite_VegetationInEveryYear_NotLiftedLikeShadow():
         rgb[:, 300:400, 300:400] = 30                               # real shadow gives the gain something to learn
     rgb, weight = G.composite(years, _all())
     assert rgb[:, 150, 150].max() <= 135 and weight[150, 150] == G.WEAK_WEIGHT
+
+
+def test_Composite_LiftedShadow_NeverAboveTheLitMedian():
+    # Dark green shade in every year: lifted by the window's gain, but not past what lit ground looks like.
+    years = {key: _flat(150) for key in ("2019", "2022", "2025")}
+    for rgb in years.values():
+        rgb[:, 300:600, 300:600] = 20                              # shade gives the gain (150 / 20)
+        rgb[:, 100:200, 100:200] = np.array([10, 40, 10])[:, None, None]
+    rgb, weight = G.composite(years, _all())
+    assert weight[150, 150] == G.WEAK_WEIGHT
+    assert G.aerial.luma(rgb)[150, 150] <= 151 and rgb[:, 150, 150].max() < 200
+
+
+def test_WaterMask_ShellWithHole_CoversTheShellOnly():
+    box = {"x0": 0.0, "x1": 500.0, "z0": 0.0, "z1": 500.0}
+    lake = {"rings": [[[100, 100], [300, 100], [300, 300], [100, 300]], [[150, 150], [250, 150], [250, 250], [150, 250]]]}
+    mask = G.water_mask([lake], (G.MAP_PX, G.MAP_PX), G.texel_transform(box))
+    assert mask[*_texel(120, 120)] and not mask[*_texel(200, 200)] and not mask[*_texel(400, 400)]

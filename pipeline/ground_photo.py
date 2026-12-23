@@ -29,6 +29,7 @@ YELLOW_HUE = (40, 65)                            # degrees: road paint
 YELLOW_SAT = 0.35
 WEAK_WEIGHT = 0.25                               # the weight of a pixel no year shows in the light
 WEAK_CHROMA = 0.5                                # the share of its colour a lifted pixel keeps (a gain tints dark water cyan)
+WATER_RGB = (38, 44, 48)                         # what the colour map carries under water: the water shader draws it anyway
 BOX = 5                                          # px = 2 m: the colour map's box filter
 FILL_SCALE = 4                                   # the hole fill works on a grid this much smaller
 FILL_SIGMAS = (1, 2, 4, 8, 16, 32, 64)           # its Gaussian widths, in fill-grid px
@@ -55,7 +56,7 @@ def composite(years: dict, ground) -> tuple[np.ndarray, np.ndarray]:
 
     Per pixel the median of the years that are there neither shadow nor vegetation (`aerial.masks`), at weight 1.
     A pixel no year shows in the light takes its brightest year -- times the window's lit/shadow gain when that year
-    has it in shadow, with the lift's colour halved (WEAK_CHROMA) -- at weight WEAK_WEIGHT
+    has it in shadow, with the lift's colour halved (WEAK_CHROMA) and its luma capped at the lit ground's median -- at weight WEAK_WEIGHT
     -- never NaN, so a lane in the shade of every flight reads as a dark road, not as a hole.
     `ground` picks the pixels the shadow threshold is fitted to (everything outside a building footprint).
     """
@@ -78,6 +79,7 @@ def composite(years: dict, ground) -> tuple[np.ndarray, np.ndarray]:
     brightest = np.take_along_axis(rgbs, np.argmax(lumas, axis=0)[None, None], axis=0)[0]
     in_shadow = np.take_along_axis(shadows, np.argmax(lumas, axis=0)[None], axis=0)[0]
     lifted = brightest * np.where(in_shadow, _shadow_gain(lumas, shadows, ground), 1.0)       # only shade is lifted
+    lifted *= np.minimum(1.0, _lit_median(lumas, shadows, ground) / np.maximum(aerial.luma(lifted), 1.0))   # never above lit
     grey = aerial.luma(lifted)
     rgb[:, dark] = np.clip(grey + (lifted - grey) * WEAK_CHROMA, 0.0, 255.0)[:, dark]
     return rgb, np.where(dark, WEAK_WEIGHT, 1.0).astype(np.float32)
@@ -164,6 +166,14 @@ def ground_mask(tile: dict, shape: tuple[int, int], transform: Affine) -> np.nda
     return features.rasterize(grown, out_shape=shape, transform=transform, fill=0, dtype="uint8") == 0
 
 
+def water_mask(water: list, shape: tuple[int, int], transform: Affine) -> np.ndarray:
+    """True where a `global.json` water body (`rings`: shell first, then holes) covers the pixel."""
+    shapes = [(Polygon(w["rings"][0], w["rings"][1:]), 1) for w in water if w.get("rings") and len(w["rings"][0]) >= 3]
+    if not shapes:
+        return np.zeros(shape, bool)
+    return features.rasterize(shapes, out_shape=shape, transform=transform, fill=0, dtype="uint8") == 1
+
+
 def prior_map(tile: dict, areas: list, box: dict) -> np.ndarray:
     """What OSM knows about the tile's ground as material ids on the MAP_PX grid, NONE where it is silent.
 
@@ -177,7 +187,7 @@ def prior_map(tile: dict, areas: list, box: dict) -> np.ndarray:
         if material is not None and len(park.get("ring", [])) >= 3:
             layers.append((Polygon(park["ring"]), material))
     for area in areas:
-        if len(area.get("ring", [])) >= 3 and _touches_box(area["ring"], box):
+        if len(area.get("ring", [])) >= 3 and touches_box(area["ring"], box):
             layers.append((Polygon(area["ring"]), area["sf"]))
     for road in tile.get("roads", []):
         if len(road.get("pts", [])) >= 2 and road.get("w", 0) > 0:
@@ -247,7 +257,7 @@ def _majority(ids: np.ndarray) -> np.ndarray:
     return np.argmax(shares, axis=0).astype(np.uint8)
 
 
-def _touches_box(ring: list, box: dict) -> bool:
+def touches_box(ring: list, box: dict) -> bool:
     """Whether the ring's bounding box reaches into the tile box at all."""
     xs = [x for x, _ in ring]
     zs = [z for _, z in ring]
@@ -257,6 +267,12 @@ def _touches_box(ring: list, box: dict) -> bool:
 def _centres(size: int, margin_px: int) -> np.ndarray:
     """The MAP_PX texel-centre coordinates along one axis, in pixel-centre index space of a `size` px window."""
     return np.linspace(margin_px - 0.5, size - margin_px - 0.5, MAP_PX)
+
+
+def _lit_median(lumas: np.ndarray, shadows: np.ndarray, ground: np.ndarray) -> float:
+    """The median luma of the lit ground of every year: the ceiling a lifted shadow pixel may not pass."""
+    lit = lumas[~shadows & ground]
+    return float(np.median(lit)) if lit.size else 255.0
 
 
 def _shadow_gain(lumas: np.ndarray, shadows: np.ndarray, ground: np.ndarray) -> float:

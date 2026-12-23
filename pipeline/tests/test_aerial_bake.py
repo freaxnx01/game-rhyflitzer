@@ -157,3 +157,27 @@ def test_Main_UpdatesIndexMetaAndCoarse(tmp_path, monkeypatch):
     assert coarse.min() > 0                                         # both tiles are in it
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
     assert report["frame"]["tiles"] == 2 and report["frame"]["usable"] == 1.0
+
+
+def test_BakeTile_Water_NeutralDarkColour_NoMaterial(tmp_path):
+    # A cyan lake in the photo: the colour map carries the neutral water value, the material map NONE, and the
+    # lake takes no part in the ground colour around it.
+    def read(box, hrefs, res):
+        height, width = round((box[3] - box[1]) / res), round((box[2] - box[0]) / res)
+        rgb = np.full((3, len(YEARS), height, width), 122, np.uint8)
+        rgb[:, :, : height // 2, :] = np.array([40, 200, 200], np.uint8)[:, None, None, None]    # the north half
+        return {year: rgb[:, n] for n, year in enumerate(YEARS)}
+
+    lake = {"rings": [[[-20.0, -20.0], [120.0, -20.0], [120.0, 50.0], [-20.0, 50.0]]]}
+    B.bake_tile(_tile("0_0"), B.tile_box(0, 0, GRID), ORIGIN, {}, [], tmp_path, read=read, water=[lake])
+    colour = _read_map(tmp_path / "0_0.gc.webp")
+    material = _read_map(tmp_path / "0_0.gm.png")
+    wet, dry = round(25 * (MAP_PX - 1) / 100), round(90 * (MAP_PX - 1) / 100)
+    assert abs(int(colour[0, wet, 450]) - B.ground_photo.WATER_RGB[0]) <= 12 and colour[:, wet, 450].max() < 80
+    assert material[0, wet, 450] == B.ground_photo.NONE and material[0, dry, 450] != B.ground_photo.NONE
+
+
+def test_WaterNear_KeepsOnlyBodiesReachingTheBox():
+    near = {"rings": [[[90.0, 10.0], [130.0, 10.0], [130.0, 30.0]]]}
+    far = {"rings": [[[900.0, 10.0], [930.0, 10.0], [930.0, 30.0]]]}
+    assert B.water_near([near, far], B.tile_box(0, 0, GRID)) == [near]
