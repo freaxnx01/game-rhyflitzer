@@ -39,6 +39,14 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
   `js/zuerich-spots.js`: key code, street key, display name.
 - `M` toggles the big map (see Map), `F3` or `Ctrl+D` (also `?debug=1`) the debug window (see Debug window)
 - `P` starts and stops the patrol from where the car is (see Patrol)
+- Touch driving (#2217, `js/zuerich-touch.js` on the game's own `touch.js`): on a device whose primary pointer is coarse
+  (a tablet or a phone) the page shows a joystick bottom left, ▲ gas and ▼ brake bottom right and ↺ above them; with a
+  mouse there are none. The stick steers analog (right turns right) and works together with the buttons and with the
+  keys, which never add up past full lock. ▲ gives gas, ▼ brakes and, held at rest, reverses; letting go — also a
+  `pointercancel`, a lost pointer capture or a window blur — ends the input. ↺ does what `R` does: the car stands
+  upright and stopped on the nearest road. The touch layout moves the minimap to the top left and the speed panel to
+  the bottom centre and hides the key bar; a screen at most 500 px high has no room for the minimap, so it is hidden
+  there. `__poc.touch()` reports what the controls hold ({ x, y, g, b }).
 
 ## Map
 
@@ -276,10 +284,25 @@ and a concrete wall with a 0.35 m coping stands on the wall line (`cuttings` til
 portals' concrete). The road ribbon and its lamps lie on the cutting floor, the car's ground in the corridor is the floor and on
 the bench the top, and a wall is a collision ring, so the car cannot climb the bank; a bridge deck over a cutting still wins.
 
+The hole, the floor and the wall share **one outline, mitred at the bends** (#2391), so nothing is open where two samples meet; a step
+in a bend tighter than the corridor is wide keeps its square ends. The grid points inside the corridor count as lifted only for the
+ground behind the wall. For the ground across the road they keep their own height (`seatAt`), so the lift does not tilt it.
+
 **`data/cuttings.json` is baked** for the same reason as the portals, from the committed tiles and in seconds:
 `node poc/webgpu-zuerich/tools/cuttings.mjs` after every re-tile (and after re-baking the portals: the bake reads their batter).
 `tests/poc-zuerich-cuttings-data.test.mjs` rebuilds it and turns red when it is stale. Without the file every answer is empty and
 the page behaves as it did before.
+
+## Ground beside the rail tracks
+
+A track's seat is the raw terrain smoothed along the track, so where the 4 m grid climbs beside it the ground stood over the rails
+(#2503, `js/zuerich-rail-bed.js`). There the grid points are **lowered**: a strip 3 m either side of the centre line at the seat, then
+a 1:1 bank. Streets keep their ground, and so does a higher track beside a lower one. The hill over a rail
+tunnel stays high enough to be drawn. Nine places are left where a street or a higher track holds the ground; the patrol lists them as *Gelände über Gleis*.
+
+**`data/rail-bed.json` is baked** for the same reason as the portals: `node poc/webgpu-zuerich/tools/rail-bed.mjs` after every re-tile
+and after re-baking the portals. `tests/poc-zuerich-rail-bed-data.test.mjs` turns red when it is stale. Without the file the ground stays
+as it was.
 
 ## Zebra crossings (#1902)
 
@@ -412,6 +435,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
   | Strasse im Tunnel sichtbar | a drawn ground road or track inside a tunnel tube (#1590): half or more of the 10 m around a sample runs along the tube | 10 m from a portal |
+  | Gelände über Gleis | the drawn ground over a ground track's seat, two samples in a row or more (#2503; raised and hidden samples left out) | 0.3 m at the centre line, 0.5 m at a sleeper end |
   | Auto stürzt | the car lands lower than where it left the ground | 1 m |
   | Auto im Gelände | the drawn ground over the car | 1 m |
   | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as it is drawn -- the roll to the ground's cross slope of the driving car included -- and at its drawn height (ride height 0.06 m, #1547, #1864) | 0.25 m |
@@ -744,7 +768,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: generated worlds keep every building (#1620), `osm.py build` keeps the 30 m rule for hand-made regions.
 - `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke and across the Rathausbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), and the rail meshes with sleepers in the track field behind the Hauptbahnhof.
-  Run it in the **foreground** on the **GPU browser** (`PW_CDP_ENDPOINT`, further endpoints in `PW_CDP_FALLBACKS`); a software renderer (SwiftShader, llvmpipe) fails at once unless `PW_ALLOW_SOFTWARE_GL=1` is set, and then the page draws well under 1 fps.
+  Run it in the **foreground** on the **GPU browser** (`PW_CDP_ENDPOINT`, further endpoints in `PW_CDP_FALLBACKS`); a software renderer (SwiftShader, llvmpipe) fails at once, always.
 - **Shared page (#1763).** The page tests of `tests/test_poc_webgpu_zuerich.py` share one loaded page per backend (`tests/poc_shared_page.py`) instead of rebuilding the world per test: `window.__poc.reset()` puts the page back to a fresh load (car at the start pose, look, dialogs, maps, patrol, drive, flight, recording, PoC `localStorage` keys, counters, tiles beyond the load distance), and `window.__poc.stateFingerprint()` (`js/zuerich-poc-fingerprint.js`, node-tested) is compared with the one taken after the fresh load; any difference loads the page afresh and logs the field on stderr (`POC_SHARED_PAGE ... reload`; run with `-s`). Tests that check the loading itself or change what a reset cannot undo (routes, init scripts, a custom URL, a reload, screenshots) are marked `@fresh_page` and get a page of their own. Only one world is kept alive at a time (a second one slows every test, even frozen), so `collection_order` in the test file runs the shared-page tests together, WebGL2 first, then WebGPU, then the `@fresh_page` ones. A new test that leaves state the reset does not undo is not wrong: it costs a reload, named in the log; teach `reset()` to undo it.
 - **Local-only GPU checks.** The fps checks (`test_fps_limmatquai_holds`, `test_fallback_buildings_distance_1km_keeps_fps`) and all WebGPU-backend tests are hardware-bound (real adapter, the GPU the baseline was measured on) and run only with `PW_GPU_LOCAL_CHECKS=1` (set in the local direnv, not on the CI runners); without it they skip and name the variable. `test_teleport_zoo_then_altstetten` is an expected failure until #1748 (GC pauses after a teleport): XFAIL or XPASS, never a red run.
 

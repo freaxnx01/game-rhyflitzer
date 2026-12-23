@@ -28,6 +28,23 @@ test('ATTRACT_STILLS_PlaneRhine_PanKeepsThePlaneInTheLowerThirdAndTheCentralSlic
   assert.ok(still.from.scale >= 1.04 && still.to.scale <= 1.16, `scale range: ${still.from.scale} .. ${still.to.scale}`);
 });
 
+// #2326: the subjects of the other five sit at y 63-82% of the picture; the load box covers y 30-55% (desktop) and
+// 11-32% (phone). So each pan must zoom in and drift down without wandering sideways, never drifting the subject back under the box.
+test('ATTRACT_STILLS_OtherFiveStills_PanKeepsTheSubjectInTheLowerThirdAndTheCentralSlice', () => {
+  for (const name of ['heli-holzbruecke', 'train', 'postauto-sisseln', 'ente-1952', 'cablecar-future']) {
+    const still = ATTRACT_STILLS.find((s) => s.src === `assets/attract/${name}.webp`);
+    assert.ok(still, `${name} is one of the six`);
+    assert.ok(Math.abs(still.from.x) <= 1 && Math.abs(still.to.x) <= 1,
+      `${name}: x drifts at most 1%, the slice a portrait phone shows, got ${still.from.x} -> ${still.to.x}`);
+    assert.ok(still.from.y >= 0 && still.to.y >= still.from.y && still.to.y <= 2,
+      `${name}: y must not drift up toward the box, got ${still.from.y} -> ${still.to.y}`);
+    assert.ok(still.to.scale > still.from.scale,
+      `${name}: scale must grow, pushing a lower-third subject down away from the box: ${still.from.scale} -> ${still.to.scale}`);
+    assert.ok(still.from.scale >= 1.04 && still.to.scale <= 1.16,
+      `${name}: scale range: ${still.from.scale} .. ${still.to.scale}`);
+  }
+});
+
 test('stillsShown_Hochrhein_TrueAndFalseForEveryOtherWorld', () => {
   assert.equal(stillsShown('hochrhein'), true);
   assert.equal(stillsShown('zuerich'), false);

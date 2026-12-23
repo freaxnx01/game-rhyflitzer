@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CUTTING, DRIVABLE, buildCuttings, wallPoint, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 const ROAD = (id, pts, extra = {}) => ({ id, cls: 'residential', w: 8, pts, ...extra });
 const STRAIGHT = [[0, 0], [100, 0]];
@@ -316,6 +317,28 @@ test('createCuttingIndex_empty_answersNothing', () => {
   assert.deepEqual(index.shapesAt(0, 0), []);
   assert.deepEqual(index.wallsNear(0, 0, 10), []);
   assert.deepEqual(index.inBox({ x0: -10, x1: 10, z0: -10, z1: 10 }), []);
+});
+
+// #2391: a bend. The corridor is one mitred band, so the wedge on the outside of the joint at (10, 0) belongs to it like the rest.
+const BEND = { id: '1:1:0', road: 1, hw: 4, side: 1, pts: [[0, 0, 5, 12], [10, 0, 5, 12], [17, -7, 5, 12]] };
+const IN_THE_WEDGE = [10 + 3 * Math.sin(Math.PI / 8), 3 * Math.cos(Math.PI / 8)];   // 3 m out along the mitre
+
+test('createCuttingIndex_atABend_theWedgeBelongsToTheCorridor', () => {
+  const index = createCuttingIndex([BEND]);
+  const [x, z] = IN_THE_WEDGE;
+  assert.equal(index.floorAt(x, z), 5);
+  assert.ok(index.shapesAt(x, z).some((shape) => pointInRing(x, z, shape.ring)), 'the terrain is not cut in the wedge');
+});
+
+test('createCuttingIndex_atABend_theBenchBehindTheWallRunsOn', () => {
+  const [x, z] = [10 + 8 * Math.sin(Math.PI / 8), 8 * Math.cos(Math.PI / 8)];
+  assert.equal(createCuttingIndex([BEND]).liftAt(x, z, 0), 12);
+});
+
+test('createCuttingIndex_pastTheEndsOfACutting_answersNothing', () => {
+  const index = createCuttingIndex([BEND]);
+  assert.equal(index.floorAt(-0.5, 2), null);
+  assert.equal(index.liftAt(-0.5, 8, 0), 0);
 });
 
 test('createCuttingIndex_inBox_putsEveryStepInExactlyOneOfTwoAdjacentBoxes', () => {

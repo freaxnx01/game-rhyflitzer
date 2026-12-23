@@ -65,11 +65,11 @@ def test_software_gl_problem_hardwareRenderer_isNone():
 
 def test_software_gl_problem_swiftshader_isAMessageNamingTheRenderer():
     problem = pb.software_gl_problem("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))", {})
-    assert "SwiftShader Device" in problem and "PW_ALLOW_SOFTWARE_GL=1" in problem and "PW_CDP_ENDPOINT" in problem
+    assert "SwiftShader Device" in problem and "PW_ALLOW_SOFTWARE_GL" not in problem and "PW_CDP_ENDPOINT" in problem
 
 
-def test_software_gl_problem_allowed_isNone():
-    assert pb.software_gl_problem("llvmpipe (LLVM 15.0.7, 256 bits)", {"PW_ALLOW_SOFTWARE_GL": "1"}) is None
+def test_software_gl_problem_envVarDoesNotRelax():
+    assert pb.software_gl_problem("llvmpipe (LLVM 15.0.7, 256 bits)", {"PW_ALLOW_SOFTWARE_GL": "1"}) is not None
 
 
 GOOD_ADAPTER = {"present": True, "fallback": False, "vendor": "amd", "architecture": "gcn-5", "description": "", "secure": True}
@@ -125,15 +125,15 @@ def test_goto_problem_webgpuRun_checksTheAdapter():
     assert "fallback" in pb.goto_problem(FakePage(adapter={**GOOD_ADAPTER, "fallback": True}), "webgpu")
 
 
-def test_ready_problem_webgpuRun_refusesAPageOnWebgl_evenWhenSoftwareGlIsAllowed():
+def test_ready_problem_webgpuRun_refusesAPageOnWebgl():
     assert pb.ready_problem(FakePage(backend="webgpu"), "webgpu", {}) is None
-    assert pb.ready_problem(FakePage(backend="webgl"), "webgpu", {"PW_ALLOW_SOFTWARE_GL": "1"}) is not None
+    assert pb.ready_problem(FakePage(backend="webgl"), "webgpu", {}) is not None
 
 
-def test_ready_problem_webglRun_refusesSoftwareUnlessAllowed():
+def test_ready_problem_webglRun_refusesSoftware():
     swiftshader = FakePage(renderer="ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))")
     assert pb.ready_problem(swiftshader, "webgl", {}) is not None
-    assert pb.ready_problem(swiftshader, "webgl", {"PW_ALLOW_SOFTWARE_GL": "1"}) is None
+    assert pb.ready_problem(swiftshader, "webgl", {"PW_ALLOW_SOFTWARE_GL": "1"}) is not None
 
 
 def patrol_shots():

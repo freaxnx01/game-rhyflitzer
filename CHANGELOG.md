@@ -12,6 +12,26 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-23 13:40` Die Sisseler Schulgebäude haben jetzt **Fenster und Türen** wie in Wirklichkeit: Primarschule und Kindergarten mit senkrechter **Holzverkleidung**, das Schulhaus mit Dachfenstern, das Gemeindehaus mit Glaseingang und Schriftzug.
+  - en: The Sisseln school buildings now have **windows and doors** like the real ones: the Primarschule and the kindergarten with vertical **timber cladding**, the school with dormer windows, the municipal building with a glass entrance and lettering.
+- `2026-12-23 10:48` Das **Schulhaus**, die **Turnhalle**, der Kindergarten und das Gemeindehaus in Sisseln stehen jetzt in ihrer echten Form und mit ihren echten Farben da; die Turnhalle ist nicht mehr flach.
+  - en: The **school**, the **gym**, the kindergarten and the municipal building in Sisseln now stand in their real shape and colours; the gym is no longer flat.
+- `2026-12-23 08:07` <kbd>Ctrl</kbd>+<kbd>G</kbd> (am Tablet: im Menü ☰) zeigt die ganze Welt als **Drahtgitter**: Häuser, Boden und Fahrzeuge bestehen aus lauter **Dreiecken**. Nochmals drücken bringt Dir die normale Ansicht zurück.
+  - en: <kbd>Ctrl</kbd>+<kbd>G</kbd> (on a tablet: in the ☰ menu) shows the whole world as a **wireframe**: houses, ground and vehicles are all made of **triangles**. Press it again for the normal view.
+- `2026-12-23 05:29` Neu gibt es ein **Lexikon** im Spiel: Es erklärt das grüne **Venom-HUD** Teil für Teil, dazu Starten und Landen, Looping und Rolle, Strömungsabriss, die Instrumente, Nitro und die Spielmodi. Du findest es im **Pausenmenü** und mit <kbd>F1</kbd>.
+  - en: The game now has an **encyclopedia**: it explains the green **Venom HUD** part by part, plus take-off and landing, loops and rolls, stalls, the gauges, nitro and the modes. Find it in the **pause menu** and with <kbd>F1</kbd>.
+- `2026-12-22 20:19` Das **Hauptmenü** besteht nur noch aus vier Kacheln, so bleibt die **Intro** dahinter sichtbar; Auto, Stil und Musik findest Du in der Pause und in den Einstellungen.
+  - en: The **main menu** is now four tiles so the **Intro** behind it stays visible; car, style and music live in the pause menu and Settings.
+- `2026-12-22 18:08` Das **Debug-Panel** teilt in der Zeile **Bild** die Bildzeit auf (z. B. 31+18+17 ms): in die Schritte des Spiels, den Zeichenaufruf und den Rest. Ist das Panel höher als der Bildschirm, lässt es sich jetzt **scrollen**, so bleiben die Knöpfe unten erreichbar.
+  - en: The **debug panel**'s **frame** line now splits the frame time (e.g. 31+18+17 ms): the game's own steps, the render call and the rest. When the panel is taller than the screen it now **scrolls**, so the buttons at its bottom stay reachable.
+- `2026-12-22 19:01` Das **Intro** hat drei neue **Landmark**-Szenen: Die Kamera gleitet ohne Auto um die **Fridolinskapelle** und das Holzhaus **Winkelacker 10**, um den **LANDI-Turm**, den **DSM-Kamin** und den **Wasserturm**, um die **Reformierte Kirche** und die **Holzbrücke** — und **fliegt durch die gedeckte Holzbrücke**.
+  - en: The **Intro** has three new **landmark** scenes: the camera glides around the **Fridolinskapelle** and the wood house **Winkelacker 10**, around the **LANDI tower**, the **DSM chimney** and the **water tower**, around the **Reformed church** and the **Holzbrücke** — and **flies through the covered wooden bridge**.
+- `2026-12-22 18:04` Das **Intro** zeigt neu auch die **Landschaft** selbst: Drei harte Schnitte zu ruhigen Drohnenblicken — vom Jurakamm mit weiter Sicht übers Fricktal, vom Hügel südlich des Sisslerfelds und aus dem **Wiesental** bei Sisseln — zusammen 15 Sekunden.
+  - en: The **Intro** now also shows the **landscape** itself: three hard cuts to calm drone views — from the Jura ridge with a wide view over the Fricktal, from the knoll south of the Sisslerfeld and out of the **meadow valley** by Sisseln — 15 seconds altogether.
+- `2026-12-22 17:20` Das **Intro** hat eine neue Szene: Der **Venom** fliegt tief durchs Tal der **Eikerstrasse** von Schupfart nach Eiken und schneidet dabei für 4 Sekunden ins **Cockpit** mit dem grünen **HUD**, das die eigenen Flugwerte des Jets zeigt.
+  - en: The **Intro** has a new scene: the **Venom** flies low through the Eikerstrasse valley from Schupfart to Eiken, and cuts to its **cockpit** with the green HUD.
+- `2026-12-22 15:06` Rhyflitzer ist auf **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) zeigt Neuigkeiten und **Reels** zu Rhyflitzer und den anderen Spielen. Der Link steht im **Pressebereich** und in der **FAQ**.
+  - en: Rhyflitzer is on **Instagram**: [@freax.games](https://www.instagram.com/freax.games/) shows news and **reels** about Rhyflitzer and the other games. The link is in the **press kit** and the **FAQ**.
 - `2026-12-22 12:29` Neben beiden **Infotafeln** in Sisseln steht eine graue Box: Mit <kbd>E</kbd> (am Tablet: der Knopf **Computer**) öffnet sich der **SisselnOS**-Desktop mit der App **Infotafel** — drei kurze Zeilen in vier LED-Farben, und **Senden** stellt den Text sofort auf beide Tafeln, bis er mit **Tafel zurücksetzen** oder einem Neuladen wieder verschwindet.
   - en: A grey **box** stands beside both **info boards** in Sisseln: <kbd>E</kbd> (on a tablet: the **Computer** button) opens the **SisselnOS** desktop with its **Infotafel** app — three short lines in four LED colours, and **Send** puts the text onto both boards at once, until **Reset the board** or a reload clears it.
 - `2026-12-22 11:59` Am **Handy** fliegst Du jetzt den **Helikopter** (Stick fliegen und drehen, ▲ steigen, ▼ sinken) und fährst die **Dampflok** (▲ Dampf, ▼ bremsen und rückwärts).
@@ -23,6 +43,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-22 16:36` Auf **schwachen Geräten** (Grafik «leicht») zeichnet das Spiel nur noch den **sichtbaren Teil** von Boden, Strassen und Feldern: Die Karte ist dafür in Kacheln von 512 m geteilt. An der Hauptstrasse Sisseln sind das rund drei Viertel weniger Dreiecke.
+  - en: On **slow devices** (graphics "light") the game draws only the **visible part** of the ground, roads and fields: the map is split into 512 m tiles for it. At the Sisseln Hauptstrasse that is about three quarters fewer triangles.
+- `2026-12-22 15:08` Beim **Laden** stecken die **Intro-Bilder** (Helikopter, Zug, Ente, Postauto, Seilbahn) nicht mehr hinter dem Ladefenster: Alle Motive sind neu aufgenommen und liegen im unteren Bilddrittel.
+  - en: While **loading**, the **Intro pictures** (helicopter, train, Deux Chevaux, Postauto, cable car) are no longer hidden behind the load box: all subjects are re-shot and sit in the lower third.
 - `2026-12-22 14:25` Der Spruch **«Die Brücke ist für Fussgänger. Wissen wir. Wir fahren trotzdem drüber.»** steht nicht mehr als Sticker im Hauptmenü, sondern erscheint im Spiel, wenn Du über die **Holzbrücke** fährst.
   - en: The line **"The bridge is for pedestrians. We know. We drive over it anyway."** left the main menu sticker and now shows in the game when you drive over the **Holzbrücke**.
 - `2026-12-22 14:06` Auf **schwachen Geräten** (Grafik «leicht») läuft das Spiel **flüssiger**: Was ganz im Nebel liegt, wird nicht mehr gezeichnet. An der Hauptstrasse Sisseln sind das rund zwei Drittel der Zeichenaufrufe; sichtbar ändert sich nichts.
@@ -64,6 +88,13 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-20 12:51` Beim **Laden** ist das erste **Intro-Bild** neu: Das **Flugzeug** fliegt vor der Holzbrücke und der Altstadt von Bad Säckingen und steckt nicht mehr hinter dem Ladefenster.
   - en: While **loading**, the first **Intro picture** is new: the **plane** flies past the Holzbrücke and the old town of Bad Säckingen and is no longer hidden behind the load box.
+
+### Fixed
+
+- `2026-12-23 06:51` An einigen Stellen lag die **Strasse** unter dem Boden, am stärksten in der **Ankengasse** (bis 49 cm). Strassen, Gleise und Markierungen liegen jetzt überall auf der richtigen Höhe.
+  - en: In a few places the **road** lay under the ground, worst in the **Ankengasse** (up to 49 cm). Roads, tracks and markings now lie at the right height everywhere.
+- `2026-12-23 02:52` Die blauen **Hausnummern** hängen nicht mehr über Fenstern: Sie sitzen neben oder über der **Haustür** oder auf einem freien Stück Wand.
+  - en: The blue **house numbers** no longer hang over windows: they sit beside or above the **front door** or on a free piece of wall.
 
 ### Added
 
@@ -115,6 +146,22 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-23 09:50` Auf **schwachen Geräten** (Grafik «leicht») steht die Zufahrt zur **Sissle-Brücke** am Smiley-Kreisel nicht mehr bis zu 1,3 m über dem Boden: Neben einer zur Brücke angehobenen Rampe liegt der Boden jetzt als **Damm** auf Fahrbahnhöhe.
+  - en: On **slow devices** (graphics "light") the approach to the **Sissle bridge** at the Smile roundabout no longer stands up to 1.3 m over the ground: beside a ramp lifted to a bridge the ground now lies level with the road as its **embankment**.
+- `2026-12-23 02:58` Die **Ente** ist hinten sauber: Die hinteren **Kotflügel** enden ohne Zacken und ohne Loch, auch aus der Nähe.
+  - en: The **Tin Snail** is tidy at the back: its rear **fenders** end without a spike or a hole, even close up.
+- `2026-12-22 20:49` An der **Fridolinsbrücke** zwischen Stein und Bad Säckingen liegen keine **grauen Scheiben** mehr auf dem Rhein, und der Strassenname **Fridolinsbrücke** steht auf der **Fahrbahn** statt gespiegelt im Wasser neben dem Pfeiler.
+  - en: At the **Fridolinsbrücke** between Stein and Bad Säckingen there are no more **grey discs** on the Rhine, and the street name **Fridolinsbrücke** now lies on the **deck** instead of mirrored on the water beside the pier.
+- `2026-12-22 17:07` Im **Intro** steht die **Ente** am Ende ihrer Fahrt beim **Smiley-Kreisel** wieder **auf der Strasse** und nicht mehr ein halber Meter darin.
+  - en: In the **Intro** the **Duck** at the end of its drive by the **Smile roundabout** stands **on the road** again instead of half a metre sunk into it.
+- `2026-12-22 16:20` Das **Bodengitter** zeigt am **Brückenanfang** keine falschen roten Pfosten mehr: Wo die Fahrbahn auf eine Brücke übergeht, misst es gegen die Brücke statt gegen den Boden darunter.
+  - en: The **ground grid** no longer shows false red posts where a road runs onto a **bridge**: there it measures against the deck, not the ground under it.
+- `2026-12-22 16:08` Im **Cockpit** von Super Cub und Venom fehlt bei **Tacho** und **Drehzahl/Gas** der Strich unten auf 6 Uhr: Dort zeigt der Zeiger nie hin. Höhenmesser und Kompass drehen ganz herum und behalten ihn.
+  - en: In the Super Cub's and the Venom's **cockpit** the **airspeed** and **rpm/throttle** dials lose the tick at 6 o'clock, where their needles never point. The altimeter and the compass turn full circle and keep it.
+- `2026-12-22 14:57` Vom **Smiley-Kreisel** auf die **Sissle-Brücke** fällt die Strasse nicht mehr in eine **Senke**: Die Brücke beginnt auf ihrer gemessenen Höhe, und die kurze Zufahrt läuft gleichmässig vom Kreisel hinunter. Dasselbe gilt für weitere Brücken, deren Ende bis zu 3 m zu tief sass.
+  - en: From the **Smile roundabout** onto the **Sissle bridge** the road no longer drops into a **dip**: the bridge starts at its measured height and the short approach runs evenly down from the roundabout. The same goes for other bridges whose end sat up to 3 m too low.
+- `2026-12-22 14:51` Fährst Du **rückwärts**, zeigt das Feld **Gang** neben dem Tacho jetzt **R** statt 1.
+  - en: When you drive **in reverse**, the **gear** plate next to the speedometer now shows **R** instead of 1.
 - `2026-12-22 11:42` Die **Strassen schweben** nicht mehr: Der Boden neben einer Strasse liegt jetzt auf der Höhe der Fahrbahn statt bis zu 1 m darunter, vor allem an Steigungen und in Kurven wie auf der **Hauptstrasse Sisseln** und am **Smiley-Kreisel**. Wer über den Fahrbahnrand fährt, kippt nicht mehr eine Stufe hinunter.
   - en: **Roads** no longer **float**: the ground beside a road now lies level with the carriageway instead of up to 1 m below it, mostly on grades and in bends such as the **Sisseln Hauptstrasse** and the **Smiley roundabout**. Driving over the road edge no longer tips the car down a step.
 - `2026-12-22 10:45` Im **Intro** stehen keine gelben **Checkpoint-Säulen** und kein Zieltor mehr in den Szenen.

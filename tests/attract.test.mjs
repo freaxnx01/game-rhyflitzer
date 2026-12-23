@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround, shotAt, slipSmokeRate } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
-const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field'];
+const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field', 'venom-valley', 'landscape-views', 'landmarks-sisseln', 'landmarks-industrie', 'landmarks-stein'];
 const ctxOf = (ready, runnable = () => true) => ({ ready, runnable });
 const stepOn = (state, dt, ctx) => attractStep(state, dt, ctx);
 
@@ -46,6 +46,50 @@ test('ATTRACT_SCENES_HarvesterField_ModernSevenSeconds', () => {
   const scene = ATTRACT_SCENES.find((s) => s.id === 'harvester-field');
   assert.ok(scene, 'no harvester-field scene');
   assert.deepEqual([scene.vehicle, scene.layer, scene.seconds], ['harvester', 'modern', 7]);
+});
+
+// #2399: the Venom's second scene -- the low pass down the Eikerstrasse valley, with the cockpit cut
+test('ATTRACT_SCENES_VenomValley_ModernTenSecondsAfterHarvester', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'venom-valley');
+  assert.ok(scene, 'no venom-valley scene');
+  assert.deepEqual([scene.vehicle, scene.layer, scene.seconds], ['venom', 'modern', 10]);
+  assert.equal(scene.hook, undefined);
+  assert.equal(ATTRACT_SCENES[ATTRACT_SCENES.indexOf(scene) - 1].id, 'harvester-field');   // A4: after harvester-field, not next to venom-action
+  assert.ok(ATTRACT_SCENES.findIndex((s) => s.id === 'venom-action') < ATTRACT_SCENES.indexOf(scene), 'after venom-action');
+  assert.ok(!ATTRACT_ON_ROAD.has('venom'), 'the jet keeps its authored pose, it is not snapped to the road');
+});
+
+// #2440: the landscape scene -- the country the tour drives through, seen from three points, no vehicle at all
+test('ATTRACT_SCENES_LandscapeViews_ModernFifteenSecondsNoVehicle', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'landscape-views');
+  assert.ok(scene, 'no landscape-views scene');
+  assert.equal(scene.vehicle, 'none');   // #2440: the landscape is the subject, no vehicle
+  assert.equal(scene.layer, 'modern');
+  assert.equal(scene.seconds, 15);
+  assert.equal(scene.hook, undefined);
+  // A9: appended at the end of the modern block, so the known scenes play before it; whatever a parallel issue
+  // appends behind it stays behind it, so only the group membership holds then.
+  const modern = ATTRACT_SCENES.filter((s) => s.layer === 'modern');
+  assert.ok(modern.includes(scene), 'it plays in the modern group');
+  for (const id of ['harvester-field', 'venom-valley']) assert.ok(modern.findIndex((s) => s.id === id) < modern.indexOf(scene), `${id} plays before it`);
+});
+
+// #2429: the landmark scenes -- camera-only glides around the buildings we modelled ourselves, one orbit per
+// building, hard cut to hard cut; no vehicle, no hook, the modern layer (the Stein churches, the LANDI-Turm and
+// the Wasserturm are gone in 1952).
+test('ATTRACT_SCENES_LandmarkScenes_NoVehicleModernWithTheirSeconds', () => {
+  const wanted = [['landmarks-sisseln', 9], ['landmarks-industrie', 13.5], ['landmarks-stein', 14.5]];
+  const at = wanted.map(([id]) => ATTRACT_SCENES.findIndex((s) => s.id === id));
+  for (const [i, [id, seconds]] of wanted.entries()) {
+    assert.ok(at[i] !== -1, `no ${id} scene`);
+    const scene = ATTRACT_SCENES[at[i]];
+    assert.deepEqual({ vehicle: scene.vehicle, layer: scene.layer, seconds: scene.seconds },
+                     { vehicle: 'none', layer: 'modern', seconds }, id);
+    assert.equal(scene.hook, undefined, `${id} asks for no hook`);
+  }
+  // the three play one after another, in this order, behind the scenes that landed before them (#2399, #2440)
+  assert.deepEqual(ATTRACT_SCENES.slice(at[0], at[0] + 3).map((s) => s.id), wanted.map(([id]) => id), 'one block, in this order');
+  assert.ok(at[0] > ATTRACT_SCENES.findIndex((s) => s.id === 'harvester-field'), 'the block sits behind harvester-field');
 });
 
 test('attractOrder_ModernFutureThen1952_ThreeLayerChangesPerLoop', () => {
@@ -324,9 +368,11 @@ test('slipSmokeRate_AtFortyDegrees_IsTheMaximum', () => {
 // ---------- the tracks of data/attract-hochrhein.json (#2071) ----------
 import { readFileSync } from 'node:fs';
 import { parseCamPath, buildTrack, sampleTrack } from '../campath.js';
+import { decodeMmh2 } from '../mmh2.js';
 
 const TRACKS = JSON.parse(readFileSync(new URL('../data/attract-hochrhein.json', import.meta.url), 'utf8'));
-const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow);
+// #2399: a camera may also be the cockpit view -- { "cockpit": true } is no path of its own, like a follow rule
+const pathsOf = (entry) => ['vehicle', 'vehicle2', 'camera'].map((k) => [k, entry[k]]).filter(([, p]) => p && !p.follow && !p.cockpit);
 // #2393: an entry with `shots` plays its hard-cut shots one after another -- each shot is a little scene of its own
 // (its own vehicle path, camera and seconds). The track tests read an entry shot by shot; an entry without shots is
 // its own one shot.
@@ -365,9 +411,10 @@ test('attractTracks_EveryTrack_LastsTheScenesOwnSeconds', () => {
   for (const scene of ATTRACT_SCENES) {
     const entry = TRACKS.scenes[scene.id];
     if (entry.shots) {
-      // #2393: a shot's own track lasts the shot's own seconds -- the hard cuts are the scene's, the motion is the shot's
+      // #2393: a shot's own track lasts the shot's own seconds -- the hard cuts are the scene's, the motion is the shot's.
+      // #2440: a shot without a vehicle (the drone views) is measured by its camera path instead.
       for (const [i, shot] of entry.shots.entries()) {
-        const track = buildTrack(parseCamPath(shot.vehicle).path);
+        const track = buildTrack(parseCamPath(shot.vehicle ?? shot.camera).path);
         assert.ok(Math.abs(track.duration - shot.seconds) <= 0.01, `${scene.id} shot ${i + 1}: ${track.duration} s, the shot lasts ${shot.seconds} s`);
       }
       continue;
@@ -491,11 +538,44 @@ test('attractTracks_VenomAction_CameraStaysCloseToTheJet', () => {
   }
 });
 
+// ---------- the Venom's valley pass, three hard-cut shots (#2399) ----------
+
+const VENOM_VALLEY = () => TRACKS.scenes['venom-valley'];
+
+test('attractTracks_VenomValley_ThreeShotsSummingToTheScene', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'venom-valley');
+  const shots = VENOM_VALLEY().shots;
+  assert.equal(shots.length, 3, 'the roadside fly-by, the cockpit and the chase out of the valley');
+  assert.deepEqual(shots.map((s) => s.seconds), [3, 4, 3]);
+  assert.equal(shots.reduce((sum, s) => sum + s.seconds, 0), scene.seconds, 'the shot seconds add up to the scene');
+  assert.deepEqual(shots[1].camera, { cockpit: true }, 'shot 2 is the cockpit view, no path of its own');
+  for (const key of ['back', 'up', 'side', 'look']) assert.equal(typeof shots[2].camera.follow[key], 'number', `shot 3 chases on the follow rule's ${key}`);
+  shots.forEach((shot, i) => {
+    const track = buildTrack(parseCamPath(shot.vehicle).path);
+    assert.ok(Math.abs(track.duration - shot.seconds) <= 0.01, `shot ${i + 1}: ${track.duration} s, the shot lasts ${shot.seconds} s`);
+    const metres = track.segs.reduce((sum, s) => sum + s.len, 0), speed = metres / track.duration;
+    assert.ok(speed >= 40 && speed <= 120, `shot ${i + 1}: ${speed.toFixed(1)} m/s is no low pass`);
+  });
+});
+
+test('attractTracks_VenomValley_JetIsContinuousAcrossTheCuts', () => {
+  const shots = VENOM_VALLEY().shots;
+  for (let i = 0; i < shots.length - 1; i++) {
+    const a = buildTrack(parseCamPath(shots[i].vehicle).path), b = buildTrack(parseCamPath(shots[i + 1].vehicle).path);
+    const end = sampleTrack(a, a.duration), start = sampleTrack(b, 0);
+    assert.ok(Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <= 3, `the cut after shot ${i + 1} moves the jet ${Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z).toFixed(2)} m`);
+    const rollGap = Math.abs((shots[i].roll.at(-1) ?? [0, 0])[1] - (shots[i + 1].roll?.[0] ?? [0, (shots[i].roll.at(-1) ?? [0, 0])[1]])[1]);
+    assert.ok(rollGap <= 6, `the wings jump ${rollGap.toFixed(1)} degrees at the cut after shot ${i + 1}`);
+  }
+  for (const [i, shot] of shots.entries()) for (const [t, deg] of shot.roll ?? [])
+    assert.ok(Math.abs(deg) <= 65, `shot ${i + 1} banks to ${deg.toFixed(1)} degrees at ${t} s, past the 65 the track allows`);
+});
+
 test('attractTracks_EveryScene_ShowsOneAircraftAtMost', () => {
   for (const scene of ATTRACT_SCENES) assert.equal(TRACKS.scenes[scene.id].vehicle2, undefined, `${scene.id} has a second vehicle`);
   assert.equal(ATTRACT_SCENES.find((s) => s.id === 'planes-rhine').vehicle, 'planes');
   assert.equal(TRACKS.scenes['planes-rhine'].roll, undefined, 'the Cub does not rock');
-  assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 3);
+  assert.equal(ATTRACT_SCENES.filter((s) => ['planes', 'venom', 'heli'].includes(s.vehicle)).length, 4);   // #2399: the second Venom scene makes four aircraft scenes
 });
 
 // ---------- the Plattform Sisslerfeld orbit (#2316) ----------
@@ -524,6 +604,165 @@ test('attractTracks_PlattformOrbit_HalfOrbitAroundTheTowerWithoutVehicle', () =>
   const sweep = (angleOf(points[points.length - 1]) - angleOf(points[0]) + 360) % 360;
   assert.ok(Math.abs(sweep - 180) <= 5, `the orbit sweeps ${sweep.toFixed(1)} degrees, not half a round`);
   assert.ok(track.duration >= ATTRACT_TIMING.sceneMin && track.duration <= ATTRACT_TIMING.sceneMax, `${track.duration} s`);
+});
+
+// ---------- the landmark scenes: camera-only orbits around our own models (#2429) ----------
+// A12: the buildings' world x, z and the ground measured once in the browser (window.__mm.ground; the Holzbruecke
+// row: the deck, the river bed there is -7.49); R is the orbit radius, eye the eye height over the ground, and
+// start/sweep the arc in degrees seen from the building. The points are the scouted, maintainer-approved ones (A8)
+// -- the geometry test pins them, it does not tune them.
+const LANDMARKS = {
+  chapel: { x: 1744, z: -425, ground: 19.75, R: 28, eye: 7, start: 225, sweep: 90 },
+  holz: { x: 1965, z: -323, ground: 20.53, R: 24, eye: 5, start: 60, sweep: 90 },
+  landi: { x: 1833, z: 628, ground: 21.36, R: 80, eye: 8, start: 300, sweep: 60 },
+  kamin: { x: 1065, z: 345, ground: 20.49, R: 135, eye: 15, start: 315, sweep: 60 },
+  wasser: { x: 1126, z: -94, ground: 20.81, R: 75, eye: 10, start: 90, sweep: 60 },
+  reform: { x: -1178, z: 796, ground: 15.47, R: 42, eye: 7, start: 135, sweep: 90 },
+  holzbruecke: { x: -1182.4, z: -83.4, ground: 3.27, R: 60, eye: 12.7, start: 105, sweep: 60 },
+};
+const LANDMARK_ORBITS = {
+  'landmarks-sisseln': ['chapel', 'holz'],
+  'landmarks-industrie': ['landi', 'kamin', 'wasser'],
+  'landmarks-stein': ['reform', 'holzbruecke'],   // the third Stein shot is the bridge flight, not an orbit
+};
+const angleFrom = (p, mark) => Math.atan2(p.z - mark.z, p.x - mark.x) * 180 / Math.PI;   // seen from the building, [-180, 180]
+
+test('attractTracks_LandmarkScenes_ShotsAreCameraOnlyAndSumToTheScene', () => {
+  const shotCounts = { 'landmarks-sisseln': 2, 'landmarks-industrie': 3, 'landmarks-stein': 3 };
+  for (const [id, count] of Object.entries(shotCounts)) {
+    const scene = ATTRACT_SCENES.find((s) => s.id === id);
+    assert.ok(scene, `no ${id} scene`);
+    const shots = TRACKS.scenes[id]?.shots;
+    assert.ok(shots, `no ${id} entry`);
+    assert.equal(shots.length, count, `${id}: one 4.5 s shot per landmark${id === 'landmarks-stein' ? ', plus the bridge flight' : ''}`);
+    for (const [i, shot] of shots.entries()) {
+      const seconds = id === 'landmarks-stein' && i === 2 ? 5.5 : 4.5;   // the third Stein shot flies through the bridge
+      assert.ok(!shot.vehicle, `${id} shot ${i + 1} drives no vehicle`);
+      const read = parseCamPath(shot.camera);
+      assert.ok(read.path, `${id} shot ${i + 1}: ${read.error}`);
+      assert.equal(read.path.region, 'hochrhein', `${id} shot ${i + 1}`);
+      assert.ok(!shot.camera.follow && !shot.camera.aim, `${id} shot ${i + 1}: the camera is its own path, no follow rule, no aim`);
+      assert.equal(shot.seconds, seconds, `${id} shot ${i + 1}: ${shot.seconds} s`);
+    }
+    assert.equal(shots.reduce((sum, s) => sum + s.seconds, 0), scene.seconds, `${id}: the shot seconds add up to the scene`);
+  }
+});
+
+test('attractTracks_LandmarkOrbits_SitOnTheirCircleAndLookAtTheBuilding', () => {
+  for (const [id, orbitIds] of Object.entries(LANDMARK_ORBITS)) {
+    for (const [i, key] of orbitIds.entries()) {
+      const mark = LANDMARKS[key];
+      const read = parseCamPath(TRACKS.scenes[id]?.shots[i]?.camera);
+      assert.ok(read.path, `${key}: ${read.error ?? 'no orbit shot'}`);
+      const points = read.path.points;
+      let previous = null;
+      for (const p of points) {
+        const d = Math.hypot(p.x - mark.x, p.z - mark.z);
+        assert.ok(Math.abs(d - mark.R) <= 0.5, `${key}: ${d.toFixed(2)} m from the building, not the ${mark.R} m orbit`);
+        const yawToMark = Math.atan2(mark.z - p.z, mark.x - p.x) * 180 / Math.PI;
+        assert.ok(Math.abs(shortTurn(p.yaw - yawToMark)) <= 1, `${key}: yaw ${p.yaw} does not look at the building (${yawToMark.toFixed(1)})`);
+        const eye = p.y - mark.ground;
+        assert.ok(eye >= 2 && eye <= 20, `${key}: ${eye.toFixed(1)} m over the ground is no eye height`);
+        const angle = angleFrom(p, mark);
+        if (previous !== null) assert.ok(Math.abs(shortTurn(angle - previous)) <= 31, `${key}: ${Math.abs(shortTurn(angle - previous)).toFixed(1)} deg between two waypoints is a jerk, not a glide`);
+        previous = angle;
+      }
+      const sweep = (angleFrom(points[points.length - 1], mark) - angleFrom(points[0], mark) + 360) % 360;
+      assert.ok(Math.abs(sweep - mark.sweep) <= 1, `${key}: the orbit sweeps ${sweep.toFixed(1)} degrees, not the ${mark.sweep} of the plan`);
+    }
+  }
+});
+
+// A17: the bridge's walkway centreline (world x, z), from the Stein end towards Säckingen
+const BRIDGE = [[-1079.9, -75], [-1111.5, -79.5], [-1135.8, -81.8], [-1161.9, -81.5], [-1220.4, -86.8], [-1284.7, -94.2]];
+const segmentDistance = (x, z, [a, b]) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - (a[0] + t * dx), z - (a[1] + t * dz));
+};
+
+test('attractTracks_LandmarkScenes_BridgeFlightStaysOnTheDeckCentreline', () => {
+  const shots = TRACKS.scenes['landmarks-stein']?.shots;
+  assert.ok(shots?.length >= 3, 'no Stein scene with a bridge flight as its third shot');
+  const read = parseCamPath(shots[2].camera);
+  assert.ok(read.path, read.error);
+  const points = read.path.points;
+  assert.equal(points.length, 5, 'five waypoints, 15 m apart');
+  let previousX = Infinity;
+  for (const [i, p] of points.entries()) {
+    let best = Infinity, seg = [BRIDGE[0], BRIDGE[1]];
+    for (let s = 0; s < BRIDGE.length - 1; s++) {
+      const d = segmentDistance(p.x, p.z, [BRIDGE[s], BRIDGE[s + 1]]);
+      if (d < best) { best = d; seg = [BRIDGE[s], BRIDGE[s + 1]]; }
+    }
+    assert.ok(best <= 1.5, `waypoint ${i + 1} stands ${best.toFixed(2)} m off the bridge centreline`);
+    assert.ok(p.y >= 4.8 && p.y <= 6.0, `waypoint ${i + 1}: y ${p.y} is not the eye over the deck`);
+    assert.ok(Math.abs(p.pitch) <= 3, `waypoint ${i + 1} looks ${p.pitch} degrees, not along the walkway`);
+    const heading = Math.atan2(seg[1][1] - seg[0][1], seg[1][0] - seg[0][0]) * 180 / Math.PI;
+    assert.ok(Math.abs(shortTurn(p.yaw - heading)) <= 8, `waypoint ${i + 1}: yaw ${p.yaw} against the walkway's ${heading.toFixed(1)}`);
+    assert.ok(p.x < previousX, `waypoint ${i + 1} does not fly on towards Säckingen`);
+    previousX = p.x;
+  }
+});
+
+// ---------- the landscape views: three vehicle-less drone shots (#2440) ----------
+
+const LANDSCAPE_VIEWS = () => TRACKS.scenes['landscape-views'];
+
+test('attractTracks_LandscapeViews_ThreeCameraOnlyShotsSummingToTheScene', () => {
+  const scene = ATTRACT_SCENES.find((s) => s.id === 'landscape-views');
+  const entry = LANDSCAPE_VIEWS();
+  assert.ok(entry, 'no landscape-views entry');
+  assert.equal(entry.vehicle, undefined, 'the landscape is the subject, no vehicle');
+  const shots = entry.shots;
+  assert.equal(shots.length, 3, 'the Jura ridge, the Sisslerfeld knoll and the meadow valley');
+  assert.deepEqual(shots.map((s) => s.seconds), [5, 5, 5]);
+  assert.equal(shots.reduce((sum, s) => sum + s.seconds, 0), scene.seconds, 'the shot seconds add up to the scene');
+  for (const [i, shot] of shots.entries()) {
+    assert.ok(!shot.vehicle, `shot ${i + 1} drives no vehicle`);
+    const read = parseCamPath(shot.camera);
+    assert.ok(read.path, `shot ${i + 1}: ${read.error}`);
+    assert.equal(read.path.region, 'hochrhein', `shot ${i + 1}`);
+    assert.ok(!shot.camera.follow && !shot.camera.aim, `shot ${i + 1}: the camera is its own path, no follow rule, no aim`);
+    const track = buildTrack(read.path);
+    assert.ok(Math.abs(track.duration - shot.seconds) <= 0.01, `shot ${i + 1}: ${track.duration} s, the shot lasts ${shot.seconds} s`);
+  }
+});
+
+test('attractTracks_LandscapeViews_EveryShotStaysHighAboveTheTerrain', () => {
+  // A11: the path y is absolute, so the clearance is guarded here against the terrain file (the browser test checks
+  // __mm.ground): every shot flies at least 25 m over the ground -- the lowest shot clears 39.8 m.
+  const { hdr, data } = decodeMmh2(readFileSync(new URL('../data/terrain_hochrhein.mmh', import.meta.url)));
+  const terrain = (x, z) => {   // bilinear on the row-major grid, as the game's realH (hochrhein-terrain.js)
+    const fx = (x - hdr.x0) / hdr.step, fz = (z - hdr.z0) / hdr.step;
+    const i = Math.max(0, Math.min(Math.floor(fx), hdr.w - 2)), j = Math.max(0, Math.min(Math.floor(fz), hdr.h - 2));
+    const tx = Math.min(Math.max(fx - i, 0), 1), tz = Math.min(Math.max(fz - j, 0), 1);
+    const a = data[j * hdr.w + i], b = data[j * hdr.w + i + 1], c = data[(j + 1) * hdr.w + i], d = data[(j + 1) * hdr.w + i + 1];
+    return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
+  };
+  const inside = (x, z) => x >= hdr.x0 && x <= hdr.x0 + (hdr.w - 1) * hdr.step && z >= hdr.z0 && z <= hdr.z0 + (hdr.h - 1) * hdr.step;
+  for (const [i, shot] of LANDSCAPE_VIEWS().shots.entries()) {
+    const track = buildTrack(parseCamPath(shot.camera).path);
+    for (let k = 0; k <= 20; k++) {
+      const t = track.duration * k / 20, at = sampleTrack(track, t);
+      assert.ok(inside(at.x, at.z), `shot ${i + 1} at ${t.toFixed(2)} s leaves the terrain grid`);
+      const over = at.y - terrain(at.x, at.z);
+      assert.ok(over >= 25, `shot ${i + 1} at ${t.toFixed(2)} s: ${over.toFixed(1)} m over the terrain, under the 25 m floor`);
+    }
+  }
+});
+
+test('attractTracks_LandscapeViews_EveryShotLooksDownAndMovesSlowly', () => {
+  for (const [i, shot] of LANDSCAPE_VIEWS().shots.entries()) {
+    const track = buildTrack(parseCamPath(shot.camera).path);
+    const a = sampleTrack(track, 0), b = sampleTrack(track, track.duration);
+    for (const p of [a, b]) {
+      const deg = p.pitch * 180 / Math.PI;
+      assert.ok(deg >= -20 && deg <= -5, `shot ${i + 1} looks ${deg.toFixed(1)} degrees, not 10-17 down`);
+    }
+    const drift = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / shot.seconds;
+    assert.ok(drift >= 3 && drift <= 15, `shot ${i + 1} drifts ${drift.toFixed(1)} m/s, not a slow drone`);
+  }
 });
 
 // ---------- the Boxer's nitro straight (#2319) ----------

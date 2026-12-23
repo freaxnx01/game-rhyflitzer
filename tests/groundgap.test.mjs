@@ -22,6 +22,15 @@ test('edgeGaps_straightRoad_findsBothEdgesWithTheirGap', () => {
   assert.equal(e.filter(p => p.z > 0).length, e.filter(p => p.z < 0).length);
 });
 
+test('edgeGaps_ribbonMeetsABridgeDeck_MeasuresAgainstTheDeckNotTheGroundUnderIt', () => {
+  // the ribbon ends at x = 5 where a deck at 1.98 carries on; the ground under the deck is 1.0
+  const h = { surf: (x, z) => (x <= 5 && Math.abs(z) <= 2 ? 2 : NaN), top: () => 2, ground: () => 1,
+    beside: (x, z, top) => (x > 5 && Math.abs(z) <= 2 ? 1.98 : 1) };
+  const end = edgeGaps(0, 0, 8, 1, h).filter(p => p.x === 5 && Math.abs(p.z) < 2);
+  assert.ok(end.length > 0);
+  assert.ok(end.every(p => Math.abs(p.gap - 0.02) < 1e-9));
+});
+
 test('edgeGaps_noRoad_isEmpty', () => {
   assert.deepEqual(edgeGaps(0, 0, 10, 1, { ...ROAD, surf: () => NaN }), []);
 });

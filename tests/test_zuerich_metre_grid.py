@@ -3,8 +3,7 @@ window's switch follows the key and vice versa without copying the panel, the ju
 and the grid changes the drawn pixels: more cyan (1 m) and amber (10 m) ones with it on. Runs on both backends.
 
 Slow (Playwright): run in the foreground. With PW_CDP_ENDPOINT set, tests/conftest.py makes `chromium.launch` connect
-to the GPU browser (#304); without it the WebGL2 page runs under local SwiftShader, which PW_ALLOW_SOFTWARE_GL=1
-allows knowingly, and the WebGPU page is skipped (poc_backends refuses a fallback adapter). The look gate -- three
+to the GPU browser (#304); without it a local SwiftShader launch is blocked, and the WebGPU page is skipped (poc_backends refuses a fallback adapter). The look gate -- three
 1920x1080 views judged by a person on the GPU browser -- is not this file's business.
 """
 import io

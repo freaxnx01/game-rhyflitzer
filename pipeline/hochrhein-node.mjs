@@ -30,9 +30,9 @@ async function nodeFetch(url) {
  * @param {number} [opts.fitN]  #2146: the terrain's fit lattice density, 4 (full) or 2 (light)
  * @param {boolean} [opts.baked]  #2239: decode the committed terrain bake for this fitN instead of a live build
  * @param {boolean} [opts.roads]  #2239: also build the road surfaces and seat the decks (hochrhein-roadbuild.js)
- * @param {function} [opts.heightsFor]  #2240 (A2): passed straight through to buildRoadSurfaces -- the pipeline
- *   bake's own second pass (bake_roads.mjs), rebuilding ROAD_SURF from the just-quantised ribbon heights so marks/
- *   discs are baked against what the browser will decode, not the live build's raw heights
+ * @param {function} [opts.heightsFor]  #2240 (A2): passed straight through to buildRoadSurfaces -- rebuilds the
+ *   browser's own combination of baked terrain and baked ribbons (a committed roads file's records through
+ *   ribbonHeightsFor), for tests; bake_roads.mjs itself builds live since #2246
  * @param {object} [opts.fine]  #2200: passed straight through to prepareTerrainInputs -- the fine bake's get/record hooks
  * @returns {Promise<object>} `{ HDATA, HW, HIDE, PREP, PATCHES, RB, ROAD_SURF }`
  */

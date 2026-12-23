@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gearAt, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, smoothVy, climbVoice, buildProp, applyProp, jetMix, buildJet, applyJet, checkSound, RPM_RATE, ROTOR, PROP, JET_SOUND, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
+import { gearAt, gearLabel, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, smoothVy, climbVoice, buildProp, applyProp, jetMix, buildJet, applyJet, checkSound, RPM_RATE, ROTOR, PROP, JET_SOUND, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
 
 // a copy of VEHICLES.compact.sound in index.html (#14); test_sound.py checks the game's own table passes checkSound
 const SOUND = () => ({
@@ -444,4 +444,16 @@ test('applyJet: the mix drives the whine, the roar and the rumble -- #1946', () 
 test('rotorMix: the plane plays no rotor thump, the heli still does -- #1678', () => {
   assert.equal(rotorMix(IN({ plane: true, fly: true, kmh: 100, load: 0.9 })).gain, 0);
   assert.ok(rotorMix(IN({ fly: true, kmh: 100 })).gain > 0);
+});
+
+// gear plate: N at a standstill, R while rolling backwards, otherwise the forward gear
+test('gearLabel_Standstill_ShowsN', () => {
+  assert.equal(gearLabel(1, 0.2, [0, 55, 95, 140, 200, 999]), 'N');
+});
+test('gearLabel_RollingBackwards_ShowsR', () => {
+  assert.equal(gearLabel(12, -3.3, [0, 55, 95, 140, 200, 999]), 'R');
+});
+test('gearLabel_Forward_ShowsGearNumber', () => {
+  assert.equal(gearLabel(12, 3.3, [0, 55, 95, 140, 200, 999]), '1');
+  assert.equal(gearLabel(250, 69, [0, 55, 95, 140, 200, 999]), '5');
 });

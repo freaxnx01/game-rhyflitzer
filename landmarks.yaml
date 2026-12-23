@@ -70,3 +70,135 @@ landmarks:
       roof_max: 315.5
       tolerance_m: 1.0
     mode: block
+
+  # Gemeindehaus, Schulhausstrasse 7: Punkt = Mittelpunkt des OSM-Grundrisses way 171822808 (2026-12-22)
+  # replaces OSM ways: 171822808
+  - id: gemeindehaus-sisseln
+    name: Gemeindehaus Sisseln
+    wall: "#d8d6d2"
+    roof: "#847668"
+    facade:             # #2558: Gemeindehaus photo (sisseln.ch, reference only) + SWISSIMAGE; 3 storeys (OSM building:levels), roller shutters
+      style: plaster
+      floors: 3
+      floorH: 3.1
+      size: [1.1, 1.55, 0.85]
+      frame: "#7a756f"
+      shutters: 0.45
+      walls:
+        s: {bay: 2.5}
+        s0: {door: {u: 0.84, w: 3.0, h: 2.6, sign: GEMEINDEHAUS}}   # glass entrance at the east end of the west block, facing the paved court
+        n: {bay: 2.5}
+        e: {bay: 3.0}
+        w: {bay: 3.0}
+    select:
+      point: [2641488.89, 1267212.26]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 586433, measuredHeight 10.72 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 314.11
+      tolerance_m: 1.0
+    mode: block
+
+  # Schulhaus: Punkt = Mittelpunkt des OSM-Grundrisses way 171822721 (2026-12-22)
+  # replaces OSM ways: 171822721, 199616274
+  - id: schulhaus-sisseln
+    name: Schulhaus Sisseln
+    wall: "#eeeeec"
+    roof: "#7f6b60"
+    facade:             # #2558: drone photo + SWISSIMAGE; 3 storeys under the saw-tooth dormers (the dormers are in the model), long wall to the Pausenplatz = east
+      style: plaster
+      floors: 3
+      floorH: 3.4
+      size: [2.0, 1.7, 0.9]
+      panes: 4
+      frame: "#d9d9d6"
+      walls:
+        e: {bay: 3.3, peaks: {size: [1.0, 1.2]}, door: {u: 0.1, w: 2.2, h: 2.5}}   # peaks: a window in each dormer gable
+        w: {bay: 3.3, peaks: {size: [1.0, 1.2]}}
+        n: {bay: 3.5, floors: 2}
+        s: {bay: 3.5, floors: 2}
+    select:
+      point: [2641423.04, 1267196.24]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 586434, measuredHeight 13.18 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 316.22
+      tolerance_m: 1.0
+    mode: block
+
+  # neues Schulhaus: Punkt = Mittelpunkt des OSM-Grundrisses way 282842878 (2026-12-22)
+  # replaces OSM ways: 282842878
+  - id: neues-schulhaus-sisseln
+    name: Neues Schulhaus Sisseln
+    wall: "#aaa392"
+    roof: "#826859"
+    facade:             # #2558: Primarschule photo + drone photo; timber battens, big square windows in deep dark-grey frames
+      style: battens
+      floors: 2
+      floorH: 3.4
+      size: [2.0, 1.9, 0.7]
+      frame: "#4a4d50"
+      depth: 0.4
+      walls:
+        s: {bay: 3.4, rows: [[0.7, 1.9], [4.1, 1.9]]}
+        s0: {door: {u: 0.94, w: 2.6, h: 3.0}}   # the glazed entrance at the east end of the long south wall
+        n: {bay: 3.4, rows: [[0.7, 1.9], [4.1, 1.9]]}
+        e: {bay: 4.5, size: [2.6, 2.6, 0.5], depth: 0.5, rows: [[0.5, 2.6], [3.7, 2.6]]}
+        w: {bay: 6.0, rows: [[0.7, 1.9], [4.1, 1.9]]}
+    select:
+      point: [2641429.09, 1267161.53]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 263014132, measuredHeight 8.88 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 313.49
+      tolerance_m: 1.0
+    mode: block
+
+  # Mehrzweckhalle (Turnhalle): Punkt = Mittelpunkt des OSM-Grundrisses way 171822870 (2026-12-22)
+  # replaces OSM ways: 171822870
+  - id: turnhalle-sisseln
+    name: Turnhalle Sisseln
+    wall: "#e3d5b7"
+    roof: "#98a0aa"
+    facade:             # #2558: drone photo + SWISSIMAGE; low west block with ordinary windows and the entrance, a ribbon of high hall windows
+      style: plaster
+      floors: 1
+      floorH: 3.2
+      size: [1.5, 1.7, 0.9]
+      frame: "#8c8f93"
+      walls:
+        w: {bay: 3.8}
+        w1: {door: {u: 0.8, w: 2.2, h: 2.4}}
+        e: {bay: 5.0, size: [3.2, 1.3, 0], rows: [[5.2, 1.3]]}
+        s: {bay: 4.0, size: [1.5, 1.7, 0], rows: [[3.4, 1.7]]}
+        n: {bay: 4.0, size: [1.5, 1.7, 0], rows: [[3.4, 1.7]]}
+    select:
+      point: [2641468.76, 1267181.01]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 263012647, measuredHeight 9.39 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 313.65
+      tolerance_m: 1.0
+    mode: block
+
+  # neuer Kindergarten: Punkt = Mittelpunkt des OSM-Grundrisses way 282842923 (2026-12-22)
+  # replaces OSM ways: 282842923
+  - id: kindergarten-sisseln
+    name: Kindergarten Sisseln
+    wall: "#9c9a95"
+    roof: "#908270"
+    facade:             # #2558: Kindergarten photo; weathered grey battens, one framed window and the orange entrance niche on the west side
+      style: battens
+      slat: open
+      floors: 1
+      floorH: 3.2
+      size: [1.3, 1.3, 0.9]
+      frame: "#6a6d70"
+      depth: 0.1
+      walls:
+        w: {bay: 8.0}
+        w0: {door: {u: 0.5, w: 2.6, h: 2.3, colour: "#c0662a"}}
+        e: {bay: 5.0, size: [4.0, 1.0, 1.0]}
+    select:
+      point: [2641496.39, 1267150.02]
+    expect:             # Werte aus --inspect (2026-12-22): EGID 263014131, measuredHeight 5.64 m
+      typ: "Gebäude Einzelhaus"
+      roof_max: 309.89
+      tolerance_m: 1.0
+    mode: block

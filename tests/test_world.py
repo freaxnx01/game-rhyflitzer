@@ -74,7 +74,7 @@ def boot(p, server, host, wid=None, extra="", size=(480, 270)):
 def open_worlds(page, files=False):
     """#346: the region rows, the gallery and the file controls moved into the Worlds dialog. Under 600 px the FILES
     <details> opens collapsed by design, so a test that needs the file controls asks for them."""
-    page.click("#worldbtn")
+    page.locator("#editionbtn").dispatch_event("click")   # #2492: at 480x270 the sticky bar covers the plate; the click itself is what is under test
     page.wait_for_function("() => !document.querySelector('#worlds').hidden", timeout=T)
     if files:
         page.evaluate("() => { document.getElementById('wpfiles').open = true; }")
@@ -160,7 +160,7 @@ def test_expired_link_offers_build_again(server, world_host):
         assert page.get_attribute("#buildagain", "href").endswith("editor.html?bbox=" + ",".join(map(str, LV95)))
         assert "expired" in page.text_content("#worldgonetitle")
         assert page.evaluate(MODES_DISABLED) == [True, True, True, True]     # #346: the error state has no world to drive
-        assert page.evaluate("() => document.activeElement.id") == "worldbtn"
+        assert page.evaluate("() => document.activeElement.id") == "editionbtn"
         page.click("#drivehere")
         assert not page.is_visible("#worldgone") and "world=" not in page.url
         assert page.evaluate(MODES_DISABLED) == [False, False, False, False]  # DRIVE HERE brings the mode buttons back…
@@ -261,7 +261,7 @@ def test_world_name_is_text(server, world_host):
         page.keyboard.press("Escape")
         page.evaluate("() => document.getElementById('startbtn').click()")
         page.keyboard.press("KeyJ")
-        assert page.locator("#overlay img, #worlds img, #jumplist img, #jumpchips img, #toast img").count() == 0
+        assert page.locator("#overlay img:not(#attractstills img), #worlds img, #jumplist img, #jumpchips img, #toast img").count() == 0
         assert page.evaluate("() => window.__xss") is None
         b.close()
 

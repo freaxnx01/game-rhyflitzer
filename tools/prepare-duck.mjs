@@ -27,8 +27,11 @@ import { dedup, prune, weld, simplifyPrimitive, transformMesh, joinPrimitives, c
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 
 const WHEELBASE_M = 2.40;   // the 2CV's 2400 mm
-const TARGET_TRIS = { min: 26000, max: 32000, aim: 30000 }, MAX_TRIES = 6;   // under the 40k budget: the many small parts make a big file per triangle
+const TARGET_TRIS = { min: 34000, max: 37000, aim: 35500 }, MAX_TRIES = 6;   // under the 40k budget: the many small parts make a big file per triangle
 const WHEEL_KEEP = 2.2;     // a wheel keeps this many times the body's share of its triangles, so it stays round
+// #2362: the painted panels are single faces with open edges. At an error of 1 % of the car the simplifier deletes whole corners of them
+// (the holes behind the rear fenders, the spike at the tail), so paint gets a ten times tighter error and keeps its edges
+const PAINT_ERROR = 0.001, OTHER_ERROR = 0.01;
 const CREASE = Math.cos(40 * Math.PI / 180);   // faces meeting at a sharper angle keep a hard edge
 // the double chevron behind the grille: geometry, and the only part with this material (see assets/src/citroen_2cv.LICENSE.md)
 const BADGE_MATERIAL = 'material';
@@ -213,7 +216,10 @@ async function simplifyTo(d) {
     const attempt = cloneDocument(d);
     for (const m of attempt.getRoot().listMeshes()) {
       const r = Math.min(1, m.getName() === 'body' ? ratio : ratio * WHEEL_KEEP);
-      for (const p of m.listPrimitives()) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: r, error: 0.01, lockBorder: false });
+      for (const p of m.listPrimitives()) {
+        const paint = p.getMaterial().getExtras().paint === true;
+        simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: r, error: paint ? PAINT_ERROR : OTHER_ERROR, lockBorder: paint });
+      }
     }
     const tris = docTris(attempt);
     console.log(`simplify try ${tries}: ratio ${ratio.toFixed(4)} -> ${tris} triangles`);
