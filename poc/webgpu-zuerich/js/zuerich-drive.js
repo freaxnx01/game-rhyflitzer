@@ -14,12 +14,14 @@ export const MAX_DT = 0.05;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const has = (down, ...codes) => codes.some(c => down.has(c));
 
-export function driveInput(down) {
+// #2217: `touch` is the touch controls' state ({ x stick, g ▲ gas, b ▼ brake }, a missing field counts as 0), as heli.js
+// mixes it into the keys. Gas and brake stay 0 or 1; the stick adds to the key steering, clamped to [-1, 1].
+export function driveInput(down, touch = {}) {
   const nitro = down.has('KeyN') ? 1 : 0;
   return {
-    gas: has(down, 'KeyW', 'ArrowUp', 'Space', 'KeyN') ? 1 : 0,
-    brake: has(down, 'KeyS', 'ArrowDown') ? 1 : 0,
-    steer: (has(down, 'KeyD', 'ArrowRight') ? 1 : 0) - (has(down, 'KeyA', 'ArrowLeft') ? 1 : 0),
+    gas: has(down, 'KeyW', 'ArrowUp', 'Space', 'KeyN') || touch.g ? 1 : 0,
+    brake: has(down, 'KeyS', 'ArrowDown') || touch.b ? 1 : 0,
+    steer: clamp((has(down, 'KeyD', 'ArrowRight') ? 1 : 0) - (has(down, 'KeyA', 'ArrowLeft') ? 1 : 0) + (touch.x || 0), -1, 1),
     hb: has(down, 'ControlLeft', 'ControlRight') ? 1 : 0,
     nitro,
   };

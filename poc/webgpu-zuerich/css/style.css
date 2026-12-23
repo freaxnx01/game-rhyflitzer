@@ -356,3 +356,51 @@ body.clean-view .rec { opacity: 0; }
 #jump-list.numbers li.middle { grid-column: 1 / -1; text-align: left; }
 .jump-foot { font-size: 12px; color: #93a0b2; font-weight: 600; }
 body:has(#jump:not([hidden])) #poc-hint { display: none; }
+
+/* #2217: touch driving, after the game's #touch: stick bottom left, brake and gas bottom right, reset above gas. The controls
+   stand 48 px above the edge so the credit line stays readable; the minimap, speed and hint bar make room for them. */
+#touch { display: none; }
+@media (pointer: coarse) {
+  #canvas-container { touch-action: none; }
+  #touch {
+    --low: calc(48px + env(safe-area-inset-bottom, 0px));
+    --left: calc(16px + env(safe-area-inset-left, 0px));
+    --right: calc(16px + env(safe-area-inset-right, 0px));
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    display: block;
+    pointer-events: none;
+  }
+  body.clean-view #touch { display: none; }
+  #tStick, #touch button {
+    position: absolute;
+    bottom: var(--low);
+    padding: 0;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    background: rgba(10, 14, 22, 0.3);
+    color: var(--ink);
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #tStick { left: var(--left); width: 104px; height: 104px; }
+  #tStick i { position: absolute; left: 28px; top: 28px; width: 44px; height: 44px; border-radius: 50%; background: var(--ink); opacity: 0.7; pointer-events: none; }
+  #touch button { width: 64px; height: 64px; font: 800 28px/1 system-ui, sans-serif; }
+  #touch #tG { right: var(--right); }
+  #touch #tB { right: calc(var(--right) + 72px); }
+  #touch #tR { right: calc(var(--right) + 10px); bottom: calc(var(--low) + 72px); width: 44px; height: 44px; font-size: 22px; }
+  .hud-bottom-center { display: none; }
+  .hud-bottom-left { top: 96px; bottom: auto; }
+  .hud-bottom-right { right: auto; left: calc(50% - 16px); bottom: 48px; transform: translateX(-50%); }
+  .cluster { align-items: center; padding: 4px 8px; white-space: nowrap; }
+  #credit { left: 0; right: 0; transform: none; }
+  .debug, .patrol { max-height: calc(100vh - 236px); overflow-y: auto; }
+}
+/* the minimap is 200 px (MINI_CSS in zuerich-map.js): no room above the stick on a phone in landscape */
+@media (pointer: coarse) and (max-height: 500px) {
+  .hud-bottom-left { display: none; }
+}

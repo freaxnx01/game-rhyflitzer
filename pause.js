@@ -2,14 +2,14 @@
 import { isDebugKey } from './debug.js';
 
 // the menu's buttons, in focus order (ids in index.html)
-export const PAUSE_BUTTONS = ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausestudio', 'pauserestart', 'pausemenu'];
+export const PAUSE_BUTTONS = ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausepedia', 'pausestudio', 'pauserestart', 'pausemenu'];
 // the „Abandon this run?" question's buttons, Cancel first (it gets the focus)
 export const ABANDON_BUTTONS = ['abandoncancel', 'abandonok'];
 
 // #534: the tutorial has no race to restart and leaves through "End tutorial" instead of Main menu
-const TUTORIAL_PAUSE = ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausetutorial'];
+const TUTORIAL_PAUSE = ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausepedia', 'pausetutorial'];
 // #582: the future tour, likewise -- "End tour" takes the place of Main menu and puts the world back to today
-const TOUR_PAUSE = ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausetour'];
+const TOUR_PAUSE = ['pauseresume', 'pausevehicle', 'pausestyle', 'pausetimetable', 'pauseabout', 'pausesettings', 'pausepedia', 'pausetour'];
 
 // #551: cruise has no race to restart, so its menu drops "Restart race"
 export function pauseButtonsFor(mode) {

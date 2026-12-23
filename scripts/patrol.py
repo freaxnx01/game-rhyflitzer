@@ -4,8 +4,8 @@ build a video and 4x4 contact sheets, and write review.md for the /patrol review
 
     python scripts/patrol.py --route sisseln-eiken --out /tmp/patrol-xyz
 
-PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser. A software renderer (the local SwiftShader fallback, llvmpipe) is
-refused at once (#1708). ffmpeg must be on the PATH. No tokens, no CI.
+PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser. Without it the script exits (#2381); a software
+renderer is refused at once (#1708). ffmpeg must be on the PATH. No tokens, no CI.
 """
 from __future__ import annotations
 
@@ -196,15 +196,13 @@ def run(args, route: dict) -> int:
     import shots
     from playwright.sync_api import sync_playwright
 
-    endpoint, warning = gpu_browser.resolve_endpoint(os.environ)
-    if warning:
-        print(warning, file=sys.stderr)
+    endpoint = gpu_browser.require_endpoint(os.environ)
     httpd, base_url = shots.serve(endpoint)
     width, height = args.size
     errors: list[str] = []
     try:
         with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(endpoint) if endpoint else p.chromium.launch(args=shots.ARGS)
+            browser = gpu_browser.connect(p.chromium, endpoint, os.environ)
             try:
                 context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1, locale="en-US")
                 hermetic_api.route_gallery(context)

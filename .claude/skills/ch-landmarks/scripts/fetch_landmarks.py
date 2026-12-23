@@ -56,6 +56,34 @@ UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
 TO_WGS84 = Transformer.from_crs("EPSG:2056", "EPSG:4326", always_xy=True)
 
 
+def colors_of(lm: dict) -> dict:
+    """#2508: optional wall/roof colours of a landmark as '#rrggbb' (lower case); anything else is an error."""
+    out = {}
+    for key in ("wall", "roof"):
+        if key not in lm:
+            continue
+        v = str(lm[key]).strip().lower()
+        if not re.fullmatch(r"#[0-9a-f]{6}", v):
+            die(f"{lm['id']}: {key} '{lm[key]}' ist keine Farbe #rrggbb.")
+        out[key] = v
+    return out
+
+
+def facade_of(lm: dict) -> dict:
+    """#2558: the optional `facade:` block (windows, doors, cladding) is carried into index.json as it stands; only its shape is checked."""
+    if "facade" not in lm:
+        return {}
+    fac = lm["facade"]
+    if not isinstance(fac, dict):
+        die(f"{lm['id']}: facade muss ein Block sein.")
+    if fac.get("style", "plaster") not in ("plaster", "battens"):
+        die(f"{lm['id']}: facade.style '{fac.get('style')}' ist weder plaster noch battens.")
+    bad = set(fac.get("walls") or {}) - {f"{side}{n}" for side in "nesw" for n in ("", *map(str, range(10)))}
+    if bad:
+        die(f"{lm['id']}: facade.walls kennt nur n/e/s/w (optional mit Nummer), nicht {sorted(bad)}.")
+    return {"facade": fac}
+
+
 def die(msg: str) -> None:
     print(f"FEHLER: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -471,6 +499,8 @@ def main() -> None:
                 "file": out.relative_to(args.out).as_posix(),
                 "bounds": {"min": info["min"], "max": info["max"]},
                 "attribution": "© swisstopo",
+                **colors_of(lm),
+                **facade_of(lm),
             }
         lock[lm["id"]] = {
             "mode": mode,

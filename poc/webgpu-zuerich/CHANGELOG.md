@@ -11,10 +11,19 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Added
+
+- `2026-12-23 06:01` Zürich fährt jetzt per **Touch**: auf Tablet und Handy lenkt der **Joystick** links, rechts sind Gas ▲ und Bremse ▼, und ↺ stellt das Auto zurück auf die Strasse.
+  - en: Zürich can now be driven by **touch**: on tablets and phones the **joystick** on the left steers, gas ▲ and brake ▼ are on the right, and ↺ puts the car back on the road.
+
 ### Fixed
 
 - `2026-12-22 20:46` Die **Tunnelmünder des Schienenverkehrs** sind wieder offen: Die **Böschung** an der Abschlusswand hob den Boden durch die Interpolation der 4-m-Zellen auch **vor** der Mundlinie, bis zu 5 m hoch, und begrub die **Gleise** — beim **Riesbachtunnel** endete das Gleis rund 5 m zu früh. Die Punkte am Mund fallen für Eisenbahnmünder weg, das Gleis läuft wieder in den Tunnel.
   - en: The **rail tunnel mouths** are open again: the **bank** at the closing wall lifted the ground through the interpolation of the 4 m cells **in front of** the mouth line too, up to 5 m high, and buried the **tracks** — at the **Riesbachtunnel** the track ended about 5 m early. The points at the mouth are dropped for rail portals, and the track runs into the tunnel again.
+- `2026-12-23 09:31` Die **Gleise** liegen jetzt frei: an **Tunnelportalen** und an Hängen deckt das Gelände Schwellen und Schienen nicht mehr zu. Die **Patrouille** meldet Stellen, an denen der Boden noch über dem Gleis steht.
+  - en: The **rail tracks** now lie clear: at **tunnel portals** and on hillsides the ground no longer covers sleepers and rails. The **patrol** reports places where the ground still stands over a track.
+- `2026-12-23 07:45` An den **Einschnitten** liegt der Boden sauber an: in den Kurven schliessen **Mauer** und Belag lückenlos aneinander, und am Strassenrand gegenüber der Mauer stehen keine steilen **Splitter** mehr, auch nicht an der Milchbuck-Rampe.
+  - en: The ground at the **cuttings** now fits cleanly: in bends the **wall** and the paving join without gaps, and no steep **shards** stand at the road edge opposite the wall any more, the Milchbuck ramp included.
 - `2026-12-22 12:41` Die **Einschnitte** enden überall sanft im Boden statt mit einer Stufe: die Bank hinter der Mauer hebt sich an jedem freien Ende über 12 m aus dem Boden, auch auf kurzen Stücken, die über ihre halbe Länge ansteigen. Enden an **Tunnel**, Haus oder Seitenstrasse bleiben wie sie waren, und die **Patrouille** meldet eine Stufe steiler als 1:1.
   - en: The **cuttings** everywhere now end fading into the ground instead of with a step: the bench behind the wall rises over 12 m at every free end, on short pieces too, which fade over half their length. Ends against a **tunnel**, a house or a side street stay as they were, and the **patrol** reports a step steeper than 1:1.
 - `2026-12-21 17:54` Die **Fussgängerstreifen** sind im **Sonnenlicht** jetzt kräftig gelb statt blass buttergelb, und im Schatten bleiben sie gelb statt grünlich.

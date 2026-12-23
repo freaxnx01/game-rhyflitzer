@@ -571,8 +571,9 @@ def test_eiffel_model_loads_lazily_and_matches_the_feet(server):
         h = page.evaluate("() => window.__mm.hideout()")
         e0 = page.evaluate("() => window.__mm.eiffel()")
         assert e0 is None and room_glbs(requests) == []        # #277: no room, no tower, before the first ride (surface landmarks excluded by room_glbs, #906)
-        page.evaluate(f"() => window.__mm.sim({MOUTH_ROAD[0]}, {MOUTH_ROAD[1]}, {HEADING}, 0, 0.1, [])")
-        page.wait_for_function("() => performance.getEntriesByType('resource').some(r => r.name.endsWith('eiffel_tower.glb'))", timeout=60000)
+        # #2344: not performance.getEntriesByType('resource') -- the browser keeps 250 entries and the boot alone loads more
+        with page.expect_request(lambda r: r.url.endswith("/eiffel_tower.glb"), timeout=60000):
+            page.evaluate(f"() => window.__mm.sim({MOUTH_ROAD[0]}, {MOUTH_ROAD[1]}, {HEADING}, 0, 0.1, [])")
         ride(page, h, "ring"); into_room(page, 0, "eiffel")
         page.wait_for_function("() => window.__mm.eiffel().loaded === true", timeout=120000)
         e = page.evaluate("() => window.__mm.eiffel()")

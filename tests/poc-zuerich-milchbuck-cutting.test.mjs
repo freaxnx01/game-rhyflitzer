@@ -13,6 +13,7 @@ import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 import { tileHeightAt } from '../poc/webgpu-zuerich/js/zuerich-portal-heights.js';
+import { cutOf } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
@@ -233,16 +234,7 @@ test('test_hillPortalWings_copingFollowsTheGradedGround', () => {
 // held 28 steps up to 1.07 m and 10 triangles up to 1.13 m per m, B 11 steps up to 1.34 m and 212 triangles steeper than 1:1,
 // 203 of them slivers under 0.5 m², up to 13.69 m per m.
 const cuttingIndex = createCuttingIndex(JSON.parse(readFileSync(new URL('cuttings.json', DATA), 'utf8')).cuttings);
-const pageCut = {
-  shapesAt(x, z) {
-    const tubes = tunnelIndex.shapesAt(x, z);
-    const walls = cuttingIndex.shapesAt(x, z);
-    if (walls.length === 0) return tubes;
-    if (tubes.length === 0) return walls;
-    return [...tubes, ...walls];
-  },
-  liftAt: cuttingIndex.liftAt
-};
+const pageCut = cutOf({ tunnels: tunnelIndex, cuttings: cuttingIndex });
 const pageSurfaces = new Map();
 
 function pageSurfaceOf(x, z) {
@@ -341,28 +333,14 @@ const NEEDLE_AREA = 1e-4;   // m2 in plan
 const planAreaOf = ([a, b, c]) => Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / 2;
 const centroidOf = (triangle) => [0, 2].map((axis) => (triangle[0][axis] + triangle[1][axis] + triangle[2][axis]) / 3);
 
-// Known residue of region B (#2391): the small pieces (up to SEAM_AREA m2 in plan, up to SEAM_SLOPE m/m) at the seam where #1989's
-// flat lift behind the Wasserwerkstrasse retaining wall meets the graded ground, within SEAM_REACH m of the three places the
-// residue was measured. They sit behind the wall mesh; removing them means changing the wall approach.
-const SEAM_AT = [[-440, -1452], [-448, -1466], [-438, -1453]];
-const SEAM_REACH = 12;
-const SEAM_AREA = 0.15;
-const SEAM_SLOPE = 1.2;
-
-const isSeamPiece = (triangle) => {
-  const [x, z] = centroidOf(triangle);
-  return planAreaOf(triangle) <= SEAM_AREA && slopeOf(triangle) <= SEAM_SLOPE &&
-    SEAM_AT.some(([sx, sz]) => Math.hypot(x - sx, z - sz) <= SEAM_REACH);
-};
-
 // The triangles steeper than MAX_SLOPE inside a region, and the steepest of them all -- whatever the area (a sliver takes the
-// plane of the triangle it was cut from, #2073), except clip needles (NEEDLE_AREA) and, when `exceptSeam`, the known seam pieces.
-function steepestTriangleInRegion(region, { exceptSeam = false } = {}) {
+// plane of the triangle it was cut from, #2073), except clip needles (NEEDLE_AREA).
+function steepestTriangleInRegion(region) {
   let steepest = 0;
   let count = 0;
   let at = null;
   for (const triangle of trianglesInRegion(region)) {
-    if (planAreaOf(triangle) < NEEDLE_AREA || (exceptSeam && isSeamPiece(triangle))) continue;
+    if (planAreaOf(triangle) < NEEDLE_AREA) continue;
     const slope = slopeOf(triangle);
     if (slope > steepest) {
       steepest = slope;
@@ -404,16 +382,14 @@ test('test_milchbuckRamp_betweenPortals37And44_noStepOverLimit', () => {
 
 /**
  * #2123 region B, the shards of the ramp: no drawn triangle between the two portals steeper than 1:1, whatever its area, except
- * clip needles (NEEDLE_AREA) and the known seam pieces behind the Wasserwerkstrasse wall, which #2391 carries.
+ * clip needles (NEEDLE_AREA). #2391: with the corridor's one mitred outline and the lift read per side of it, the seam pieces at
+ * the Wasserwerkstrasse retaining wall are gone as well, so this holds over the whole ramp box.
  */
 test('test_milchbuckRamp_betweenPortals37And44_noShards', () => {
-  const { count, steepest, at } = steepestTriangleInRegion(RAMP, { exceptSeam: true });
+  const { count, steepest, at } = steepestTriangleInRegion(RAMP);
   assert.ok(steepest <= MAX_SLOPE,
     `${count} triangles steeper than ${MAX_SLOPE}:1 between portals 37 and 44, the steepest ${steepest.toFixed(2)} m per m at (${at[0].toFixed(1)}, ${at[1].toFixed(1)})`);
 });
-
-// Known: the seam pieces behind the Wasserwerkstrasse retaining wall (#2391) stay steeper than 1:1 until the wall approach changes.
-test.todo('test_milchbuckRamp_seamBehindWasserwerkstrasseWall_noShards (#2391)');
 
 // The convex hull of plan points (Andrew's monotone chain).
 function convexHull(points) {

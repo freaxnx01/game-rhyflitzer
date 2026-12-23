@@ -58,7 +58,7 @@ def wait_for_the_start_car(page):
 
 
 def open_carsel(page):
-    page.click("#carbtn")
+    page.evaluate("() => window.__mm.openCarSel()")
     page.wait_for_function("() => !document.querySelector('#carsel').hidden && window.__mm.carsel().open", timeout=T)
 
 
@@ -83,10 +83,10 @@ def lit_counts(page):
 def test_choose_car_opens_the_screen_with_the_hatchback(server):
     with sync_playwright() as p:
         b, page, errors = open_page(p, server, query="?mode=trial")   # #551: cruise is the default now; this test stays a trial's
-        assert page.evaluate("() => [...document.querySelector('#overlay .bar .row').children].map(b => b.id)") == ["cruisebtn", "startbtn", "blitzbtn", "huntbtn", "viewbtn", "tutorialbtn", "timegroup", "deliverybtn", "carbtn", "mpbtn"]   # #107 Delivery; #1969 the Zeitreise group holds 1952 and the future tour
-        assert page.evaluate("() => [...document.querySelector('#overlay .row.secondary').children].map(b => b.id).slice(0, 3)") == ["worldbtn", "ytbtn", "stylebtn2"]   # the YouTube link (fc446778) sits between World and Style
+        assert page.evaluate("() => [...document.querySelectorAll('#overlay .tiles > button')].map(b => b.id)") == ["cruisebtn", "challengesbtn", "timebtn", "mpbtn"]   # #2492: four tiles; Choose car left the start screen for the pause menu
+        assert page.evaluate("() => [...document.querySelectorAll('#overlay .links > button')].map(b => b.id)") == ["tutorialbtn", "aboutbtn", "settingsbtn"]
+        wait_for_the_start_car(page)   # #2492: opened through the hook, so wait for the start car first -- csrace is disabled, and cannot take the focus, until it is ready
         open_carsel(page)
-        wait_for_the_start_car(page)
         wait_frames(page)
         got = carsel(page)
         shown = page.evaluate("""() => ({
@@ -152,7 +152,7 @@ def test_turntable_spins_and_esc_goes_back(server):
     assert a1 != a0 and a2 != a1 and a4 == a3, (a0, a1, a2, a3, a4)
     assert visible_on_stage is True
     assert view_inside == view_before == no_game_key            # C is ignored while choosing
-    assert after == {"focus": "carbtn", "view": view_before, "carVisible": False, "open": False}
+    assert after == {"focus": "cruisebtn", "view": view_before, "carVisible": False, "open": False}
     assert errors == []
 
 
@@ -279,10 +279,10 @@ def test_language_toggle_rerenders_the_open_screen(server):
         got = page.evaluate("""() => ({ title: document.querySelector('#carseltitle').textContent, name: document.querySelector('#csname').textContent,
             cls: document.querySelector('#csclass').textContent, paint: document.querySelector('#cspaintname').textContent,
             garage: document.querySelector('#csgaragelabel').textContent, race: document.querySelector('#csrace').textContent,
-            prev: document.querySelector('#csprev').getAttribute('aria-label'), carbtn: document.querySelector('#carbtn').textContent })""")
+            prev: document.querySelector('#csprev').getAttribute('aria-label') })""")
         b.close()
     assert got == {"title": "Auto wählen", "name": "Hatchback", "cls": "Kompaktklasse · Klasse A", "paint": "Schweizer Rot",
-                   "garage": "Garage · 28 Fahrzeuge", "race": "Los! ›", "prev": "Vorheriges Fahrzeug", "carbtn": "Auto wählen"}
+                   "garage": "Garage · 28 Fahrzeuge", "race": "Los! ›", "prev": "Vorheriges Fahrzeug"}
     assert errors == []
 
 

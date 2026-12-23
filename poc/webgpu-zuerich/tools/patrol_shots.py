@@ -103,7 +103,7 @@ def open_page(browser, url, args):
 
 def open_browser(p, endpoint):
     if endpoint:
-        return p.chromium.connect_over_cdp(endpoint, timeout=gpu_browser.CONNECT_TIMEOUT_MS)
+        return gpu_browser.connect(p.chromium, endpoint, os.environ)   # #2458: leased, with the tests' fallbacks
     raise Refused("PW_CDP_ENDPOINT is not set or not reachable: a local SwiftShader Chromium is never started")
 
 

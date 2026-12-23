@@ -38,24 +38,33 @@ toast with `say(x) || toast(tr(oldKey))` where one existed before.
 
 ## GPU browser (#304)
 
-An always-on Chromium on a real GPU (AMD Vega 11, an LXC on cirrus-pve) that the Python tests and
-`scripts/shots.py`, `scripts/patrol.py`, `scripts/campath_video.py` connect to over CDP. Without it, agent-dev
-and GitHub-hosted runners render WebGL in software (SwiftShader), about 10× slower
-(`test_hideout.py -k "lift or room"`: 949 s vs 88 s).
+An always-on Chromium on a real GPU (AMD Vega 11, an LXC on cirrus-pve) that the Python tests and every
+script in `scripts/` that needs Chromium connect to over CDP. Software rendering (SwiftShader) is about
+10× slower (`test_hideout.py -k "lift or room"`: 949 s vs 88 s).
 
-- Opt-in: `PW_CDP_ENDPOINT=http://<gpu-browser>:9223` (direnv on the local machines). The address and the runbook
+- Required for browser tests and scripts: `PW_CDP_ENDPOINT=http://<gpu-browser>:9223` (direnv on the local machines). The address and the runbook
   are in the homelab vault (`Services/gpu-browser`); the relay only accepts agent-dev. Test servers then listen on
   the LAN, never on 127.0.0.1 (#879).
 - Health check: `python3 scripts/gpu_browser_check.py` (exit 0 gpu, 1 software, 2 unreachable, 3 off; `--json` for
   scripts). Run it before a long visual run; `software` means the host lost its GPU and the run is slow again even
   though everything connects.
-- Fallback: unset or unreachable → a warning and the local browser; nothing to do. (With `PW_CDP_FALLBACKS` set the
-  run fails instead: see "CI runners (#1566)".)
+- Unset or unreachable: browser tests fail and scripts exit with an error, nothing starts a local browser (see "No SwiftShader").
 - `PW_CDP_RESTART` (#746): a shell command the hook runs to restart a hung browser before connecting again; CI sets
   it, the homelab browser's systemd restarts itself.
 - Run heavy local browser runs under a memory cap (`systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 …`,
   as `.claude/commands/patrol.md` does), so a runaway render cannot take the machine down.
-- Not measured yet (maintainer, homelab only): the full suite on the GPU browser, and two sessions sharing it.
+- Not measured yet (maintainer, homelab only): the full suite on the GPU browser.
+- **One client per GPU browser (#2458).** A full-world page takes about 2 GB and Chrome is capped at 4608 MB, so two of them
+  get it OOM-killed. `tests/gpu_browser.py` leases the browser per process (a file lock in `~/.cache/rhyflitzer/gpu-leases`,
+  freed when the browser closes or the process dies). When it is busy, the next client takes a free `PW_CDP_FALLBACKS`
+  browser, or waits up to 9 minutes and then fails with `GpuBrowserBusy`, which names the holder. That is a queue, not a
+  defect: wait for that run or stop it, never connect past it. CI is not leased (each job has its own Chromium).
+- **Throwaway harnesses (scouts, probes) use the same helper**, never a raw `connect_over_cdp`, and open one full-world page at a time:
+  `endpoint = gpu_browser.require_endpoint(os.environ)`, then `browser = gpu_browser.connect(p.chromium, endpoint, os.environ)`,
+  and `browser.close()` as soon as the page work is done. With the async API:
+  `with gpu_browser.leased_endpoint(os.environ) as endpoint:` around the whole run.
+- A run that must stay on the primary's hardware (`tests/test_r1_look.py`, the fps checks) sets `PW_CDP_FALLBACKS=` (empty):
+  it then waits for the primary instead of moving to another GPU.
 
 ## World access goes through WV (#1802)
 
@@ -112,6 +121,10 @@ There is **no opt-out**: no environment variable lets a software renderer start,
 `tests.yml` skips the browser job instead of running it in SwiftShader.
 CI's GPU shards also check the renderer at start (`scripts/gpu_browser_check.py`) and fail on software rendering.
 
+Scripts follow the same rule (#2381): call `gpu_browser.require_endpoint(os.environ)` first, serve with
+`shots.serve(endpoint)`, then `gpu_browser.connect(p.chromium, endpoint, os.environ)`.
+`tests/test_scripts_gpu_browser.py` fails when a file in `scripts/` launches Chromium itself.
+
 **Pipeline agents (ai-implement, self-fix) run on GitHub-hosted runners without a GPU browser.** There:
 
 - Write the browser tests the plan asks for, but do **not** run Playwright tests (`tests/test_*.py` that open a page). They
@@ -126,8 +139,9 @@ CI's GPU shards also check the renderer at start (`scripts/gpu_browser_check.py`
 Browser tests (`tests.yml`, job `browser`) run on self-hosted GPU runners only. PRs from forks have no GPU runner, so their browser job is skipped (never run in SwiftShader).
 
 - **GPU pool**, label `self-hosted, gpu-browser`. Same-repo `pull_request` jobs, `workflow_dispatch` and the nightly (`schedule`) ask for no OS, so they use Linux and Windows and get the faster Windows shards (PRs since 2026-12-19; before that PRs asked for `Linux` too). Fork PRs never reach the GPU pool. Linux members (`X64, Linux`): gpu-cirrus, gpu-odroid, gpu-futro. gpu-futro is the slowest: a PR shard there can hit the 45 min job limit and ends `cancelled`, which is a runner limit, not a test failure.
-- **Windows members** (labels `self-hosted, X64, Windows, gpu-windows, gpu-browser`): gpu-desktop-1..3, three instances on one desktop (AMD Radeon RX 7700 XT, ANGLE D3D11), each with its own Chromium over CDP (ports 9223..9225, `tools/windows-runner/`). They are faster than gpu-cirrus but share one GPU. They are persistent (nothing is cleaned between jobs) and sit on a personal PC in the LAN, so **no pull_request job runs there** (the nightly and manual runs do, since 2026-12-10). They were pulled out of the pool on 2026-12-09 (PR#1618) while their bash step failed; #1598 fixed that and a smoke run on 2026-12-10 passed on all three. A run on 2026-12-08 (run 48160441836) had 22 tests red only on Windows, listed in #1566.
-- **Local GPU browsers (`tests/gpu_browser.py`):** a local session sets `PW_CDP_ENDPOINT` (direnv). `PW_CDP_FALLBACKS` is an optional comma-separated list of further CDP endpoints (a second GPU browser). The hook tries `PW_CDP_ENDPOINT` first (restart/wait as before), then each fallback once; the first that answers is used and stays first for the session. When nothing answers, or the variable is unset, browser tests fail (`NoGpuBrowser` / `SoftwareGlBlocked`); they never fall back to a local SwiftShader launch (see "No SwiftShader"). Keep the endpoints out of the repo.
+- **Windows members** (labels `self-hosted, X64, Windows, gpu-windows, gpu-browser`): gpu-desktop-1..4, four instances on one desktop (AMD Radeon RX 7700 XT, ANGLE D3D11), each with its own Chromium over CDP (ports 9223..9226, `tools/windows-runner/`). They are faster than gpu-cirrus but share one GPU. They are persistent (nothing is cleaned between jobs) and sit on a personal PC in the LAN, so only same-repo runs reach them (nightly and manual since 2026-12-10, same-repo PRs since 2026-12-19), never a fork PR. They were pulled out of the pool on 2026-12-09 (PR#1618) while their bash step failed; #1598 fixed that and a smoke run on 2026-12-10 passed on all three. A run on 2026-12-08 (run 48160441836) had 22 tests red only on Windows, listed in #1566.
+- **A browser test that times out at page load:** look for "INFRA: request failed" in its captured stderr. One lost module request means the page never starts, and the test waits out its whole timeout (#2388). The request list in the same output shows it too: it ends about a second after the first request, without world data or models.
+- **Local GPU browsers (`tests/gpu_browser.py`):** a local session sets `PW_CDP_ENDPOINT` (direnv). `PW_CDP_FALLBACKS` is an optional comma-separated list of further CDP endpoints (a second GPU browser). The hook tries `PW_CDP_ENDPOINT` first (restart/wait as before), then each fallback once; the first that answers is used and stays first for the session. A browser that is only busy is skipped for that one launch (#2458). When nothing answers, or the variable is unset, browser tests fail (`NoGpuBrowser` / `SoftwareGlBlocked`); they never fall back to a local SwiftShader launch (see "No SwiftShader"). Keep the endpoints out of the repo.
 - A test red only on one runner or OS is a runner/GPU finding for #1566, not a game bug. Compare with a Linux run before fixing game code.
 - The Pipeline's App token cannot push `.github/workflows/` changes; such edits go through a PR from a person.
 - Time zone: Git Bash `date` on the Windows runners reports WEST, not Europe/Zurich. The browser tests set `timezone_id` themselves or use UTC, so none depends on it; the `plan` job runs on hosted Linux. The browsers differ too: the Windows Chromium reports `Europe/Zurich`, the Linux one `UTC` (measured 2026-12-10).
