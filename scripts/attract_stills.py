@@ -5,30 +5,28 @@ The pictures are the attract tour's own scenes: the script boots the game, asks 
 time (__mm.attractGo), waits until that scene is placed and playing, and grabs the canvas. So the stills always show
 exactly what the live tour shows a second later -- re-run it after a graphics change.
 
-    python3 scripts/attract_stills.py                 # the GPU browser when PW_CDP_ENDPOINT is set, else SwiftShader
+    python3 scripts/attract_stills.py                 # needs the GPU browser (PW_CDP_ENDPOINT)
     python3 scripts/attract_stills.py --width 1280    # the stored width (the viewport is always 16:9)
-
-A SwiftShader capture is flat and dark compared with the real renderer. Say so in the PR when the stills were taken
-without a GPU browser, so the operator can re-take them.
 
 All six stills are skipped unless --all is given: they are hand-framed, see HAND_FRAMED.
 """
 import argparse
 import base64
-import http.server
 import os
-import socket
 import subprocess
 import sys
-import threading
-from functools import partial
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-ROOT = Path(__file__).parents[1]
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))   # shots.py: the static server
+sys.path.insert(0, str(ROOT / "tests"))     # gpu_browser.py
+
+import gpu_browser  # noqa: E402
+import shots        # noqa: E402
+
 OUT = ROOT / "assets" / "attract"
-ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 READY = "() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent"
 
 # the six pictures of the spec, each named after the tour scene it is taken from, and how far into that scene
@@ -45,14 +43,6 @@ SHOTS = [
 # box, tour scene with a raised follow.look, see the #2326 spec) — the tour scene cannot frame their subject there, so
 # a re-run would put the covered framing back. --all re-takes them too.
 HAND_FRAMED = {"plane-rhine", "heli-holzbruecke", "train", "postauto-sisseln", "ente-1952", "cablecar-future"}
-
-
-def serve():
-    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-    handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    return httpd, f"http://127.0.0.1:{port}"
 
 
 def grab(page, scene_id, seconds, png):
@@ -75,32 +65,32 @@ def grab(page, scene_id, seconds, png):
     page.evaluate("() => window.__mm.stepped(false)")
 
 
-def main():
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--width", type=int, default=1280, help="stored width in pixels (default 1280)")
     ap.add_argument("--all", action="store_true",
                     help="also re-take the hand-framed stills, which puts the covered framing back")
-    args = ap.parse_args()
-    shots = [s for s in SHOTS if args.all or s[0] not in HAND_FRAMED]
+    args = ap.parse_args(argv)
+    endpoint = gpu_browser.require_endpoint(os.environ)
+    stills = [s for s in SHOTS if args.all or s[0] not in HAND_FRAMED]
     OUT.mkdir(parents=True, exist_ok=True)
-    endpoint = os.environ.get("PW_CDP_ENDPOINT")
-    httpd, server = serve()
+    httpd, server = shots.serve(endpoint)
     try:
         with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(endpoint) if endpoint else p.chromium.launch(args=ARGS)
+            browser = gpu_browser.connect(p.chromium, endpoint, os.environ)
             page = browser.new_context(viewport={"width": 1920, "height": 1080}, locale="de-CH").new_page()
             page.on("console", lambda m: print(f"  [{m.type}] {m.text}") if m.type in ("error", "warning") else None)
-            print(f"Opening the game on {'the GPU browser' if endpoint else 'SwiftShader'} …")
+            print("Opening the game on the GPU browser …")
             page.goto(f"{server}/index.html")
             page.wait_for_function(READY, timeout=600000)
             page.wait_for_function("() => window.__mm.attract().on", timeout=60000)
-            for name, scene_id, seconds in shots:
+            for name, scene_id, seconds in stills:
                 print(f"Taking {name} from the {scene_id} scene …")
                 grab(page, scene_id, seconds, OUT / f"{name}.png")
             browser.close()
     finally:
         httpd.shutdown()
-    for name, _, _ in shots:
+    for name, _, _ in stills:
         png, webp = OUT / f"{name}.png", OUT / f"{name}.webp"
         subprocess.run(["cwebp", "-q", "78", "-resize", str(args.width), "0", str(png), "-o", str(webp)], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

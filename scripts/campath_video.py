@@ -8,8 +8,8 @@
 The game freezes its real-time loop (__mm.stepped) and steps with __mm.tick at exactly
 1/fps s per frame, so the video is smooth 60 fps even on a renderer that draws 2 fps (the
 GPU browser). No sound (music is added in the YouTube editor); no HUD (the canvas only).
-PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it a local
-SwiftShader Chromium is used. ffmpeg must be on the PATH.
+PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it the script exits (#2381).
+ffmpeg must be on the PATH.
 """
 from __future__ import annotations
 
@@ -122,14 +122,12 @@ def run(args) -> int:
     import shots
     from playwright.sync_api import sync_playwright
 
-    endpoint, warning = gpu_browser.resolve_endpoint(os.environ)
-    if warning:
-        print(warning, file=sys.stderr)
+    endpoint = gpu_browser.require_endpoint(os.environ)
     httpd, base_url = shots.serve(endpoint)
     width, height = args.size
     try:
         with sync_playwright() as p:
-            browser = p.chromium.connect_over_cdp(endpoint) if endpoint else p.chromium.launch(args=shots.ARGS)
+            browser = gpu_browser.connect(p.chromium, endpoint, os.environ)
             try:
                 context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1, locale="en-US")
                 hermetic_api.route_gallery(context)
