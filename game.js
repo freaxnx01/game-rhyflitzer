@@ -130,7 +130,7 @@ import { MENU_GROUPS, groupOf, tileState, groupToOpen, toggleGroup } from './men
 import { pediaEntries, pediaStart, HUD_MARKS, HUD_FIG, HUD_SAMPLE, markPos } from './pedia.js';   // #2448: the encyclopedia's entries, numbers and HUD figure marks
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
-import { pickProfile, profileSettings, pixelOverride, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
+import { pickProfile, profileSettings, pixelOverride, spareTier, spareSettings, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
 import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';
 import { cachedFetch, fillCache, dataCacheOn } from './datacache.js';   // #2163: the data files from the device on a second visit
 import { DATA_HASHES } from './datahash.js';   // #2200: the world's data files, all requested at once
@@ -295,11 +295,17 @@ const GFX = (() => {
   // same token (and is still caught below) while a second tab open at the same time gets its own token and never
   // mistakes the first tab's in-progress load for a crash of its own (#2161)
   const tabToken = (() => { try { let t = sessionStorage.getItem(GFX_TAB_KEY); if (!t) { t = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`; sessionStorage.setItem(GFX_TAB_KEY, t); } return t; } catch (e) { return null; } })();
-  const pick = pickProfile({ query: location.search, stored: ls(GFX_STORE.choice), loadingLeft: tabToken !== null && ls(GFX_STORE.loading) === tabToken, ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
+  // #2200: a kill while playing (after the load) is a crash too -- this tab's playing flag is still set (pagehide clears it)
+  const crashed = tabToken !== null && (ls(GFX_STORE.loading) === tabToken || ls(GFX_STORE.playing) === tabToken);
+  const pick = pickProfile({ query: location.search, stored: ls(GFX_STORE.choice), loadingLeft: crashed, ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
   if (pick.reason === 'crash') { try { localStorage.setItem(GFX_STORE.choice, 'light'); } catch (e) { } }   // #A10: sticky -- a crash keeps the game light past the next load too
+  // #2200: the spare tier -- a crash while this tab ran light (an iPad out of memory) gets less again, sticky
+  const spare = spareTier({ query: location.search, crashed, ranProfile: ls(GFX_STORE.ran), stored: ls(GFX_STORE.spare) });
+  try { if (spare && !/[?&](gfx|spare)=/.test(location.search)) localStorage.setItem(GFX_STORE.spare, '1'); localStorage.setItem(GFX_STORE.ran, pick.profile); localStorage.removeItem(GFX_STORE.playing); } catch (e) { }
   if (tabToken !== null) { try { localStorage.setItem(GFX_STORE.loading, tabToken); } catch (e) { } }
-  const set = profileSettings(pick.profile), px = pixelOverride(location.search);
-  return { ...pick, ...set, pixelRatio: px ?? set.pixelRatio, armed: true, tabToken };
+  const prof = spare ? { ...pick, profile: 'light' } : pick;   // spare is light with less, never full
+  const set = { ...profileSettings(prof.profile), ...(spare ? spareSettings() : {}) }, px = pixelOverride(location.search);
+  return { ...prof, ...set, spare, pixelRatio: px ?? set.pixelRatio, armed: true, tabToken };
 })();
 // #2163: a returning player's copy of the data files (IndexedDB), checked against datahash.js; filled once the world is complete
 const DATA_CACHE = (() => {
@@ -2773,6 +2779,7 @@ const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'r
 const LOOKS_WARM = { pending: true, frames: 0 };   // warmLooksDue (by loop()) below; declared here, as __mm.stage2 reads it while the module still awaits the world
 const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && !isWinkelacker10(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
 function deferHouse(b) {
+  if (GFX.farHouses === false) { for (let i = osmDraws(b); i > 0; i--) rnd(); return; }   // #2200: the spare tier builds no far house, solid included; the seed moves on as if it had
   const solid = osmSolid(b); pushOBBDeferred(b, solid);
   STAGE2.houses.push({ b, seed, solids: [solid], tick: ROLE_TICK.n++ });
   for (let i = osmDraws(b); i > 0; i--) rnd();
@@ -8227,7 +8234,7 @@ $('setshuffle').onclick = () => { RADIO.setShuffle(!RADIO.state().shuffle); rend
 $('setstation').onchange = (e) => { RADIO.setStation(e.target.value); renderSettings(); };
 $('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode, e.target.value); } catch (e2) { } renderSettings(); revertModeText(); if (NET.role === 'H' && NET.lobby) { renderLobby(); netHostBroadcast(); } };   // #1117 #1285
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
-$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); } catch (e2) { } renderSettings(); };   // #2146
+$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); localStorage.removeItem(GFX_STORE.spare); } catch (e2) { } renderSettings(); };   /* #2200: a choice by hand ends the spare tier */   // #2146
 $('setgfxreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('gfx'); location.assign(u); };   // #2161: a plain reload keeps a stale ?gfx= override and reproduces the same mismatch forever; dropping it lets the stored choice take effect
 // #2146: the stored graphics choice, or null without one (an unset or junk value) -- the Settings row shows this
 // over the running profile, so a temporary ?gfx= override or a crash's forced light does not look like a choice
@@ -8243,10 +8250,14 @@ function maybeClearGfxFlag() {
   // only this tab's own flag -- a second tab still mid-load has overwritten mm.worldLoading with its own
   // token, and clearing it unconditionally here would erase that still-in-progress flag out from under it (#2161)
   try { if (localStorage.getItem(GFX_STORE.loading) === GFX.tabToken) localStorage.removeItem(GFX_STORE.loading); } catch (e) { }
+  // #2200: while it plays, the tab's token marks it as running; a kill (no pagehide) leaves it for the next load to find
+  if (GFX.tabToken === null) return;
+  try { localStorage.setItem(GFX_STORE.playing, GFX.tabToken); } catch (e) { }
+  addEventListener('pagehide', () => { try { if (localStorage.getItem(GFX_STORE.playing) === GFX.tabToken) localStorage.removeItem(GFX_STORE.playing); } catch (e) { } });
 }
 window.__mm.gfx = () => {
   let loading = null; try { loading = localStorage.getItem(GFX_STORE.loading); } catch (e) { }
-  return { profile: GFX.profile, reason: GFX.reason, fitN: FIT_N, fieldRefine: GFX.fieldRefine, shadows: GFX.shadows, shadowMap: sun.shadow.mapSize.x, pixelRatio: renderer.getPixelRatio(), view: GFX.view, treeCull: GFX.treeCull, treeKeep: GFX.treeKeep, propKeep: GFX.propKeep, loading };
+  return { profile: GFX.profile, reason: GFX.reason, spare: !!GFX.spare, fitN: FIT_N, fieldRefine: GFX.fieldRefine, shadows: GFX.shadows, shadowMap: sun.shadow.mapSize.x, pixelRatio: renderer.getPixelRatio(), view: GFX.view, treeCull: GFX.treeCull, treeKeep: GFX.treeKeep, propKeep: GFX.propKeep, loading };
 };
 // ---------- #2448 the encyclopedia: the entries from pedia.js, the pause menu's and the command search's dialog ----------
 const PEDIA = { on: false, from: 'start', id: null };
@@ -11295,7 +11306,7 @@ debugSection(() => mapLines(WV.grid.GW, WV.grid.GD));   // #124
 debugSection(() => NET.role ? [`net: ${NET.role} · peers ${NET.link ? NET.link.peerIds().length : 0} · bad ${NET.bad} · offset ${Math.round(NET.offset ?? 0)} ms`] : []);   // #835 part c: the multiplayer counters
 const DEBUG_GPU_NAME = glRendererName(renderer.getContext());   // #655: read once, the name never changes
 debugSection(() => [frameSplitLine(DEBUG_FPS.fps, FRAME_SPLIT.sim, FRAME_SPLIT.draw, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory), screenLine(innerWidth, innerHeight, devicePixelRatio, renderer.getPixelRatio()), deviceLine(navigator.hardwareConcurrency, DEBUG_GPU_NAME)]);   // #1069: frame rate and memory, for phones; #655: screen and device
-debugSection(() => [gfxLine(GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms, LOAD_DONE.stages, STAGE2.mode === 'off' || !STAGE2.total ? undefined : STAGE2.doneMs ?? null), buildLine(window.GAME_VERSION || '0.0.0', BUILD_AT.modified)]);
+debugSection(() => [gfxLine(GFX.spare ? `${GFX.profile} spare` : GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms, LOAD_DONE.stages, STAGE2.mode === 'off' || !STAGE2.total ? undefined : STAGE2.doneMs ?? null), buildLine(window.GAME_VERSION || '0.0.0', BUILD_AT.modified)]);
 const BUILD_AT = { modified: null };   // version.js's Last-Modified: the deploy time of the running build (force-cache: the copy this page loaded, not a newer deploy)
 fetch('./version.js', { method: 'HEAD', cache: 'force-cache' }).then((r) => { BUILD_AT.modified = r.headers.get('last-modified'); }).catch(() => {});   // #2146: the active graphics profile and why
 // debug ground grid (groundgap.js): a wire lattice on the ground within 40 m and a post per road edge coloured by how far
