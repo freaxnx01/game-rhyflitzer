@@ -73,6 +73,8 @@ import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
 import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
+import { CARRIER } from './carrier.js';   // #2140: the Rhine aircraft carrier -- pure deck frame, hit boxes, hook and wires
+import { buildCarrier } from './carriermesh.js';   // #2140: its meshes, built the first time a plane is boarded
 import { FLYERS, gearDown, JET_INSET } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
 import { DIALS, dialLabels, needleAngle } from './speedo.js';   // #2015: the HUD dial's scales
 import { ARTEMIS } from './artemis.js';
@@ -1146,7 +1148,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js)
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1, carrier: null };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js); #2140: carrier = the Rhine carrier's group (carriermesh.js), built on the first boarding
 // #2330: the Schupfart windsock -- cur holds the last good Open-Meteo reading (null offline/before the first fetch: a
 // limp sock, no HUD line, a board that says so); at is when cur was last set (Date.now(), for the board's staleness
 // check); sock is the shared eased pose (wind.js sockPose); socks is one entry per runway end (buildSock); board is
@@ -9965,6 +9967,8 @@ function seatInPlane(kind) {
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
   if (FOOT.on) endFoot();
   if (kind === 'venom' && !PLANE.groups.venom) ERA.group.add(PLANE.groups.venom = buildVenomJet());   // #530: not there in 1952, like the display one
+  if (!PLANE.carrier) ERA.group.add(PLANE.carrier = buildCarrier(CARRIER.water));   // #2140: the carrier comes with the first plane, and goes with 1952 like the planes
+  PLANE.carrier.visible = true;
   PLANE.kind = kind; PLANE.group = PLANE.groups[kind]; PLANE.group.visible = true;
   stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; planeToStand();   // #1948: the plane's nitro is endless — no tank to fill
   if (R.state === 'racing' || R.state === 'armed') R.planed = true;
@@ -10114,6 +10118,13 @@ window.__mm.plane = () => {
     gear: g?.userData.gear ? g.userData.gear.visible : null,   // #1994: the Venom's own gear -- true down, false retracted, null on the gearless Cub
     parts: g?.userData.parts ? Object.fromEntries(Object.entries(g.userData.parts).map(([k, p]) => [k, p.visible])) : null,   // #1952: which of the Cub's own parts are drawn (the hull and tail are the airframe's draw groups); #1946: the jet has none
     gauges: g?.userData.needles ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
+};
+// #2140: the Rhine carrier as the test sees it -- built yet, in sight, its wires and parked jets, and the planks' top as world y
+window.__mm.carrier = () => {
+  const g = PLANE.carrier;
+  if (!g) return { built: false, shown: false };
+  let shown = true; for (let o = g; o && shown; o = o.parent) shown = o.visible;
+  return { built: true, shown, wires: g.userData.wires.length, parked: g.userData.parked.length, deckY: g.position.y + g.userData.deckTop, drawCalls: drawnMeshes(g) };
 };
 // the meshes a subtree really draws: a hidden group hides its children, so counting every visible mesh would count them too
 function drawnMeshes(o) {
