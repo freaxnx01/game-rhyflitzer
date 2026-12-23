@@ -85,3 +85,92 @@ def test_flying_into_the_hull_side_is_a_crash(server):
         b.close()
     assert after["crashes"] == before + 1, after
     assert errors == []
+
+
+def toast_text(page):
+    return page.evaluate("() => window.__mm.toast().text")
+
+
+def on_deck_pose(page, along, **pose):
+    """Pose the Venom `along` metres from the stern on the centre line (the hook sits 6 m behind the gear)."""
+    return plane_pose(page, x=STERN_X + along + 6, z=STERN_Z, th=0, **pose)
+
+
+@needs_world
+def test_venom_catches_a_wire_and_stops_hard(server):
+    """The hook crosses a wire on the touchdown: the toast names it, the jet stops within about a second and a few
+    metres, still on the deck, no crash."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        before = plane(page)["crashes"]
+        start = on_deck_pose(page, 33, agl=0.1, v=45, vy=-1, throttle=0)
+        mid = plane_sim(page, 1.3)
+        toast = toast_text(page)
+        end = plane_sim(page, 0.7)
+        info = carrier(page)
+        b.close()
+    import re
+    assert re.match(r"Wire [1-4] caught!", toast), toast
+    assert mid["v"] < 0.5 and mid["ground"] is True, mid
+    assert end["crashes"] == before and end["last"] != "crash", end
+    assert 0 < end["x"] - start["x"] < 35, (start, end)
+    assert info["trap"] is None and info["bolter"] is False, info
+    assert errors == []
+
+
+@needs_world
+def test_venom_past_the_wires_is_a_bolter_and_rolls_off_without_throttle(server):
+    """Touching down past the last wire is a bolter: the deck does not brake it even with the brake held, so it rolls
+    off the bow into the water; with the throttle it flies off past the bow instead."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        before = plane(page)["crashes"]
+        on_deck_pose(page, 100, agl=0, v=40, throttle=0)
+        plane_sim(page, 0.1, ["AltLeft"])
+        toast = toast_text(page)
+        flag = carrier(page)["bolter"]
+        end = plane_sim(page, 12, ["AltLeft"])
+        on_deck_pose(page, 100, agl=0, v=40, throttle=0)
+        up = plane_sim(page, 4, ["Space", "ArrowDown"])
+        b.close()
+    assert toast == "Bolter – go around!", toast
+    assert flag is True, flag
+    assert end["crashes"] == before + 1, end
+    assert up["ground"] is False and up["x"] > STERN_X + 267, up
+    assert errors == []
+
+
+@needs_world
+def test_venom_from_the_east_never_catches(server):
+    """Landing against the carrier's heading (from the bow end, nose west) the hook catches nothing: a bolter."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        plane_pose(page, x=STERN_X + 150, z=STERN_Z, agl=0.3, v=45, vy=-1, th=3.141592653589793, throttle=0)
+        plane_sim(page, 1.5)
+        toast = toast_text(page)
+        info = carrier(page)
+        b.close()
+    assert toast == "Bolter – go around!", toast
+    assert info["trap"] is None, info
+    assert errors == []
+
+
+@needs_world
+def test_hook_lowers_near_the_carrier(server):
+    """The hook is up at the airfield stand and down 60 m over the water beside the carrier."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        at_stand = carrier(page)["hook"]
+        plane_pose(page, x=300, z=-524.5, agl=60, v=40, vy=0, th=0, throttle=0.6)
+        near = carrier(page)["hook"]
+        b.close()
+    assert at_stand is False and near is True, (at_stand, near)
+    assert errors == []

@@ -73,7 +73,7 @@ import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
 import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
-import { CARRIER, onDeck, deckY, carrierBoxes } from './carrier.js';   // #2140: the Rhine aircraft carrier -- pure deck frame, hit boxes, hook and wires
+import { CARRIER, onDeck, deckY, deckFrame, carrierBoxes, hookDown, wireCaught } from './carrier.js';   // #2140: the Rhine aircraft carrier -- pure deck frame, hit boxes, hook and wires
 import { buildCarrier } from './carriermesh.js';   // #2140: its meshes, built the first time a plane is boarded
 import { FLYERS, gearDown, JET_INSET } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
 import { DIALS, dialLabels, needleAngle } from './speedo.js';   // #2015: the HUD dial's scales
@@ -1148,7 +1148,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1, carrier: null };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js); #2140: carrier = the Rhine carrier's group (carriermesh.js), built on the first boarding
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1, carrier: null, trap: null, bolter: false };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js); #2140: carrier = the Rhine carrier's group (carriermesh.js), built on the first boarding, trap = { wire, t, v0, th, baseX } while the Venom's hook holds a wire, bolter = a deck touchdown that caught none
 // #2330: the Schupfart windsock -- cur holds the last good Open-Meteo reading (null offline/before the first fetch: a
 // limp sock, no HUD line, a board that says so); at is when cur was last set (Date.now(), for the board's staleness
 // check); sock is the shared eased pose (wind.js sockPose); socks is one entry per runway end (buildSock); board is
@@ -7357,7 +7357,7 @@ function planeCamera(dt, s, snap) {
   // within CAM_LAG of the goal height (P.y + camH/camUp) so the plane stays in frame instead of trailing behind it
   const camY = lagClamp(Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 3), P.y + cfg.camH, CAM_LAG);
   const lookY = lagClamp(c.look.y, P.y + cfg.camUp, CAM_LAG);
-  camPos.set(c.pos.x, camY, c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, lookY, c.look.z); }
+  camPos.set(c.pos.x, camY, c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, lookY, c.look.z); camera.rotateX(-trapKick()); }   // #2140: the catch's forward jolt, visual only
 // #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub;
 // #1952: s = -1 (B held) looks straight back along the fuselage at the tail
 function planeEyeCamera(s) {
@@ -7366,7 +7366,7 @@ function planeEyeCamera(s) {
   camPos.copy(eye); camera.position.copy(camPos);
   camera.up.set(0, 1, 0).transformDirection(g.matrixWorld);
   const at = g.localToWorld(new THREE.Vector3(e.x + 40 * s, e.y, e.z));
-  camera.lookAt(at); }
+  camera.lookAt(at); camera.rotateX(-trapKick()); }   // #2140: the catch's forward jolt
 // #1676: off the plane's left wing, eased; the goal snaps when the view is entered (PLANE.cam cleared) or B flips the side
 function planeSideCamera(dt, s, snap) {
   const side = flyer().side, fx = Math.cos(P.th), fz = Math.sin(P.th), lx = fz * s, lz = -fx * s;   // the plane's left vector; the car's right is (-fz, fx)
@@ -9959,7 +9959,7 @@ function planeStartPose() {
   if (PLANE.kind === 'cub') return endPose(RUNWAY, end);
   return WIND.cur?.speed > 0 ? endPose(RUNWAY, end, JET_INSET) : flyer().stand;
 }
-function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; FLIGHT_SAID.clear(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
+function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); clearTrap(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; FLIGHT_SAID.clear(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
 function boardPlane(kind = 'cub') {
@@ -9980,7 +9980,7 @@ function seatInPlane(kind) {
 function endPlane() {
   if (!PLANE.on) return;
   showCockpit(PLANE.group, false); camera.up.set(0, 1, 0); setCameraNear(CAM_NEAR.out);   // #1676: the Cub whole again and the horizon level, whatever view was on; #1866: the near plane back out
-  if (PLANE.carrier) PLANE.carrier.visible = false;   // #2140: the carrier leaves with the plane
+  clearTrap(); if (PLANE.carrier) PLANE.carrier.visible = false;   // #2140: the carrier leaves with the plane
   const c = PLANE.car; PLANE.on = false; PLANE.car = null; PLANE.cam = null;
   PLANE.boost = false; showPlaneFlame(false);   // #1867: no flame on the parked Cub, whatever N was doing
   if (PLANE.kind !== 'cub') PLANE.group.visible = false;   // #1946: the flying twin goes out of sight; the display Venom never left its mount
@@ -10005,17 +10005,53 @@ function showPlaneFlame(on) {
   f.visible = on && !PLANE_VIEWS[PLANE.view].eye;
   if (f.visible) f.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));
 }
+// #2140: the Venom's hook on the Rhine carrier. A caught wire stops the jet in TRAP_S (v falls linearly, the jet stays on its
+// line), the wire stretches forward with it and the camera and the nose pitch forward, decaying within the trap. A deck
+// touchdown that catches nothing is a bolter: no braking (the throttle is clamped in stepPlaneMode) until it is airborne.
+const TRAP_S = 1.0, TRAP_KICK = 0.12, TRAP_NOSE = 0.1, BOLTER_V = 5;   // s; rad (camera); rad (nose); m/s: slower than this on the deck is taxiing, no verdict
+const trapKick = () => (PLANE.trap ? TRAP_KICK * (1 - PLANE.trap.t / TRAP_S) : 0);
+function clearTrap() {
+  const t = PLANE.trap, m = t && PLANE.carrier.userData.wires[t.wire];
+  if (m) { m.position.x = t.baseX; m.scale.set(1, 1, 1); }
+  PLANE.trap = null; PLANE.bolter = false;
+}
+function startTrap(wire, s) {
+  const m = PLANE.carrier.userData.wires[wire];
+  PLANE.trap = { wire, t: 0, v0: s.v, th: s.th, baseX: m.position.x };
+  m.scale.set(2.5, 2.5, 1);   // thick enough to read from the chase camera
+  toast(tr('wireCaught', wire + 1));
+}
+function stepTrap(prev, dt, cfg) {
+  const t = PLANE.trap; t.t = Math.min(TRAP_S, t.t + dt);
+  const v = t.v0 * (1 - t.t / TRAP_S), d = (prev.v + v) / 2 * dt, x = prev.x + Math.cos(t.th) * d, z = prev.z + Math.sin(t.th) * d;
+  const hookAlong = deckFrame(x, z).along - CARRIER.hookBack, m = PLANE.carrier.userData.wires[t.wire];
+  m.position.x = t.baseX + Math.max(0, hookAlong - CARRIER.wires[t.wire]);
+  if (t.t >= TRAP_S) clearTrap();
+  return { ...prev, x, z, y: planeGround(x, z), th: t.th, v, vy: 0, pitch: cfg.groundPitch - TRAP_NOSE * (1 - t.t / TRAP_S), roll: 0, throttle: 0, ground: true, stalled: false };
+}
+function carrierHook(prev, s) {
+  const deck = s.ground && onDeck(s.x, s.z);
+  if (PLANE.bolter && !deck) { PLANE.bolter = false; return; }   // airborne or off the deck: the go-around is over
+  if (PLANE.bolter || PLANE.trap || !deck) return;
+  const wire = wireCaught(prev, s);
+  if (wire !== null) { startTrap(wire, s); return; }
+  const f = deckFrame(s.x, s.z), head = Math.atan2(Math.sin(s.th - CARRIER.th), Math.cos(s.th - CARRIER.th));
+  const lined = Math.abs(f.cross) <= CARRIER.wireHalf && Math.abs(head) <= CARRIER.catchHead;
+  if (s.v < BOLTER_V || (lined && f.along - CARRIER.hookBack <= CARRIER.wires[CARRIER.wires.length - 1])) return;   // still a wire ahead of the hook
+  PLANE.bolter = true; toast(tr('bolter'));
+}
 // one fixed step: the input (bank overridden past the world's edge), the flight model, the touchdown verdict and the obstacle check
 function stepPlaneMode(dt) {
   LIGHTS.braking = false; flames.visible = false;
-  const prev = PLANE.st, input = planeInput(keys, touch), turn = prev.ground ? null : boundsTurn(prev);
+  const prev = PLANE.st, raw = planeInput(keys, touch), input = PLANE.bolter ? { ...raw, throttle: Math.max(0, raw.throttle) } : raw, turn = prev.ground ? null : boundsTurn(prev);
   if (turn !== null && !PLANE.edge) toast(tr('planeEdge'));
   PLANE.edge = turn !== null;
   const wasBoost = PLANE.boost;
   PLANE.boost = planeBoost(keys.KeyN); showPlaneFlame(PLANE.boost);   // #1948: the plane's nitro is endless — the key alone decides
   if (PLANE.boost && !wasBoost && PLANE.kind === 'venom') say('venomBurner');   // #2139
   const cfg = flyer().cfg;
-  const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn, bankTo: turn }, dt, planeGround(prev.x, prev.z), boostCfg(cfg, PLANE.boost));
+  let s = PLANE.trap ? stepTrap(prev, dt, cfg) : stepPlane(prev, turn === null ? input : { ...input, bank: turn, bankTo: turn }, dt, planeGround(prev.x, prev.z), boostCfg(cfg, PLANE.boost));   // #2140: a caught wire decides the roll-out, not the flight model
+  if (carrierActive() && prev.ground && s.ground && onDeck(prev.x, prev.z) && !onDeck(s.x, s.z)) s = { ...s, y: prev.y, ground: false };   // #2140: rolling off the deck edge is a fall, not a drive down to the river bed
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
     // #1868: the strip, or any road wide enough for the heading the plane came down with
@@ -10026,6 +10062,7 @@ function stepPlaneMode(dt) {
     else toast(tr('planeLanded'));
     FLIGHT_SAID.clear();   // a touchdown ends the flight: the next lift-off may say its sayings again
   }
+  if (PLANE.kind === 'venom' && carrierActive()) carrierHook(prev, s);
   const airBefore = PLANE.airT;
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
   if (airBefore < PLANE_HOP && PLANE.airT >= PLANE_HOP) say(PLANE.kind === 'venom' ? 'venomTakeoff' : 'cubTakeoff');   // #2139
@@ -10107,7 +10144,7 @@ window.__mm.planePose = (o) => {
   const v = o.v ?? 0, vy = o.vy ?? 0, agl = o.agl ?? 0, onGround = agl <= 0;
   PLANE.st = { x: o.x, z: o.z, y: planeGround(o.x, o.z) + agl, th: o.th ?? PLANE.st.th, v, vy: onGround ? 0 : vy, pitch: o.pitch ?? (onGround ? flyer().cfg.groundPitch : Math.asin(clamp(v > 0 ? vy / v : 0, -1, 1))),
     roll: o.roll ?? 0, throttle: o.throttle ?? 0, ground: onGround, stalled: false };
-  PLANE.last = null; PLANE.cam = null; PLANE.airT = onGround ? 0 : PLANE_HOP; PLANE.g = 1; syncPlaneP();   // #2133: a posed plane reads level g, whatever it flew before
+  clearTrap(); PLANE.last = null; PLANE.cam = null; PLANE.airT = onGround ? 0 : PLANE_HOP; PLANE.g = 1; syncPlaneP();   // #2133: a posed plane reads level g, whatever it flew before
   return window.__mm.plane();
 };
 window.__mm.plane = () => {
@@ -10127,7 +10164,7 @@ window.__mm.carrier = () => {
   const g = PLANE.carrier;
   if (!g) return { built: false, shown: false, active: false };
   let shown = true; for (let o = g; o && shown; o = o.parent) shown = o.visible;
-  return { built: true, shown, active: carrierActive(), wires: g.userData.wires.length, parked: g.userData.parked.length, deckY: g.position.y + g.userData.deckTop, drawCalls: drawnMeshes(g) };
+  return { built: true, shown, active: carrierActive(), hook: PLANE.kind === 'venom' && !!PLANE.st && hookDown(PLANE.st), trap: PLANE.trap ? { wire: PLANE.trap.wire, t: PLANE.trap.t } : null, bolter: PLANE.bolter, wires: g.userData.wires.length, parked: g.userData.parked.length, deckY: g.position.y + g.userData.deckTop, drawCalls: drawnMeshes(g) };
 };
 // the meshes a subtree really draws: a hidden group hides its children, so counting every visible mesh would count them too
 function drawnMeshes(o) {
