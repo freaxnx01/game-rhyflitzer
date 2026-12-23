@@ -58,6 +58,7 @@
   "groundgap.js": ["test_ground_grid.py"],
   "fogcull.js": ["test_fog_cull.py"],
   "domwrite.js": ["test_cruise.py", "test_blitz.py", "test_plattform_verein.py"],
+  "staticfreeze.js": ["test_fog_cull.py", "test_world_fingerprint_light.py"],
   "tiles.js": ["test_fog_cull.py", "test_world_fingerprint_light.py"],
   "i18n.js": ["test_i18n.py"],
   "strings.js": ["test_i18n.py"],

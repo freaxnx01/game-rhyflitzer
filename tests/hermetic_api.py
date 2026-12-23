@@ -36,8 +36,15 @@ SEED_TUTORIAL_DONE = """(() => { if (location.search.includes('firstvisit')) ret
   try { if (localStorage.getItem('mm.tutorialDone') === null) localStorage.setItem('mm.tutorialDone', '1'); } catch (e) {} })();"""
 
 
+# #2163: the data cache stays off in tests -- filling it fetches every data file once more after the load, and with routing
+# on (route_gallery) the HTTP cache is off, so each test page would download about 22 MB twice. tests/test_datacache.py
+# turns it on with ?datacache=1.
+NO_DATA_CACHE = "window.__noDataCache = true;"
+
+
 def seed_returning_player(context):
     context.add_init_script(SEED_TUTORIAL_DONE)
+    context.add_init_script(NO_DATA_CACHE)
 
 
 def hermetic_new_context(original):

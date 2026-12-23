@@ -10,6 +10,7 @@ import { splitTiles, createTopologyKeeper } from './tiles.js';
 import { WIRE, isWireKey, createWireView } from './wireframe.js';   // #2438
 import { fogReach, sphereBeyond, fogPass } from './fogcull.js';
 import { setText, setHtml, setHidden } from './domwrite.js';
+import { freezeStatic, freezeContainers, matrixWalk } from './staticfreeze.js';
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
 import { FUTURE_TOUR, tourFor, tourDone, tourAwaitsRide, tourLegHint, tourHintSeconds, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone; #1751: tourLegHint; #2109: tourHintSeconds; #2112: tourAwaitsRide
@@ -130,7 +131,9 @@ import { pediaEntries, pediaStart, HUD_MARKS, HUD_FIG, HUD_SAMPLE, markPos } fro
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
 import { pickProfile, profileSettings, pixelOverride, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
-import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';   // #2200: the world's data files, all requested at once
+import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';
+import { cachedFetch, fillCache, dataCacheOn } from './datacache.js';   // #2163: the data files from the device on a second visit
+import { DATA_HASHES } from './datahash.js';   // #2200: the world's data files, all requested at once
 import { thinList, keepAt, THIN_SALT } from './thin.js';   // #2203: deterministic position-hash thinning for the light profile
 import { KB_HINT_KEY, shouldShowKeyboardHint } from './keyboardhint.js';   // #547
 import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, standingAt, standsAt, shotPoints, maxPoints, ALBUM, parseAlbum, albumWith, thumbSize, viewNoticeStep } from './viewpoints.js';   // #508
@@ -298,7 +301,13 @@ const GFX = (() => {
   const set = profileSettings(pick.profile), px = pixelOverride(location.search);
   return { ...pick, ...set, pixelRatio: px ?? set.pixelRatio, armed: true, tabToken };
 })();
-startEarly(earlyUrls({ search: location.search, profile: GFX.profile }));   // #2200: the world file, the terrain and the bakes load side by side while the map stage runs, not one after the other
+// #2163: a returning player's copy of the data files (IndexedDB), checked against datahash.js; filled once the world is complete
+const DATA_CACHE = (() => {
+  const on = dataCacheOn({ search: location.search, blocked: !!window.__noDataCache }), log = { hits: [], misses: [] };
+  const fetchFn = (u, o) => fetch(u, o);
+  return { on, log, stored: [], filled: false, started: false, fetch: on ? cachedFetch({ hashes: DATA_HASHES, get: idbGet, fetchFn, log }) : fetchFn };
+})();
+startEarly(earlyUrls({ search: location.search, profile: GFX.profile }), DATA_CACHE.fetch);   // #2200: the world file, the terrain and the bakes load side by side while the map stage runs, not one after the other
 await loadStage('map');
 
 // ---------- helpers ----------
@@ -2689,6 +2698,10 @@ function freeCpuCopy(m) {
 // geometry's. Built before the first upload, while normal/uv/colour are still on the CPU; the role mesh's copies are then
 // dropped at once, as its upload would have.
 const TILE_SIZE = 512, TILE_MIN = 50000, NEVER_DRAWN = new THREE.Sphere(new THREE.Vector3(0, -1e7, 0), 0), TILE_STATS = { roles: 0, tiles: 0 };
+// #2200: light composes the matrices of what never moves once (staticfreeze.js) -- at the Sisslerfeld ~5 400 of the ~7 700
+// objects three.js recomposed every frame are forest and ground tiles. FREEZE_STATS.frozen: how many are frozen
+const FREEZE_STATS = { frozen: 0 };
+function freezeLight(roots) { if (GFX.freeze) FREEZE_STATS.frozen += freezeStatic(roots); }
 const TOPOLOGY = createTopologyKeeper(TILE_SIZE);   // #2438: brings the tiles' dropped index arrays back while the wireframe view is on
 function tileRoleMesh(m) {
   const g = m.geometry, others = Object.entries(g.attributes).filter(([name]) => name !== 'position'), attrs = {}, tiles = [];
@@ -2704,7 +2717,7 @@ function tileRoleMesh(m) {
     m.add(tile); TILE_STATS.tiles++;
   }
   TOPOLOGY.add(g, tiles);
-  m.boundingSphere = NEVER_DRAWN; TILE_STATS.roles++;
+  m.boundingSphere = NEVER_DRAWN; TILE_STATS.roles++; freezeLight([m]);   // the role mesh and its tiles never move
   for (const [, a] of others) a.array = null;
 }
 // #1065: a role is drawn indexed when that is smaller (terrain and junction discs share ~5 corners per vertex), with
@@ -3732,6 +3745,9 @@ ERA.past.visible = false; FUTURE.group.visible = false; scene.add(ERA.group, ERA
 // ground, road and water roles are global and never in stage 2, so the direct MESH.x accesses to them need no twin.
 const MESH2 = {}; ERA.mesh2 = {}; ERA.pastMesh2 = {}; FUTURE.mesh2 = {}; PRESENT.mesh2 = {}; CLEARED.mesh2 = {};
 const MESH_SETS = [[parts, MESH, MESH2, scene], [partsModern, ERA.mesh, ERA.mesh2, ERA.group], [partsPast, ERA.pastMesh, ERA.pastMesh2, ERA.past], [partsFuture, FUTURE.mesh, FUTURE.mesh2, FUTURE.group], [partsPresent, PRESENT.mesh, PRESENT.mesh2, PRESENT.group], [partsCleared, CLEARED.mesh, CLEARED.mesh2, CLEARED.group]];
+// #2200: the scene and the time layers' groups never move; recomposed every frame, each would force a matrix update on all
+// it holds and undo every freeze below it (staticfreeze.js). What they hold keeps updating itself.
+if (GFX.freeze) freezeContainers([scene, ...new Set(MESH_SETS.map(([, , , parent]) => parent))]);
 // #2200: a stage-2 role is merged in chunks -- every slice merges and compacts what it built (chunkStage2), the last one
 // only joins those few compact pieces (mergeStage2Role), so finishing no longer stalls a frame on thousands of small
 // parts. The same mesh as mergeRole over the whole list: the indexed choice is made on the same totals, a chunk is
@@ -3921,11 +3937,18 @@ const treeBill = new THREE.Mesh(mergeGeometries(treeGeos, false)); treeBill.user
 // built from the same draws in the same order (so today's woods look exactly as before), shown only while the future is off
 const treeJitter = window.__TREES.map(() => [rnd(), rnd()]);
 const treePick = (want) => { const list = [], jit = []; window.__TREES.forEach((t, i) => { if (!!t[5] === want) { list.push(t); jit.push(treeJitter[i]); } }); return [list, TREE_GEO.single, jit]; };
-const TREE_SOLID = speciesMeshes(...treePick(false), true); scene.add(...TREE_SOLID);
+const TREE_SOLID = speciesMeshes(...treePick(false), true); scene.add(...TREE_SOLID); freezeLight([treeBill, ...TREE_SOLID]);
 if (presentGeos.length) { const m = new THREE.Mesh(mergeGeometries(presentGeos, false)); m.userData.role = 'tree'; PRESENT_TREES.bills.push(m); PRESENT_TREES.group.add(m); }
 for (const im of speciesMeshes(...treePick(true), true)) { PRESENT_TREES.solids.push(im); PRESENT_TREES.group.add(im); }
 // #13: forest trees per 512 m tile -- one InstancedMesh per tile, species and part, so three.js culls whole tiles; 14..28 triangles per tree, no shadows
 const FOREST_MESHES = [];
+// #2200: light bundles a forest tile's meshes in one frozen group (staticfreeze.js), so three.js walks one object a frame
+// instead of a dozen, and skips the whole tile once it is culled; full adds them to the scene as before. Returns the group or null.
+function forestTileGroup(bill, coarse) {
+  if (!GFX.freeze) { scene.add(bill, ...coarse); return null; }
+  const group = new THREE.Group(); group.userData.lightTile = true; group.add(bill, ...coarse); scene.add(group); freezeLight([group]);
+  return group;
+}
 { const tiles = new Map(); for (const t of window.__FOREST) { t[3] = lidGround(t[0], t[1]); const k = tileKey(t[0], t[1], FOREST_BUDGET.tile); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(t); }
   const fbill = mergeGeometries([0, Math.PI / 2].map(r => { const g = new THREE.PlaneGeometry(0.9, 1); g.translate(0, 0.5, 0); g.rotateY(r); return g; }), false); colorize(fbill, col('#ffffff'));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), frnd = rng(31);
@@ -3950,16 +3973,16 @@ const FOREST_MESHES = [];
       bill.computeBoundingSphere();
       const coarse = speciesMeshes(list, TREE_GEO.forest, jitter, false);
       if (cleared) { PRESENT_TREES.bills.push(bill); PRESENT_TREES.solids.push(...coarse); PRESENT_TREES.group.add(bill, ...coarse); continue; }
-      scene.add(bill); scene.add(...coarse);
+      const group = forestTileGroup(bill, coarse);
       let cx = 0, cz = 0; for (const t of list) { cx += t[0]; cz += t[1]; } cx /= list.length; cz /= list.length;
-      FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter });   // #734: fine is built when the tile first comes within LOD.fineIn
+      FOREST_MESHES.push({ coarse, fine: null, bill, cx, cz, tier: 'coarse', list, jitter, group });   // #734: fine is built when the tile first comes within LOD.fineIn
     }
   }
   if (window.__mm.counts.forest) window.__mm.counts.forest.tiles = tiles.size;
 }
-scene.add(PRESENT_TREES.group);   // #1686: shown exactly while the future state is off (setFuture)
+scene.add(PRESENT_TREES.group); freezeLight([PRESENT_TREES.group]);   // #1686: shown exactly while the future state is off (setFuture)
 // #734: the fine tier of one tile, built once, added hidden (stepTreeLod shows it)
-function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; scene.add(...fine); return fine; }
+function fineTile(f) { const fine = speciesMeshes(f.list, TREE_GEO.single, f.jitter, false); for (const im of fine) im.visible = false; if (f.group) { f.group.add(...fine); freezeLight([f.group]); } else scene.add(...fine); return fine; }
 const TREES_ON = { solid: false, bill: false };
 // #734/#2203: per frame, each tile shows the tier for its distance to the camera (lodTier's hysteresis keeps a tile
 // from flickering). The early return only skips the solid cone tiers: the light profile's treeCull also hides a
@@ -3971,6 +3994,7 @@ function stepTreeLod() {
     f.tier = tier; if (tier === 'fine' && !f.fine && TREES_ON.solid) f.fine = fineTile(f);
     for (const im of f.coarse) im.visible = TREES_ON.solid && tier === 'coarse'; for (const im of f.fine || []) im.visible = TREES_ON.solid && tier === 'fine';
     f.bill.visible = TREES_ON.bill && tier !== 'gone';
+    if (f.group) f.group.visible = tier !== 'gone';   // #2200: light skips a culled tile's meshes in one step
   }
 }
 window.__mm.treeLod = () => { const r = { fineTiles: 0, coarseTiles: 0, goneTiles: 0, fineTrees: 0, coarseTrees: 0, goneTrees: 0, visibleSolid: 0 }; for (const f of FOREST_MESHES) { r[f.tier + 'Tiles']++; r[f.tier + 'Trees'] += f.list.length; if (f.coarse[0].visible || (f.fine && f.fine[0].visible)) r.visibleSolid++; } return r; };
@@ -7033,6 +7057,7 @@ window.__mm.roleDigestKeys = (roles) => {
 };
 // #2338: the stage-2 state -- the flag, how many stage-2 role meshes there are, and the roles of those not wearing the
 // current look (material kind and shading against a fresh one of the style's)
+window.__mm.dataCache = () => ({ on: DATA_CACHE.on, hits: [...DATA_CACHE.log.hits], misses: [...DATA_CACHE.log.misses], stored: [...DATA_CACHE.stored], filled: DATA_CACHE.filled });   // #2163
 window.__mm.stage2 = () => {
   const all = MESH_SETS.flatMap(([, , set2]) => Object.values(set2));
   const unstyled = all.filter((m) => { const ref = STYLES[styleKey].mat(m.userData.role), ok = ref.type === m.material.type && !!ref.flatShading === !!m.material.flatShading; ref.dispose(); return !ok; });
@@ -11295,6 +11320,7 @@ function setGroundGrid(on) { GGRID.on = !!on; $('debuggrid').setAttribute('aria-
 $('debuggrid').setAttribute('aria-pressed', String(GGRID.on));
 $('debuggrid').addEventListener('click', e => { e.stopPropagation(); setGroundGrid(!GGRID.on); e.currentTarget.blur(); });
 window.__mm.tiles = () => ({ on: !!GFX.tiles, ...TILE_STATS });   // #2200
+window.__mm.frozen = () => ({ on: !!GFX.freeze, ...FREEZE_STATS, ...matrixWalk(scene) });   // #2200: objects whose matrices light composed once; how many of all one frame's matrix update visits
 window.__mm.fogCull = () => ({ on: !!GFX.fogCull, hidden: FOGCULL.hidden.size, reach: FOGCULL.reach });   // #2200
 window.__mm.groundGrid = () => ({ on: GGRID.on, shown: GGRID.posts.visible, stats: GGRID.stats, edges: GGRID.posts.visible ? GGRID.edges.length : 0, segments: GGRID.grid.visible ? GGRID.grid.geometry.attributes.position.count / 2 : 0 });
 window.__mm.setGroundGrid = setGroundGrid;
@@ -12242,6 +12268,17 @@ buildBusStops();   // #712: before loadPostauto's fetch, so the stops stand with
 // #2200: the pre-compile runs behind the menu, not before it: the first menu frame compiles only what it shows, and two frames
 // later warmLooks compiles every other material in both looks (on the tablet ~1 s of getProgram the menu no longer waits for).
 // __mm.stage2().pending stays true until it has run, so a test waiting for the complete world does not count programs early.
+// #2163: once the world is complete (stage 2 and the look warm-up done), the files that missed the device's copy are
+// fetched once more -- normally from the HTTP cache -- and stored one at a time, for the next visit
+function fillDataCacheDue() {
+  if (!DATA_CACHE.on || DATA_CACHE.started || !LOAD_DONE.ms || STAGE2.pending || LOOKS_WARM.pending) return;
+  DATA_CACHE.started = true;
+  const urls = DATA_CACHE.log.misses;
+  if (!urls.length) { DATA_CACHE.filled = true; return; }
+  console.info(`Saving ${urls.length} data files on this device for the next visit.`);
+  fillCache({ urls, hashes: DATA_HASHES, set: idbSet, fetchFn: (u, o) => fetch(u, o), hashOf: (buf) => fnv1a(new Uint8Array(buf)) })
+    .then((stored) => { DATA_CACHE.stored = stored; DATA_CACHE.filled = true; console.info(`Saved ${stored.length} of ${urls.length} data files.`); });
+}
 function warmLooksDue() { if (!LOOKS_WARM.pending || !LOAD_DONE.ms || ++LOOKS_WARM.frames < 3) return; LOOKS_WARM.pending = false; warmLooks(); }
 function warmLooks() { // #734: the ch-landmarks' program is pre-warmed too. Their meshes load async (#649: the start does not wait) and every one gets
   // the same vertex-coloured double-sided lambert, so the program is the same -- compiled once here, in both looks (#906), a landmark's
@@ -12291,7 +12328,7 @@ window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
-function loop(now) { warmLooksDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
+function loop(now) { warmLooksDue(); fillDataCacheDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open || INFOPC.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }

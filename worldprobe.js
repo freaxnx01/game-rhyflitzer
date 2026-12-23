@@ -76,10 +76,11 @@ export function digestLabel(object) {
 
 // The labels from below the scene down to the object, plus how many objects came before it on the same path. Not the
 // traverse index: the glTF cars and landmarks join the scene whenever their download finishes, and a global index would
-// renumber everything after them (#1836).
+// renumber everything after them (#1836). #2200: a light tile group (userData.lightTile) only bundles objects for drawing and
+// is left out of the path, so light keys them as before.
 export function digestKey(seen, object) {
   const labels = [];
-  for (let o = object; o && o.parent; o = o.parent) labels.unshift(digestLabel(o));
+  for (let o = object; o && o.parent; o = o.parent) if (!(o.userData && o.userData.lightTile)) labels.unshift(digestLabel(o));
   const path = labels.join('/'), n = seen.get(path) || 0;
   seen.set(path, n + 1);
   return `${path}#${n}`;
