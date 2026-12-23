@@ -828,11 +828,11 @@ for (const [name, build] of [['railStrips', railStrips], ['railHeads', railHeads
   });
 }
 
-// #1551 Task 25 fix round 1: in the dense Altstetten yards (2_1: 163 tracks, 1_1: 165; 3_1 has single tracks of 3 000+ points, one report of up to 4.6 steps, left as it was) single bed steps took 20-90 ms in the GPU
+// #1551 Task 25 fix round 1: in the dense Altstetten yards (8_3: 163 tracks, 7_3: 165; 9_3 has single tracks of 3 000+ points, one report of up to 4.6 steps, left as it was) single bed steps took 20-90 ms in the GPU
 // browser, with the 24 000 segment tests a step then allowed (each cell's four corners and bisected edges were one report). The
 // real tiles' data, no clock: a step's counted work stays within one step plus the report that crossed it, and the bed's distance
 // tests are reported in pieces (corners, then each triangle), never a whole cell at once.
-for (const id of ['2_1', '1_1']) {
+for (const id of ['8_3', '7_3']) {
   test(`railTile_denseYard_${id}_stepsAreBoundedByWork`, () => {
     const data = JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zuerich/data/tiles/${id}.json`, import.meta.url)));
     const [i, j] = id.split('_').map(Number);

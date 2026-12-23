@@ -183,7 +183,7 @@ test('isStairLike_longFootbridgeAndFlatSteps_isFalse', () => {
 });
 
 test('isStairLike_dataHardbruecke_flagsTheStubsOnly', () => {
-  const tile = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/tiles/4_2.json', import.meta.url)));
+  const tile = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/tiles/10_4.json', import.meta.url)));
   const { pieces } = bridgesFromPieces(tile.bridges, flat(0));
   const flagged = (id) => {
     const piece = pieces.find((p) => p.road.id === id);
@@ -346,7 +346,7 @@ test('checkBridgeEnd_lindenhofstrasseOverTheStreet_isNoStep', () => {
 });
 
 test('checkBridgeEnd_kalkbreitestrasseOverTheStreet_isNoStep', () => {
-  const end = endOfRoad(tileBridgeEnds('5_4'), 5944797, 1);
+  const end = endOfRoad(tileBridgeEnds('11_6'), 5944797, 1);
   assert.ok(end, 'the Kalkbreitestrasse deck end meets a street');
   const flag = checkBridgeEnd(end);
   assert.equal(flag, null, flag && flag.text);

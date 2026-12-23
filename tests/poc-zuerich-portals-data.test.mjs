@@ -58,14 +58,15 @@ test('portalsJson_theEndUnderTheSihlquai_isBuriedToo', () => {
 
 // #2043: faceReach 16 -> 45 turns both ends of the footpath tube 55 into hill portals (cover from d = 39.5 at 55/0 and d = 41 at
 // 55/1); the next open road portal's cover (54/1) only starts around d = 61, so nothing else flips.
-test('portalsJson_hasSevenHillThreeBuriedAndEightOpenRoadPortals', () => {
+// #1775: 7 / 3 / 8 over the first frame; the frame that reaches Schlieren and Urdorf adds the Aescher-, Buchegg- and further tunnels
+test('portalsJson_hasSeventeenHillEightBuriedAndFifteenOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 7, buried: 3, open: 8 });
+  assert.deepEqual(counts, { hill: 17, buried: 8, open: 15 });
 });
 
-// #2043: both mouths of the footpath tube 55 beside the Ulmberg portals (32 west, 33 east) sit in the hill; the ends that are open
-// on purpose stay open -- the rail portal 7 (9/0 + 10/0), 44 (68/0, Wasserwerkstrasse) and the other road ends whose cover never
+// #2043: both mouths of the footpath tube 55 beside the Ulmberg portals (35 west, 36 east) sit in the hill; the ends that are open
+// on purpose stay open -- the rail portal 7 (9/0 + 10/0), 49 (68/0, Wasserwerkstrasse) and the other road ends whose cover never
 // starts within faceReach.
 test('portalsJson_footpathTubeEnds_areHillAndTheLevelEndsStayOpen', () => {
   for (const end of [[55, 0], [55, 1]]) assert.equal(holding(end).cls, 'hill', `footpath end ${end} is ${holding(end).cls}`);
@@ -73,7 +74,7 @@ test('portalsJson_footpathTubeEnds_areHillAndTheLevelEndsStayOpen', () => {
     [[68, 1], [69, 0]]];
   for (const ends of open) assert.equal(holding(...ends).cls, 'open', `${JSON.stringify(ends)} is ${holding(...ends).cls}`);
   assert.equal(holding([9, 0], [10, 0]).id, 7);
-  assert.equal(holding([68, 0]).id, 44);
+  assert.equal(holding([68, 0]).id, 49);
 });
 
 // Whether the ground over `portal`'s openings covers its crown (faceCover) and holds for faceHold, starting at some depth no
@@ -113,7 +114,7 @@ test('portalsJson_namesNoEndOfTheMilchbuckJunction', () => {
 
 test('portalsJson_everyRailPortalStandsInTheOpen', () => {
   const rail = committed.portals.filter((portal) => portal.kind === 'rail');
-  assert.equal(rail.length, 28);
+  assert.equal(rail.length, 36);   // 28 in the first frame (#1775: 8 more in the west and north strips)
   assert.deepEqual([...new Set(rail.map((portal) => portal.cls))], ['open']);
 });
 

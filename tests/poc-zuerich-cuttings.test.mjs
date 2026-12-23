@@ -260,7 +260,7 @@ test('createCuttingIndex_liftAt_raisesTheGroundFromBehindTheWallOutToTheProbe', 
 
 // #2123: the run-in -- the lift behind a cutting's wall fades in from the ground at a run's first and last sample to full at
 // CUTTING.runIn m, never steeper than 0.7 m per m: at the mouth of a cutting the bench used to jump out of the ground within one
-// sample, and the clip left shards of it standing (the Milchbuck ramp, between portals 37 and 44).
+// sample, and the clip left shards of it standing (the Milchbuck ramp, between portals 40 and 49).
 test('createCuttingIndex_liftAt_fadesInOverTheRunInAtARunsEnds', () => {
   const index = createCuttingIndex(cuttingsOf({ runInCuttings: ['1:-1:0', '1:1:0'] }));
   for (const [x, bound] of [[1, 0.7], [3, 0.7 * 3], [CUTTING.runIn - 1, 0.7 * (CUTTING.runIn - 1)]]) {

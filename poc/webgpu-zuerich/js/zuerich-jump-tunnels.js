@@ -83,9 +83,14 @@ function entryOf(name, cluster, label, districts) {
   return { ...entry, pose };
 }
 
+const insideFrame = (pose, frame) => pose.x > frame.x0 && pose.x < frame.x1 && pose.z > frame.z0 && pose.z < frame.z1;
+
 /** One jump-directory row per named tunnel mouth of `tunnels` (the frame's tunnels.json array). Unnamed pieces and tunnels without
- * a drawn mouth (no portals[i] === true) are left out. tunnels.json / jump.json stay unchanged -- these are computed at load. */
-export function tunnelEntries(tunnels, districts) {
+ * a drawn mouth (no portals[i] === true) are left out. tunnels.json / jump.json stay unchanged -- these are computed at load.
+ * With `frame` (the box { x0, x1, z0, z1 }) a mouth whose pose would lie outside it is left out too (#1775: the Weinbergtunnel's
+ * mouth stands 10 m inside the north edge, the car 15 m before it would be put down off the map). With `districts` a mouth in no
+ * Kreis is left out: the directory lists the city, and the frame now reaches the tunnels of Schlieren and Urdorf (#1775). */
+export function tunnelEntries(tunnels, districts, frame = null) {
   const byName = new Map();
   for (const piece of tunnels ?? []) {
     if (!piece.name) continue;
@@ -97,7 +102,12 @@ export function tunnelEntries(tunnels, districts) {
     const clusters = mouthsOf(pieces);
     if (!clusters.length) continue;
     const labels = labelsOf(name, clusters);
-    clusters.forEach((cluster, i) => entries.push(entryOf(name, cluster, labels[i], districts)));
+    clusters.forEach((cluster, i) => {
+      const entry = entryOf(name, cluster, labels[i], districts);
+      if (frame && !insideFrame(entry.pose, frame)) return;
+      if (districts && !entry.kreise.length) return;
+      entries.push(entry);
+    });
   }
   return entries;
 }
