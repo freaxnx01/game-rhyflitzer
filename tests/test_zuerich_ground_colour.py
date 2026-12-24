@@ -108,7 +108,8 @@ def shot_of(page, cell, tmp_path=None):
     """A screenshot of the tile's ground, the camera held over its centre and looking down."""
     cx, cz = tile_centre(cell)
     ground = page.evaluate("([x, z]) => window.__poc.heightAt(x, z)", [cx, cz])
-    page.evaluate("([eye, target]) => window.__poc.lookFrom(eye, target)",
+    # lookFrom takes {x, y, z} objects (main.js); arrays make the held camera NaN and every frame throw
+    page.evaluate("([e, t]) => window.__poc.lookFrom({x: e[0], y: e[1], z: e[2]}, {x: t[0], y: t[1], z: t[2]})",
                   [[cx, ground + CAMERA_AGL, cz + LOOK_AHEAD], [cx, ground, cz]])
     wait_frames(page, 3)
     box = page.locator("#canvas-container canvas").bounding_box()
