@@ -1,6 +1,9 @@
 // #2210: the terrain cut / fit patches, moved verbatim from game.js (C2); every input is an argument (C1)
 import { ROAD_UNDERPASS, UNDERPASS, FIT, GRADE_CUT, cutBounds, deckGuards, gradeCells, gradeCut, nearbyWaterLevel, nearestOnPolyline, patchCells, pointAtCum, railRoadCrossings, roadBridgeCrossings, roadProfileH, terrainHasData, dualProfileH, fitMargin, fitRoad, gridAddSegment, gridQuery, roadFitAt, splitFitAt, patchH } from './world.js';
 import { GAP_WARN } from './groundgap.js';
+// #2620: a conflict cell core: lowest-wins leaves a road's edge more than CONFLICT_GAP m over the ground AND the nearer-carriageway split differs
+// from it; CONFLICT_REACH m round a core, other floating-edge cells join it (the lattice and the bands leave 0.3-0.5 m there). Not every floating-edge cell of the map: 6k light cells bust the light bake's 5 MB budget
+const CONFLICT_GAP = 1.0, CONFLICT_REACH = 16;
 import { padBounds, padFloorAt } from './stairhall.js';
 
 export function terrainPatches(inputs) {
@@ -72,7 +75,12 @@ export function terrainPatches(inputs) {
     const t0 = performance.now();
     for (const { key, p, base, flips } of b.cut) { CUT_CELLS.set(key, p); if (base) CUT_BASE.set(key, base); else CUT_BASE.delete(key); if (flips) CUT_FLIPS.set(key, flips); else CUT_FLIPS.delete(key); }
     for (const { key, p } of b.fit) FIT_CELLS.set(key, p);
-    for (const k of b.header?.conflict ?? []) CONFLICT.add(k);   // #2620: yieldCells, which runs after, must not yield to them
+    for (const k of b.header?.conflict ?? []) {
+      CONFLICT.add(k);
+      const [i, j] = k.split(',').map(Number), W = CUT_N + 1, base = new Float32Array(W * W);   // the bake leaves a conflict cell's base out: it is the unfitted mesh at the vertices
+      for (let q = 0; q < W; q++) for (let r = 0; r < W; r++) base[q * W + r] = meshH(TGRID.x0 + (i + r / CUT_N) * TGRID.dx, TGRID.z0 + (j + q / CUT_N) * TGRID.dz);
+      CUT_BASE.set(k, base);
+    }   // #2620: yieldCells, which runs after, must not yield to them
     Object.assign(FIT_STATS, { roads: FIT_ROADS.length, cells: FIT_CELLS.size, triangles: FIT_CELLS.size * (2 * FIT_N * FIT_N - 2), ms: performance.now() - t0, conflict: b.header?.counts?.conflict ?? 0 });
   }
   // whether fitCutRoads or a lifted deck's cap moves any point of cell (i, j) (a 4 m sample, the cell's edges included)
@@ -101,7 +109,7 @@ export function terrainPatches(inputs) {
   // would lay the neighbouring ribbons onto the raw mesh) -- instead sealFitEdges, which runs after, lays each side on the
   // neighbouring fit cell's edge exactly as for a cut patch (#1243), skipping sides against another 1 m cell.
   function conflictCells() {
-    const G = TGRID, W = CUT_N + 1, cellR = Math.hypot(G.dx, G.dz) / 2 + 0.5, margin = fitMargin(CUT_N), marked = new Set();
+    const G = TGRID, W = CUT_N + 1, cellR = Math.hypot(G.dx, G.dz) / 2 + 0.5, margin = fitMargin(CUT_N), loose = new Set(), core = new Set();
     for (const f of FIT_ROADS) {
       if (f.embankEnds || CUT_FIT_ROADS.has(f.r)) continue;
       for (let t = 0; t <= f.len + 2; t += 2) {
@@ -115,12 +123,21 @@ export function terrainPatches(inputs) {
           // the fit's own value at the point, and the drawn ground (the lattice interpolates: on light an 8 m triangle
           // stands a road's edge 0.3 m over the band even where the fitted value holds) -- conflictCells runs after the
           // fit loop, so terrainH is the ground this build draws
-          if (y - (m + roadFitAt(cands, ex, ez, m, FIT_MARGIN)) <= GAP_WARN && y - terrainH(ex, ez) <= GAP_WARN) continue;
+          const gap = Math.max(y - (m + roadFitAt(cands, ex, ez, m, FIT_MARGIN)), y - terrainH(ex, ez));
+          if (gap <= GAP_WARN) continue;
           const key = Math.floor((ex - G.x0) / G.dx) + ',' + Math.floor((ez - G.z0) / G.dz);
-          if (!CUT_CELLS.has(key)) marked.add(key);
+          if (CUT_CELLS.has(key)) continue;
+          loose.add(key);
+          // the #2620 failure itself: two roads' bands overlap, the nearer carriageway's split differs from lowest-wins, and the edge floats
+          if (gap > CONFLICT_GAP && Math.abs(splitFitAt(cands, ex, ez, m, margin) - roadFitAt(cands, ex, ez, m, FIT_MARGIN)) > GAP_WARN) core.add(key);
         }
       }
     }
+    // the core cells plus the other floating-edge cells right beside them (the lattice and the neighbouring bands leave 0.3-0.5 m there)
+    // -- not every floating-edge cell of the map, which is 6k light cells and busts the light bake's budget
+    const marked = new Set(core), reach = Math.ceil(CONFLICT_REACH / G.dx);
+    for (const key of core) { const [i, j] = key.split(',').map(Number);
+      for (let b = j - reach; b <= j + reach; b++) for (let a = i - reach; a <= i + reach; a++) if (loose.has(a + "," + b)) marked.add(a + "," + b); }
     for (const key of marked) {
       const [i, j] = key.split(',').map(Number), p = new Float32Array(W * W), base = new Float32Array(W * W);
       const cands = gridQuery(FIT_GRID, G.x0 + (i + 0.5) * G.dx, G.z0 + (j + 0.5) * G.dz, cellR);

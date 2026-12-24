@@ -1,7 +1,7 @@
 // #2215: the terrain patch bake -- a 32-bit FNV-1a hash/key for staleness, and the TPB1 binary codec for the baked
 // cut/fit cells. Pure: no three.js, no DOM, no fetch -- the same code runs in the pipeline (Node) and the browser.
 
-export const BAKE_VERSION = 2;   // bump by hand on any change to terrainpatch.js's output
+export const BAKE_VERSION = 3;   // bump by hand on any change to terrainpatch.js's output
 
 const MAGIC = 'TPB1';
 const TILE = 500;   // m, the tile a record is grouped under (the cell's south-west corner)
@@ -74,9 +74,9 @@ function encodeRecord({ i, j, kind, p, base, flips }) {
  * @returns {Uint8Array}
  */
 export function encodeTerrainBake({ key, profile, fitN, CUT_N, grid, cut, fit, conflict = [] }) {
-  const tiles = new Map();   // "tx,tz" -> { tx, tz, records: [] }
+  const conflictKeys = new Set(conflict), tiles = new Map();   // "tx,tz" -> { tx, tz, records: [] }
   const addTo = (tx, tz, rec) => { const tk = tx + ',' + tz; let t = tiles.get(tk); if (!t) tiles.set(tk, t = { tx, tz, records: [] }); t.records.push(rec); };
-  for (const [ck, c] of cut) { const { i, j, x, z } = cellXZ(ck, grid); addTo(Math.floor(x / TILE), Math.floor(z / TILE), { i, j, kind: 0, p: c.p, base: c.base, flips: c.flips }); }
+  for (const [ck, c] of cut) { const { i, j, x, z } = cellXZ(ck, grid); addTo(Math.floor(x / TILE), Math.floor(z / TILE), { i, j, kind: 0, p: c.p, base: conflictKeys.has(ck) ? null : c.base, flips: c.flips }); }   // #2620: a conflict cell's base is the plain mesh at its vertices, applyBaked recomputes it
   for (const [ck, p] of fit) { const { i, j, x, z } = cellXZ(ck, grid); addTo(Math.floor(x / TILE), Math.floor(z / TILE), { i, j, kind: 1, p, base: null, flips: null }); }
 
   const chunks = [], tileHeader = []; let offset = 0;
