@@ -16,7 +16,8 @@ import {
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
   carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp,
-  checkHouseInTube, checkCuttingEnd, checkTerrainOverRail, checkWallFree, checkWallGap, checkWallEndJump, endRise
+  checkHouseInTube, checkCuttingEnd, checkTerrainOverRail, checkWallFree, checkWallGap, checkWallEndJump, endRise,
+  checkWallMissing
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { buildCuttings, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
@@ -1269,4 +1270,46 @@ test('checkWallEndJump_sharedMeasure_endRise_isWhatCuttingEndMeasures', () => {
   const plain = cutTrench({ runInSkip: ['91:1:0'] });
   assert.ok(endRise(plain, 0, ground).slope > THRESHOLDS.cuttingEnd, 'the plain end steps');
   assert.ok(checkCuttingEnd(plain, 0, ground), 'as before the extraction');
+});
+
+// ---- #2621 Task 3: the missing wall ----
+// A drivable road that lies well below the ground beside it runs between retaining walls (#1989); where the
+// generator dropped the samples (a tube it believed owned the ground, a house, a run short of minLength) the bank
+// stands with nothing drawn on it. The kerb point (hw + kerb) sampled every RIBBON_STEP m along the centre line,
+// against the road's own ground there, where no wall stands within 2 m and no tube owns the ground: a bank of
+// THRESHOLDS.wallMissing over a run of CUTTING.minLength m is a missing Stützmauer.
+const WALL_ROAD = { id: 92, cls: 'residential', w: 8, pts: [[0, 0], [120, 0]] };
+const wallGround = (from, to) => (x, z) => (z <= 6 || x < from || x > to ? 0 : 7);
+const wallOver = (from, to, lists = {}) =>
+  buildCuttings({ roads: [WALL_ROAD], buildings: [], heightAt: wallGround(from, to), ...lists });
+
+test('checkWallMissing_bankWithoutAWall_flagsTheStützmauer', () => {
+  // a 60 m bank whose wall samples a house footprint drops (houseGap, #1989): the bank stands with nothing drawn
+  const house = { ring: [[30, 5.5], [46, 5.5], [46, 20], [30, 20]] };
+  const cuttings = wallOver(30, 90, { buildings: [house] });
+  assert.ok(cuttings.length >= 1, 'the wall runs on past the house');
+  const index = createCuttingIndex(cuttings);
+  const finding = checkWallMissing(WALL_ROAD, { ground: wallGround(30, 90), cuttings: index });
+  assert.ok(finding, 'the bank beside the house stands with no wall');
+  assert.equal(finding.kind, 'wallMissing');
+  assert.ok(finding.value >= 6.9, `bank ${finding.value}`);
+  assert.match(finding.id, /^wallMissing:/);
+  assert.match(finding.text, /Stützmauer fehlt/);
+});
+
+test('checkWallMissing_walledBank_isNull', () => {
+  // the same bank with its wall drawn: the kerb samples all find a ring within 2 m
+  const cuttings = wallOver(30, 90);
+  assert.equal(checkWallMissing(WALL_ROAD, { ground: wallGround(30, 90), cuttings: createCuttingIndex(cuttings) }), null);
+});
+
+test('checkWallMissing_shortBank_isNull', () => {
+  // an 8 m bank: the generator drops such a run on purpose (minLength, #1989), so it is no missing wall
+  assert.deepEqual(wallOver(30, 38), []);
+  assert.equal(checkWallMissing(WALL_ROAD, { ground: wallGround(30, 38), cuttings: createCuttingIndex([]) }), null);
+});
+
+test('thresholds_wallMissing_namesTheIssue', () => {
+  assert.equal(THRESHOLDS.wallMissing, 3);
+  assert.equal(THRESHOLDS.terrainOverRoad, 0.5);
 });

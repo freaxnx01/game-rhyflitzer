@@ -8,6 +8,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { cutOf } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
+import { terrainSurface, surfaceHeightAt } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
+import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
+import { gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
+import { tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { bakeHeightAt } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
+import { checkWallMissing, checkTerrainOverRoad } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
 
@@ -80,4 +88,59 @@ test('weinberg_noDeadEnd_stopsAtTheTunnelDroppedSamples', () => {
       assert.ok(gap >= NOTCH, `${cutting.id} end ${end} stops dead at (${x}, ${z})`);
     }
   }
+});
+// ---- the patrol's ground kinds on the real tiles (#2621 Task 3) ----
+// The bake ground (tools/cuttings.mjs bakeHeightAt: the committed tile heights with the portals' batter written
+// in) and the real tunnel index, as the page loads them; the fixture cuttings stand in for the bake of the wall.
+
+const readJson = (name) => JSON.parse(readFileSync(new URL(name, DATA), 'utf8'));
+const frame = readJson('index.json');
+const tunnelsIndex = createTunnelIndex(readJson('tunnels.json').tunnels, readJson('portals.json').portals);
+const beforeIndex = createCuttingIndex(weinbergBefore().cuttings);
+const bakeGround = bakeHeightAt();
+
+// A road of the committed tiles, as the page's cut view holds it (its own way, not the joined chain).
+const roadOf = (id) => {
+  for (const cell of ['14_6', '15_6']) {
+    const road = readJson(`tiles/${cell}.json`).roads.find((r) => r.id === id);
+    if (road) return road;
+  }
+  throw new Error(`road ${id} not in tiles 14_6/15_6`);
+};
+
+test('weinberg_wallMissing_overTheHirschengraben_firesOnTheBake', () => {
+  // side +x of road 4687956 between Central and the stub: 25 m of ground over a 19.5 m road and no wall drawn
+  // (the fixture's bake dropped every sample for the rail tube 12 m below) -- 6 m of bank over 18 m of road
+  const finding = checkWallMissing(roadOf(4687956), { ground: bakeGround, cuttings: beforeIndex, tunnels: tunnelsIndex });
+  assert.ok(finding, 'the wall is missing over the tunnel');
+  assert.equal(finding.kind, 'wallMissing');
+  assert.ok(finding.value >= 3, `bank ${finding.value}`);
+  assert.ok(finding.z <= -574 && finding.z >= -594, `at z ${finding.z}`);
+  assert.match(finding.text, /Stützmauer fehlt/);
+});
+
+test('weinberg_terrainOverTheCarriageway_firesAtTheCorridorEnd', () => {
+  // tile 15_6 drawn over the fixture cuttings: the corridor of the stub ends square at (123, -594.8), and the
+  // kept corner pieces of the triangles it straddled carry their lifted heights out of the end face into the
+  // carriageway -- a shard of terrain stands over the road (#2621 cause B). Mid-wall (z -640) the corridor is
+  // clipped and nothing stands over the ribbon: clean.
+  const heights = parseZth(readFileSync(new URL('tiles/15_6.zth', DATA)));
+  gradeTile(heights, readJson('portals.json').portals);
+  const surface = terrainSurface(heights, tileBox(15, 6, frame.tile), cutOf({ tunnels: tunnelsIndex, cuttings: beforeIndex }));
+  const drawnAt = (x, z) => surfaceHeightAt(surface, x, z);
+  const ribbonAt = (x, z) => beforeIndex.groundAt(x, z, bakeGround) ?? bakeGround(x, z);
+  const finding = checkTerrainOverRoad(roadOf(4687956), { drawnAt, ribbonAt });
+  assert.ok(finding, 'terrain stands over the carriageway at the corridor end');
+  assert.equal(finding.kind, 'terrainOverRoad');
+  assert.ok(finding.value > 1, `${finding.value} m over the road`);
+  // the shard sits at the corridor's dead end (both its ends are dead: the tunnel dropped the samples ahead,
+  // the way change behind) -- one of the two, wherever the slope reads worst
+  assert.ok(Math.hypot(finding.x - 124, finding.z + 594.8) < 8 || Math.hypot(finding.x - 124, finding.z + 606.8) < 8,
+    `at (${finding.x}, ${finding.z})`);
+  assert.match(finding.text, /über der Fahrbahn/);
+  // clean: the wall north of the way change, over its whole corridor -- the terrain is cut away over the road
+  assert.equal(checkTerrainOverRoad(roadOf(560707572), { drawnAt, ribbonAt }), null);
+  // and the shard itself: 0.5 m or more of terrain over the road, at the corridor's south end
+  const [x, z] = [124, -594.5];
+  assert.ok(drawnAt(x, z) !== null && drawnAt(x, z) - ribbonAt(x, z) > 0.5, `${drawnAt(x, z)} over ${ribbonAt(x, z)}`);
 });

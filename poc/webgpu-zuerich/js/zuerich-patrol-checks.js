@@ -6,7 +6,7 @@ import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js
 import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
-import { lineSamples } from './zuerich-tunnels.js';
+import { CEILING, lineSamples } from './zuerich-tunnels.js';
 import { createKeepIndex, waterLevelAt } from './zuerich-water.js';
 import { capSurface } from './zuerich-surface.js';
 import { threeLib } from './zuerich-tile-fade.js';
@@ -15,7 +15,7 @@ import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
-import { CUTTING, wallPoint } from './zuerich-cuttings.js';
+import { CUTTING, DRIVABLE, wallPoint } from './zuerich-cuttings.js';
 import { groundOverSeat } from './zuerich-rail-bed.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
@@ -67,7 +67,9 @@ export const THRESHOLDS = {
   cuttingEnd: 1.0,    // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a free end (#2404)
   wallFree: 6,        // m: a wall peaking this high with less than WALL_PLATEAU of plateau stands free (#2621)
   wallGap: 1.5,       // m between two cuttings' wall feet before the wall between them reads as a hole (#2621)
-  wallEndJump: 2      // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a DEAD end (#2621)
+  wallEndJump: 2,     // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a DEAD end (#2621)
+  wallMissing: 3,     // m of bank over the road, with no wall drawn on it, over a run of CUTTING.minLength m (#2621)
+  terrainOverRoad: 0.5   // m of drawn terrain standing over a road ribbon inside the carriageway (#2621)
 };
 
 const WALL_PLATEAU = 4;            // m: the part of a wall within WALL_PLATEAU_SHARE of its peak, before it is a spike
@@ -533,6 +535,95 @@ export function checkWallGap(a, endA, b, endB) {
   return {
     kind: 'wallGap', id: `wallGap:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: gap,
     text: `Mauer hat Lücke: ${m1(gap)} m breit, Wand ${m1(one)} m und ${m1(other)} m`
+  };
+}
+
+// #2621 Task 4 replaces this with the exported tubeOwnsGround of zuerich-cuttings.js (the generator drops a wall
+// sample wherever a tube owns the ground: #1940's rule), so the check and the bake cannot drift apart. A tube owns the
+// ground only where it runs near the road surface: its ceiling (floor + CEILING of its kind) reaches up to within
+// CUTTING.rise of the road's own floor; a record without a kind (a hand-made stub) counts as shallow, and a hill
+// portal's cutting owns its ring outright. The same text stands in zuerich-cuttings.js from Task 4 on.
+const tubeOwnsGround = (tunnels, x, z, floor) => {
+  if (!tunnels) return false;
+  const hit = tunnels.at(x, z);
+  if (hit && (CEILING[hit.tunnel.kind] ?? CEILING.road) + hit.floor >= floor - CUTTING.rise) return true;
+  return (tunnels.portals ?? []).some((portal) => portal.cls === 'hill' && pointInRing(x, z, portal.ring));
+};
+
+/**
+ * #2621: a drivable road that lies THRESHOLDS.wallMissing m or more under the ground beside it, with no wall drawn
+ * there: the bank the generator dropped (over a tube it believed owned the ground, at a house, short of minLength)
+ * reads as a missing Stützmauer -- the issue's own case is the Weinbergstrasse over the Hirschengraben rail tube.
+ * Per side, every RIBBON_STEP m along the centre line, the bank is read exactly as zuerich-cuttings.js reads it at
+ * its own bake: the ground at the probe (hw + CUTTING.probe) over the road's own ground, less the slope that carries
+ * on to `far`, so an ordinary hillside street is not taken for a wall (#1989). The wall is looked for at the wall line
+ * (hw + kerb): no ring within 2 m (cuttings.wallsNear) and no tube that owns the ground there (tubeOwnsGround).
+ * A run of at least CUTTING.minLength m -- a shorter bank the generator drops on purpose, so it is no defect -- is
+ * the finding, at its deepest sample. One finding per road.
+ */
+export function checkWallMissing(road, { ground, cuttings, tunnels = null }) {
+  if (!DRIVABLE.has(road.cls) || road.bridge || road.area || (road.pts?.length ?? 0) < 2) return null;
+  const hw = Math.max(road.w || 4, 2.5) / 2;
+  let worst = null;
+  for (const side of [-1, 1]) {
+    const at = (lat) => (x, z, ux, uz) => [x - uz * side * lat, z + ux * side * lat];
+    let run = 0;
+    let depth = null;
+    for (const { x, z, ux, uz } of lineSamples(road.pts, RIBBON_STEP)) {
+      const centre = ground(x, z);
+      const [wx, wz] = at(hw + CUTTING.kerb)(x, z, ux, uz);
+      // wallsNear files its rings by 32 m cell, so the answer is one lookup and no allocation -- the coarseness is
+      // ours to filter out: a wall counts where one of its rings reaches within the 2 m asked about.
+      const walled = [...(cuttings?.wallsNear(wx, wz, 2) ?? [])].some((ring) => shoreGap(ring, wx, wz) <= 2);
+      if (!Number.isFinite(centre) || walled || tubeOwnsGround(tunnels, wx, wz, centre)) {
+        run = 0;
+        depth = null;
+        continue;
+      }
+      const top = ground(...at(hw + CUTTING.probe)(x, z, ux, uz));
+      const slope = ground(...at(hw + CUTTING.far)(x, z, ux, uz));
+      const bank = top - centre - Math.max(0, slope - top);
+      if (!Number.isFinite(bank) || bank < THRESHOLDS.wallMissing) {
+        run = 0;
+        depth = null;
+        continue;
+      }
+      run += RIBBON_STEP;
+      if (!depth || bank > depth.value) depth = { value: bank, x: wx, z: wz };
+      if (run >= CUTTING.minLength && (!worst || depth.value > worst.value)) worst = { ...depth, run };
+    }
+  }
+  if (!worst) return null;
+  return {
+    kind: 'wallMissing', id: `wallMissing:${worst.x.toFixed(1)},${worst.z.toFixed(1)}`, x: worst.x, z: worst.z,
+    value: worst.value, text: `Stützmauer fehlt: ${m1(worst.value)} m Böschung auf ${Math.round(worst.run)} m ohne Mauer`
+  };
+}
+
+/**
+ * #2621: drawn terrain standing up through a ground road's carriageway: the drawn surface (`drawnAt`, surfaceHeightAt
+ * of the tile's cut terrain, zuerich-terrain.js) over the road's own ground (`ribbonAt`, the road ground chain) at
+ * samples across the carriageway (lat -hw, -hw/2, 0, hw/2, hw every RIBBON_STEP m), over THRESHOLDS.terrainOverRoad.
+ * A corridor cut short at a dead end leaves its lifted corners standing over the road (#2621 cause B). A point the
+ * surface does not cover -- a tube, a corridor -- is skipped. One finding per road, at the worst sample.
+ */
+export function checkTerrainOverRoad(road, { drawnAt, ribbonAt }) {
+  if (road.bridge || (road.pts?.length ?? 0) < 2) return null;
+  const hw = Math.max(road.w || 4, 2.5) / 2;
+  let worst = null;
+  for (const { x, z, ux, uz } of lineSamples(road.pts, RIBBON_STEP)) {
+    const ribbon = ribbonAt(x, z);
+    if (!Number.isFinite(ribbon)) continue;
+    for (const lat of [-hw, -hw / 2, 0, hw / 2, hw]) {
+      const value = drawnAt(x - uz * lat, z + ux * lat) - ribbon;
+      if (!Number.isFinite(value)) continue;
+      if (value > THRESHOLDS.terrainOverRoad && (!worst || value > worst.value)) worst = { value, x: x - uz * lat, z: z + ux * lat };
+    }
+  }
+  if (!worst) return null;
+  return {
+    kind: 'terrainOverRoad', id: `terrainOverRoad:${worst.x.toFixed(1)},${worst.z.toFixed(1)}`, x: worst.x, z: worst.z,
+    value: worst.value, text: `Gelände ${m1(worst.value)} m über der Fahrbahn`
   };
 }
 

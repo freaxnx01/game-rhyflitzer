@@ -8,7 +8,7 @@ import { parseMmh } from '../worlds.js';
 import { sliceWorld, SLICE, MARGIN, expandBox } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
 import { heightAt, roadRibbon } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater } from '../poc/webgpu-zuerich/js/zuerich-water.js';
-import { terrainLines, terrainSurface, withSkirts } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
+import { terrainLines, terrainSurface, withSkirts, surfaceHeightAt } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
 import { createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { terrainMesh, checkBuilding, checkRoad } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 
@@ -265,4 +265,26 @@ test('terrainSurface_withANarrowCutting_opensNoCrack', () => {
     assert.ok(Math.abs((seen.get(key) ?? y) - y) < 1e-3, `a crack at ${key}: ${seen.get(key)} against ${y}`);
     seen.set(key, y);
   }
+});
+
+// ---- #2621: surfaceHeightAt ----
+// The height of the drawn surface at a point -- the patrol's measure against the road ribbons (Gelände über
+// Fahrbahn, zuerich-patrol-checks.js): the triangle that covers the point, interpolated barycentrically; null
+// where the cut opened the ground (a tube, a corridor). One test per half of that contract:
+test('surfaceHeightAt_flatGround_isTheHeightAt', () => {
+  const whole = terrainSurface(terrain, box);
+  for (const [x, z] of [[3, -7], [-44, 23], [100.3, -212.8], [7.7, 3.1]]) {
+    assert.ok(Math.abs(surfaceHeightAt(whole, x, z) - ground(x, z)) < 1e-6,
+      `(${x}, ${z}): ${surfaceHeightAt(whole, x, z)} against ${ground(x, z)}`);
+  }
+  assert.equal(surfaceHeightAt(whole, 2000, 2000), null, 'a point outside the box');
+});
+
+test('surfaceHeightAt_cutHole_isNullInsideAndTheGroundOutside', () => {
+  const cut = terrainSurface(FLAT, FLAT_BOX, shapesOf(SQUARE, () => true));
+  assert.equal(surfaceHeightAt(cut, 0, 0), null, 'the hole is open');
+  assert.equal(surfaceHeightAt(cut, 2.9, 2.9), null, 'inside the square');
+  assert.ok(Math.abs(surfaceHeightAt(cut, 4, 4) - 12) < 1e-6, 'the ground beside the cut');
+  assert.ok(Math.abs(surfaceHeightAt(cut, 7, 0) - 12) < 1e-6, 'the ground beyond the cut');
+  assert.equal(surfaceHeightAt(cut, 20, 20), null, 'outside the box');
 });
