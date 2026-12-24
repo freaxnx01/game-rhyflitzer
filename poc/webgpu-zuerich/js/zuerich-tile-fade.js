@@ -1,4 +1,4 @@
-// #1551 Task 14: tiles fade in and out. Each layer of a tile has a value 0..1 in a 17 x 13 texture (R detail, G buildings);
+// #1551 Task 14: tiles fade in and out. Each layer of a tile has a value 0..1 in a cols x rows texture (R detail, G buildings);
 // a fragment survives when that value reaches its 4 x 4 Bayer threshold, so the dither thins out and fills in over the fade.
 // The node builders are thin; the numbers (thresholds, texel layout) are plain and tested in node, where three.js is not installed.
 

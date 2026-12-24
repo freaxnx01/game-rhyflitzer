@@ -81,6 +81,9 @@ def facade_of(lm: dict) -> dict:
     bad = set(fac.get("walls") or {}) - {f"{side}{n}" for side in "nesw" for n in ("", *map(str, range(10)))}
     if bad:
         die(f"{lm['id']}: facade.walls kennt nur n/e/s/w (optional mit Nummer), nicht {sorted(bad)}.")
+    for key, needed in (("glassBand", {"drop", "h", "pitch", "frame", "spans"}), ("relief", {"wall", "u", "y", "d"})):   # #2570
+        if key in fac and not needed <= set(fac[key]):
+            die(f"{lm['id']}: facade.{key} braucht {sorted(needed)}.")
     return {"facade": fac}
 
 

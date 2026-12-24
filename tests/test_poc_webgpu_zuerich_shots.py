@@ -100,6 +100,19 @@ def test_fps_limmatquai_holds(gpu_browser, backend):
     assert fps >= FPS_THRESHOLD * FPS_BASELINE_LIMMATQUAI, f"{fps} fps < 85% of baseline {FPS_BASELINE_LIMMATQUAI}"
 
 
+MAX_DRAW_CALLS_LIMMATQUAI = 849   # #2593: the level before the frame grew to 345 tiles (#1775)
+
+
+@local_gpu_checks_only
+def test_draw_calls_limmatquai_hold(gpu_browser):
+    page = open_gpu_page(gpu_browser)
+    page.keyboard.press("Digit1")
+    page.wait_for_timeout(2000)
+    calls = page.evaluate("() => window.__poc.tiles.render().drawCalls")
+    print(f"\nDRAW_CALLS {calls}")
+    assert 0 < calls <= MAX_DRAW_CALLS_LIMMATQUAI, calls
+
+
 def max_build_ms(page):
     return page.evaluate("() => window.__poc.tiles.stats().maxBuildMs")
 
@@ -212,7 +225,7 @@ def test_drive_across_tile_edge_limmatquai_no_step(gpu_browser):
     points = along(street(page, "Limmatquai"), (start["x"], start["z"]), 60, lambda dx, dz: dz < -50)
     samples = sampled_drive(page, points, 1)
     print(f"\nEDGE_LIMMATQUAI tiles {tile_changes(samples)} frames {len(samples['ys'])} step {biggest_step(samples):.3f} maxBuildMs {samples['maxBuildMs']}")
-    assert tile_changes(samples) == ["8_5", "8_4"], tile_changes(samples)
+    assert tile_changes(samples) == ["14_7", "14_6"], tile_changes(samples)
     assert biggest_step(samples) <= 0.3, biggest_step(samples)
     assert findings(samples) == [], samples["snaps"]
 
@@ -447,12 +460,12 @@ def test_seam_check_fires_when_a_tile_is_missing(gpu_browser):
     go_to_edge(page, x, z)
     clip = seam_window(page, x, z)
     assert sky_pixels(screenshot_pixels(page, clip), bounds) == 0
-    page.evaluate("(id) => window.__poc.tiles.hideDetail(id, true)", "8_5")
+    page.evaluate("(id) => window.__poc.tiles.hideDetail(id, true)", "14_7")
     page.wait_for_timeout(1500)
     window = screenshot_pixels(page, clip)
     window.save(os.environ.get("SEAM_CONTROL_PNG", os.devnull), format="PNG")
     sky = sky_pixels(window, bounds)
-    print(f"\nSEAM control (tile 8_5 hidden): sky pixels {sky} of {window.width * window.height}")
+    print(f"\nSEAM control (tile 14_7 hidden): sky pixels {sky} of {window.width * window.height}")
     assert sky >= 0.05 * window.width * window.height, sky
 
 

@@ -197,3 +197,8 @@ def test_school_quarter_facades_have_windows_doors_and_cladding(server):
         assert f["windows"] >= windows and f["doors"] >= doors, (lm, f)
         assert (f"{lm}-clad" in f["meshes"]) == clad, (lm, f["meshes"])
         assert f["triangles"] < 12000, (lm, f["triangles"])   # tiny: iPad 7 (#2200)
+    hall = out["gemeindehaus-sisseln"]   # #2570: the annex's glass storey (12 + 6 + 12 + 6 panes) and the coat of arms
+    assert hall["glassPanes"] == 36, hall
+    assert "gemeindehaus-sisseln-relief" in hall["meshes"], hall["meshes"]
+    gym = out["turnhalle-sisseln"]   # #2570: the hall's west window band, about 30 m of close panes
+    assert gym["glassPanes"] >= 20, gym

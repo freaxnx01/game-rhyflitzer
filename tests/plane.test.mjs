@@ -18,10 +18,10 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, pitchDownMax: 1.22, trim: 0.03, levelRate: 0.4,
     rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-    reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
+    reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, topH: 2.7, hitCooldown: 0.5,
     vLoop: 38, loopRate: 1.0, loopHoldS: 1.5, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,
     aileronSlew: 4, rollRateMax: 1.4, rollAccel: 5, spinRampS: 1, softBand: 0.3, recoverRate: 1, bankKp: 3,
-    rudderYaw: 0.35 });   // #2224: rollAccel bounds the roll acceleration, rollSpin is a Cub's roll rate; #2134: rudder yaw rate; #2340: pitchDownMax, the 70° dive floor
+    rudderYaw: 0.35, invertedBand: 1.0 });   // #2224: rollAccel bounds the roll acceleration, rollSpin is a Cub's roll rate; #2134: rudder yaw rate; #2340: pitchDownMax, the 70° dive floor; #2580: the band around 180° that keeps a released roll on its back
   assert.deepEqual(RUNWAY, { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 });
   assert.deepEqual(STAND, { x: -1112.0, z: 4676.0, th: -1.8464 });
   assert.deepEqual(BOUNDS, { x0: -4396, x1: 4484, z0: -2116, z1: 5356 });
@@ -276,7 +276,7 @@ test('stepPlane: below vRoll a held bank key never rolls', () => {
 });
 
 test('stepPlane: letting go mid-roll levels the wings by the shortest way', () => {
-  for (const extra of [0.2, 0.4, 0.8, 1.2]) {   // #2164: past the break-through; a release inside the free zone keeps the bank, it does not level
+  for (const extra of [0.2, 0.4, 0.8, 2.0]) {   // #2164: past the break-through; a release inside the free zone keeps the bank, it does not level; #2580: 1.2 released at about 160°, now inverted flight
     const s = run(run(air({ v: 40 }), ROLL_R, ROLL_THROUGH_S + extra), IDLE, 5);
     assert.ok(Math.abs(s.roll) < 0.05, `level after +${extra} s: ${s.roll}`);
   }
@@ -529,9 +529,15 @@ test('planeHitBox: returns the box; bridge parapets are solid from y0 to y0 + ra
   assert.equal(planeHitBox([box], 0, 0, 31), null);
   const rail = { ...box, h: 2, bridge: true, y0: 20 };
   assert.equal(planeHitBox([rail], 0, 0, 21), rail);
-  assert.equal(planeHitBox([rail], 0, 0, 19), null);                        // under the deck
+  assert.equal(planeHitBox([rail], 0, 0, 20 - PLANE.topH - 1), null);       // clear under the deck (#2140: its top strikes it from topH below)
   assert.equal(planeHitBox([rail], 0, 0, 20 + PLANE.railTop + 0.1), null);  // over the rail
   assert.equal(planeHitBox([{ ...box, bridge: true }], 0, 0, 10), null);    // no y0: ignored as before
+  // #2140: the plane's top (cfg.topH) strikes the deck's underside, a clear pass underneath does not
+  const deck = { ...box, h: 2, bridge: true, y0: 12 };
+  assert.equal(planeHitBox([deck], 0, 0, 12 - PLANE.topH + 0.5), deck);     // the fin cuts the deck
+  assert.equal(planeHitBox([deck], 0, 0, 12 - PLANE.topH - 0.5), null);     // clear underneath
+  assert.equal(planeHitBox([deck], 0, 0, 12.5), deck);                      // the parapet still hits
+  assert.ok(JET.topH > 0 && PLANE.topH > 0);
 });
 
 test('hitOutcome: on the ground everything damages, in the air only the road obstacles (#1868)', () => {
@@ -759,7 +765,8 @@ test('stepPlane: below vRoll a held key never rolls (#1939)', () => {
 
 test('stepPlane: released mid-roll the wings level by the shortest way, no latch left (#2174)', () => {
   // all past the break-through (~1.3 s); a release inside the free zone latches
-  for (const hold of [2.0, 2.4, 3.0, 3.5]) {
+  // #2580: 2.5-3.4 s releases on its back and stays there
+  for (const hold of [2.0, 2.4, 3.5, 3.7]) {
     const s = run(run(air({ v: 40 }), ROLL_R, hold), IDLE, 6);
     assert.ok(Math.abs(s.roll) < 0.05, `level after ${hold}s: ${s.roll}`);
   }
@@ -807,4 +814,94 @@ test('CAM_LAG / lagClamp: clamps a value to within max of the target, otherwise 
   assert.equal(lagClamp(10, 0, 4), 4);
   assert.equal(lagClamp(-10, 0, 4), -4);
   assert.equal(lagClamp(2, 0, 4), 2);
+});
+
+// #2140: K on the carrier deck is the catapult -- a plane action, no longer one of the car-only blocked keys
+test('planeKeyAction_kOnTheGround_isTheCatapult', () => {
+  assert.equal(planeKeyAction('KeyK', true), 'catapult');
+  assert.equal(planeKeyAction('KeyK', false), 'catapult');
+  assert.ok(!PLANE_BLOCKED.includes('KeyK'));
+});
+
+// #2580: a bank key let go upside down keeps the plane on its back
+const offBack = (s) => Math.abs(Math.PI - Math.abs(s.roll));   // rad away from exactly inverted
+const onBack = (o) => air({ v: 40, throttle: 0.8, roll: Math.PI - 0.02, inverted: true, ...o });
+
+test('stepPlane: a bank key released upside down stays inverted, both ways and on both sides of 180° (#2580)', () => {
+  for (const key of [ROLL_R, ROLL_L]) for (const hold of [2.6, 2.9, 3.2]) {
+    const s = run(run(air({ v: 40, throttle: 0.8 }), key, hold), IDLE, 10);
+    assert.ok(s.inverted && offBack(s) < 0.05, `bank ${key.bank}, ${hold} s: ${s.roll}`);
+    assert.ok(Math.abs(s.pitch - PLANE.trim) < 0.05 && Math.abs(s.y - 300) < 30, `holds its height: ${s.y}`);
+  }
+});
+
+test('stepPlane: an early release that coasts towards 180° still levels (#2580)', () => {
+  const s = run(run(air({ v: 40 }), ROLL_R, 2.4), IDLE, 6);
+  assert.ok(!s.inverted && Math.abs(s.roll) < 0.05, `level: ${s.roll}`);
+});
+
+test('stepPlane: a touch stick springing back through half way is a release too (#2580)', () => {
+  const half = run(run(air({ v: 40, throttle: 0.8 }), ROLL_R, 2.8), { ...IDLE, bank: 0.5 }, 0.05);
+  const s = run(half, IDLE, 6);
+  assert.ok(s.inverted && offBack(s) < 0.05, `on its back: ${s.roll}`);
+});
+
+test('stepPlane: settling on its back keeps the roll acceleration bounded (#2580)', () => {
+  const rates = rateSteps(trace(air({ v: 50, throttle: 0.7 }), [[3.2, ROLL_R], [5, IDLE]]).rolls);
+  for (let i = 1; i < rates.length; i++) assert.ok(Math.abs(rates[i] - rates[i - 1]) <= 0.1 + 1e-9, `jump at step ${i}`);
+});
+
+test('stepPlane: inverted, a pull lowers the nose and a push raises it, within the usual limits (#2580)', () => {
+  const pulled = run(onBack(), PULL, 0.5), pushed = run(onBack(), PUSH, 0.3);
+  assert.ok(pulled.inverted && pulled.pitch < PLANE.trim - 0.3, `towards the ground: ${pulled.pitch}`);
+  assert.ok(pushed.inverted && pushed.pitch > PLANE.trim + 0.15, `towards the sky: ${pushed.pitch}`);
+  assert.ok(run(onBack({ y: 550 }), PULL, 3).pitch >= -PLANE.pitchDownMax - 1e-9);
+  const climb = run(onBack({ v: 60, throttle: 1 }), PUSH, 3);   // longer than loopHoldS, above vLoop
+  assert.ok(climb.inverted && climb.pitch <= PLANE.pitchMax + 1e-9 && !looping(climb), `no loop: ${climb.pitch}`);
+});
+
+test('stepPlane: from its back either bank key rolls at once, from both sides of 180° (#2580)', () => {
+  for (const roll of [Math.PI - 0.02, -Math.PI + 0.02]) for (const key of [ROLL_R, ROLL_L]) {
+    const rates = rateSteps(trace(onBack({ roll }), [[0.4, key]]).rolls);
+    assert.ok(rates.at(-1) * key.bank > 0.8, `roll ${roll}, bank ${key.bank}: ${rates.at(-1)} rad/s`);
+    const s = run(run(onBack({ roll }), key, 1.3), IDLE, 6);
+    assert.ok(!s.inverted && Math.abs(s.roll) < 0.05, `upright: ${s.roll}`);
+  }
+});
+
+test('stepPlane: a short tap on its back settles there again (#2580)', () => {
+  const s = run(run(onBack(), ROLL_R, 0.15), IDLE, 6);
+  assert.ok(s.inverted && offBack(s) < 0.05, `on its back: ${s.roll}`);
+});
+
+test('stepPlane: rolling out with the pull held ends upright (#2580)', () => {
+  const s = run(run(onBack({ v: 45 }), { ...PULL, bank: 1 }, 1.4), IDLE, 6);
+  assert.ok(!s.inverted && Math.abs(s.roll) < 0.05, `upright: ${s.roll}`);
+});
+
+test('stepPlane: a stall ends inverted flight, and it does not come back with the speed (#2580)', () => {
+  const s0 = onBack({ v: PLANE.vStall - 1, throttle: 1, y: 500 });
+  assert.equal(stepPlane(s0, IDLE, DT, 0).inverted, undefined);
+  const s = run(s0, IDLE, 8);
+  assert.ok(s.v > PLANE.vStall && !s.inverted && Math.abs(s.roll) < 0.05, `recovered: v ${s.v}, roll ${s.roll}`);
+});
+
+test('stepPlane: the edge turn rolls an inverted plane upright and turns it (#2580)', () => {
+  const turned = run(onBack(), { ...IDLE, bank: 1, bankTo: 1 }, 5);
+  assert.ok(!turned.inverted && turned.roll > 0.4 && turned.roll < PLANE.rollMax + 0.05 && turned.th > 0.1, `roll ${turned.roll}, th ${turned.th}`);
+  const level = run(onBack(), { ...IDLE, bankTo: 0 }, 6);   // the nose already points home: bank 0 is no release
+  assert.ok(!level.inverted && Math.abs(level.roll) < 0.05, `level: ${level.roll}`);
+});
+
+test('stepPlane: no turn and no rudder on its back; touching down there is a crash (#2580)', () => {
+  const s = run(onBack(), { ...IDLE, rudder: 1 }, 1);
+  assert.equal(s.th, 0);
+  assert.equal(touchdown({ ...s, vy: -1 }, true), 'crash');
+});
+
+// #2140: the carrier's boxes (island, parked jets) crash a plane even on the ground; every other box only damages there
+test('hitOutcome: a carrier box crashes on the ground too (#2140)', () => {
+  assert.equal(hitOutcome({ carrier: true }, true), 'crash');
+  assert.equal(hitOutcome({ carrier: true }, false), 'crash');
+  assert.equal(hitOutcome({}, true), 'damage');
 });

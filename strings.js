@@ -371,6 +371,8 @@ const en = {
   jetIn: 'Space opens the throttle, ↓ lifts her off from 140 km/h, N lights the afterburner',
   planeGround: 'Land and stop first',
   planeLanded: 'Landed!',
+  wireCaught: (n) => `Wire ${n} caught!`,   // #2140: n is 1-based
+  bolter: 'Bolter – go around!', catReady: 'Catapult: K, then full throttle', barCatapult: 'catapult',   // #2140
   planeHard: 'Hard landing!',
   planeCrash: 'Crash landing! Back to the hangar',
   planeStall: 'Stall! Nose down, more throttle',
@@ -874,7 +876,8 @@ const en = {
   pediaStuntsTitle: 'Loops and rolls',
   pediaStunts1: (hold, cub, jet) => `Loop: get fast, at least ${cub} km/h in the Super Cub or ${jet} km/h in the Venom, then pull with ↓ and keep pulling. After ${hold} seconds at full climb she goes over the top. Let go and the loop ends.`,
   pediaStunts2: (cub, jet) => `Roll: from ${cub} km/h in the Super Cub or ${jet} km/h in the Venom, hold A or D. She banks, waits a moment and rolls right through for as long as you hold the key.`,
-  pediaStunts3: 'Let go of the key and the wings level out of a roll by themselves. Leave plenty of height for both.',
+  pediaStunts3: 'Let go of the key on the way round and the wings level by themselves. Leave plenty of height for both.',
+  pediaStunts4: 'Inverted flight: let go of the key while she is upside down, and she stays on her back. There ↓ points the nose at the ground and ↑ at the sky. Hold A or D to roll upright again.',
   pediaStallTitle: 'Stall',
   pediaStall1: (cub, jet) => `A wing needs speed to carry the plane. Below about ${cub} km/h in the Super Cub or ${jet} km/h in the Venom the air no longer holds her: the nose drops and she sinks.`,
   pediaStall2: 'The way out: nose down, full throttle, wait for the speed, then pull up gently. It often happens in a long steep climb.',
@@ -1627,6 +1630,8 @@ const de = {
   jetIn: 'Leertaste gibt Schub, ↓ hebt ab 140 km/h ab, N zündet den Nachbrenner',
   planeGround: 'Erst landen und anhalten',
   planeLanded: 'Gelandet!',
+  wireCaught: (n) => `Seil ${n} gefangen!`,
+  bolter: 'Bolter – durchstarten!', catReady: 'Katapult: K, dann Vollgas', barCatapult: 'Katapult',   // #2140
   planeHard: 'Harte Landung!',
   planeCrash: 'Bruchlandung! Zurück zum Hangar',
   planeStall: 'Strömungsabriss! Nase runter, mehr Gas',
@@ -2128,7 +2133,8 @@ const de = {
   pediaStuntsTitle: 'Looping und Rolle',
   pediaStunts1: (hold, cub, jet) => `Looping: Hol Tempo, mindestens ${cub} km/h in der Super Cub oder ${jet} km/h in der Venom, zieh mit ↓ und bleib dran. Nach ${hold} Sekunden im vollen Steigflug geht sie über den Rücken. Lässt Du los, endet der Looping.`,
   pediaStunts2: (cub, jet) => `Rolle: Halte ab ${cub} km/h in der Super Cub oder ab ${jet} km/h in der Venom A oder D. Sie legt sich schräg, wartet kurz und rollt dann durch, solange Du die Taste hältst.`,
-  pediaStunts3: 'Lässt Du die Taste los, richten sich die Flügel aus der Rolle von selbst auf. Nimm für beides genug Höhe mit.',
+  pediaStunts3: 'Lässt Du die Taste unterwegs los, richten sich die Flügel von selbst auf. Nimm für beides genug Höhe mit.',
+  pediaStunts4: 'Rückenflug: Lass die Taste los, wenn sie kopfüber liegt, dann bleibt sie auf dem Rücken. Dort zeigt die Nase mit ↓ zum Boden und mit ↑ zum Himmel. Halte A oder D, um sie wieder aufzurichten.',
   pediaStallTitle: 'Strömungsabriss',
   pediaStall1: (cub, jet) => `Ein Flügel braucht Tempo, um zu tragen. Unter etwa ${cub} km/h in der Super Cub oder ${jet} km/h in der Venom hält die Luft sie nicht mehr: Die Nase fällt und sie sinkt.`,
   pediaStall2: 'So kommst Du raus: Nase runter, voller Schub, Tempo abwarten, dann sanft hochziehen. Es passiert oft in einem langen, steilen Steigflug.',

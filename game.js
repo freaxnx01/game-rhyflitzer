@@ -40,7 +40,7 @@ import { drawnWall, plateSpot, plateWidth, PLATE_H } from './houseplate.js';   /
 import { chLandmarksFor, roofOrWall, plateBuildings, replacedOsmIds, landmarkColors } from './chlandmarks.js';   // #649: swissBUILDINGS3D landmarks
 import { outerWalls } from './landmarkwalls.js';   // #2558: the walls of a landmark model, and the windows, doors and cladding laid over them
 import { buildFacade, hexToRgb } from './landmarkfacade.js';
-import { BATTEN_SIZE, ATLAS_SIZE, SIGN_SIZE, drawBattens, drawGlassAtlas, drawSign } from './landmarkfacadetex.js';
+import { BATTEN_SIZE, ATLAS_SIZE, SIGN_SIZE, RELIEF_SIZE, drawBattens, drawGlassAtlas, drawSign, drawRelief } from './landmarkfacadetex.js';
 import { siloTowerParts, siloToWorld } from './silotower.js';   // #2358: the LANDI tower's façade parts
 import { REGIONS, regionFromQuery, regionSearch } from './regions.js';
 import { loadTargets, resolveTargets, entryKind } from './jumptargets.js';   // #1313
@@ -75,6 +75,8 @@ import { MANNEKEN } from './manneken.js';   // #585
 import { buildManneken, loadMannekenFigure, stepJet } from './mannekenmesh.js';
 import { VENOM, venomBoxes } from './venom.js';   // #1419
 import { buildVenom, buildVenomJet } from './venommesh.js';   // #1946: buildVenomJet = the flying twin, built on the first boarding
+import { CARRIER, onDeck, deckY, deckFrame, deckPoint, catapultStart, catapultAccel, carrierBoxes, hookDown, wireCaught } from './carrier.js';   // #2140: the Rhine aircraft carrier -- pure deck frame, hit boxes, hook and wires
+import { buildCarrier } from './carriermesh.js';   // #2140: its meshes, built the first time a plane is boarded
 import { FLYERS, gearDown, JET_INSET } from './jet.js';   // #1946: the flyer table PLANE.kind picks -- the Cub's own constants or the Venom jet's; #1994: the gear's own hysteresis
 import { DIALS, dialLabels, needleAngle } from './speedo.js';   // #2015: the HUD dial's scales
 import { ARTEMIS } from './artemis.js';
@@ -130,7 +132,7 @@ import { MENU_GROUPS, groupOf, tileState, groupToOpen, toggleGroup } from './men
 import { pediaEntries, pediaStart, HUD_MARKS, HUD_FIG, HUD_SAMPLE, markPos } from './pedia.js';   // #2448: the encyclopedia's entries, numbers and HUD figure marks
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
-import { pickProfile, profileSettings, pixelOverride, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
+import { pickProfile, profileSettings, pixelOverride, spareTier, spareSettings, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
 import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';
 import { cachedFetch, fillCache, dataCacheOn } from './datacache.js';   // #2163: the data files from the device on a second visit
 import { DATA_HASHES } from './datahash.js';   // #2200: the world's data files, all requested at once
@@ -295,11 +297,17 @@ const GFX = (() => {
   // same token (and is still caught below) while a second tab open at the same time gets its own token and never
   // mistakes the first tab's in-progress load for a crash of its own (#2161)
   const tabToken = (() => { try { let t = sessionStorage.getItem(GFX_TAB_KEY); if (!t) { t = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`; sessionStorage.setItem(GFX_TAB_KEY, t); } return t; } catch (e) { return null; } })();
-  const pick = pickProfile({ query: location.search, stored: ls(GFX_STORE.choice), loadingLeft: tabToken !== null && ls(GFX_STORE.loading) === tabToken, ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
+  // #2200: a kill while playing (after the load) is a crash too -- this tab's playing flag is still set (pagehide clears it)
+  const crashed = tabToken !== null && (ls(GFX_STORE.loading) === tabToken || ls(GFX_STORE.playing) === tabToken);
+  const pick = pickProfile({ query: location.search, stored: ls(GFX_STORE.choice), loadingLeft: crashed, ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
   if (pick.reason === 'crash') { try { localStorage.setItem(GFX_STORE.choice, 'light'); } catch (e) { } }   // #A10: sticky -- a crash keeps the game light past the next load too
+  // #2200: the spare tier -- a crash while this tab ran light (an iPad out of memory) gets less again, sticky
+  const spare = spareTier({ query: location.search, crashed, ranProfile: ls(GFX_STORE.ran), stored: ls(GFX_STORE.spare) });
+  try { if (spare && !/[?&](gfx|spare)=/.test(location.search)) localStorage.setItem(GFX_STORE.spare, '1'); localStorage.setItem(GFX_STORE.ran, pick.profile); localStorage.removeItem(GFX_STORE.playing); } catch (e) { }
   if (tabToken !== null) { try { localStorage.setItem(GFX_STORE.loading, tabToken); } catch (e) { } }
-  const set = profileSettings(pick.profile), px = pixelOverride(location.search);
-  return { ...pick, ...set, pixelRatio: px ?? set.pixelRatio, armed: true, tabToken };
+  const prof = spare ? { ...pick, profile: 'light' } : pick;   // spare is light with less, never full
+  const set = { ...profileSettings(prof.profile), ...(spare ? spareSettings() : {}) }, px = pixelOverride(location.search);
+  return { ...prof, ...set, spare, pixelRatio: px ?? set.pixelRatio, armed: true, tabToken };
 })();
 // #2163: a returning player's copy of the data files (IndexedDB), checked against datahash.js; filled once the world is complete
 const DATA_CACHE = (() => {
@@ -1173,7 +1181,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js)
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1, carrier: null, trap: null, bolter: false, landing: false, cat: null, catRest: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js); #2140: carrier = the Rhine carrier's group (carriermesh.js), built on the first boarding, trap = { wire, t, v0, th, baseX } while the Venom's hook holds a wire, bolter = a deck touchdown that caught none, landing = the Venom's deck landing roll the hook is judged in, cat = { on } while it sits on the catapult, catRest = s at rest on the deck (the K hint)
 // #2330: the Schupfart windsock -- cur holds the last good Open-Meteo reading (null offline/before the first fetch: a
 // limp sock, no HUD line, a board that says so); at is when cur was last set (Date.now(), for the board's staleness
 // check); sock is the shared eased pose (wind.js sockPose); socks is one entry per runway end (buildSock); board is
@@ -2774,6 +2782,7 @@ const STAGE2 = { mode: STAGE2_FLAG ?? (L && GFX.profile === 'light' && !GEN ? 'r
 const LOOKS_WARM = { pending: true, frames: 0 };   // warmLooksDue (by loop()) below; declared here, as __mm.stage2 reads it while the module still awaits the world
 const stageTwoHouse = (b) => STAGE2.mode === 'radius' && !CH_LM_BY_OSM.has(b.id) && !isBodenacker6(b) && !isWinkelacker10(b) && Math.hypot(b.rect[0] - START.x, b.rect[1] - START.z) > STAGE2_R;
 function deferHouse(b) {
+  if (GFX.farHouses === false) { for (let i = osmDraws(b); i > 0; i--) rnd(); return; }   // #2200: the spare tier builds no far house, solid included; the seed moves on as if it had
   const solid = osmSolid(b); pushOBBDeferred(b, solid);
   STAGE2.houses.push({ b, seed, solids: [solid], tick: ROLE_TICK.n++ });
   for (let i = osmDraws(b); i > 0; i--) rnd();
@@ -3459,21 +3468,24 @@ function signMat(lm) {   // the entrance lettering: one text per landmark, drawn
   const text = Object.values(lm.facade.walls || {}).map(w => w.door && w.door.sign).find(Boolean);
   return text ? new THREE.MeshLambertMaterial({ map: makeTex(SIGN_SIZE[0], SIGN_SIZE[1], (g, w, h) => drawSign(g, w, h, text), { alpha: true }), alphaTest: 0.5, vertexColors: true }) : null;
 }
+function reliefMat(lm) {   // #2570: the round coat of arms
+  return lm.facade.relief ? new THREE.MeshLambertMaterial({ map: makeTex(RELIEF_SIZE[0], RELIEF_SIZE[1], drawRelief, { alpha: true }), alphaTest: 0.5, vertexColors: true }) : null;
+}
 function landmarkFacade(lm, model) {
   const pos = [];
   model.updateMatrixWorld(true);
   model.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); pos.push(v.x, v.y, v.z); } });
   const walls = outerWalls(pos), colors = landmarkColors(lm), mats = lmFacadeMats();
-  const { bufs, windows, doors } = buildFacade(walls, lm.facade, hexToRgb(colors.wall), (x, z) => WV.heightAt(x, z));
+  const { bufs, windows, doors, glassPanes } = buildFacade(walls, lm.facade, hexToRgb(colors.wall), (x, z) => WV.heightAt(x, z));
   const group = new THREE.Group(); group.name = `${lm.id}-facade`;
-  for (const [key, mat] of [['clad', lm.facade.slat === 'open' ? mats.cladOpen : mats.clad], ['frame', mats.frame], ['glass', mats.glass], ['sign', signMat(lm)]]) {
+  for (const [key, mat] of [['clad', lm.facade.slat === 'open' ? mats.cladOpen : mats.clad], ['frame', mats.frame], ['glass', mats.glass], ['sign', signMat(lm)], ['relief', reliefMat(lm)]]) {
     const b = bufs[key]; if (!b.idx.length || !mat) continue;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nrm, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setIndex(b.idx);
     const mesh = new THREE.Mesh(g, mat); mesh.name = `${lm.id}-${key}`; mesh.receiveShadow = true; group.add(mesh);
   }
-  group.userData = { windows: windows.length, doors: doors.length, walls: walls.length, doorList: doors };
+  group.userData = { windows: windows.length, doors: doors.length, walls: walls.length, glassPanes, doorList: doors };
   return group;
 }
 // #649: the swissBUILDINGS3D landmarks, untextured: plaster walls and a dark roof by face normal; DoubleSide because CityGML
@@ -5305,7 +5317,7 @@ function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a flo
 // #1093: a key the hint card names counts as acted -- registered before the game's own chain below, so a key that opens
 // a dialog (J, Esc) ends the card first instead of leaving it behind the dialog
 addEventListener('keydown', e => { if (HINT_CARD.hint?.keys.includes(e.code)) endHint('acted'); });
-const keys = {}; addEventListener('keydown', e => { if (INFOPC.open) { infoPcKey(e); return; }   /* #2129: SisselnOS swallows the game keys while it is open */ if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (PEDIA.on) { pediaKey(e); return; }   /* #2448: the encyclopedia swallows the game keys while it is open */ if (startMenuKey(e)) return;   /* #2492: Esc closes the open sub-row */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (planeAltKey(e, PLANE.on)) e.preventDefault();   /* #1955: Alt is the plane's throttle -- never the browser's menu or an Alt shortcut; before the repeat return, so held keys are covered too */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isWireKey(e)) { e.preventDefault(); if (!e.repeat) toggleWire(); return; }   /* #2438: before the bare G; Ctrl+G is also the browser's find-next */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) { holdAttract(); toggleEra(); } return; }   /* #2071: Ctrl+Y on the menu still shows 1952 behind it -- the tour steps aside first and stays away until the next run, so it never switches the layer back under the player */   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code, PLANE.st.ground); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (planeAltKey(e, PLANE.on)) e.preventDefault(); if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const keys = {}; addEventListener('keydown', e => { if (INFOPC.open) { infoPcKey(e); return; }   /* #2129: SisselnOS swallows the game keys while it is open */ if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (PEDIA.on) { pediaKey(e); return; }   /* #2448: the encyclopedia swallows the game keys while it is open */ if (startMenuKey(e)) return;   /* #2492: Esc closes the open sub-row */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (planeAltKey(e, PLANE.on)) e.preventDefault();   /* #1955: Alt is the plane's throttle -- never the browser's menu or an Alt shortcut; before the repeat return, so held keys are covered too */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isWireKey(e)) { e.preventDefault(); if (!e.repeat) toggleWire(); return; }   /* #2438: before the bare G; Ctrl+G is also the browser's find-next */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) { holdAttract(); toggleEra(); } return; }   /* #2071: Ctrl+Y on the menu still shows 1952 behind it -- the tour steps aside first and stays away until the next run, so it never switches the layer back under the player */   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code, PLANE.st.ground); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); else if (pa === 'catapult') pressCatapult(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (planeAltKey(e, PLANE.on)) e.preventDefault(); if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // G (#48): Gemeinde boundaries on/off, in 3D and on the minimap; "no data" in the hand layout or with a world file built before #48
 function toggleBounds() { HUD.bounds = !HUD.bounds; BOUNDS.visible = HUD.bounds; toast(tr(!L || !L.boundaries.length ? 'boundsNoData' : HUD.bounds ? 'boundsOn' : 'boundsOff')); }
 // Y (#397): the national borders on/off, in 3D and on the minimap; "no data" without Gemeinde boundaries
@@ -5603,7 +5615,7 @@ function leaveBelow() { const wasBelow = WV.levels.onJump(); LIFT_RIDE.abort(); 
 let LAST_JUMP = null;   // #534: where the last jump landed [x, z]; the tutorial's jump step reads and clears it
 // #1945: a teleport while flying keeps the plane flying: 150 m over the spot, at cruise, facing th; the car stays parked
 function beamPlane(x, z, th, name, kind) {
-  umamiTrack('jump', jumpData(name, kind)); LAST_JUMP = [x, z]; clearNavi();
+  umamiTrack('jump', jumpData(name, kind)); LAST_JUMP = [x, z]; clearNavi(); clearTrap();   // #2140: a beam leaves the catapult and the trap behind
   PLANE.st = beamState(x, z, th, planeGround(x, z)); PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP;
   syncPlaneP();
   if (R.state === 'racing' || R.state === 'armed') R.jumped = true;
@@ -6199,12 +6211,12 @@ function controlContext() { if (FOOT.on) return INT.pad ? 'lift' : INT.indoors ?
 // #535: the key bar -- core keys of the current context, the context key first; rebuilt only when what it shows changes
 const KEYBAR = { on: keybarOnFrom((() => { try { return localStorage.getItem(KEYBAR_KEY); } catch (e) { return null; } })()), sig: '' };
 function stepKeybar() {
-  const ctx = controlContext(), act = contextAction(), tut = R.mode === 'tutorial', ride = cableAboard(), sig = `${KEYBAR.on}|${tut}|${ctx}|${act}|${ride}|${window.GG_LANG}`;
+  const ctx = controlContext(), act = contextAction(), tut = R.mode === 'tutorial', ride = cableAboard(), cat = ctx === 'plane' && carrierActive() && !!PLANE.st && PLANE.st.ground && onDeck(PLANE.st.x, PLANE.st.z), sig = `${KEYBAR.on}|${tut}|${ctx}|${act}|${ride}|${cat}|${window.GG_LANG}`;
   stepTouch(ctx, act);   // #535 phase 2: the phone controls follow the same context, every frame (attributes only)
   if (sig === KEYBAR.sig) return;
   KEYBAR.sig = sig; $('keybar').hidden = !KEYBAR.on || tut;   // #912: the tutorial hint names the keys; the setting (KEYBAR.on) stays the user's
   if (ride) { $('keybar').innerHTML = CABLE_BAR.map(x => `<span>${x.cap ? capsRow(x.cap) + ' ' : ''}${tr(x.label)}</span>`).join(''); return; }   // #581: the cabin carries the walker -- only pause, help and the mouse mean anything
-  $('keybar').innerHTML = barEntries(ctx, act).map(x => `<span${x.highlight ? ' class="ctx"' : ''}>${capsRow(x.cap)} ${tr(x.label)}</span>`).join('');   // #700: one cap per key
+  $('keybar').innerHTML = [...barEntries(ctx, act), ...(cat ? [{ cap: 'K', label: 'barCatapult' }] : [])].map(x => `<span${x.highlight ? ' class="ctx"' : ''}>${capsRow(x.cap)} ${tr(x.label)}</span>`).join('');   // #2140: K shows only on the carrier deck   // #700: one cap per key
 }
 function toggleKeybar() { KEYBAR.on = !KEYBAR.on; try { localStorage.setItem(KEYBAR_KEY, KEYBAR.on ? '1' : '0'); } catch (e) { } stepKeybar(); }
 window.__mm.keybar = () => { stepKeybar(); const el = $('keybar'); return { shown: !el.hidden && getComputedStyle(el).display !== 'none', text: el.textContent, ctx: controlContext(), action: contextAction(), on: KEYBAR.on }; };
@@ -7414,7 +7426,7 @@ function planeCamera(dt, s, snap) {
   // within CAM_LAG of the goal height (P.y + camH/camUp) so the plane stays in frame instead of trailing behind it
   const camY = lagClamp(Math.max(c.pos.y, WV.groundAt(c.pos.x, c.pos.z, 1e4) + 3), P.y + cfg.camH, CAM_LAG);
   const lookY = lagClamp(c.look.y, P.y + cfg.camUp, CAM_LAG);
-  camPos.set(c.pos.x, camY, c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, lookY, c.look.z); }
+  camPos.set(c.pos.x, camY, c.pos.z); camera.position.copy(camPos); camera.lookAt(c.look.x, lookY, c.look.z); camera.rotateX(-trapKick()); }   // #2140: the catch's forward jolt, visual only
 // #1676: the pilot's seat -- eye and look point in the plane's own frame, so the horizon pitches and banks with the Cub;
 // #1952: s = -1 (B held) looks straight back along the fuselage at the tail
 function planeEyeCamera(s) {
@@ -7423,7 +7435,7 @@ function planeEyeCamera(s) {
   camPos.copy(eye); camera.position.copy(camPos);
   camera.up.set(0, 1, 0).transformDirection(g.matrixWorld);
   const at = g.localToWorld(new THREE.Vector3(e.x + 40 * s, e.y, e.z));
-  camera.lookAt(at); }
+  camera.lookAt(at); camera.rotateX(-trapKick()); }   // #2140: the catch's forward jolt
 // #1676: off the plane's left wing, eased; the goal snaps when the view is entered (PLANE.cam cleared) or B flips the side
 function planeSideCamera(dt, s, snap) {
   const side = flyer().side, fx = Math.cos(P.th), fz = Math.sin(P.th), lx = fz * s, lz = -fx * s;   // the plane's left vector; the car's right is (-fz, fx)
@@ -7586,6 +7598,8 @@ function radioShow(text) { $('toast').classList.remove('big'); $('toast').classL
 window.__mm.toast = () => ({ text: $('toast').textContent, shown: $('toast').classList.contains('show'), left: toastT });
 const SAYING_LAST = {};   // occasion -> { at, index }
 const FLIGHT_SAID = new Set();   // the perFlight occasions said since the stand or the last touchdown
+// a plane back on its stand starts afresh: its flying sayings may come at once, without their cooldown (the last index stays, so no repeat)
+function resetFlightSayings() { FLIGHT_SAID.clear(); for (const k in SAYING_LAST) if (SAYING_RULES[k]?.perFlight) SAYING_LAST[k] = { ...SAYING_LAST[k], at: null }; }
 // #2139: shows one saying of the occasion as a toast; true when it showed one, so `say(x) || toast(tr(old))` falls back
 function say(occasion) {
   const rules = SAYING_RULES[occasion], last = SAYING_LAST[occasion];
@@ -8231,7 +8245,7 @@ $('setshuffle').onclick = () => { RADIO.setShuffle(!RADIO.state().shuffle); rend
 $('setstation').onchange = (e) => { RADIO.setStation(e.target.value); renderSettings(); };
 $('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode, e.target.value); } catch (e2) { } renderSettings(); revertModeText(); if (NET.role === 'H' && NET.lobby) { renderLobby(); netHostBroadcast(); } };   // #1117 #1285
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
-$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); } catch (e2) { } renderSettings(); };   // #2146
+$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); localStorage.removeItem(GFX_STORE.spare); } catch (e2) { } renderSettings(); };   /* #2200: a choice by hand ends the spare tier */   // #2146
 $('setgfxreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('gfx'); location.assign(u); };   // #2161: a plain reload keeps a stale ?gfx= override and reproduces the same mismatch forever; dropping it lets the stored choice take effect
 $('setseason').onchange = (e) => { try { localStorage.setItem(SEASON_STORE, e.target.value); } catch (e2) { } renderSettings(); };   // #2581
 $('setseasonreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('season'); u.searchParams.delete('snow'); location.assign(u); };   // #2581: drop the link's season and snow too, else a stale ?season= or ?snow=1 keeps overriding the stored choice after the reload
@@ -8252,10 +8266,14 @@ function maybeClearGfxFlag() {
   // only this tab's own flag -- a second tab still mid-load has overwritten mm.worldLoading with its own
   // token, and clearing it unconditionally here would erase that still-in-progress flag out from under it (#2161)
   try { if (localStorage.getItem(GFX_STORE.loading) === GFX.tabToken) localStorage.removeItem(GFX_STORE.loading); } catch (e) { }
+  // #2200: while it plays, the tab's token marks it as running; a kill (no pagehide) leaves it for the next load to find
+  if (GFX.tabToken === null) return;
+  try { localStorage.setItem(GFX_STORE.playing, GFX.tabToken); } catch (e) { }
+  addEventListener('pagehide', () => { try { if (localStorage.getItem(GFX_STORE.playing) === GFX.tabToken) localStorage.removeItem(GFX_STORE.playing); } catch (e) { } });
 }
 window.__mm.gfx = () => {
   let loading = null; try { loading = localStorage.getItem(GFX_STORE.loading); } catch (e) { }
-  return { profile: GFX.profile, reason: GFX.reason, fitN: FIT_N, fieldRefine: GFX.fieldRefine, shadows: GFX.shadows, shadowMap: sun.shadow.mapSize.x, pixelRatio: renderer.getPixelRatio(), view: GFX.view, treeCull: GFX.treeCull, treeKeep: GFX.treeKeep, propKeep: GFX.propKeep, loading };
+  return { profile: GFX.profile, reason: GFX.reason, spare: !!GFX.spare, fitN: FIT_N, fieldRefine: GFX.fieldRefine, shadows: GFX.shadows, shadowMap: sun.shadow.mapSize.x, pixelRatio: renderer.getPixelRatio(), view: GFX.view, treeCull: GFX.treeCull, treeKeep: GFX.treeKeep, propKeep: GFX.propKeep, loading };
 };
 // ---------- #2448 the encyclopedia: the entries from pedia.js, the pause menu's and the command search's dialog ----------
 const PEDIA = { on: false, from: 'start', id: null };
@@ -9886,7 +9904,10 @@ function boardDepot(id) {
 }
 // ---------- #1430: the Super Cub at Flugplatz Schupfart -- board with E on the apron, fly, land; a crash puts it back on its stand ----------
 // P is the plane while boarded (map, compass, speedometer follow); the car stays where it was parked, PLANE.car is that pose
-function planeGround(x, z) { return WV.skyGroundAt(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
+// #2140: the carrier is in the world only while a plane is flown, and never in 1952 or the future
+function carrierActive() { return !!PLANE.carrier && PLANE.on && !ERA.on && !FUTURE.on; }
+// #2140: with the plane's own y the ground is read at its height -- below a bridge deck it is the water and bed, not the deck; no y (stand, start) is the sky's ray
+function planeGround(x, z, y = Infinity) { return carrierActive() && onDeck(x, z) ? deckY(CARRIER.water) : Number.isFinite(y) && WV.bridgeAt(x, z, 1e4) ? WV.groundAt(x, z, y) : WV.skyGroundAt(x, z); }   // a declaration: buildPlane runs during the world build, long before this line
 // #1677: the strip is the style's own grass (map and colour as the terrain), its vertex shades make it the mown, lighter lane pattern
 function runwayMaterial() {
   const m = STYLES[styleKey].mat('grass'), mx = (RUNWAY.a[0] + RUNWAY.b[0]) / 2, mz = (RUNWAY.a[1] + RUNWAY.b[1]) / 2;
@@ -10027,7 +10048,7 @@ function jetNear() {
   return d <= cfg.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
 }
 function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s);
-  const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
+  const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z, s.y)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
 // #2183: the Cub starts on the threshold of the runway end with a headwind, facing along it -- not on the apron stand
 // itself, so it rolls the strip's full length into the wind; #2376: so does the Venom, JET_INSET in from that end --
 // with no wind reading (or calm) it keeps its east-end stand
@@ -10036,7 +10057,7 @@ function planeStartPose() {
   if (PLANE.kind === 'cub') return endPose(RUNWAY, end);
   return WIND.cur?.speed > 0 ? endPose(RUNWAY, end, JET_INSET) : flyer().stand;
 }
-function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; FLIGHT_SAID.clear(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
+function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); clearTrap(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; resetFlightSayings(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
 function boardPlane(kind = 'cub') {
@@ -10049,14 +10070,17 @@ function seatInPlaneAt(kind) {
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
   if (FOOT.on) endFoot();
   if (kind === 'venom' && !PLANE.groups.venom) ERA.group.add(PLANE.groups.venom = buildVenomJet());   // #530: not there in 1952, like the display one
+  if (!PLANE.carrier) ERA.group.add(PLANE.carrier = buildCarrier(CARRIER.water));   // #2140: the carrier comes with the first plane, and goes with 1952 like the planes
+  PLANE.carrier.visible = !ERA.on && !FUTURE.on;
   PLANE.kind = kind; PLANE.group = PLANE.groups[kind]; PLANE.group.visible = true;
   stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; planeToStand();   // #1948: the plane's nitro is endless — no tank to fill
   if (R.state === 'racing' || R.state === 'armed') R.planed = true;
 }
-// R, J, the map, the beam, Start and Ctrl+Y end it here: back into the parked car, the plane back on its stand
+// R, the map, Start and Ctrl+Y end it here (J and the beam keep it flying, #1945): back into the parked car, the plane back on its stand
 function endPlane() {
   if (!PLANE.on) return;
   showCockpit(PLANE.group, false); camera.up.set(0, 1, 0); setCameraNear(CAM_NEAR.out);   // #1676: the Cub whole again and the horizon level, whatever view was on; #1866: the near plane back out
+  clearTrap(); if (PLANE.carrier) PLANE.carrier.visible = false;   // #2140: the carrier leaves with the plane
   const c = PLANE.car; PLANE.on = false; PLANE.car = null; PLANE.cam = null;
   PLANE.boost = false; showPlaneFlame(false);   // #1867: no flame on the parked Cub, whatever N was doing
   if (PLANE.kind !== 'cub') PLANE.group.visible = false;   // #1946: the flying twin goes out of sight; the display Venom never left its mount
@@ -10071,6 +10095,7 @@ function jumpToPlane(r) {
   if (canBoardPlane() && (r.plane === 'cub' || VENOM_S)) seatInPlane(r.plane);
 }
 function leavePlane() { const s = PLANE.st; if (!s.ground || s.v > 0.5) { toast(tr('planeGround')); return; } endPlane(); }
+const CARRIER_BOXES = carrierBoxes(CARRIER.water);   // #2140: the water is fixed, so the hit boxes are built once
 const PLANE_HOP = 1;   // s: a touch sooner than this after lift-off is still the take-off roll (the wheels skip while lift builds), no verdict
 const PLANE_HIT_REACH = 30;   // m: how far around the plane gridQuery looks for boxes
 function planeCrash() { SFX.crash(); toast(tr('planeCrash')); PLANE.crashes++; PLANE.last = 'crash'; planeToStand(); }
@@ -10081,32 +10106,97 @@ function showPlaneFlame(on) {
   f.visible = on && !PLANE_VIEWS[PLANE.view].eye;
   if (f.visible) f.scale.y = 0.7 + 0.5 * Math.abs(Math.sin(simNow() * 0.04));
 }
+// #2140: the Venom's hook on the Rhine carrier. A caught wire stops the jet in TRAP_S (v falls linearly, the jet stays on its
+// line), the wire stretches forward with it and the camera and the nose pitch forward, decaying within the trap. A deck
+// touchdown that catches nothing is a bolter: no braking (the throttle is clamped in stepPlaneMode) until it is airborne.
+const TRAP_S = 1.0, TRAP_KICK = 0.12, TRAP_NOSE = 0.1;   // s; rad (camera); rad (nose)
+const trapKick = () => (PLANE.trap ? TRAP_KICK * (1 - PLANE.trap.t / TRAP_S) : 0);
+function clearTrap() {
+  const t = PLANE.trap, m = t && PLANE.carrier.userData.wires[t.wire];
+  if (m) { m.position.x = t.baseX; m.scale.set(1, 1, 1); }
+  PLANE.trap = null; PLANE.bolter = false; PLANE.landing = false; PLANE.cat = null; PLANE.catRest = 0;   // #2140: and the catapult line, on every path that clears the carrier state
+}
+function startTrap(wire, s) {
+  const m = PLANE.carrier.userData.wires[wire];
+  PLANE.trap = { wire, t: 0, v0: s.v, th: s.th, baseX: m.position.x };
+  m.scale.set(2.5, 2.5, 1);   // thick enough to read from the chase camera
+  toast(tr('wireCaught', wire + 1));
+}
+function stepTrap(prev, dt, cfg) {
+  const t = PLANE.trap; t.t = Math.min(TRAP_S, t.t + dt);
+  const v = t.v0 * (1 - t.t / TRAP_S), d = (prev.v + v) / 2 * dt, x = prev.x + Math.cos(t.th) * d, z = prev.z + Math.sin(t.th) * d;
+  const hookAlong = deckFrame(x, z).along - CARRIER.hookBack, m = PLANE.carrier.userData.wires[t.wire];
+  m.position.x = t.baseX + Math.max(0, hookAlong - CARRIER.wires[t.wire]);
+  if (t.t >= TRAP_S) clearTrap();
+  return { ...prev, x, z, y: planeGround(x, z), th: t.th, v, vy: 0, pitch: cfg.groundPitch - TRAP_NOSE * (1 - t.t / TRAP_S), roll: 0, throttle: 0, ground: true, stalled: false };
+}
+function carrierHook(prev, s) {
+  const deck = s.ground && onDeck(s.x, s.z);
+  if (!deck) { PLANE.bolter = PLANE.landing = false; return; }   // airborne or off the deck: the landing roll and the go-around are over
+  if (!PLANE.landing || PLANE.bolter || PLANE.trap) return;   // only a touchdown from the air makes a verdict: a takeoff or catapult roll never does
+  const wire = wireCaught(prev, s);
+  if (wire !== null) { PLANE.landing = false; startTrap(wire, s); return; }
+  const f = deckFrame(s.x, s.z), head = Math.atan2(Math.sin(s.th - CARRIER.th), Math.cos(s.th - CARRIER.th));
+  const lined = Math.abs(f.cross) <= CARRIER.wireHalf && Math.abs(head) <= CARRIER.catchHead;
+  if (lined && f.along - CARRIER.hookBack <= CARRIER.wires[CARRIER.wires.length - 1]) return;   // still a wire ahead of the hook
+  PLANE.landing = false; PLANE.bolter = true; toast(tr('bolter'));
+}
+// #2140: K on the deck, standing still, puts the plane on the bow catapult; at full throttle it is flung along the line
+// (v += catapultAccel) until it is past the bow -- by then v >= vLiftAuto, so the flight model lifts it by itself
+const CAT_THROTTLE = 0.9, CAT_REST_S = 1;   // the throttle that releases the shuttle; s at rest on the deck before the hint
+function pressCatapult() {
+  const s = PLANE.st;
+  if (!carrierActive() || !s.ground || s.v >= 0.5 || !onDeck(s.x, s.z) || PLANE.trap) return;
+  const c = catapultStart();
+  PLANE.st = { ...s, x: c.x, z: c.z, th: c.th, y: planeGround(c.x, c.z), v: 0, throttle: 0, pitch: flyer().cfg.groundPitch, roll: 0 };
+  PLANE.cat = { on: true }; PLANE.landing = PLANE.bolter = false; PLANE.cam = null;
+}
+function stepCatapult(prev, input, dt, cfg, flightCfg) {
+  if (prev.v === 0 && input.throttle < CAT_THROTTLE) return { ...prev, v: 0, throttle: Math.max(0, input.throttle) };   // waits on the catapult until the throttle releases the shuttle; once it runs, it runs to the end of the stroke (M1)
+  const s = stepPlane({ ...prev, v: prev.v + catapultAccel(cfg) * dt }, { ...input, throttle: Math.max(input.throttle, CAT_THROTTLE), bank: 0 }, dt, planeGround(prev.x, prev.z, prev.y), flightCfg);
+  if (!s.ground) { PLANE.cat = null; return s; }
+  const f = deckFrame(s.x, s.z), p = deckPoint(f.along, CARRIER.cat.cross);   // stays on the catapult line, nose along the deck
+  if (f.along > CARRIER.len) PLANE.cat = null;
+  return { ...s, x: p.x, z: p.z, th: CARRIER.th };
+}
+// the hint, once each time the plane comes to rest on the deck (a moment after a trap's own toast)
+function catapultHint(s, dt) {
+  if (!(s.ground && s.v < 0.5 && onDeck(s.x, s.z)) || PLANE.trap) { PLANE.catRest = 0; return; }
+  if (PLANE.catRest < 0) return;
+  PLANE.catRest = (PLANE.catRest || 0) + dt;
+  if (PLANE.catRest >= CAT_REST_S && !PLANE.cat) { toast(tr('catReady')); PLANE.catRest = -1; }
+}
 // one fixed step: the input (bank overridden past the world's edge), the flight model, the touchdown verdict and the obstacle check
 function stepPlaneMode(dt) {
   LIGHTS.braking = false; flames.visible = false;
-  const prev = PLANE.st, input = planeInput(keys, touch), turn = prev.ground ? null : boundsTurn(prev);
+  const prev = PLANE.st, raw = planeInput(keys, touch), input = PLANE.bolter ? { ...raw, throttle: Math.max(0, raw.throttle) } : raw, turn = prev.ground ? null : boundsTurn(prev);
   if (turn !== null && !PLANE.edge) toast(tr('planeEdge'));
   PLANE.edge = turn !== null;
   const wasBoost = PLANE.boost;
   PLANE.boost = planeBoost(keys.KeyN); showPlaneFlame(PLANE.boost);   // #1948: the plane's nitro is endless — the key alone decides
   if (PLANE.boost && !wasBoost && PLANE.kind === 'venom') say('venomBurner');   // #2139
   const cfg = flyer().cfg;
-  const s = stepPlane(prev, turn === null ? input : { ...input, bank: turn, bankTo: turn }, dt, planeGround(prev.x, prev.z), boostCfg(cfg, PLANE.boost));
+  let s = PLANE.trap ? stepTrap(prev, dt, cfg) : PLANE.cat?.on ? stepCatapult(prev, input, dt, cfg, boostCfg(cfg, PLANE.boost)) : stepPlane(prev, turn === null ? input : { ...input, bank: turn, bankTo: turn }, dt, planeGround(prev.x, prev.z, prev.y), boostCfg(cfg, PLANE.boost));   // #2140: a caught wire decides the roll-out, not the flight model
+  if (carrierActive() && prev.ground && s.ground && onDeck(prev.x, prev.z) && !onDeck(s.x, s.z)) s = { ...s, y: prev.y, ground: false };   // #2140: rolling off the deck edge is a fall, not a drive down to the river bed
+  if (PLANE.landing && prev.ground && !s.ground && onDeck(s.x, s.z)) s = { ...s, ground: true };   // #2140: the deck holds a landing jet down until the hook has been judged -- the flare's nose-up or a fast touchdown must not hop it over the wires
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
     // #1868: the strip, or any road wide enough for the heading the plane came down with
-    PLANE.last = touchdown(s, onStrip(s.x, s.z, cfg) || !!onRoad(WV.roadSegmentsNear(s.x, s.z, ROAD_LAND.reach), s.x, s.z, s.th), cfg);
+    PLANE.last = touchdown(s, onStrip(s.x, s.z, cfg) || !!onRoad(WV.roadSegmentsNear(s.x, s.z, ROAD_LAND.reach), s.x, s.z, s.th) || (carrierActive() && onDeck(s.x, s.z)), cfg);   // #2140: the deck is a strip too
     if (PLANE.last === 'crash') { planeCrash(); return; }
+    PLANE.landing = PLANE.kind === 'venom' && carrierActive() && onDeck(s.x, s.z);   // #2140: a deck touchdown opens the landing roll the hook is judged in
     if (PLANE.last === 'hard') toast(tr('planeHard'));   // #2139: the Cub's good landing says something, the Venom keeps the old toast
     else if (PLANE.kind === 'cub') say('cubLanding') || toast(tr('planeLanded'));
     else toast(tr('planeLanded'));
     FLIGHT_SAID.clear();   // a touchdown ends the flight: the next lift-off may say its sayings again
   }
+  if (PLANE.kind === 'venom' && carrierActive()) carrierHook(prev, s);
+  if (carrierActive()) catapultHint(s, dt);
   const airBefore = PLANE.airT;
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
   if (airBefore < PLANE_HOP && PLANE.airT >= PLANE_HOP) say(PLANE.kind === 'venom' ? 'venomTakeoff' : 'cubTakeoff');   // #2139
   PLANE.hitT = Math.max(0, PLANE.hitT - dt);
-  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders], s.x, s.z, s.y, cfg);
+  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders, ...(carrierActive() ? CARRIER_BOXES : [])], s.x, s.z, s.y, cfg);
   if (hit) {
     if (hitOutcome(hit, s.ground) === 'crash') { planeCrash(); return; }
     if (PLANE.hitT === 0) {   // #1868: one hit per cooldown, damage and sound by the car's formula
@@ -10123,7 +10213,7 @@ function stepPlaneMode(dt) {
   const prop = PLANE.group.userData.prop; if (prop) prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);   // #1946: the jet has no propeller to spin
   const st = PLANE.st;   // #1866: the live gauges -- read PLANE.st, an obstacle nudge above may have replaced s
   PLANE.g = smoothG(PLANE.g, loadFactor(prev, st, dt), dt);   // #2133: the eased g the flight HUD reads -- a touchdown or obstacle-nudge spike stays readable (flighthud.js)
-  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z)).agl, throttle: st.throttle, th: st.th }, flyer().gauge));   // #2132: on the jet's own scales in the Venom
+  tickCockpit(PLANE.group, gaugeAngles({ v: st.v, altitude: altitudeAsl(st.y, REAL?.hdr.base) ?? heliAltitude(st.y, planeGround(st.x, st.z, st.y)).agl, throttle: st.throttle, th: st.th }, flyer().gauge));   // #2132: on the jet's own scales in the Venom
 }
 // #1430/#2133: the flight values while in a plane, in cells over the picture (index.html): heading and wind top
 // centre, height over the ground and vertical speed at the left edge, g and throttle at the right edge, red in a
@@ -10132,7 +10222,7 @@ function stepPlaneMode(dt) {
 function stepPlanePlate() { document.body.classList.toggle('planeflight', PLANE.on);   // #2278: no gear or trip plate while a plane is flown (index.html)
   syncJetHudClass();   // #2133: it runs every frame, so the class never sticks on after leaving
   const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return;
-  const venom = PLANE.kind === 'venom', agl = heliAltitude(s.y, planeGround(s.x, s.z)).agl;
+  const venom = PLANE.kind === 'venom', agl = heliAltitude(s.y, planeGround(s.x, s.z, s.y)).agl;
   flCell('fl-hdg', 'planeLblHdg', `${String(headingDeg(s.th)).padStart(3, '0')}°`, venom);
   flCell('fl-agl', 'planeLblAgl', `${agl} m`);
   flCell('fl-vs', 'planeLblVs', formatSigned(verticalSpeed(s.vy)), venom);
@@ -10154,7 +10244,7 @@ function jetHudState() {
   if (ATTRACT.on && ATTRACT.cockpit) return tourHudState();   // #2399: the tour's cockpit shot draws the tour jet's HUD, whatever the player flies; hud-off is the player's overlay, not the shot's picture
   if (!document.body.classList.contains('jethud') || document.body.classList.contains('hud-off') || !PLANE.on) return { on: false };
   if (CAM.back || LOOKAT.st.yaw || LOOKAT.st.pitch) return { on: false };   // projected ahead: none while B looks back or a drag looks around
-  const s = PLANE.st, agl = heliAltitude(s.y, planeGround(s.x, s.z)).agl;
+  const s = PLANE.st, agl = heliAltitude(s.y, planeGround(s.x, s.z, s.y)).agl;
   return { on: true, speed: s.v * 3.6, alt: altitudeAsl(s.y, REAL?.hdr.base) ?? agl, agl, hdg: headingDeg(s.th), vs: verticalSpeed(s.vy), g: PLANE.g, thr: Math.round(s.throttle * 100), lang: window.GG_LANG, navLang: navigator.language };
 }
 // #2399: the tour jet's own values while its cockpit shot runs: tourFlightValues on the shot's own track (the shot's
@@ -10177,13 +10267,13 @@ window.__mm.planeNitro = () => {
 };
 window.__mm.planeSim = (secs, hold = []) => { for (const k of hold) keys[k] = true; for (let i = 0; i < secs * 60 && PLANE.on; i++) stepPlaneMode(1 / 60); for (const k of hold) keys[k] = false; return window.__mm.plane(); };
 window.__mm.planeCrash = () => { if (PLANE.on) planeCrash(); };   // #1994 test hook: force the crash-to-stand path a real collision would take
-// put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy
+// put the boarded plane at (x, z), agl over the ground (0 = rolling on it); without a pitch the nose points along vy; under: the ground under a bridge deck (#2140)
 window.__mm.planePose = (o) => {
   if (!PLANE.on) return null;
   const v = o.v ?? 0, vy = o.vy ?? 0, agl = o.agl ?? 0, onGround = agl <= 0;
-  PLANE.st = { x: o.x, z: o.z, y: planeGround(o.x, o.z) + agl, th: o.th ?? PLANE.st.th, v, vy: onGround ? 0 : vy, pitch: o.pitch ?? (onGround ? flyer().cfg.groundPitch : Math.asin(clamp(v > 0 ? vy / v : 0, -1, 1))),
+  PLANE.st = { x: o.x, z: o.z, y: planeGround(o.x, o.z, o.under ? -1e4 : Infinity) + agl, th: o.th ?? PLANE.st.th, v, vy: onGround ? 0 : vy, pitch: o.pitch ?? (onGround ? flyer().cfg.groundPitch : Math.asin(clamp(v > 0 ? vy / v : 0, -1, 1))),
     roll: o.roll ?? 0, throttle: o.throttle ?? 0, ground: onGround, stalled: false };
-  PLANE.last = null; PLANE.cam = null; PLANE.airT = onGround ? 0 : PLANE_HOP; PLANE.g = 1; syncPlaneP();   // #2133: a posed plane reads level g, whatever it flew before
+  clearTrap(); PLANE.last = null; PLANE.cam = null; PLANE.airT = onGround ? 0 : PLANE_HOP; PLANE.g = 1; syncPlaneP();   // #2133: a posed plane reads level g, whatever it flew before
   return window.__mm.plane();
 };
 window.__mm.plane = () => {
@@ -10191,12 +10281,19 @@ window.__mm.plane = () => {
   let shown = !!g; for (let o = g; o && shown; o = o.parent) shown = o.visible;
   const calls = g ? drawnMeshes(g) : 0;
   return { on: PLANE.on, near: planeNear() || null, x: s.x, y: s.y, z: s.z, th: s.th, v: s.v, vy: s.vy, pitch: s.pitch, roll: s.roll, throttle: s.throttle, ground: s.ground, stalled: s.stalled, g: PLANE.g,
-    agl: s.y - planeGround(s.x, s.z), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: stand.x, z: stand.z }, shown, drawCalls: calls, car: PLANE.car, kind: PLANE.kind,
+    agl: s.y - planeGround(s.x, s.z, s.y), last: PLANE.last, crashes: PLANE.crashes, dmg: PLANE.dmg, stand: { x: stand.x, z: stand.z }, shown, drawCalls: calls, car: PLANE.car, kind: PLANE.kind,
     groups: Object.fromEntries(Object.entries(PLANE.groups).map(([k, g]) => [k, g.visible])),   // #1946: which flyer's own group is in sight -- the twin is hidden while the Cub is parked
     view: PLANE_VIEWS[PLANE.view].k, cockpit: !!g?.userData.cockpit.visible,   // #1676: the view C last picked and whether the cabin is drawn
     gear: g?.userData.gear ? g.userData.gear.visible : null,   // #1994: the Venom's own gear -- true down, false retracted, null on the gearless Cub
     parts: g?.userData.parts ? Object.fromEntries(Object.entries(g.userData.parts).map(([k, p]) => [k, p.visible])) : null,   // #1952: which of the Cub's own parts are drawn (the hull and tail are the airframe's draw groups); #1946: the jet has none
     gauges: g?.userData.needles ? Object.fromEntries(Object.entries(g.userData.needles).map(([k, m]) => [k, m.rotation.x * 180 / Math.PI])) : null };   // #1866: the needle angles the dials show
+};
+// #2140: the Rhine carrier as the test sees it -- built yet, in sight, its wires and parked jets, and the planks' top as world y
+window.__mm.carrier = () => {
+  const g = PLANE.carrier;
+  if (!g) return { built: false, shown: false, active: false };
+  let shown = true; for (let o = g; o && shown; o = o.parent) shown = o.visible;
+  return { built: true, shown, active: carrierActive(), hook: PLANE.kind === 'venom' && !!PLANE.st && hookDown(PLANE.st), trap: PLANE.trap ? { wire: PLANE.trap.wire, t: PLANE.trap.t } : null, bolter: PLANE.bolter, cat: !!PLANE.cat?.on, wires: g.userData.wires.length, parked: g.userData.parked.length, deckY: g.position.y + g.userData.deckTop, drawCalls: drawnMeshes(g) };
 };
 // the meshes a subtree really draws: a hidden group hides its children, so counting every visible mesh would count them too
 function drawnMeshes(o) {
@@ -11304,7 +11401,7 @@ debugSection(() => mapLines(WV.grid.GW, WV.grid.GD));   // #124
 debugSection(() => NET.role ? [`net: ${NET.role} · peers ${NET.link ? NET.link.peerIds().length : 0} · bad ${NET.bad} · offset ${Math.round(NET.offset ?? 0)} ms`] : []);   // #835 part c: the multiplayer counters
 const DEBUG_GPU_NAME = glRendererName(renderer.getContext());   // #655: read once, the name never changes
 debugSection(() => [frameSplitLine(DEBUG_FPS.fps, FRAME_SPLIT.sim, FRAME_SPLIT.draw, DEBUG_FPS.ms), gpuLine(renderer.info), ...memLine(performance.memory), screenLine(innerWidth, innerHeight, devicePixelRatio, renderer.getPixelRatio()), deviceLine(navigator.hardwareConcurrency, DEBUG_GPU_NAME)]);   // #1069: frame rate and memory, for phones; #655: screen and device
-debugSection(() => [gfxLine(GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms, LOAD_DONE.stages, STAGE2.mode === 'off' || !STAGE2.total ? undefined : STAGE2.doneMs ?? null), buildLine(window.GAME_VERSION || '0.0.0', BUILD_AT.modified)]);
+debugSection(() => [gfxLine(GFX.spare ? `${GFX.profile} spare` : GFX.profile, GFX.reason, navigator.deviceMemory, renderer.getPixelRatio()), loadLine(LOAD_DONE.ms, LOAD_DONE.stages, STAGE2.mode === 'off' || !STAGE2.total ? undefined : STAGE2.doneMs ?? null), buildLine(window.GAME_VERSION || '0.0.0', BUILD_AT.modified)]);
 const BUILD_AT = { modified: null };   // version.js's Last-Modified: the deploy time of the running build (force-cache: the copy this page loaded, not a newer deploy)
 fetch('./version.js', { method: 'HEAD', cache: 'force-cache' }).then((r) => { BUILD_AT.modified = r.headers.get('last-modified'); }).catch(() => {});   // #2146: the active graphics profile and why
 // debug ground grid (groundgap.js): a wire lattice on the ground within 40 m and a post per road edge coloured by how far

@@ -9,14 +9,16 @@ export const PLANE = { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4,
   vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, pitchDownMax: 1.22, trim: 0.03, levelRate: 0.4,   // #2340: 1.22 rad = 70°, the dive floor
   rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
   softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-  reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
+  reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, topH: 2.7, hitCooldown: 0.5,   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
   // #1939: a pull past pitchMax from vLoop is a loop (loopRate rad/s); a bank key held rollHoldS s at full bank from vRoll rolls through (rollSpin rad/s)
   // #2373: the pull has to stay at pitchMax for loopHoldS s first, so a climb is a climb and only a held pull loops
   vLoop: 38, loopRate: 1.0, loopHoldS: 1.5, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,   // #2224: 2.2 rad/s = 126°/s, what a Super Cub rolls at
   // #2174/#2224: one continuous roll-rate model — slew-limited aileron → acceleration-limited roll rate → bank as the integral.
-  // A tap tilts and latches; a hold ramps the rate up smoothly and rolls past rollHoldS at the soft limit; release levels.
+  // A tap tilts and latches; a hold ramps the rate up smoothly and rolls past rollHoldS at the soft limit; release levels,
+  // or settles on its back when let go upside down (#2580).
   aileronSlew: 4, rollRateMax: 1.4, rollAccel: 5, spinRampS: 1, softBand: 0.3, recoverRate: 1, bankKp: 3,
-  rudderYaw: 0.35 };   // #2134: the rudder's flat yaw rate (rad/s) in the air
+  rudderYaw: 0.35,   // #2134: the rudder's flat yaw rate (rad/s) in the air
+  invertedBand: 1.0 };   // #2580: rad around 180° in which letting go of the bank key keeps the plane on its back
 
 // OSM w18695445 (07/25, grass), projected into the world frame of data/world_hochrhein.json; the stand is on the apron, nose north
 export const RUNWAY = { a: [-1523.8, 4700.6], b: [-1014.3, 4556.7], width: 30 };
@@ -111,13 +113,16 @@ function nextPull(s, input, dt, cfg) {
   return atStop ? (s.pull ?? 0) + dt : 0;
 }
 // the stall's nose-down, a loop's next step, the way out of one, the pull (into a loop after loopHoldS), or the settle to trim
+// #2580: on its back the pitch key works in the plane's own frame -- a pull lowers the nose towards the ground, a push
+// raises it -- and it is not ignored while rolling; the clamp stays in world terms, and no loop starts there
 function nextPitch(s, input, stalled, dt, cfg) {
   if (stalled) return settle(s.pitch, cfg.stallNose, cfg.levelRate, dt);
   if (looping(s, cfg)) { const p = s.pitch + cfg.loopRate * dt; return p >= TAU ? p - TAU : p; }
   if (s.leaving && s.pitch > cfg.pitchMax) return Math.max(cfg.pitchMax, s.pitch - cfg.loopRate * dt);
-  if (input.pitch === 0 || (rolling(s, cfg) && !s.rollOut)) return settle(s.pitch, cfg.trim, cfg.levelRate, dt);
-  const p = s.pitch + input.pitch * cfg.pitchRate * dt;
-  if (p > cfg.pitchMax && input.pitch > 0 && (s.pull ?? 0) >= (cfg.loopHoldS ?? 0) && s.v >= (cfg.vLoop ?? Infinity)) return p;
+  const pitchIn = s.inverted ? -input.pitch : input.pitch;
+  if (pitchIn === 0 || (rolling(s, cfg) && !s.rollOut && !s.inverted)) return settle(s.pitch, cfg.trim, cfg.levelRate, dt);
+  const p = s.pitch + pitchIn * cfg.pitchRate * dt;
+  if (p > cfg.pitchMax && pitchIn > 0 && (s.pull ?? 0) >= (cfg.loopHoldS ?? 0) && s.v >= (cfg.vLoop ?? Infinity)) return p;
   return clamp(p, -cfg.pitchDownMax, cfg.pitchMax);
 }
 // #1939: seconds a bank key has been held at full bank (|bank| >= 0.9, roll at 0.9·rollMax on that side, already
@@ -146,7 +151,7 @@ function nextRollState(s, input, hold, stalled, dt, cfg) {
       : input.bank;
   const aileron = approach(s.aileron ?? 0, bankInput, cfg.aileronSlew * dt);
   const rate0 = s.rollRate ?? 0;
-  const rollRate = approach(rate0, rollRateTarget(roll, aileron, rate0, hold, s.v, cfg), cfg.rollAccel * dt);
+  const rollRate = approach(rate0, rollRateTarget(roll, aileron, rate0, hold, s.v, s.inverted, cfg), cfg.rollAccel * dt);
   return { roll: wrap(roll + rollRate * dt), rollRate, aileron };
 }
 
@@ -155,27 +160,42 @@ function nextRollState(s, input, hold, stalled, dt, cfg) {
 // blends that over spinRampS into aileron·rollSpin, so the plane keeps rolling right through. With no aileron a bank
 // past the limit -- or one already on its way back -- levels itself by the shortest way at recoverRate, while a bank
 // inside the free zone that is still rolling outwards stays where it is (a tap tilts and the tilt is kept).
-function rollRateTarget(roll, aileron, rate0, hold, v, cfg) {
+// #2580: on its back the rules mirror -- with no aileron the bank settles at 180° instead of 0, and the soft limit
+// does not apply (it belongs to upright flight), so either key rolls the plane off its back at once.
+function rollRateTarget(roll, aileron, rate0, hold, v, inverted, cfg) {
   const absR = Math.abs(roll);
   if (Math.abs(aileron) < 0.01) {
+    if (inverted) return -clamp(wrap(roll - Math.PI) / cfg.rollMax, -1, 1) * cfg.recoverRate;
     const levelling = absR > cfg.rollMax || (rate0 !== 0 && Math.sign(rate0) !== Math.sign(roll));
     return levelling ? -clamp(roll / cfg.rollMax, -1, 1) * cfg.recoverRate : 0;
   }
-  const soft = Math.sign(aileron) === Math.sign(roll) ? 1 - smoothstep(cfg.rollMax - cfg.softBand, cfg.rollMax, absR) : 1;
+  const soft = inverted || Math.sign(aileron) !== Math.sign(roll) ? 1 : 1 - smoothstep(cfg.rollMax - cfg.softBand, cfg.rollMax, absR);
   const spin = v >= (cfg.vRoll ?? Infinity) ? smoothstep(cfg.rollHoldS, cfg.rollHoldS + cfg.spinRampS, hold) : 0;
   return lerp(aileron * cfg.rollRateMax * soft, aileron * cfg.rollSpin, spin);
 }
 
 // a pull or a push ends a roll, as a bank key ends a loop: the wings level the shortest way like a release, held key
 // or not, while the nose already follows the pitch key; `rollOut` marks that way out and clears once upright,
-// `rollBroken` keeps the held bank key from rolling again until it is let go
-const breaksRoll = (s, input, cfg) => rolling(s, cfg) && !looping(s, cfg) && !s.leaving && input.pitch !== 0;
+// `rollBroken` keeps the held bank key from rolling again until it is let go. Not on its back (#2580): there the pitch
+// key only pitches, until a bank key rolls the plane out of the band
+const breaksRoll = (s, input, cfg) => rolling(s, cfg) && !looping(s, cfg) && !s.leaving && !s.inverted && input.pitch !== 0;
+
+// #2580: a bank key let go upside down keeps the plane on its back. Only the angle at the release counts (the hold is
+// still set on that step and 0 after it), so a roll that merely coasts past 180° levels. A stall, the edge turn
+// (bankTo) and a bank key that rolls it out of the band end it.
+const onItsBack = (s, cfg) => Math.abs(wrap(s.roll)) >= Math.PI - cfg.invertedBand;
+function keepsInverted(s, input, stalled, cfg) {
+  if (stalled || input.bankTo !== undefined || looping(s, cfg) || s.leaving || s.rollOut) return false;
+  if (s.inverted) return input.bank === 0 || onItsBack(s, cfg);
+  return (s.hold ?? 0) > 0 && Math.abs(input.bank) < 0.9 && onItsBack(s, cfg);
+}
 
 function stepAir(s0, input, throttle, dt, ground, cfg) {
   const stalled = s0.v < cfg.vStall;
   const leave = looping(s0, cfg) && (input.pitch <= 0 || input.bank !== 0);   // #2374: a release or a bank key ends the loop
   const s1 = stalled && looping(s0, cfg) ? fallOut(s0, cfg) : leave ? leaveLoop(s0, input.bank, cfg) : s0;
-  const s = breaksRoll(s1, input, cfg) ? { ...s1, rollOut: true, rollBroken: true, hold: 0 } : s1;
+  const s2 = { ...s1, inverted: keepsInverted(s1, input, stalled, cfg) ? true : undefined };
+  const s = breaksRoll(s2, input, cfg) ? { ...s2, rollOut: true, rollBroken: true, hold: 0 } : s2;
   const pitch = nextPitch(s, input, stalled, dt, cfg);
   const hold = nextHold(s, input, stalled, dt, cfg);
   const pull = nextPull(s, input, dt, cfg);
@@ -201,7 +221,7 @@ function stepAir(s0, input, throttle, dt, ground, cfg) {
   // #2340: outside a loop the path follows the nose below level too, as a loop already does -- otherwise a steep
   // dive would cover more ground than its airspeed allows, visibly disagreeing with the nose
   const groundSpeed = loop ? v * Math.cos(pitch) : v * Math.cos(Math.min(0, pitch));
-  return { ...moved(s, th, groundSpeed, dt), y: touched ? ground : y, th, v, vy, pitch, roll, hold, pull, leaving, rollOut, rollBroken, aileron, rollRate, throttle, ground: touched, stalled: stalled && !touched };
+  return { ...moved(s, th, groundSpeed, dt), y: touched ? ground : y, th, v, vy, pitch, roll, hold, pull, leaving, rollOut, rollBroken, inverted: s.inverted, aileron, rollRate, throttle, ground: touched, stalled: stalled && !touched };
 }
 
 // one fixed step; the step on which an airborne plane reaches the ground returns ground: true with the impact vy
@@ -272,7 +292,8 @@ export function touchdown(s, strip, cfg = PLANE) {
 }
 
 // #1868: a bridge box is its parapet, solid from the deck (y0) up to railTop over it; any other box from the ground to its top
-const solidAt = (o, y, cfg) => o.bridge ? o.y0 !== undefined && y >= o.y0 && y <= o.y0 + cfg.railTop : y < o.h;
+// #2140: and from the deck's underside, where the plane's own top (cfg.topH over its datum) would strike it; under that it flies clear
+const solidAt = (o, y, cfg) => o.bridge ? o.y0 !== undefined && y >= o.y0 - cfg.topH && y <= o.y0 + cfg.railTop : y < o.h;
 
 // the first box the plane is inside (footprint + hitMargin, and solid at its height), else null;
 // boxes as the OBB grid's { x, z, hw, hd, c, s, h }
@@ -287,17 +308,19 @@ export function planeHitBox(boxes, x, z, y, cfg = PLANE) {
 
 // #1868: what a hit costs -- on the ground any obstacle only damages, in the air the road's own ones do
 // (buses, bridge parapets, lamps and hydrants); flying into anything else is still a crash
-export const hitOutcome = (o, ground) => (ground || o.postauto || o.bridge || o.prop ? 'damage' : 'crash');
+// #2140: the carrier's island and parked jets (o.carrier) crash it on the ground too
+export const hitOutcome = (o, ground) => (!o.carrier && (ground || o.postauto || o.bridge || o.prop) ? 'damage' : 'crash');
 // one hit, by the car's formula (wreck.js), with the plane's speed as the closing speed
 export const hitDamage = (v, cfg = PLANE) => impactDamage(impactStrength(v), cfg.mass);
 
 // car-only keys that do nothing in the plane (lights, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass;
 // B looks back (#1675), C cycles the plane's own camera views (#1676), N is the plane's own nitro boost (#1867)
-export const PLANE_BLOCKED = ['KeyF', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
+export const PLANE_BLOCKED = ['KeyF', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyQ', 'KeyV',
   'Enter', 'NumpadEnter', 'Comma', 'Period', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight'];
 export function planeKeyAction(code, grounded = true) {
   if (code === 'KeyE') return grounded ? 'leave' : 'block';
   if (code === 'KeyR') return 'reset';
+  if (code === 'KeyK') return 'catapult';   // #2140: on the carrier deck K is the catapult (game.js decides whether it acts)
   return PLANE_BLOCKED.includes(code) ? 'block' : 'pass';
 }
 

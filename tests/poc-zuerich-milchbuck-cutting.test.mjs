@@ -1,5 +1,5 @@
-// PoC Zürich (#2073): what the two Milchbuck ramp mouths draw beside the ground -- the cutting of portal 37 and the closing wall
-// of portal 44. Measured before anything was changed (docs/ai-notes/2026-12-14-milchbuck-cutting-measure.md); these are the checks
+// PoC Zürich (#2073): what the two Milchbuck ramp mouths draw beside the ground -- the cutting of portal 40 and the closing wall
+// of portal 49. Measured before anything was changed (docs/ai-notes/2026-12-14-milchbuck-cutting-measure.md); these are the checks
 // the measured numbers turned into. Over the committed frame, like poc-zuerich-portals-data.test.mjs: data/index.json's tiles,
 // data/tunnels.json, the baked data/portals.json and, since #2123, the baked data/cuttings.json.
 import { test } from 'node:test';
@@ -44,7 +44,7 @@ const openPortals = portals.filter((portal) => portal.cls === 'open');
 
 /**
  * #2073: an open portal's closing wall used to stand from the tube's own floor up to `top`, whatever the ground beside the mouth
- * did. At the Milchbuck mouth (portal 44) the ground falls from 35.01 m on the hill side to 30.14 m on the valley side while the
+ * did. At the Milchbuck mouth (portal 49) the ground falls from 35.01 m on the hill side to 30.14 m on the valley side while the
  * floor lies at 31.53 m, so its outer pier -- 2 m wide and 6 m tall -- hung 1.39 m over the ground: the dark plate the issue
  * reports sticking out beside the right portal. The baked `foot` is where the wall really reaches down to.
  */
@@ -80,7 +80,7 @@ test('test_hillAndBuriedPortals_haveNoClosingWallFoot', () => {
 // The drawn terrain of the tiles, built the way the page loads them (the batter written into the heights) over the tunnel index,
 // and asked for its height at a point; null where no triangle covers it (a tube or a cutting opened it).
 // #2073's three tests read this build, the one they were written over: the street cuttings' corridors cross it elsewhere too (a
-// needle of a clip, 1 m long and 6 mm wide, beside the Ulmberg footpath portal 33) that is no business of the batter this file
+// needle of a clip, 1 m long and 6 mm wide, beside the Ulmberg footpath portal 36) that is no business of the batter this file
 // holds to its limits -- the #2123 region checks below read the page's own build instead.
 const tunnelIndex = createTunnelIndex(JSON.parse(readFileSync(new URL('tunnels.json', DATA), 'utf8')).tunnels, portals);
 const surfaces = new Map();
@@ -163,7 +163,7 @@ function worstStepBesideWings(portal) {
 
 /**
  * #2073 H1: beside the wing walls of a hill portal the drawn ground used to be the 4 m height grid as it is -- at the Milchbuck
- * portal 37 the real cutting's scarp, falling 1.30 m within one metre beside the left wing (d 10.9) -- cut off along the ring. The
+ * portal 40 the real cutting's scarp, falling 1.30 m within one metre beside the left wing (d 10.9) -- cut off along the ring. The
  * ground around the wings is now filled up to a batter (zuerich-portal-batter.js) and the wings' coping follows it.
  */
 test('test_hillPortalCutting_groundBesideWing_noStepOverLimit', () => {
@@ -227,7 +227,7 @@ test('test_hillPortalWings_copingFollowsTheGradedGround', () => {
   assert.deepEqual(gaps, []);
 });
 
-// ---- #2123: the crest in front of the portal 37 cutting (region A) and the ground between portals 37 and 44 (region B) ----
+// ---- #2123: the crest in front of the portal 40 cutting (region A) and the ground between portals 40 and 49 (region B) ----
 // Same limits as the wing checks above, over regions the #2073 batter does not reach, measured on the page's own build: the
 // tunnels' shapes followed by the street cuttings' corridors and the cuttings' lift of the grid points behind a wall
 // (zuerich-tile-mesh.js, cutOf) -- what the page draws is what these checks read. Measured on main first (the spec's table): A
@@ -252,9 +252,9 @@ function drawnHeightOnPage(x, z) {
   return heightOnSurface(pageSurfaceOf(x, z), x, z);
 }
 
-// Region A: the strip of portal 37's frame from the cutting's front edge out to CREST_OUT in front, within CREST_SIDE either
+// Region A: the strip of portal 40's frame from the cutting's front edge out to CREST_OUT in front, within CREST_SIDE either
 // side -- where the ground falls about 7 m towards the street and the crest used to fray into pieces.
-const crestPortal = portals.find((portal) => portal.id === 37);
+const crestPortal = portals.find((portal) => portal.id === 40);
 const CREST_OUT = 18;    // m in front of the mouth the crest region reaches
 const CREST_SIDE = 20;   // m either side of the portal's axis
 
@@ -263,7 +263,7 @@ function inCrest(x, z) {
   return d >= -CREST_OUT && d <= crestPortal.front + 1e-9 && Math.abs(lat) <= CREST_SIDE;
 }
 
-// Region B: the world box over portal 44's mouth, its closing wall and the hill to its east -- the ramp between the two portals.
+// Region B: the world box over portal 49's mouth, its closing wall and the hill to its east -- the ramp between the two portals.
 const RAMP_BOX = { x0: -468, x1: -428, z0: -1486, z1: -1450 };
 const inRamp = (x, z) => x >= RAMP_BOX.x0 && x <= RAMP_BOX.x1 && z >= RAMP_BOX.z0 && z <= RAMP_BOX.z1;
 
@@ -352,32 +352,32 @@ function steepestTriangleInRegion(region) {
 }
 
 /**
- * #2123 region A, the crest: in front of the portal 37 cutting the ground falls about 7 m towards the street, and the 4 m height
+ * #2123 region A, the crest: in front of the portal 40 cutting the ground falls about 7 m towards the street, and the 4 m height
  * grid's zigzag used to break the crest into steps -- up to 1.07 m within one metre. The batter's front apron
  * (zuerich-portal-batter.js) grades it into a clean slope.
  */
 test('test_milchbuckCrest_inFrontOfPortal37_noStepOverLimit', () => {
   const { count, worst } = worstStepInRegion(CREST);
   assert.ok(worst.step <= MAX_STEP,
-    `${count} steps over ${MAX_STEP} m in front of portal 37's cutting, the worst ${worst.step.toFixed(2)} m at (${worst.at[0]}, ${worst.at[1]})`);
+    `${count} steps over ${MAX_STEP} m in front of portal 40's cutting, the worst ${worst.step.toFixed(2)} m at (${worst.at[0]}, ${worst.at[1]})`);
 });
 
 /** #2123 region A, the shards of the crest: no drawn triangle in front of the cutting steeper than 1:1, whatever its area. */
 test('test_milchbuckCrest_inFrontOfPortal37_noShards', () => {
   const { count, steepest, at } = steepestTriangleInRegion(CREST);
   assert.ok(steepest <= MAX_SLOPE,
-    `${count} triangles steeper than ${MAX_SLOPE}:1 in front of portal 37's cutting, the steepest ${steepest.toFixed(2)} m per m at (${at[0].toFixed(1)}, ${at[1].toFixed(1)})`);
+    `${count} triangles steeper than ${MAX_SLOPE}:1 in front of portal 40's cutting, the steepest ${steepest.toFixed(2)} m per m at (${at[0].toFixed(1)}, ${at[1].toFixed(1)})`);
 });
 
 /**
- * #2123 region B, the ramp: between and beside portals 37 and 44 (portal 44's mouth, its closing wall and the hill to its east)
+ * #2123 region B, the ramp: between and beside portals 40 and 49 (portal 49's mouth, its closing wall and the hill to its east)
  * the drawn ground held pieces -- steps up to 1.34 m and 212 triangles steeper than 1:1, most of them slivers the #1989 cutting's
  * clip left at its corridor's edge. The batter around an open portal's mouth and the cutting's run-in grade them away.
  */
 test('test_milchbuckRamp_betweenPortals37And44_noStepOverLimit', () => {
   const { count, worst } = worstStepInRegion(RAMP);
   assert.ok(worst.step <= MAX_STEP,
-    `${count} steps over ${MAX_STEP} m between portals 37 and 44, the worst ${worst.step.toFixed(2)} m at (${worst.at[0]}, ${worst.at[1]})`);
+    `${count} steps over ${MAX_STEP} m between portals 40 and 49, the worst ${worst.step.toFixed(2)} m at (${worst.at[0]}, ${worst.at[1]})`);
 });
 
 /**
@@ -388,7 +388,7 @@ test('test_milchbuckRamp_betweenPortals37And44_noStepOverLimit', () => {
 test('test_milchbuckRamp_betweenPortals37And44_noShards', () => {
   const { count, steepest, at } = steepestTriangleInRegion(RAMP);
   assert.ok(steepest <= MAX_SLOPE,
-    `${count} triangles steeper than ${MAX_SLOPE}:1 between portals 37 and 44, the steepest ${steepest.toFixed(2)} m per m at (${at[0].toFixed(1)}, ${at[1].toFixed(1)})`);
+    `${count} triangles steeper than ${MAX_SLOPE}:1 between portals 40 and 49, the steepest ${steepest.toFixed(2)} m per m at (${at[0].toFixed(1)}, ${at[1].toFixed(1)})`);
 });
 
 // The convex hull of plan points (Andrew's monotone chain).
@@ -408,15 +408,15 @@ function convexHull(points) {
 
 /**
  * #2123: a house stands at the height its footprint's centre reads, so none of the Milchbuck tile's buildings may have its
- * centre inside the hull of portal 37's batter points -- it would lift with the graded ground instead of standing on it.
+ * centre inside the hull of portal 40's batter points -- it would lift with the graded ground instead of standing on it.
  */
 test('test_milchbuckCrest_noBuildingStandsOnTheBatter', () => {
   const hull = convexHull(crestPortal.batter.map(([x, z]) => [x, z]));
-  const { buildings } = JSON.parse(readFileSync(new URL('tiles/7_2.json', DATA), 'utf8'));
+  const { buildings } = JSON.parse(readFileSync(new URL('tiles/13_4.json', DATA), 'utf8'));
   const lifted = [];
   for (const { id, ring } of buildings) {
     const [x, z] = [ring.reduce((sum, p) => sum + p[0], 0) / ring.length, ring.reduce((sum, p) => sum + p[1], 0) / ring.length];
     if (pointInRing(x, z, hull)) lifted.push(`building ${id} at (${x.toFixed(1)}, ${z.toFixed(1)})`);
   }
-  assert.deepEqual(lifted, [], 'buildings whose centre lies on portal 37\'s batter');
+  assert.deepEqual(lifted, [], 'buildings whose centre lies on portal 40\'s batter');
 });

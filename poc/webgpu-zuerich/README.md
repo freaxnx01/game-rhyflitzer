@@ -5,7 +5,7 @@ Third proof of concept (#1485, under #1406): the WebGPU look of the Sisseln PoC 
 and are procedural facades enough, or does it take photos?* It is a decision tool, not a showcase, and the game is
 untouched.
 
-Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8.5 km by 6.5 km, 29,848 buildings) and streams it in 500 m tiles around the car (see "Tiles" below). The 2.25 km slice around the Limmatquai is now the test fixture.
+Since #1551 the page covers **Zürich from the city boundary at Schlieren to the Zoo, all of Altstetten included** (a frame of 11.5 km by 7.5 km, 40,489 buildings; #1775 grew it west from 8.5 x 6.5 km) and streams it in 500 m tiles around the car (see "Tiles" below). The 2.25 km slice around the Limmatquai is now the test fixture.
 
 ## View
 
@@ -61,7 +61,7 @@ Since #1551 the page covers **Zürich from Altstetten to the Zoo** (a frame of 8
 
 ## Map
 
-A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole frame (8.5 x 6.5 km, `data/map.json`) with the
+A minimap bottom left (200 px, 400 m around the car, north up) and, on `M`, a big map of the whole frame (11.5 x 7.5 km, `data/map.json`) with the
 four spots marked and named. Both are 2D canvases (`js/zuerich-map.js`): water, green areas (parks and gardens, woods, meadows; `js/zuerich-map-green.js`, #1778), roads (wider ones thicker) and buildings
 are painted once into an offscreen canvas, every frame only blits a window of it and draws the car arrow. The tunnels
 (#1590, `data/tunnels.json`) are dashed over the roads, a road tube in the roads' grey, a rail tube dark (`tunnelDash`). World z grows
@@ -517,11 +517,11 @@ outline of thin boxes along the footprint at ground and eaves height and up ever
 the roof (`1924 · bldg 285940485`, or `Baujahr ? · …`) kept on screen with the game's `clampLabelY`. The building line names the
 direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when the window closes.
 
-#1783 adds `Strasse:` (the nearest named road within 40 m of the car or the flying camera), the Kreis and Quartier (`Kreis 1 · Rathaus`, from the districts in `data/jump.json`, which the first open of the window fetches), `PLZ: nicht in den Daten` (the PoC's data carries no postcode: tiles, jump.json, districts and the GWR rows have none, so none is guessed), and `Fläche 8.5 × 6.5 km = 55.25 km²` (the drawn frame, from `index.json`, so it grows with the frame). The names of the up to six landmarks within 500 m hang over them as cyan labels (`js/zuerich-landmark-labels.js`; `__poc.state().debugLandmarks` = `{ near, visible }`). The pure parts are `js/zuerich-debug-place.js`.
+#1783 adds `Strasse:` (the nearest named road within 40 m of the car or the flying camera), the Kreis and Quartier (`Kreis 1 · Rathaus`, from the districts in `data/jump.json`, which the first open of the window fetches), `PLZ: nicht in den Daten` (the PoC's data carries no postcode: tiles, jump.json, districts and the GWR rows have none, so none is guessed), and `Fläche 11.5 × 7.5 km = 86.25 km²` (the drawn frame, from `index.json`, so it grows with the frame). The names of the up to six landmarks within 500 m hang over them as cyan labels (`js/zuerich-landmark-labels.js`; `__poc.state().debugLandmarks` = `{ near, visible }`). The pure parts are `js/zuerich-debug-place.js`.
 
 ## Tiles (#1551)
 
-The page loads `data/` (`./data/`) instead of one world file: a 17 x 13 grid of **500 m tiles** over the frame (world x -4376 ... 4124, z -2628 ... 3872), of which **221 hold data**. The page draws the tiles within **1500 m** of the car (**1000 m** on a touch screen, `?rt=` below) and builds them in small steps between frames; tiles beyond that are unloaded 300 m further out. Where a tile is not ready the player sees the coarse terrain and the far city, never a hole.
+The page loads `data/` (`./data/`) instead of one world file: a 23 x 15 grid of **500 m tiles** over the frame (world x -7376 ... 4124, z -3628 ... 3872), of which all **345 hold data**. The page draws the tiles within **1500 m** of the car (**1000 m** on a touch screen, `?rt=` below) and builds them in small steps between frames; tiles beyond that are unloaded 300 m further out. Where a tile is not ready the player sees the coarse terrain and the far city, never a hole.
 
 | File | Content |
 |---|---|
@@ -564,15 +564,23 @@ Tiles within reach of a spot, counted as buildings in the tiles whose box lies w
 
 **URL parameters.** `?rt=<m>` sets the tile load distance (default 1500, 1000 on a touch screen; unload is always load + 300 m). `?rb=<m>` sets the distance of the buildings layer (default: as `?rt=`). `?r=` stays the patrol radius and is ignored by the tiles. The tiles within 750 m of the start are built before the first frame (with `?rt=` the whole load ring).
 
-**`__poc.tiles`** (test and debug hooks): `loaded` (ids drawn), `queued`, `building` (id being built or `null`), `fade(id)` ({ detail, buildings }), `facade(id)`, `stats()` (tiles, buildings, terrain vertices, draw calls, `lastBuildMs`, `maxBuildMs`, `maxStepMs`, far instances), `resetMaxBuildMs()`, `rail(id)`, `memory()`, `farShown(id)`, `farBox(id, k)`, and `hideDetail(id, hidden)` for the seam test. `__poc.waitTiles()` resolves when the streamer is idle; `__poc.frames` counts rendered frames.
+**`__poc.tiles`** (test and debug hooks): `loaded` (ids drawn), `queued`, `building` (id being built or `null`), `fade(id)` ({ detail, buildings }), `facade(id)`, `stats()` (tiles, buildings, terrain vertices, draw calls, `lastBuildMs`, `maxBuildMs`, `maxStepMs`, far instances), `resetMaxBuildMs()`, `rail(id)`, `memory()`, `render()` (the renderer's counts of the last frame; unlike `stats().drawCalls` they leave out what the camera culled), `farShown(id)`, `farBox(id, k)`, `hideDetail(id, hidden)` for the seam test, and `cullFar(on)` (the far city's frustum culling, on after the first frame). `__poc.waitTiles()` resolves when the streamer is idle; `__poc.frames` counts rendered frames.
 
-**Build commands** (tiler `tools/tile-world.mjs`; the sidecars on `agent-jobs`, every step under a memory cap; the cut box for the sidecars is osm.py's own, the frame plus 1 km: `8.470532,47.327428,8.611103,47.405198`):
+The west edge (#1775) is the city boundary (OSM relation 1701557, westmost point E 2676224.69) rounded out to the 500 m grid; the
+north edge likewise (N 1250860.40). `osm.py world --base 392` pins the height that becomes 0: the grown frame reaches 388 m at
+the Limmat, and without the pin every height and the landmark models (built on base 392) would shift 4 m. Re-cutting
+`data/tunnels.json` over a frame that has data already: `tunnels_tlm.py --keep-ids data/tunnels.json`, so the old tunnels keep
+their ids (tests and portals pin them) and new ones follow. The tunnel jump list drops a mouth whose pose lies outside the frame
+(Weinbergtunnel's north mouth) or in no Kreis (Aeschertunnel and the Uetlibergtunnel west mouth, in Schlieren and Urdorf).
+Measured over the new frame: 688 cuttings with 28.6 km of wall, 76 portals, 91 tunnels.
+
+**Build commands** (tiler `tools/tile-world.mjs`; the sidecars on `agent-jobs`, every step under a memory cap; the cut box for the sidecars is osm.py's own, the frame plus 1 km: `8.430847,47.327428,8.611301,47.41454`):
 
 ```bash
-python pipeline/osm.py world --lv95 2679000 1243500 2687500 1250000 --origin 47.371939 8.542539 --max-side 9000 \
+python pipeline/osm.py world --lv95 2676000 1243500 2687500 1251000 --origin 47.371939 8.542539 --max-side 12000 --base 392 \
   --extract cache/osm/switzerland-latest.osm.pbf --out build/ --all-buildings
-osmium extract -b 8.470532,47.327428,8.611103,47.405198 -s simple -o build/cut.osm.pbf cache/osm/switzerland-latest.osm.pbf
-python pipeline/gwr_ch.py fetch --canton zh --bbox 8.470532 47.327428 8.611103 47.405198 --out build/gwr_rows.json
+osmium extract -b 8.430847,47.327428,8.611301,47.41454 -s simple -o build/cut.osm.pbf cache/osm/switzerland-latest.osm.pbf
+python pipeline/gwr_ch.py fetch --canton zh --bbox 8.430847 47.327428 8.611301 47.41454 --out build/gwr_rows.json
 python pipeline/gwr_ch.py join --world build/world.json --gwr build/gwr_rows.json --out build/gwr.json
 python pipeline/parks_osm.py --pbf build/cut.osm.pbf --world build/world.json --out build/parks.json
 python pipeline/stations_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out build/stations.json
@@ -596,7 +604,7 @@ The aerial bake reads about 3.2 GB of ranges off `data.geo.admin.ch` and takes 4
 maps are already there, so a stopped run resumes with the same command (`--force` bakes them again, `--ids 8_6 9_6`
 bakes single tiles).
 
-The tiler needs about 0.6 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes under a minute. It prints the tile count, the building count (29,848) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
+The tiler needs about 1.2 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes about two and a half minutes (raw 64.77 MB, gzip 22.05 MB). It prints the tile count, the building count (40,489) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
 
 ## The data
 

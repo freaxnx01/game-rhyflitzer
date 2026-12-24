@@ -553,6 +553,28 @@ def test_a_held_pull_loops_and_a_held_bank_key_rolls_the_cub(server):
 
 
 @needs_world
+def test_releasing_the_bank_key_upside_down_keeps_the_cub_inverted(server):
+    """#2580: → let go on its back stays there, ↓ then lowers the nose, → again rolls it upright."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        board(page)
+        x, z = strip(250)
+        plane_pose(page, x=x, z=z, agl=300, v=45, throttle=0.8)
+        plane_sim(page, 2.9, ["ArrowRight"])           # about 173° of roll
+        inverted = plane_sim(page, 5)
+        pulled = plane_sim(page, 0.5, ["ArrowDown"])
+        plane_sim(page, 1.3, ["ArrowRight"])
+        upright = plane_sim(page, 5)
+        b.close()
+    assert abs(abs(inverted["roll"]) - math.pi) < 0.1, inverted
+    assert inverted["ground"] is False and inverted["agl"] > 200, inverted
+    assert pulled["pitch"] < inverted["pitch"] - 0.2, pulled
+    assert abs(upright["roll"]) < 0.1, upright
+    assert errors == []
+
+
+@needs_world
 def test_a_bank_key_leaves_a_loop(server):
     """#2374 (replaces #2339's roll inside the loop): left/right during a loop ends it and banks the Cub that way."""
     errors = []
@@ -585,4 +607,37 @@ def test_a_steep_dive_reaches_about_70_degrees_and_gains_speed(server):
         b.close()
     assert -1.23 <= dived["pitch"] <= -1.1, dived
     assert dived["v"] > 40, dived
+    assert errors == []
+
+
+# #2140: the Fridolinsbrücke's stone deck runs along (UX, UZ) from the first to the third pier; MID is the gap between the first two piers.
+# The test world has no terrain: water at 0, bed at -6, deck 0.3, its parapet boxes solid from -1.2, and the Venom's fin from 2.3 m under that.
+BRIDGE_AXIS = (0.946, 0.324)
+BRIDGE_GAP = (-1371.6, 490.5)
+
+
+def _across_the_bridge(page, agl, under=True):
+    """Pose the Venom 40 m before the deck line, on the river line between two piers, flying across it at 60 m/s (the Venom sinks below ~45), and sim 1.6 s."""
+    ax, az = BRIDGE_AXIS
+    nx, nz = -az, ax
+    crashes = plane(page)["crashes"]
+    plane_pose(page, x=BRIDGE_GAP[0] - 40 * nx, z=BRIDGE_GAP[1] - 40 * nz, agl=agl, v=60, vy=0, th=math.atan2(nz, nx), throttle=0.8, under=under)
+    after = plane_sim(page, 1.6)
+    return after, after["crashes"] - crashes, (after["x"] - BRIDGE_GAP[0]) * nx + (after["z"] - BRIDGE_GAP[1]) * nz
+
+
+@needs_world
+def test_the_venom_flies_under_the_fridolinsbruecke(server):
+    """#2140: the deck is not the ground below it -- low between two piers the Venom passes under, 2 m higher, where its fin would strike the underside, it hits the deck."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        under, under_crashes, under_past = _across_the_bridge(page, 1.5)
+        higher, higher_crashes, _ = _across_the_bridge(page, 3.5)
+        b.close()
+    assert under_crashes == 0 and under["dmg"] == 0, under
+    assert under["on"] is True and under["ground"] is False and under["agl"] > 0, under
+    assert under_past > 10, f"past the deck line: {under_past}"
+    assert higher_crashes > 0 or higher["dmg"] > 0, higher
     assert errors == []

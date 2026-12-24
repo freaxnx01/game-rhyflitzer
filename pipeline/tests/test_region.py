@@ -166,6 +166,13 @@ def test_rebase_ignores_cells_without_data():
     assert not np.isnan(out).any() and out[0, 1] == 0.0                         # the hole sits at the valley floor
 
 
+def test_rebase_pinnedBase_keepsHeightsOfALowerFrame():
+    """#1775: a frame grown over lower ground keeps base 392; the low ground goes negative instead of moving everything."""
+    heights = np.array([[388.4, 395.0], [392.0, 420.0]], dtype=np.float32)
+    hdr, out = region.rebase({"base": 0.0}, heights, base=392.0)
+    assert hdr["base"] == 392.0 and hdr["min"] == pytest.approx(-3.6) and out[1, 0] == 0.0 and out[0, 0] == pytest.approx(-3.6)
+
+
 def test_rebase_refuses_a_grid_without_any_data():
     with pytest.raises(ValueError, match="no terrain"):
         region.rebase({"base": 0.0}, np.full((2, 2), np.nan, dtype=np.float32))

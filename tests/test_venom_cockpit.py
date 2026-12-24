@@ -1,5 +1,6 @@
 """#2132: the Venom J-1648 has a drawn cockpit. In the seat view a dark panel with four round dials, a reflector
-gunsight over the glareshield and the canopy's bow sit around the eye, the nose deck runs out to the pod's nose, the
+gunsight over the glareshield and the windscreen's slim arch (#2594: one glass bubble behind it, no bow, rails or rear
+arch) sit around the eye, the nose deck runs out to the pod's nose, the
 needles follow speed, throttle and heading on the jet's own scales, and the green flight HUD (#2133) draws over the
 sight's band while the flight cells hide. The Cub's own cockpit (#1866/#1927) is untouched.
 Real world file (the airfield is in it). Slow (Playwright): run in the foreground."""
@@ -39,7 +40,7 @@ def level_flight(page, th, v=120.0, throttle=0.6):
 
 
 @needs_world
-def test_the_venom_cockpit_draws_a_panel_a_gunsight_and_a_canopy_bow(server, tmp_path):
+def test_the_venom_cockpit_draws_a_panel_a_gunsight_and_a_windscreen_arch(server, tmp_path):
     """The four cabin edges land where the spec puts them, the near plane is the cockpit's, and the green flight
     HUD (#2133) is on with the doubled cells hidden."""
     with sync_playwright() as p:
@@ -65,9 +66,9 @@ def test_the_venom_cockpit_draws_a_panel_a_gunsight_and_a_canopy_bow(server, tmp
     assert cam["near"] == 0.2, cam                 # close enough to draw the cabin around the eye
     assert sorted(ndc) == ["noseEnd", "panelTop", "sight", "topRail"], ndc
     assert -0.7 < ndc["panelTop"] < -0.4, ndc      # the dark panel keeps to the bottom third
-    assert 0.5 < ndc["topRail"] < 0.8, ndc         # the canopy's bow over the eye, the sky open under it
+    assert 0.5 < ndc["topRail"] < 0.8, ndc         # #2594: the windscreen arch's crown over the eye, the glass bubble open behind it
     assert 0 < ndc["sight"] < 0.2, ndc             # the reticle sits on the horizon in level flight
-    assert -0.35 < ndc["noseEnd"] < -0.1, ndc      # the nose deck ends just under the horizon
+    assert -0.35 < ndc["noseEnd"] < -0.25, ndc     # the nose deck ends just under the horizon (#2594: lower than #2132's, more world ahead)
     assert hud == {"on": True, "cellsHidden": True}, hud   # #2133: the green HUD on, the cells it doubles hidden
     assert not errors, errors
 

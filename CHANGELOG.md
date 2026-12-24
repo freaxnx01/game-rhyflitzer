@@ -12,10 +12,16 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-24 00:10` Auf dem **Rhein** liegt etwas Unerwartetes, das Du nur **im Flug** findest. Mit dem **Venom** musst Du dort mit dem **Haken** einen Fangdraht erwischen, sonst heisst es durchstarten und nochmals anfliegen; mit <kbd>K</kbd> startet der **Katapult**. Die **Cub** landet dort ganz frei.
+  - en: Something unexpected lies on the **Rhine**, and you only find it **while flying**. The **Venom** has to catch an arrester wire with its **hook**, otherwise go around and try again; <kbd>K</kbd> fires the **catapult**. The **Cub** can land there freely.
 - `2026-12-23 22:37` In den **Einstellungen** wählst Du jetzt die **Jahreszeit**: Automatisch (nach dem Datum), Sommer, Herbst oder Winter. Dein Gerät merkt sich die Wahl; sie gilt nach dem Neuladen.
   - en: **Settings** now let you choose the **season**: Automatic (by date), Summer, Autumn or Winter. Your device remembers the choice; it applies after a reload.
+- `2026-12-23 22:36` **Rückenflug**: Lass in der Rolle <kbd>A</kbd> oder <kbd>D</kbd> los, wenn die Super Cub oder die Venom **kopfüber** liegt, und sie bleibt auf dem Rücken. Nochmals halten rollt sie weiter oder zurück.
+  - en: **Inverted flight**: let go of <kbd>A</kbd> or <kbd>D</kbd> in a roll while the Super Cub or the Venom is **upside down**, and she stays on her back. Hold a key again to roll on or back.
 - `2026-12-23 21:27` Im **Lieferdienst** gehen Bestellungen jetzt auch an **Kirchen** und **Kapellen**, etwa die Kirche Bruder Klaus in Stein oder die Fridolinskapelle in Sisseln.
   - en: In the **delivery job** orders now also go to **churches** and **chapels**, such as the Bruder Klaus church in Stein or the Fridolinskapelle in Sisseln.
+- `2026-12-23 21:21` Das **Gemeindehaus** in Sisseln hat jetzt sein **verglastes Obergeschoss** rund um den Neubau und das runde **Wappen** an der Westwand. Dazu: grosse **Westfenster** an der Turnhalle.
+  - en: The **municipal building** in Sisseln now has its **glass top storey** all round the new part and the round **coat of arms** on the west wall. Also: big **west windows** on the gym.
 - `2026-12-23 18:39` Das **Regionsschild** im Hauptmenü erscheint erst, wenn es gefüllt ist, und blendet dann weich ein, statt beim Laden als leerer Platzhalter zu stehen.
   - en: The main-menu **region plate** only appears once it is filled and then fades in, instead of showing as an empty placeholder while loading.
 - `2026-12-23 15:45` Auf dem Handy passt **Herausforderungen** jetzt in seine Kachel, das ☰-Menü im Spiel überlappt nichts mehr (opak, Zeilen laufen nicht mehr ineinander, Navi tritt zur Seite), **Schwarzweiss** ist dort ein Eintrag mit An/Aus, ein Tipp daneben schliesst das Menü, und der Pfeil der **Regionswahl** ist gross und gelb.
@@ -53,6 +59,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-24 00:01` Im **Venom-Cockpit** sitzt Du jetzt unter einer durchgehenden, leicht getönten **Glashaube** wie von aussen zu sehen: kein Bügel über dem Kopf, keine Seitenschienen, kein Bogen hinten, nur ein schmaler Rahmen um die Frontscheibe mit dem Reflexvisier. Die Blendhaube sitzt etwas tiefer, so ist mehr **Welt voraus** zu sehen.
+  - en: In the **Venom cockpit** you now sit under one continuous, lightly tinted **glass bubble** as seen from outside: no bar over your head, no side rails, no arch behind, only a slim frame round the windscreen with the reflector gunsight. The anti-glare hood sits a little lower, so more of the **world ahead** shows.
+- `2026-12-23 23:04` Stürzt das Spiel auf einem **schwachen Gerät** (z. B. einem iPad) ab, obwohl es schon mit Grafik «leicht» lief, schaltet es beim nächsten Öffnen auf eine **sparsame Stufe**: ohne die fernen Häuser, mit weniger Bäumen und näherem Nebel, damit es nicht wieder abstürzt. Erkannt wird jetzt auch ein Absturz **während des Fahrens**. Eine Grafik-Wahl in den Einstellungen beendet die Stufe.
+  - en: If the game crashes on a **slow device** (e.g. an iPad) although it already ran with graphics "light", it opens next time in a **spare tier**: without the far houses, with fewer trees and the fog nearer, so it does not crash again. A crash **while driving** is now noticed too. A graphics choice in the settings ends the tier.
+- `2026-12-23 22:56` Mit <kbd>R</kbd> zurück auf den Stand kommen die **Flug-Sprüche** gleich wieder, ohne die 45-Sekunden-Sperre: Der nächste Start sagt seinen **Startspruch** sofort.
+  - en: Back to the stand with <kbd>R</kbd>, the **flying sayings** come again at once, without the 45-second wait: the next take-off says its **take-off saying** right away.
 - `2026-12-23 20:01` Das Spiel läuft **flüssiger**, vor allem auf schwachen Geräten: Tempo, Kompass, Kilometer und Zeit werden nur noch neu geschrieben, wenn sich die Zahl ändert (vorher musste der Browser die **Anzeigen** jedes Bild neu anordnen), die Höhe formatiert nicht mehr jedes Bild neu, und das Ausblenden im **Nebel** (Grafik «leicht») prüft die ganze Welt seltener.
   - en: The game runs **smoother**, above all on slow devices: speed, compass, trip and time are only rewritten when the number changes (before, the browser had to lay out the **HUD** again every frame), the altitude is no longer formatted anew every frame, and hiding what lies in the **fog** (graphics "light") checks the whole world less often.
 - `2026-12-23 19:02` Ab dem **zweiten Besuch** holt das Spiel die **Weltdaten** (Karte, Gelände, vorberechnete Teile) vom Gerät statt sie neu herunterzuladen, solange sie sich nicht geändert haben – auch nach einem Update des Spiels. Das spart auf langsamem Netz (Schul-WLAN) einige Sekunden bis zum Menü.
@@ -108,6 +120,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-24 00:10` Flugzeuge können jetzt **unter Brücken** durchfliegen, statt am Brückenboden zu **zerschellen**; von oben auf der Brücke landen geht weiterhin.
+  - en: Planes can now fly **under bridges** instead of **crashing** into the deck from below; landing on top of a bridge still works.
 - `2026-12-23 16:33` **Wohnblöcke** in selbst gebauten Welten sehen jetzt richtig aus: Ein **Flachdach** bleibt flach, auch mit Liftaufbau, Blöcke ab 1990 haben eine **moderne Fassade**, und normale Häuser tragen nicht mehr die alte Bauernhaus-Fassade aus Sisseln. Für die Dächer und Blöcke musst Du die Welt neu bauen.
   - en: **Apartment blocks** in worlds you build yourself now look right: a **flat roof** stays flat even with a lift housing on it, blocks from 1990 on have a **modern facade**, and ordinary houses no longer wear the old Sisseln farmhouse facade. For the roofs and blocks you need to build the world again.
 - `2026-12-23 06:51` An einigen Stellen lag die **Strasse** unter dem Boden, am stärksten in der **Ankengasse** (bis 49 cm). Strassen, Gleise und Markierungen liegen jetzt überall auf der richtigen Höhe.

@@ -3,7 +3,7 @@ wind, AGL, vertical speed, g and throttle in three regions of the screen (the Cu
 the g reads about 1 in level flight and above 1.2 in a bank, and the cells keep clear of the mission plate, the
 clock, the map, the pause button, the speed plate and the touch buttons at a desktop and two phone sizes. In
 the Venom's cockpit view the green HUD canvas draws instead: body.jethud, green pixels, the doubled readouts
-hidden, and its layout between the canopy bow and the glareshield (cockpitNdc).
+hidden, and its layout between the windscreen arch (#2594) and the glareshield (cockpitNdc).
 Real world file (the airfield is in it). Slow (Playwright): run in the foreground."""
 import math
 import re
@@ -116,7 +116,7 @@ def test_the_venoms_flight_cells_show_the_values_in_three_regions(server):
 @needs_world
 def test_the_venoms_cockpit_view_draws_the_green_hud_and_no_value_twice(server):
     """C into the seat: body.jethud, green pixels on #jethud, the speedometer, the speed and altitude plates
-    and the doubled cells hidden, the wind cell allowed; the HUD's rectangles stay between the canopy bow and
+    and the doubled cells hidden, the wind cell allowed; the HUD's rectangles stay between the windscreen arch and
     the glareshield (cockpitNdc)."""
     errors = []
     with sync_playwright() as p:
@@ -143,7 +143,7 @@ def test_the_venoms_cockpit_view_draws_the_green_hud_and_no_value_twice(server):
     for name, r in hud["layout"].items():
         top = 1 - 2 * r["y"] / hud["h"]
         bottom = 1 - 2 * (r["y"] + r["h"]) / hud["h"]
-        assert top < ndc["topRail"], (name, "below the canopy bow", top, ndc)
+        assert top < ndc["topRail"], (name, "below the windscreen arch", top, ndc)
         assert bottom > ndc["panelTop"], (name, "above the glareshield", bottom, ndc)
     assert hud_off, "Ctrl+H hides the canvas too"
     assert not errors, errors
