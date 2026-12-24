@@ -269,7 +269,8 @@ def read_pose(page, previous: dict | None, fps: int) -> dict:
 
 def touch_frames(recorder, page, route: list, fps: int):
     """The frames of the tablet drive: two finger dots follow the thumbs, the stick steers along the
-    route, the gas holds the cruising speed, the brake ends the drive on the school yard. Raises
+    route, the gas holds the cruising speed, the brake ends the drive on the school yard -- the stick
+    centres before the brake, so the car halts straight instead of finishing the last turn. Raises
     RuntimeError when the car does not reach the school. A generator of PNG bytes."""
     start_cruise(page)
     heading = math.atan2(route[1][1] - route[0][1], route[1][0] - route[0][0])
@@ -308,6 +309,8 @@ def touch_frames(recorder, page, route: list, fps: int):
 
     if gas_held:
         ptr("#tG", "pointerup", GAS_ID)
+    ptr("#tStick", "pointermove", STICK_ID, 0)   # the thumb centres the stick before the brake: without a real pointermove only the dot recentered, and the car kept turning through the whole stop
+    page.evaluate(JS_MOVE_DOTS, ["#tStick", "#tG", 0, False])   # the dots show the same from the first braked frame on
     ptr("#tB", "pointerdown", BRAKE_ID)
     try:
         for _ in range(round(10 * fps)):   # a brake phase that never ends would hang the render
@@ -319,7 +322,6 @@ def touch_frames(recorder, page, route: list, fps: int):
             raise RuntimeError("the car did not come to a halt on the school yard")
     finally:
         ptr("#tB", "pointerup", BRAKE_ID)
-    page.evaluate(JS_MOVE_DOTS, ["#tStick", "#tG", 0, False])
     for _ in range(round(STANDSTILL_S * fps)):
         yield recorder.frame()
 
