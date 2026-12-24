@@ -18,6 +18,7 @@ import { crossingTileSteps } from './zuerich-crossing-mesh.js';
 import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
 import { tramTileSteps } from './zuerich-tram-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
+import { makeGroundTexture } from './zuerich-ground-texture.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -145,10 +146,26 @@ function tileStats(group, railGroup, rail) {
 }
 
 /**
+ * #2445: the tile's ground colour map, as one texture shared by every mesh the shared ground materials draw. Matching
+ * by material (the cache returns one instance per key) covers the terrain, the road ribbons and the road-material
+ * tunnel aprons and cutting floors -- and nothing else.
+ */
+function assignGroundColour(group, ground, materials) {
+  const groundMaterials = new Set([
+    materials.get('terrain', 'detail', () => city.createTerrainMaterial()),
+    materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial())
+  ]);
+  for (const mesh of meshesOf(group)) {
+    if (groundMaterials.has(mesh.material)) mesh.userData.groundColour = ground;
+  }
+}
+
+/**
  * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields (undefined) between the bounded steps inside
  * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
  * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), rail (the rail tile's
- * update, sleepersNear, stats …, or null), stats: { verts, draws } }.
+ * update, sleepersNear, stats …, or null), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
+ * or null), groundBitmap (its bitmap, closed with the tile) }.
  */
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
@@ -160,8 +177,13 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
     yield* build(context);
     yield stage;
   }
+  // #2445: the tile's ground colour map becomes one texture, assigned to its ground meshes at the end (a stage that
+  // threw must not leave a texture behind -- the streamer closes the bitmap on the failed build's path).
+  const groundTexture = tile.ground ? makeGroundTexture(tile.ground, lib) : null;
+  if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
-  group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, stats: tileStats(group, railGroup, context.rail) };
+  group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, stats: tileStats(group, railGroup, context.rail),
+    groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
 
@@ -177,6 +199,9 @@ export function disposeTile(group) {
     if (mesh.isInstancedMesh) mesh.dispose();
     else mesh.dispatchEvent(DISPOSE_EVENT);
   }
+  // #2445: the ground colour map leaves with the tile -- its texture disposed exactly once, its bitmap closed.
+  group.userData?.groundTexture?.dispose();
+  group.userData?.groundBitmap?.close();
 }
 
 const DISPOSE_EVENT = { type: 'dispose' };
