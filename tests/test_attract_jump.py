@@ -164,5 +164,5 @@ def test_tap_swipe_tap_takes_nothing_over_but_a_double_tap_still_does(server):
           state: window.__mm.pause().state, pick: window.__mm.carsel().id })""")
         b.close()
     assert after["overlay"] is False and not taken, f"tap, swipe, tap starts no run: {after}, {taken}"
-    assert run["overlay"] and run["state"] == "armed" and run["pick"] == "hatchback", f"the double tap still takes over: {run}"
+    assert run["overlay"] and run["state"] == "armed" and run["pick"] == "bus", f"the double tap still takes over (the post bus of the scene it landed on): {run}"
     assert errors == []
