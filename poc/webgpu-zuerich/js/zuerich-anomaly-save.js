@@ -6,7 +6,16 @@
 
 const SEND_TIMEOUT_MS = 5000;
 
-/** The snapshot as base64, read through a data URL (no Node-only Buffer in the browser). */
+/**
+ * The canvas snapshot as base64. The canvas is only readable in the task that drew it, so the toBlob must start
+ * right after renderPipeline.render() -- #2631: the patrol reporter's lazy `snapshot()` calls this in that task.
+ */
+export async function canvasBase64(canvas) {
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  return await toBase64(blob);
+}
+
+/** A PNG blob as base64, read through a data URL (no Node-only Buffer in the browser). */
 function toBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

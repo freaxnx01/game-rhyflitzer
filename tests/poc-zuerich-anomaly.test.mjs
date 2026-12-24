@@ -3,7 +3,9 @@
 // the POST, the download fallback) lives in zuerich-anomaly-save.js and main.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reportStem, reproLink, poseFromSearch, buildReport, serviceUrl } from '../poc/webgpu-zuerich/js/zuerich-anomaly.js';
+import {
+  reportStem, reproLink, poseFromSearch, buildReport, serviceUrl, patrolPoseAndRepro
+} from '../poc/webgpu-zuerich/js/zuerich-anomaly.js';
 
 test('reportStem_localDate_isSortableStamp', () => {
   assert.equal(reportStem(new Date(2026, 11, 21, 19, 30, 5)), 'anomalie-zuerich-20261221-193005');
@@ -101,4 +103,46 @@ test('serviceUrl_queryStoredDefault', () => {
   // http on localhost is fine (a dev receiver on this machine)
   assert.equal(serviceUrl('?reportservice=http://localhost:8788', null), 'http://localhost:8788');
   assert.equal(serviceUrl('', 'http://127.0.0.1:8788'), 'http://127.0.0.1:8788');
+});
+
+test('patrolPoseAndRepro_poseIsTheFinding_reproBeamsToTheView', () => {
+  // #2631: the reporter's pose and repro of a patrol finding. The pose describes the finding itself (x, z, the
+  // heading Hin would face, LV95/WGS84 of the spot); the repro link beams a reproducer to the viewpoint Hin uses.
+  const finding = { kind: 'floating', id: 285612569, x: 42.04, z: -158.26, value: 0.7, text: 'Haus schwebt' };
+  const view = { x: 33.5, z: -160.12, th: 1.204 };
+  const { pose, repro } = patrolPoseAndRepro(finding, view, {
+    origin: { E: 2683375, N: 1247375 },
+    base: 'https://github.freaxnx01.ch/game-rhyflitzer/poc/webgpu-zuerich/',
+    look: { time: 'golden', wet: false }
+  });
+  assert.deepEqual(pose, {
+    x: 42.04, z: -158.26, y: null, heading: 1.204,
+    lv95: { E: 2683417.04, N: 1247533.26 },
+    wgs84: pose.wgs84
+  });
+  assert.ok(Number.isFinite(pose.wgs84.lat) && Number.isFinite(pose.wgs84.lon), pose.wgs84);
+  assert.equal(repro,
+    'https://github.freaxnx01.ch/game-rhyflitzer/poc/webgpu-zuerich/?at=33.5,-160.1,1.2&time=golden');
+  assert.deepEqual(poseFromSearch(repro.slice(repro.indexOf('?'))),
+    { x: 33.5, z: -160.1, th: 1.2, time: 'golden', wet: false });
+});
+
+test('patrolPoseAndRepro_withoutOriginAndY_nullFields', () => {
+  const finding = { kind: 'road', id: 'w123', x: -5, z: 7.25, value: -2, text: 'Strasse vs. Gelände' };
+  const view = { x: -8, z: 10, th: -0.5 };
+  const { pose, repro } = patrolPoseAndRepro(finding, view, { origin: null, base: 'https://x.example/', look: null });
+  assert.equal(pose.x, -5);
+  assert.equal(pose.z, 7.25);
+  assert.equal(pose.lv95.E, null);
+  assert.equal(pose.lv95.N, null);
+  assert.equal(pose.wgs84.lat, null);
+  assert.equal(pose.wgs84.lon, null);
+  assert.equal(pose.y, null);                                 // y comes from the caller (the car), not the view
+  assert.equal(repro, 'https://x.example/?at=-8,10,-0.5');     // no look worth naming: no time, no wet
+});
+
+test('patrolPoseAndRepro_yFromTheCaller', () => {
+  const { pose } = patrolPoseAndRepro({ kind: 'roof', id: 1, x: 1, z: 2 }, { x: 1, z: 2, th: 0 },
+    { origin: null, base: 'https://x.example/', y: 402.5 });
+  assert.equal(pose.y, 402.5);
 });

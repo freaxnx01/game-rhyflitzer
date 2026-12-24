@@ -38,8 +38,9 @@ import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
 import { createPath, createAutopilot, streetPath } from './zuerich-autopilot.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
-import { poseFromSearch, reportStem, buildReport, serviceUrl } from './zuerich-anomaly.js';
-import { sendAnomaly } from './zuerich-anomaly-save.js';
+import { poseFromSearch, reportStem, buildReport, serviceUrl, patrolPoseAndRepro } from './zuerich-anomaly.js';
+import { sendAnomaly, canvasBase64 } from './zuerich-anomaly-save.js';
+import { createReporter } from '../../../anomalyreporter.js';
 import { createFlight } from './zuerich-flight.js';
 import { createFullscreenButton } from './zuerich-fullscreen.js';
 import { createPhotoMaterial } from './zuerich-facades.js';
@@ -676,6 +677,34 @@ async function initApp() {
   // #1551: its beams (start, Hin) go through teleport
   const patrolOptions = patrolParams(location.search, distances.load);
   const patrolCar = Object.create(car, { setPose: { value: (pose) => teleport(pose) } });
+  // #2631: the patrol reports each new finding through the shared reporter (anomalyreporter.js, the same service as
+  // the X key) -- but only when a service URL is set explicitly (`?reportservice=` or the stored one): the X key's
+  // default never turns a normal visitor's patrol into a sender. The finding is queued and the canvas snapshot is
+  // read in the next rendered frame, the same pending pattern as the X key (the canvas is only readable in the task
+  // that drew it). A failure never reaches the patrol: the finding stays in the panel's list and "Funde kopieren".
+  const patrolService = serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY), null);
+  const patrolReporter = patrolService ? createReporter({
+    game: 'zuerich', service: patrolService, token: storedValue(TOKEN_STORAGE_KEY),
+    version: window.GAME_VERSION ?? '', run: new Date().toISOString(), storage: window.localStorage
+  }) : null;
+  const patrolPending = [];   // { finding, view } until the next rendered frame drew the canvas
+  function patrolFinding(finding, view) {
+    patrolPending.push({ finding, view });
+  }
+  async function sendPatrolReports(queued) {
+    let png = null;
+    const snapshot = () => {
+      if (png === null) png = canvasBase64(renderer.domElement);   // starts here: this frame's drawing task
+      return png;                                                  // one snapshot per frame, only for new fingerprints
+    };
+    await Promise.all(queued.map(({ finding, view }) => {
+      const { pose, repro } = patrolPoseAndRepro(finding, view, {
+        origin: meta.origin ?? index.origin, base: location.origin + location.pathname,
+        look: { time: look.time, wet: look.wet }, y: car.root.position.y
+      });
+      return patrolReporter.report(finding, { pose, repro, source: 'patrol', snapshot });
+    }));
+  }
   // #1941: the ground a landmark model replaces (PR#1938 Rathaus re-tile), shared by the debug API (__poc.landmarks.groundUnder
   // below) and the patrol's checkLandmark.
   function groundUnderLandmark(id) {
@@ -704,7 +733,8 @@ async function initApp() {
     view, world, load: distances.load, grid, failedIds: () => streamer.stats().failed, budgetMs: () => buildBudget.budgetMs(), car: patrolCar, panel: document.getElementById('patrol'), say: showSpotLabel,
     houses: () => totals().houses, facadeMode: () => look.facade, landmarks: landmarksForPatrol,
     storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? index.built ?? '?').slice(0, 10)}`,
-    mark: createFindingMark(scene, view.heightAt)
+    mark: createFindingMark(scene, view.heightAt),
+    onFinding: patrolReporter ? patrolFinding : null
   });
   if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
@@ -1250,6 +1280,9 @@ async function initApp() {
     if (anomalyPending) {   // #2419: X was pressed -- the canvas of this very render is the report's snapshot
       anomalyPending = false;
       fileAnomaly();
+    }
+    if (patrolPending.length > 0) {   // #2631: findings of this frame -- the canvas of this very render is their snapshot
+      sendPatrolReports(patrolPending.splice(0, patrolPending.length)).catch(() => { /* never into the loop */ });
     }
 
     if (!warmedUp) {

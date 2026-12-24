@@ -1,4 +1,4 @@
-"""#1535: run the Zürich PoC's patrol (?patrol=1) in a browser and photograph what it finds.
+"""#1535 / #2631: run the Zürich PoC's patrol (?patrol=1) in a browser and photograph what it finds.
 
 The page's car drives its loops around a centre, once per facade mode (--modes, #1547: a house can lose its walls in one mode
 only); at every new finding the script beams the car to the finding's viewpoint
@@ -7,8 +7,15 @@ more of the chase view for a visual review. Per mode it writes findings.json, th
 --out/<mode>/, and --out/summary.json has the counts of every mode.
 
     direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out <dir> [--r 400] [--cx X --cz Z]
-        [--modes derived,procedural,photo]
+        [--modes derived,procedural,photo] [--loops N] [--report-service URL]
     direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out <dir> --from-list funde.txt
+
+--report-service (#2631) makes the run report its findings to the anomaly service: `reportservice=<url>` joins the page URL, so
+the page's own reporter (anomalyreporter.js) sends each finding with a screenshot of the moment it was detected; the
+ANOMALY_TOKEN env reaches the page as a localStorage init script -- never the URL. After each loop the runner also reads
+window.__poc.patrol.findings and POSTs what the service does not list yet (GET /reports?game=zuerich) itself, in the same
+envelope, without a PNG -- the fallback for whatever the page could not send. --loops N repeats the patrol, a fresh page each
+time (the pages land in --out/<mode>-<loop>/ from the second loop on).
 
 --from-list replays a pasted "Funde kopieren" text (#1547) instead of patrolling: the page parses it
 (window.__poc.patrol.parseReport), and for every finding the script sets its facade mode, beams the car to the viewpoint Hin
@@ -32,6 +39,9 @@ import threading
 import time
 from functools import partial
 from pathlib import Path
+from urllib.parse import quote, urlsplit
+from urllib import error as urlerror
+from urllib import request as urlrequest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -72,8 +82,105 @@ def backend_of(args):
 
 
 def page_url(base, args):
-    """The page with the patrol's warp but not started: the facade mode is set first, then the patrol starts (START)."""
-    return poc_backends.page_url(backend_of(args), base, f"r={args.r}&warp={args.warp}")
+    """The page with the patrol's warp but not started: the facade mode is set first, then the patrol starts (START).
+    #2631: --report-service joins as `reportservice=<url>`, so the page's own reporter sends what it finds; the token
+    never does (it travels as a localStorage init script, open_page)."""
+    query = f"r={args.r}&warp={args.warp}"
+    if args.report_service:
+        query += f"&reportservice={quote(args.report_service, safe='')}"
+    return poc_backends.page_url(backend_of(args), base, query)
+
+
+# --- #2631: the report-service fallback -- pure parts, tested without a browser (tests/test_patrol_shots_report.py) --
+
+
+def fingerprint(game, kind, identifier):
+    """`game:kind:id` -- the service's dedup key, identical to tools/anomaly-receiver/server.py's."""
+    return f"{game}:{kind}:{identifier}"
+
+
+def envelope_from_finding(game, finding, run, version, base="", source="patrol"):
+    """One patrol finding as the multi-game envelope the service takes ({game, kind, id, ...}, see its README):
+    the pose describes the finding's spot (heading from the viewpoint `Hin` beams the car to), the repro link beams
+    a reproducer there -- the view's x/z/th rounded as the page's reproLink does. No PNG: the runner's fallback
+    posts what the page could not send, and a screenshot of the moment is the page's job."""
+    view = finding.get("view") or {}
+
+    def link_value(value, decimals):
+        rounded = round(value, decimals)
+        return str(int(rounded)) if float(rounded).is_integer() else str(rounded)
+
+    repro = None
+    if view:
+        repro = (f"{base}?at={link_value(view.get('x', finding['x']), 1)},"
+                 f"{link_value(view.get('z', finding['z']), 1)},{link_value(view.get('th', 0), 2)}")
+    return {
+        "game": game, "kind": finding["kind"], "id": finding["id"],
+        "value": finding.get("value"), "text": finding.get("text"),
+        "pose": {"x": finding["x"], "z": finding["z"], "y": None, "heading": view.get("th"),
+                 "lv95": None, "wgs84": None},
+        "repro": repro,
+        "version": version, "run": run, "source": source,
+    }
+
+
+def diff_known(findings, listed, game="zuerich"):
+    """(new, known): the findings whose fingerprint the service does not list yet, and the ones it does."""
+    listed_fingerprints = {record.get("fingerprint") for record in listed}
+    new, known = [], []
+    for finding in findings:
+        fp = fingerprint(game, finding["kind"], finding["id"])
+        (known if fp in listed_fingerprints else new).append(finding)
+    return new, known
+
+
+def summary_line(counts, new, known, reached_m, route_m, completed):
+    """One line per loop: the findings per kind, new vs known fingerprints, how far the route got and whether it
+    arrived -- a loop cut by the wall-time budget says `incomplete` (the dt clamp makes the route advance slower
+    than wall time, so an `incomplete` is a budget statement, not a patrol failure)."""
+    per_kind = ", ".join(f"{kind} {number}" for kind, number in sorted(counts.items())) if counts else "no findings"
+    return (f"{per_kind} · {new} new, {known} known · {reached_m} of {route_m} m · "
+            f"{'complete' if completed else 'incomplete'}")
+
+
+def run_id(now=None):
+    """The run id the runner's fallback envelopes carry: run-<YYYYMMDD-HHMMSS> in local time."""
+    return "run-" + time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
+
+
+def service_get_reports(service, token, game, timeout=15):
+    """The service's records (GET /reports?game=...), or None when it cannot be reached -- the run goes on."""
+    request = urlrequest.Request(f"{service}/reports?game={quote(game)}",
+                                 headers={"Authorization": f"Bearer {token}"} if token else {})
+    try:
+        with urlrequest.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except (urlerror.URLError, TimeoutError, ValueError):
+        return None
+
+
+def service_post_report(service, token, envelope, timeout=15):
+    """One envelope to POST /report; whether the service took it (200 or 201)."""
+    request = urlrequest.Request(f"{service}/report", data=json.dumps(envelope).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json",
+                                          **({"Authorization": f"Bearer {token}"} if token else {})})
+    try:
+        with urlrequest.urlopen(request, timeout=timeout) as response:
+            return response.status in (200, 201)
+    except (urlerror.URLError, TimeoutError):
+        return False
+
+
+def report_findings(service, token, findings, game, run, version, base=""):
+    """The loop's fallback: POST the findings the service does not list yet, in the same envelope, without a PNG.
+    Answers (new, known, sent), or None when the service cannot be reached at all."""
+    listed = service_get_reports(service, token, game)
+    if listed is None:
+        return None
+    new, known = diff_known(findings, listed, game)
+    sent = sum(service_post_report(service, token, envelope_from_finding(game, finding, run, version, base))
+               for finding in new)
+    return len(new), len(known), sent
 
 
 class Refused(Exception):
@@ -81,9 +188,14 @@ class Refused(Exception):
 
 
 def open_page(browser, url, args):
-    """A 1920x1080 page on `url`, ready and checked by the backend's guards; raises Refused when a guard fails."""
+    """A 1920x1080 page on `url`, ready and checked by the backend's guards; raises Refused when a guard fails.
+    #2631: with --report-service the ANOMALY_TOKEN env reaches the page as a localStorage init script (the page's
+    reporter and the X key read it there) -- never as part of the URL."""
     backend = backend_of(args)
     context = browser.new_context(viewport={"width": 1920, "height": 1080})
+    if args.report_service and os.environ.get("ANOMALY_TOKEN"):
+        context.add_init_script(
+            "try { localStorage.setItem('zuerich-report-token', %s); } catch (e) {}" % json.dumps(os.environ["ANOMALY_TOKEN"]))
     if backend == "webgpu":
         poc_backends.route_repo(context, ROOT)
     page = context.new_page()
@@ -191,13 +303,37 @@ def parse_args(argv):
     ap.add_argument("--every", type=float, default=150, help="metres of route between two review shots (default 150)")
     ap.add_argument("--max-per-kind", type=int, default=30, help="finding shots per kind (default 30); all stay in findings.json")
     ap.add_argument("--budget", type=float, default=540, help="wall-time budget per mode in seconds (default 540)")
+    ap.add_argument("--loops", type=int, default=1,
+                    help="#2631: repeat the patrol, a fresh page each time (default 1); from the second loop on the"
+                         " pages land in --out/<mode>-<loop>/")
+    ap.add_argument("--report-service", default=None,
+                    help="#2631: the anomaly service's base URL -- the page reports its findings to it (the token"
+                         " comes from the ANOMALY_TOKEN env, via a localStorage init script, never the URL), and the"
+                         " runner POSTs what the service does not list yet")
     ap.add_argument("--from-list", type=Path, default=None,
                     help="a pasted 'Funde kopieren' text: photograph its findings instead of patrolling")
     ap.add_argument("--modes", type=parse_modes, default=list(MODES),
                     help="facade modes to patrol, comma-separated (default derived,procedural,photo)")
     ap.add_argument("--webgpu", action="store_true",
                     help="#1708: the WebGPU path on the routed https origin instead of ?webgl=1 (needs a real GPU adapter)")
-    return ap.parse_args(argv)
+    args = ap.parse_args(argv)
+    if args.loops < 1:
+        ap.error("--loops must be at least 1")
+    return args
+
+
+def report_to_service(page, record, args, game="zuerich"):
+    """#2631: the loop's fallback -- the page's reporter has sent what it could (its URL carried `reportservice=`);
+    whatever the service still does not list, the runner POSTs itself, in the same envelope, without a PNG. Answers
+    (new, known, sent) for the summary, or None when the service is unreachable (the run still ends 0)."""
+    version = page.evaluate("() => window.GAME_VERSION ?? ''")
+    parts = urlsplit(page.url)
+    base = f"{parts.scheme}://{parts.netloc}{parts.path}"
+    result = report_findings(args.report_service, os.environ.get("ANOMALY_TOKEN") or None,
+                             record["findings"], game, run_id(), version, base)
+    if result is None:
+        print(f"report service {args.report_service} unreachable; the runner posted nothing", flush=True)
+    return result
 
 
 def patrol_mode(browser, base, out, args, mode):
@@ -209,11 +345,17 @@ def patrol_mode(browser, base, out, args, mode):
     record = patrol(page, out, args)
     record["mode"] = shown
     record["console_errors"] = errors
+    if args.report_service:   # the page is still open: the fallback reads its version for the envelopes
+        record["reported"] = report_to_service(page, record, args)
     context.close()
     record["sheets"] = contact_sheets(out)
     (out / "findings.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{out} [{shown}]: {len(record['findings'])} findings {record['counts']}, {len(record['route_shots'])} route shots, "
           f"{record['reached_m']} of {record['route_m']} m in {record['seconds']} s, sheets {record['sheets']}", flush=True)
+    if args.report_service and record.get("reported") is not None:
+        new, known, sent = record["reported"]
+        print(summary_line(record["counts"], new, known, record["reached_m"], record["route_m"], record["completed"]),
+              flush=True)
     return record
 
 
@@ -262,8 +404,11 @@ def main(argv=None):
                     replay(browser, base, args.out, args)
                     return 0
                 for mode in args.modes:
-                    record = patrol_mode(browser, base, args.out / mode, args, mode)
-                    summary[mode] = {key: record[key] for key in ("mode", "counts", "reached_m", "route_m", "completed", "seconds")}
+                    for loop in range(args.loops):   # #2631: each loop a fresh page; --out/<mode> stays the first
+                        out = args.out / mode if (args.loops == 1 and loop == 0) else args.out / f"{mode}-{loop + 1}"
+                        record = patrol_mode(browser, base, out, args, mode)
+                        summary[out.name] = {key: record[key] for key in
+                                             ("mode", "counts", "reached_m", "route_m", "completed", "seconds")}
             except Refused as refused:
                 print(f"refused: {refused}", file=sys.stderr)
                 return 3
