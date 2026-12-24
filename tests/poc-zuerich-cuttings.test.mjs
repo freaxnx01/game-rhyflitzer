@@ -4,7 +4,7 @@
 // Synthetic height functions here; the committed data is checked in poc-zuerich-cuttings-data.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUTTING, DRIVABLE, buildCuttings, wallPoint, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { CUTTING, DRIVABLE, buildCuttings, wallPoint, createCuttingIndex, tubeOwnsGround } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 const ROAD = (id, pts, extra = {}) => ({ id, cls: 'residential', w: 8, pts, ...extra });
@@ -72,7 +72,8 @@ test('buildCuttings_runIn_freeEndsFadeIn_deadEndsStayPlain', () => {
   assert.deepEqual(faded.free, [true, true], 'the road runs on past both ends');
   assert.deepEqual([...CUTTING.runInSkip], [], 'nothing is skipped yet');
   // the fade holds every top between the ground at its wall foot and the plain bake, and reaches full D m in
-  const D = Math.min(CUTTING.runIn, ((faded.pts.length - 1) * CUTTING.sample) / 2);
+  // (#2621: a quarter of the length per end when both ends fade, runIn when it is shorter)
+  const D = Math.min(CUTTING.runIn, ((faded.pts.length - 1) * CUTTING.sample) / 4);
   for (let i = 0; i < faded.pts.length; i++) {
     const [x, , floor, top] = faded.pts[i];
     const [wx, wz] = wallPoint(faded, i);
@@ -98,21 +99,45 @@ test('buildCuttings_runIn_freeEndsFadeIn_deadEndsStayPlain', () => {
   }
 });
 
-test('buildCuttings_shortTwoFreeEndedCutting_fadesOverHalfItsLength', () => {
-  // a 16 m cutting (a 12 m run plus its two free extensions) fades over half its length: the top reaches full only
-  // at its middle sample and never dips under the floor
-  const heightAt = BANK(44, 60);
+test('buildCuttings_shortTwoFreeEndedCutting_keepsHalfItsLengthAtFull', () => {
+  // #2621 cause C: a short cutting with two FREE ends used to fade over half its length from each end, so it never
+  // reached a plateau -- the Seilergraben's last 22 m drew a free-standing triangle (0.5 - 9.8 - 0.5 m). Both ends
+  // now fade over a quarter of the length each, so half of the cutting stands at full top.
+  const heightAt = (x, z) => (z <= 6 || x < 44 || x > 62 ? 0 : 9);
   const cutting = theCutting(bankOver(heightAt));
   const plain = theCutting(bankOver(heightAt, { runInSkip: ['1:1:0'] }));
   assert.deepEqual(cutting.free, [true, true]);
   const n = cutting.pts.length;
   const length = (n - 1) * CUTTING.sample;
-  assert.ok(length < 24 && length >= CUTTING.minLength, `a short cutting: ${length} m`);
-  assert.equal(cutting.pts[(n - 1) / 2][3], plain.pts[(n - 1) / 2][3], 'the middle reaches full');
-  for (const i of [(n - 1) / 2 - 1, (n - 1) / 2 + 1]) {
-    assert.ok(cutting.pts[i][3] < plain.pts[i][3], `sample ${i} is still on the ramp`);
+  assert.ok(length >= CUTTING.minLength && length <= 32, `a short cutting: ${length} m`);
+  const D = Math.min(CUTTING.runIn, length / 4);
+  const full = cutting.pts.map((_, i) => i).filter((i) => Math.min(i, n - 1 - i) * CUTTING.sample >= D);
+  assert.ok(full.length > 0, 'no sample of the cutting reaches full top');
+  // half the length stands at full top (the samples at each end of the plateau cost up to one step each) ...
+  const span = cutting.pts[full[full.length - 1]][0] - cutting.pts[full[0]][0];
+  assert.ok(span * 2 >= length - 4 * CUTTING.sample, `only ${span} m of ${length} m at full top`);
+  // ... and the plateau is a plateau, not a spike: patrol checkWallFree needs 4 m of it
+  assert.ok(span >= 4, `plateau ${span} m`);
+  for (const [i, [x, , floor, top]] of cutting.pts.entries()) {
+    if (full.includes(i)) {
+      assert.equal(top, plain.pts[i][3], `x ${x}: past the fade the top is the plain bake's`);
+    }
+    assert.ok(top >= floor - 1e-9, `top ${top} under the floor ${floor} at x ${x}`);
   }
-  for (const [x, , floor, top] of cutting.pts) {
+});
+
+test('buildCuttings_oneFreeEnd_fadesOverRunIn', () => {
+  // one free end fades over min(runIn, length): the whole length, however short -- unchanged by #2621. The tunnel
+  // stub past the run's end makes that end dead, so only the south one fades.
+  const heightAt = (x, z) => (z <= 6 || x < 44 || x > 60 ? 0 : 9);
+  const stub = { at: (x) => (x >= 62 ? { floor: 0 } : null), portals: [] };
+  const tunnelled = theCutting(bankOver(heightAt, { tunnels: stub }));
+  assert.deepEqual(tunnelled.free, [true, false]);
+  const plain = theCutting(bankOver(heightAt, { tunnels: stub, runInSkip: ['1:1:0'] }));
+  const n = tunnelled.pts.length;
+  const D = Math.min(CUTTING.runIn, (n - 1) * CUTTING.sample);
+  for (const [i, [x, , floor, top]] of tunnelled.pts.entries()) {
+    if (i * CUTTING.sample >= D) assert.equal(top, plain.pts[i][3], `x ${x}: past the fade the top is the plain bake's`);
     assert.ok(top >= floor - 1e-9, `top ${top} under the floor ${floor} at x ${x}`);
   }
 });
@@ -222,6 +247,39 @@ test('buildCuttings_tunnelSamples_skipped', () => {
   }
 });
 
+// ---- #2621 Task 4: a tube owns the ground only where it runs near the road ----
+// The Hirschengraben rail tube passes 12-13 m under the Weinbergstrasse; the wall it used to knock out stands over
+// it in the real street. A sample drops only where the tube's ceiling (floor + CEILING of its kind) reaches up to
+// within CUTTING.rise of the road's own floor, or where a hill portal's cutting owns the ring outright.
+
+test('buildCuttings_deepRailTube_keepsTheSamples', () => {
+  // a 5 m bank with a rail tube 12 m under the road: the ceiling (-5 m) sits far under the floor, the wall runs whole
+  const tube = { at: (x) => (x >= 40 && x <= 60 ? { tunnel: { kind: 'rail' }, floor: -12 } : null), portals: [] };
+  const cuttings = cuttingsOf({ tunnels: tube });
+  assert.equal(cuttings.length, 2, JSON.stringify(cuttings.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of cuttings) assert.deepEqual(spanOf(cutting), [0, 100], cutting.id);
+});
+
+test('buildCuttings_shallowRailTube_ceilingWithinRise_dropsTheSamples', () => {
+  // the ceiling at -3.5 + 7 = 3.5 m reaches within the rise (3 m) of the road's 0 m floor: #1940 owns the ground,
+  // the wall gives way around the tube -- two runs per side, none of them crossing x 40 … 60
+  const tube = { at: (x) => (x >= 40 && x <= 60 ? { tunnel: { kind: 'rail' }, floor: -3.5 } : null), portals: [] };
+  const cuttings = cuttingsOf({ tunnels: tube });
+  assert.equal(cuttings.length, 4, JSON.stringify(cuttings.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of cuttings) {
+    for (const [x] of cutting.pts) assert.ok(x < 40 || x > 60, `${cutting.id}: sample at x ${x} lies in the tube`);
+  }
+});
+
+test('tubeOwnsGround_stubWithoutAKind_countsAsShallow', () => {
+  // a tube record without a kind (the hand-made stubs of the tests) takes the road's ceiling, so it owns the ground
+  // wherever it covers the point; a hit without a kind at all, likewise -- the deep rule must not throw on one
+  const floor = 0;
+  assert.equal(tubeOwnsGround({ at: () => ({ floor: 0 }), portals: [] }, 0, 0, floor), true);
+  assert.equal(tubeOwnsGround({ at: () => ({ tunnel: { kind: 'road' }, floor: -20 }), portals: [] }, 0, 0, floor), false);
+  assert.equal(tubeOwnsGround(null, 0, 0, floor), false);
+});
+
 test('buildCuttings_bridgeRoad_skipped', () => {
   assert.deepEqual(buildCuttings({ roads: [ROAD(1, STRAIGHT, { bridge: true })], buildings: [], heightAt: SEVEN }), []);
   assert.deepEqual(buildCuttings({ roads: [ROAD(1, STRAIGHT, { area: true })], buildings: [], heightAt: SEVEN }), []);
@@ -251,8 +309,12 @@ test('createCuttingIndex_floorAt_insideTheCorridorIsTheFloor', () => {
 });
 
 test('createCuttingIndex_liftAt_raisesTheGroundFromBehindTheWallOutToTheProbe', () => {
-  assert.ok(near(TRENCH_INDEX.liftAt(50, 2, 0), 7), TRENCH_INDEX.liftAt(50, 2, 0));    // inside hw + kerb - 4 = 1.5
+  // #2621 (cause B): a grid point inside the carriageway (lat < hw) is never lifted -- the corridor clip ends square at
+  // a dead end, and lifted corners there climbed out of the road as a shard. The lift starts at the carriageway edge
+  // (hw) and reaches the wall line and out to the probe, so the bench behind the wall stays level at the top.
+  assert.equal(TRENCH_INDEX.liftAt(50, 3, 0), 0, '1 m inside the carriageway edge (hw 4)');   // 1 m inside hw
   assert.equal(TRENCH_INDEX.liftAt(50, 1, 0), 0);
+  assert.ok(near(TRENCH_INDEX.liftAt(50, 4.5, 0), 7), TRENCH_INDEX.liftAt(50, 4.5, 0));      // hw + 0.5, still lifted
   assert.ok(near(TRENCH_INDEX.liftAt(50, 10, 3), 7), TRENCH_INDEX.liftAt(50, 10, 3));
   assert.equal(TRENCH_INDEX.liftAt(50, 13, 3), 3);                                     // past hw + probe = 12
   assert.equal(TRENCH_INDEX.liftAt(50, 10, 9), 9);                                     // the ground there already stands higher
@@ -264,11 +326,26 @@ test('createCuttingIndex_liftAt_raisesTheGroundFromBehindTheWallOutToTheProbe', 
 test('createCuttingIndex_liftAt_fadesInOverTheRunInAtARunsEnds', () => {
   const index = createCuttingIndex(cuttingsOf({ runInCuttings: ['1:-1:0', '1:1:0'] }));
   for (const [x, bound] of [[1, 0.7], [3, 0.7 * 3], [CUTTING.runIn - 1, 0.7 * (CUTTING.runIn - 1)]]) {
-    const lift = index.liftAt(x, 2, 0);
+    const lift = index.liftAt(x, 5, 0);   // behind the wall line (hw 4 + kerb 1.5 = 5.5): the bench lift fades in
     assert.ok(lift <= bound + 0.01, `the lift ${lift.toFixed(2)} m at ${x} m from the run's end is steeper than 0.7 m per m`);
   }
-  assert.ok(near(index.liftAt(CUTTING.runIn + 2, 2, 0), 7), `a point past runIn lifts fully (${index.liftAt(CUTTING.runIn + 2, 2, 0)})`);
-  assert.ok(near(index.liftAt(100 - CUTTING.runIn - 2, 2, 0), 7), 'the last sample fades out the same way');
+  assert.ok(near(index.liftAt(CUTTING.runIn + 2, 5, 0), 7), `a point past runIn lifts fully (${index.liftAt(CUTTING.runIn + 2, 5, 0)})`);
+  assert.ok(near(index.liftAt(100 - CUTTING.runIn - 2, 5, 0), 7), 'the last sample fades out the same way');
+});
+
+test('createCuttingIndex_seatAt_onADeadEndsEndEdge_seatsTheCornersOnTheirOwnGround', () => {
+  // #2621 (cause B): the corridor clip ends square at a dead end; a point on that end edge inside the carriageway
+  // is ground beside the corridor, so the seating moves the split's corners onto their own unlifted ground
+  // instead of letting the lifted interpolation of the mesh stand a shard of terrain over the road.
+  const dead = { id: '1:1:0', road: 1, hw: 3.5, side: 1, free: [false, false],
+    pts: [[10, 0, 20, 20], [12, 0, 20, 24], [14, 0, 20, 24], [16, 0, 20, 24], [18, 0, 20, 24]] };
+  const index = createCuttingIndex([dead]);
+  const corners = [[10, 26, 0], [14, 26, 0], [12, 26, 0]];   // as the mesh built them: lifted
+  const grounds = [20.8, 20.9, 20.85];                       // their own unlifted ground
+  const heights = index.seatAt(10, 0, corners, grounds);     // a split point on the corridor's start edge, lat 0
+  assert.deepEqual(heights, grounds, 'the corners seat onto their own ground, not their lifted heights');
+  const other = index.seatAt(14, 0, corners, grounds);       // mid-corridor: not beside it, nothing to seat
+  assert.equal(other, null);
 });
 
 test('createCuttingIndex_groundAt_isTheFloorInTheCorridorAndTheTopOnTheBench', () => {
@@ -351,4 +428,57 @@ test('createCuttingIndex_inBox_putsEveryStepInExactlyOneOfTwoAdjacentBoxes', () 
   assert.equal(inWest.length + inEast.length, steps);
   assert.deepEqual([...inWest].filter((id) => inEast.includes(id)), []);
   assert.ok(inWest.length > 0 && inEast.length > 0);
+});
+
+// ---- #2621 Task 5: cuttings join across OSM way changes ----
+// The tiler files each OSM way as its own road, so a street drawn from several ways gets a cutting per way and a
+// notch wherever they meet (the 0.36 m V hole at the Weinbergstrasse way change). Cuttings whose wall feet meet end
+// to end, on the same physical side, join into one before they are named and faded.
+const JOINED = (x, z) => (Math.abs(z) <= 6 ? 0 : 7);   // the trench runs under every way at once
+
+test('buildCuttings_waysEndToEnd_joinIntoOneCutting', () => {
+  // two roads end to end, their wall feet 0.4 m apart: one cutting per side, spanning both, no edge at the joint
+  const roads = [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[100.4, 0], [200.4, 0]])];
+  const cuttings = buildCuttings({ roads, buildings: [], heightAt: JOINED });
+  assert.equal(cuttings.length, 2, JSON.stringify(cuttings.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of cuttings) {
+    assert.deepEqual(spanOf(cutting), [0, 200.4], cutting.id);
+    assert.deepEqual(cutting.free, [false, false], cutting.id);   // the outer ends: the roads end there
+    const joint = cutting.pts.findIndex(([x]) => Math.abs(x - 100.2) < 1);
+    assert.ok(joint > 0, cutting.id);
+    assert.ok(Math.abs(cutting.pts[joint][3] - 7) < 0.05, `${cutting.id}: joint top ${cutting.pts[joint][3]}`);
+    // the wall runs on over the joint; only the outer end samples fall to the ground (dead ends, baked plain)
+    for (const [k, [x, , floor, top]] of cutting.pts.entries()) {
+      if (k === 0 || k === cutting.pts.length - 1) continue;
+      assert.ok(Math.abs(top - 7) < 0.05, `${cutting.id}: top ${top} at x ${x}`);
+    }
+  }
+});
+
+test('buildCuttings_wayDrawnTheOtherWay_joinsToo', () => {
+  // the second road drawn from far to near: its east bank is side -1, and the merge reverses it into the chain
+  const roads = [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[200.4, 0], [100.4, 0]])];
+  const cuttings = buildCuttings({ roads, buildings: [], heightAt: JOINED });
+  assert.equal(cuttings.length, 2, JSON.stringify(cuttings.map((c) => [c.id, c.side, spanOf(c)])));
+  for (const cutting of cuttings) {
+    assert.deepEqual(spanOf(cutting), [0, 200.4], cutting.id);
+    const joint = cutting.pts.findIndex(([x]) => Math.abs(x - 100.2) < 1);
+    assert.ok(Math.abs(cutting.pts[joint][3] - 7) < 0.05, `${cutting.id}: joint top ${cutting.pts[joint][3]}`);
+  }
+});
+
+test('buildCuttings_apartOrDifferentWidth_stayTwo', () => {
+  // 3 m apart: no chain; and a road half a metre wider does not chain either (the walls would not meet)
+  const apart = buildCuttings({ roads: [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[103, 0], [203, 0]])], buildings: [], heightAt: JOINED });
+  assert.equal(apart.length, 4, JSON.stringify(apart.map((c) => [c.id, spanOf(c)])));
+  const wide = buildCuttings({ roads: [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[100.4, 0], [200.4, 0]], { w: 10 })],
+    buildings: [], heightAt: JOINED });
+  assert.equal(wide.length, 4, JSON.stringify(wide.map((c) => [c.id, spanOf(c)])));
+});
+
+test('buildCuttings_chainOfThreeWays_isOneCutting', () => {
+  const roads = [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[100.4, 0], [200.4, 0]]), ROAD(3, [[200.8, 0], [300.8, 0]])];
+  const cuttings = buildCuttings({ roads, buildings: [], heightAt: JOINED });
+  assert.equal(cuttings.length, 2, JSON.stringify(cuttings.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of cuttings) assert.deepEqual(spanOf(cutting), [0, 300.8], cutting.id);
 });

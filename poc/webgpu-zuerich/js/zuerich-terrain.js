@@ -167,6 +167,64 @@ function seating(terrain, cut, corners) {
 
 const NO_SHAPES = Object.freeze([]);
 
+// #2621: the triangles of a drawn surface by the grid cell their centroid falls in, so surfaceHeightAt finds the one
+// covering a point without walking the whole mesh (a tile holds tens of thousands of triangles). No triangle crosses
+// a cell boundary -- a grid cell's two lie inside it, and every piece the cut added lies inside its source triangle.
+const TRIANGLE_CELLS = new WeakMap();
+const CELL_SPAN = 1e6;
+
+// The index of the line (sorted, lo inclusive hi exclusive) `value` falls between, or -1 outside [lo, hi).
+function lineAt(lines, value) {
+  if (value < lines[0] || value >= lines[lines.length - 1]) return -1;
+  let i = 1;
+  while (i < lines.length - 1 && lines[i] <= value) i++;
+  return i - 1;
+}
+
+function triangleCellsOf(surface) {
+  let cells = TRIANGLE_CELLS.get(surface);
+  if (cells) return cells;
+  cells = new Map();
+  const { positions, indices, xs, zs } = surface;
+  for (let t = 0; t < indices.length; t += 3) {
+    const corners = [indices[t], indices[t + 1], indices[t + 2]];
+    const cx = corners.reduce((sum, at) => sum + positions[at * 3], 0) / 3;
+    const cz = corners.reduce((sum, at) => sum + positions[at * 3 + 2], 0) / 3;
+    const key = lineAt(xs, cx) * CELL_SPAN + lineAt(zs, cz);
+    if (key < 0) continue;   // a centroid outside the box (a skirt copy): no query reaches it either
+    const here = cells.get(key);
+    if (here) here.push(t);
+    else cells.set(key, [t]);
+  }
+  TRIANGLE_CELLS.set(surface, cells);
+  return cells;
+}
+
+/**
+ * #2621: the height of the drawn surface (as terrainSurface builds it: the grid triangles, then the pieces the cut
+ * added in their place) at (x, z): the triangle that covers the point, its corners interpolated barycentrically;
+ * null where none covers it -- a tube or a cutting corridor opened the ground there. The patrol measures the drawn
+ * terrain against the road ribbons with it (Gelände über Fahrbahn, zuerich-patrol-checks.js).
+ */
+export function surfaceHeightAt(surface, x, z) {
+  const cell = lineAt(surface.xs, x) * CELL_SPAN + lineAt(surface.zs, z);
+  if (cell < 0) return null;
+  const { positions, indices } = surface;
+  for (const t of triangleCellsOf(surface).get(cell) ?? NO_SHAPES) {
+    const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]];
+    const [ax, az] = [positions[a * 3], positions[a * 3 + 2]];
+    const [bx, bz] = [positions[b * 3], positions[b * 3 + 2]];
+    const [cx, cz] = [positions[c * 3], positions[c * 3 + 2]];
+    const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(det) < 1e-12) continue;
+    const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det;
+    const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+    if (u < -1e-9 || v < -1e-9 || u + v > 1 + 1e-9) continue;
+    return u * positions[a * 3 + 1] + v * positions[b * 3 + 1] + (1 - u - v) * positions[c * 3 + 1];
+  }
+  return null;
+}
+
 /**
  * Whether the shape could drop any part of the triangle, asked at its corners and its middle. A tube's `drops` compares the ground
  * with the tube's ceiling, both of which run flat over a triangle, so these four say it; the deep tunnels under the city would
