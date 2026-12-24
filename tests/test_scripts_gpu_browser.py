@@ -19,6 +19,7 @@ STARTS = {
     "attract_stills": lambda script, out: script.main([]),
     "tlm_compare": lambda script, out: script.main(["--zip", str(out / "missing.zip"), "--out", str(out / "x.json")]),
     "perfprobe": lambda script, out: script.main(["--out", str(out / "perf")]),
+    "school_videos": lambda script, out: script.run([], None),
 }
 
 
