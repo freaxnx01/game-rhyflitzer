@@ -30,6 +30,13 @@
 
 **Files:** `poc/webgpu-zuerich/js/zuerich-cuttings.js`, `poc/webgpu-zuerich/data/cuttings.json`, `tests/fixtures/poc-zuerich/seilergraben-cutting-before.json`, `tests/poc-zuerich-cuttings.test.mjs`, `tests/poc-zuerich-cuttings-data.test.mjs`, `tests/poc-zuerich-weinberg-cutting.test.mjs`
 
+- Modify: `poc/webgpu-zuerich/js/zuerich-cuttings.js`
+- Modify: `poc/webgpu-zuerich/data/cuttings.json`
+- Create: `tests/fixtures/poc-zuerich/seilergraben-cutting-before.json`
+- Modify: `tests/poc-zuerich-cuttings.test.mjs`
+- Modify: `tests/poc-zuerich-cuttings-data.test.mjs`
+- Modify: `tests/poc-zuerich-weinberg-cutting.test.mjs`
+
 **Interfaces:**
 - Produces: `CUTTING.freeRatio: number`; `standsFree(cutting: { pts: [x, z, floor, top][], free?: [boolean, boolean] }): boolean`, exported from `zuerich-cuttings.js`; the fixture `{ format: 'CUT1', cuttings: [<576802235:1:0>] }` for Task 2.
 
@@ -147,6 +154,11 @@ git push -u origin HEAD
 ### Task 2: The patrol reports it, docs
 
 **Files:** `poc/webgpu-zuerich/js/zuerich-patrol-checks.js`, `tests/poc-zuerich-patrol-checks.test.mjs`, `poc/webgpu-zuerich/README.md`, `poc/webgpu-zuerich/CHANGELOG.md`
+
+- Modify: `poc/webgpu-zuerich/js/zuerich-patrol-checks.js`
+- Modify: `tests/poc-zuerich-patrol-checks.test.mjs`
+- Modify: `poc/webgpu-zuerich/README.md`
+- Modify: `poc/webgpu-zuerich/CHANGELOG.md`
 
 **Interfaces:**
 - Consumes: `standsFree(cutting)` and `tests/fixtures/poc-zuerich/seilergraben-cutting-before.json` from Task 1.
