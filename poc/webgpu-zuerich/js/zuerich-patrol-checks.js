@@ -1015,6 +1015,8 @@ export function scanEntriesForTile(tile, view, houses = [], facadeMode = () => '
 export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'procedural', perStep = 100) {
   const { box, data } = tile;
   const ground = view.heightAt;
+  // #1576: the datum's street pieces of this tile, computed once -- the same set buildTileBuildings plans its houses with
+  const datumPieces = datumPiecesOf(data);
   const plans = new Map(houses.map((house) => [house.id, house]));
   const entries = [];
   let work = 0;
@@ -1027,8 +1029,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   for (const building of data.buildings) {
     const [x, z] = ringCentre(building.ring);
     const waterLevel = waterLevelAt(view.water, x, z);
-    // #1576: the datum's street pieces of this tile, the same set buildTileBuildings plans its houses with
-    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id), waterLevel, streetPieces: datumPiecesOf(data) }) });
+    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id), waterLevel, streetPieces: datumPieces }) });
     if (count()) yield flush('buildings');
   }
   entries.push(...houseEntries(houses.filter((house) => insideBox(box, house.x, house.z)), facadeMode, ground, view.tunnels));

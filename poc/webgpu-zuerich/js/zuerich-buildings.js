@@ -9,7 +9,7 @@ import { capGeometry, interleaveSteps, mergeGeometrySteps, runSteps, setBaseY, v
 import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
 import { groundLayout } from './zuerich-shopfront.js';
 import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
-import { isGableDrawn, ridgeRise, streetEdge } from './zuerich-building-facts.js';
+import { isGableDrawn, ridgeRise, streetEdge, PHOTO_MIN_WALL } from './zuerich-building-facts.js';
 import { hasRoofMesh, roofMeshPositions, roofMeshWallTop } from './zuerich-roof-mesh.js';
 import { WALL_BUFFERS, WALL_STEP, buildingPlan, datumPiecesOf, fitsLimits, pileFootprint, streetPiecesOf } from './zuerich-building-plan.js';
 import { tubeTopUnder, wallColumns } from './zuerich-over-tube.js';
@@ -37,6 +37,14 @@ export const SAMPLE_BUDGET = 1000;
 // roof are new three geometries, about ten times the browser time of a merged vertex (SwiftShader page: planning steps of ~700
 // vertices took 2-5 ms; VERTEX_BUDGET counts the merge's cheaper vertices).
 export const HOUSE_VERTEX_BUDGET = 300;
+// #1576 review: the datum search (streetDatum, zuerich-building-facts.js) tests every datum street segment against every wall
+// of a house on land -- work no ground() call sees, so the sample budget would not pause on it: on the densest fixture tile
+// the worst planning step measured 17 ms in node, four times a frame's whole build budget. Every DATUM_TESTS_PER_SAMPLE
+// segment tests are charged to that budget as one terrain sample: a test measures about 20 ns in the planning loop, a
+// sample 50-200 ns, and 8 keeps a dense tile's steps at the measured base distribution (that tile: median 0.32 ms, worst
+// 4.6 ms, against 0.66 / 16.7 unbudgeted) -- the search paces the step as the terrain sampling does, and the meter reports
+// it on its own line (spendHouse's datumTests).
+export const DATUM_TESTS_PER_SAMPLE = 8;
 
 
 /**
@@ -300,11 +308,13 @@ function houseVertices(walls, roof, piles, derivedGeometries, derived) {
 }
 
 /**
- * A step meter: `spend(units, samples = 0)` (a generator) yields once VERTEX_BUDGET vertices or SAMPLE_BUDGET terrain samples are
- * used up since the last yield; `spendHouse(units, samples)` counts a planned house the same way and also yields once
- * HOUSE_VERTEX_BUDGET house vertices are built; `pause()` yields at once. `meter` (optional, for the tests) gets `units` and
- * `samples` added, `houseUnits` the house vertices, `largest` / `largestSamples` = the largest single spend, and `phase` = 'plan'
- * while the buildings are planned, 'meshes' after.
+ * A step meter: `spend(units, samples = 0, datumCharge = 0)` (a generator) yields once VERTEX_BUDGET vertices or SAMPLE_BUDGET
+ * terrain samples -- the datum search's charge sharing that budget's accumulator (#1576 review: work no ground() call sees) --
+ * are used up since the last yield; `spendHouse(units, samples, datumTests = 0)` counts a planned house the same way, its
+ * datum search's segment tests charged at DATUM_TESTS_PER_SAMPLE, and also yields once HOUSE_VERTEX_BUDGET house vertices are
+ * built; `pause()` yields at once. `meter` (optional, for the tests) gets `units` and `samples` added, `houseUnits` the house
+ * vertices, `datumTests` the datum search's tests, `largest` / `largestSamples` / `largestDatum` = the largest single spend,
+ * and `phase` = 'plan' while the buildings are planned, 'meshes' after.
  */
 function stepMeter(meter) {
   let used = 0;
@@ -316,9 +326,10 @@ function stepMeter(meter) {
     built = 0;
     yield;
   }
-  function* spend(units, samples = 0) {
+  function* spend(units, samples = 0, datumCharge = 0) {
     used += units;
-    sampled += samples;
+    // #1576 review: the datum charge shares the sample budget's accumulator (a segment test is charged, never sampled)
+    sampled += samples + datumCharge;
     if (meter) {
       meter.units += units;
       meter.samples = (meter.samples ?? 0) + samples;
@@ -327,10 +338,15 @@ function stepMeter(meter) {
     }
     if (used >= VERTEX_BUDGET || sampled >= SAMPLE_BUDGET) yield* pause();
   }
-  function* spendHouse(units, samples) {
+  function* spendHouse(units, samples, datumTests = 0) {
     built += units;
-    if (meter) meter.houseUnits = (meter.houseUnits ?? 0) + units;
-    yield* spend(units, samples);   // pauses (built back to 0) once the vertices or samples are used up
+    if (meter) {
+      meter.houseUnits = (meter.houseUnits ?? 0) + units;
+      // #1576: the datum search's segment tests, their own line -- the samples stay terrain samples
+      meter.datumTests = (meter.datumTests ?? 0) + datumTests;
+      meter.largestDatum = Math.max(meter.largestDatum ?? 0, datumTests);
+    }
+    yield* spend(units, samples, Math.ceil(datumTests / DATUM_TESTS_PER_SAMPLE));   // pauses (built back to 0) once the vertices or samples are used up
     if (built >= HOUSE_VERTEX_BUDGET) yield* pause();
   }
   return { spend, spendHouse, pause };
@@ -347,7 +363,8 @@ function stepMeter(meter) {
  * for a house on piles, every column keeps the one `plan.foot` as before. `streetPieces` (streetPiecesOf) name the Limmatquai
  * walls the photo and derived facades hang on; `datumPieces` (#1576, datumPiecesOf) are every street around the houses, and
  * each house's storey grid (uv.y, baseY, wallTop, the photo wall's start) is counted up from its street datum instead of
- * the centre height (plan.datum, zuerich-building-plan.js).
+ * the centre height (plan.datum, zuerich-building-plan.js). #1576 review: each house's datum search -- every datum segment
+ * against every wall, work no ground() call sees -- is charged to the step's sample budget (spendHouse, DATUM_TESTS_PER_SAMPLE).
  */
 function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = new Map(), streetPieces, datumPieces = [], cell, materials, lib, meter, waterLevelOf = () => null, tubeTopOf = () => null, tunnels = null }) {
   const { THREE } = lib;
@@ -370,6 +387,8 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
     samples++;
     return ground(x, z);
   };
+  // #1576: the datum streets' segments, once per tile -- what every house on land searches its walls against
+  const datumSegments = datumPieces.reduce((sum, pts) => sum + pts.length - 1, 0);
 
   for (let k = 0; k < buildings.length; k++) {
     if (k > 0 && k % BUILDING_BATCH === 0) yield* pause();
@@ -428,7 +447,12 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
         });
       }
     }
-    yield* spendHouse(houseVertices(walls, roof.geometry, piles, derivedGeometries, plan.derived), samples);
+    // #1576 review: streetDatum's search tested every datum segment against every wall of PHOTO_MIN_WALL or more (the plan's
+    // walls, the same edges streetEdge queries) for this house on land -- ground()-free work, so it is charged to the step's
+    // sample budget here (spendHouse) instead of hiding from it; a house on piles (plan.piles) searched nothing.
+    const searchedWalls = plan.walls.filter(({ from, to }) => Math.hypot(to[0] - from[0], to[1] - from[1]) >= PHOTO_MIN_WALL).length;
+    const datumTests = datumSegments && !plan.piles ? searchedWalls * datumSegments : 0;
+    yield* spendHouse(houseVertices(walls, roof.geometry, piles, derivedGeometries, plan.derived), samples, datumTests);
   }
   yield* pause();
   if (meter) meter.phase = 'meshes';

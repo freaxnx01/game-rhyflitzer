@@ -17,8 +17,8 @@ import { buildPortals } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { lineSamples } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
-import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
-import { pileFootprint, DECK, streetPiecesOf } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
+import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH, DATUM_TESTS_PER_SAMPLE } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
+import { pileFootprint, DECK, streetPiecesOf, datumPiecesOf } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { ringCentre, streetEdge } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { createFacadeSwitch } from '../poc/webgpu-zuerich/js/zuerich-facade-switch.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
@@ -690,7 +690,9 @@ test('buildings_roofsCarryTint_fromTileGwr', () => {
 // The streamer gives a layer a few milliseconds per frame, so every step after the planning loop -- the merge and interleave of
 // the walls, the roofs, the photo quads -- is cut by work done, not by the clock (a wall-clock assert flakes under load): no step
 // does more than VERTEX_BUDGET vertices plus the one geometry or 1024-vertex chunk that crosses the line, no planning step takes
-// more than SAMPLE_BUDGET terrain samples plus the one house that crosses it (#1551 ruling: the spec's 4 ms over the plan's 150)
+// more than SAMPLE_BUDGET terrain samples plus the one house that crosses it (#1551 ruling: the spec's 4 ms over the plan's 150),
+// nor more datum-search segment tests than that budget buys at DATUM_TESTS_PER_SAMPLE plus the searching house (#1576 review:
+// the search never samples the ground, so without the charge it hid from the budget -- a dense tile's worst step measured 17 ms),
 // nor builds more than HOUSE_VERTEX_BUDGET house vertices plus that house (Task 20b: the browser's share of a house),
 // and the mesh phase takes several steps on a big tile. Measured on every fixture tile; the slowest step per phase goes to the log only.
 test('buildings_stepsAreBoundedByWork', () => {
@@ -700,6 +702,7 @@ test('buildings_stepsAreBoundedByWork', () => {
   let mostUnits = 0;
   let mostSamples = 0;
   let mostHouseSamples = 0;
+  let mostDatum = 0;
   for (const id of out.tiles.keys()) {
     const meter = { units: 0, largest: 0, samples: 0, largestSamples: 0 };
     const generator = buildTileBuildings(view.tile(id), view, { photos, facadeParams, landmarks, meter }, stubCache(), fakeLib);
@@ -715,12 +718,15 @@ test('buildings_stepsAreBoundedByWork', () => {
       if (phase === 'meshes') meshSteps++;
       assert.ok(meter.units <= VERTEX_BUDGET + meter.largest, `${id}: ${meter.units} vertices in one step`);
       assert.ok(meter.samples <= SAMPLE_BUDGET + meter.largestSamples, `${id}: ${meter.samples} terrain samples in one step`);
+      assert.ok((meter.datumTests ?? 0) <= SAMPLE_BUDGET * DATUM_TESTS_PER_SAMPLE + (meter.largestDatum ?? 0), `${id}: ${meter.datumTests} datum tests in one step`);
       assert.ok((meter.houseUnits ?? 0) <= HOUSE_VERTEX_BUDGET + meter.largest, `${id}: ${meter.houseUnits} house vertices in one step`);
       mostUnits = Math.max(mostUnits, meter.units);
       mostSamples = Math.max(mostSamples, meter.samples);
+      mostDatum = Math.max(mostDatum, meter.datumTests ?? 0);
       total += meter.units;
       meter.units = 0;
       meter.samples = 0;
+      meter.datumTests = 0;
       meter.houseUnits = 0;
       steps++;
       if (step.done) break;
@@ -733,8 +739,29 @@ test('buildings_stepsAreBoundedByWork', () => {
     assert.ok(total >= 2 * merged, `${id}: only ${total} of the vertices metered (built + merged)`);
     assert.ok(meshSteps >= Math.floor((2 * merged) / (VERTEX_BUDGET + 4096)), `${id}: ${meshSteps} mesh steps for ${merged} vertices`);
   }
-  console.log(`building steps: ${steps}, most ${mostUnits} vertices, most ${mostSamples} samples (one house ${mostHouseSamples}); plan steps median ${planTimes.sort((a, b) => a - b)[planTimes.length >> 1].toFixed(2)} ms, p95 ${planTimes[Math.floor(planTimes.length * 0.95)].toFixed(2)} ms, slowest ${slowest.plan.toFixed(2)} ms; slowest mesh step ${slowest.meshes.toFixed(2)} ms`);
+  console.log(`building steps: ${steps}, most ${mostUnits} vertices, most ${mostSamples} samples (one house ${mostHouseSamples}), most ${mostDatum} datum tests; plan steps median ${planTimes.sort((a, b) => a - b)[planTimes.length >> 1].toFixed(2)} ms, p95 ${planTimes[Math.floor(planTimes.length * 0.95)].toFixed(2)} ms, slowest ${slowest.plan.toFixed(2)} ms; slowest mesh step ${slowest.meshes.toFixed(2)} ms`);
   assert.equal(BUILDING_BATCH, 150);
+});
+
+// #1576 review: the datum search is visible to the step budget -- the meter reports its segment tests on their own line
+// (datumTests, spendHouse): the densest tile charges every house on land, a house on piles (whose datum is the deck, not a
+// street) charges nothing, and a tile without datum streets charges nothing at all.
+test('buildings_datumSearch_isChargedToTheStepBudget', () => {
+  const datumSegments = (tile) => datumPiecesOf(tile.data).reduce((sum, pts) => sum + pts.length - 1, 0);
+  const built = (tile, buildings) => {
+    const meter = { units: 0, largest: 0, samples: 0, largestSamples: 0 };
+    buildHouses({ ...tile, data: { ...tile.data, ...(buildings ? { buildings } : {}) } }, stubCache(), { photos, facadeParams, landmarks, meter });
+    return meter;
+  };
+  const dense = [...out.tiles.keys()].reduce((a, b) => (datumSegments(view.tile(b)) > datumSegments(view.tile(a)) ? b : a));
+  const meter = built(view.tile(dense));
+  assert.ok(meter.largestDatum > 0, `the densest tile ${dense} charges its houses' datum search`);
+  assert.ok(meter.datumTests > meter.largestDatum, 'more than the one largest house is charged');
+  const piles = view.tile(tileWith((tile) => tile.data.buildings.some((b) => b.id === 611595644)));
+  assert.ok(datumSegments(piles) > 0, 'the pile house\'s tile has datum streets');
+  assert.equal(built(piles, [piles.data.buildings.find((b) => b.id === 611595644)]).datumTests ?? 0, 0, 'a house on piles searches nothing');
+  const stripped = { ...view.tile(dense), data: { ...view.tile(dense).data, roads: view.tile(dense).data.roads.filter((road) => road.bridge || road.layer !== 0) } };
+  assert.equal(built(stripped).datumTests ?? 0, 0, 'without datum streets nothing is charged');
 });
 
 // ---------------------------------------------------------------- #1551 Task 18: trees and park trees per tile
