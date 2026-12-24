@@ -58,6 +58,25 @@ export function serviceUrl(search, stored, fallback = DEFAULT_SERVICE) {
   return fallback;
 }
 
+/**
+ * #2631: the reporter's pose and repro link of one patrol finding. The pose describes the finding itself -- x, z, the
+ * heading the view faces it from (`Hin`), LV95 and WGS84 of the spot, `y` from the caller (the car's height, or null) --
+ * and the repro link beams a reproducer to the viewpoint `Hin` would use, so they see what the patrol saw. Pure, like
+ * the rest of this module; the wiring lives in zuerich-patrol.js (onFinding) and main.js.
+ */
+export function patrolPoseAndRepro(finding, view, { origin = null, base, look = null, y = null }) {
+  const position = debugPosition(origin, finding.x, finding.z);
+  return {
+    pose: {
+      x: finding.x, z: finding.z, y,
+      heading: view.th,
+      lv95: { E: position.E, N: position.N },
+      wgs84: { lat: position.lat, lon: position.lon }
+    },
+    repro: reproLink(base, view, look)
+  };
+}
+
 /** Local ISO 8601 with the offset, e.g. 2026-12-21T19:30:05+01:00 (Date#toISOString would answer UTC). */
 function savedAt(date) {
   const offset = date.getTimezoneOffset();
