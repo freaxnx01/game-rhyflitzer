@@ -511,6 +511,32 @@ function createTerrainMaterial(grid = TILE) {
   return mat;
 }
 
+/**
+ * #2445: the coarse ground behind the loaded tiles -- the same colour path as the terrain material, over the frame's
+ * own cell-averaged map (data/ground-coarse.webp). Plain UV over the frame box, no texel-centre correction, weighted
+ * per vertex by the `aerialWeight` attribute (the bake's gnd flag, buildCoarseTiles), so a tile without imagery keeps
+ * today's colour instead of the black the bake left in the map.
+ */
+function createCoarseMaterial(frame) {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0.0, vertexColors: true });
+  const placeholder = groundPlaceholder();
+  const uvNode = vec2(
+    positionWorld.x.sub(frame.x0).div(frame.x1 - frame.x0),
+    positionWorld.z.sub(frame.z0).div(frame.z1 - frame.z0)
+  );
+  const sample = texture(placeholder, uvNode)
+    .onObjectUpdate(({ object }) => object.userData.groundColour ?? placeholder);
+  const weight = sample.a.mul(attribute('aerialWeight', 'float'));
+  mat.colorNode = Fn(() => {
+    const furrow = noise2D(positionWorld.xz.mul(1.1)).mul(0.12).add(0.94);
+    const wetPavement = mix(float(1.0), float(0.7), attribute('paved', 'float').mul(smoothstep(0.2, 0.8, cityUniforms.uRoadWetness)));
+    const vertex = attribute('color', 'vec3').mul(furrow).mul(wetPavement);
+    return mix(vertex, sample.rgb.mul(AERIAL_GAIN), weight);
+  })();
+  mat.emissiveNode = metreGridEmissive();
+  return mat;
+}
+
 /** Forest canopy: one material for every instanced tree, its shade varying with the tree's world position. */
 function createFoliageMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0.0 });
@@ -592,6 +618,7 @@ export {
   createRoofMaterial,
   createWaterMaterial,
   createTerrainMaterial,
+  createCoarseMaterial,
   createFoliageMaterial,
   createLampGlobeMaterial,
   createStructureMaterial,

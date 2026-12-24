@@ -500,7 +500,7 @@ test('buildTile_lampSpots_standOnNoRoadRibbon', () => {
 
 test('buildCoarseTiles_count', () => {
   const materials = stubCache();
-  const coarse = buildCoarseTiles(out.coarse, out.global, out.index, materials, fakeLib);
+  const coarse = buildCoarseTiles(out.coarse, out.global, out.index, materials, null, fakeLib);
   assert.equal(coarse.size, 16);
   for (const [id, mesh] of coarse) {
     const [i, j] = id.split('_').map(Number);

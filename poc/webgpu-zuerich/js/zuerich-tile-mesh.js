@@ -19,6 +19,7 @@ import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
 import { tramTileSteps } from './zuerich-tram-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 import { makeGroundTexture } from './zuerich-ground-texture.js';
+import { coarseWeight } from './zuerich-ground-map.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -207,28 +208,36 @@ export function disposeTile(group) {
 const DISPOSE_EVENT = { type: 'dispose' };
 
 // The coarse colours: forest floor in the global forest rings, grass elsewhere, turned towards the pavement grey by `built` (0..1).
-function coarseColours(positions, forests, built) {
+// #2445: `aerial` is the per-vertex weight the tile's index entry's gnd flag gives (0 keeps today's colours, so a tile
+// the bake left black in the coarse map does not turn black).
+function coarseColours(positions, forests, built, entry) {
   const count = positions.length / 3;
   const colors = new Float32Array(count * 3);
+  const paved = new Float32Array(count);
+  const aerial = new Float32Array(count).fill(coarseWeight(entry));
   for (let i = 0; i < count; i++) {
     const shade = colourAt(forests, positions[i * 3], positions[i * 3 + 2], GRASS);
     colors[i * 3] = shade.r + (PAVEMENT.r - shade.r) * built;
     colors[i * 3 + 1] = shade.g + (PAVEMENT.g - shade.g) * built;
     colors[i * 3 + 2] = shade.b + (PAVEMENT.b - shade.b) * built;
   }
-  return { colors, paved: new Float32Array(count) };
+  return { colors, paved, aerial };
 }
 
 /**
  * The coarse ground of every tile of `index.tile` (the grid): Map<id, THREE.Mesh>, each the 20 m `coarse` heights (a ZTH1
  * ArrayBuffer or parsed) over the tile box with skirts, stamped with the tile's cell. Material `coarse`, not faded (layer null):
- * the streamer hides a tile's coarse mesh while its detail is shown.
+ * the streamer hides a tile's coarse mesh while its detail is shown. #2445: `ground` is the frame's decoded ground colour
+ * map bitmap (data/ground-coarse.webp, main.js loads it with its own catch); as one shared texture, swapped in per object,
+ * it recolours every mesh of a tile the bake has a map for (the per-vertex weight is 0 without one). Null without the
+ * bitmap: every mesh then samples the transparent placeholder and keeps today's colours.
  */
-export function buildCoarseTiles(coarse, global, index, materials, lib = threeLib) {
+export function buildCoarseTiles(coarse, global, index, materials, ground = null, lib = threeLib) {
   const heights = coarse.hdr ? coarse : parseZth(coarse);
   const grid = index.tile;
   const forests = indexRings(global.forests || [], () => FOREST_FLOOR);
-  const material = materials.get('coarse', null, () => city.createTerrainMaterial());
+  const material = materials.get('coarse', null, () => city.createCoarseMaterial(index.frame));
+  const groundTexture = ground ? makeGroundTexture(ground, lib) : null;
   const meshes = new Map();
   for (let j = 0; j < grid.rows; j++) {
     for (let i = 0; i < grid.cols; i++) {
@@ -236,7 +245,9 @@ export function buildCoarseTiles(coarse, global, index, materials, lib = threeLi
       const surface = coarseSurface(heights, tileBox(i, j, grid));
       const skirted = withSkirts(surface, surface.columns, surface.rows, COARSE_SKIRT);
       const built = BUILT_UP_TINT * Math.min(1, (index.tiles[id]?.buildings ?? 0) / BUILT_UP);
-      meshes.set(id, groundMesh(skirted, coarseColours(skirted.positions, forests, built), material, tileCell(i, j, grid), `coarse ${id}`, lib));
+      const mesh = groundMesh(skirted, coarseColours(skirted.positions, forests, built, index.tiles[id]), material, tileCell(i, j, grid), `coarse ${id}`, lib);
+      if (groundTexture) mesh.userData.groundColour = groundTexture;
+      meshes.set(id, mesh);
     }
   }
   return meshes;
