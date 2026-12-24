@@ -843,16 +843,18 @@ export function roadFitAt(cands, x, z, m, margin) {
 // #2620: lowest-wins hands two fitted roads whose flat bands overlap (Kirchgasse below the Schulhausstrasse's service
 // road, their edges 6 m apart) to the lower one, so the higher road's edge floats over its band. In a 1 m conflict cell
 // this split gives the ground to the carriageway it is beside: on a carriageway (d < hw) lowest wins as before, past every
-// carriageway edge the nearer edge keeps its flat band (so each road holds 1 m of fitted ground past its edge), and
-// beyond both bands it is roadFitAt's lowest-wins as before.
+// carriageway edge its own flat band holds (margin wide, so each road keeps fitted ground past its edge), and beyond the
+// bands it is roadFitAt's lowest-wins as before. Where two bands cover the same point (a junction corner, the edges
+// within 2 m) the higher ground wins: the cliff between the roads then falls outside both roads' edge samples instead of
+// through them, and the corner reads as a curb.
 export function splitFitAt(cands, x, z, m, margin) {
-  let on = null, band = null, bandD = Infinity;
+  let on = null, band = null;
   for (const { f, i } of cands) {
     const { d, t } = segFoot(f, i, x, z);
     if (d >= f.outer || nearerNeighbour(f, i, x, z, d)) continue;
     const delta = fitDelta(f, d, t, m, margin, x, z);
     if (d < f.hw) on = on === null || delta < on ? delta : on;
-    else if (d - f.hw <= margin && (d - f.hw < bandD || (d - f.hw === bandD && delta < band))) { band = delta; bandD = d - f.hw; }
+    else if (d - f.hw <= margin) band = band === null || delta > band ? delta : band;
   }
   if (on !== null) return on;
   if (band !== null) return band;

@@ -1,13 +1,15 @@
 // #2210: the terrain cut / fit patches, moved verbatim from game.js (C2); every input is an argument (C1)
-import { ROAD_UNDERPASS, UNDERPASS, FIT, GRADE_CUT, cutBounds, deckGuards, gradeCells, gradeCut, nearbyWaterLevel, nearestOnPolyline, patchCells, railRoadCrossings, roadBridgeCrossings, roadProfileH, terrainHasData, dualProfileH, fitRoad, gridAddSegment, gridQuery, roadFitAt, patchH } from './world.js';
+import { ROAD_UNDERPASS, UNDERPASS, FIT, GRADE_CUT, cutBounds, deckGuards, gradeCells, gradeCut, nearbyWaterLevel, nearestOnPolyline, patchCells, pointAtCum, railRoadCrossings, roadBridgeCrossings, roadProfileH, terrainHasData, dualProfileH, fitMargin, fitRoad, gridAddSegment, gridQuery, roadFitAt, splitFitAt, patchH } from './world.js';
+import { GAP_WARN } from './groundgap.js';
 import { padBounds, padFloorAt } from './stairhall.js';
 
 export function terrainPatches(inputs) {
   const { L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, FIT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_CELLS, FINE_KEYS, YIELD_CELLS,
     FIT_ROADS, FIT_GRID, FIT_FULL_N, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
-    ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH,
+    ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, terrainH, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH,
     underLiftedDeck, fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads, RAMPED, DECK_LIFT } = inputs;
   let PADS = null;   // #477: the ground under 6c's porch and stair hall, lowered below the EG slab -- set by buildCutNetwork, read by fillCutCells
+  const CONFLICT = new Set();   // #2620: the 1 m conflict cells among CUT_CELLS -- unlike a cut they hold the ground at the roads' profiles, so nothing yields to them (see conflictCells)
   function buildCutNetwork() {
     const crossings = railRoadCrossings(L.roads, L.railBridges);
     PADS = hallTerrainPads();
@@ -70,7 +72,8 @@ export function terrainPatches(inputs) {
     const t0 = performance.now();
     for (const { key, p, base, flips } of b.cut) { CUT_CELLS.set(key, p); if (base) CUT_BASE.set(key, base); else CUT_BASE.delete(key); if (flips) CUT_FLIPS.set(key, flips); else CUT_FLIPS.delete(key); }
     for (const { key, p } of b.fit) FIT_CELLS.set(key, p);
-    Object.assign(FIT_STATS, { roads: FIT_ROADS.length, cells: FIT_CELLS.size, triangles: FIT_CELLS.size * (2 * FIT_N * FIT_N - 2), ms: performance.now() - t0 });
+    for (const k of b.header?.conflict ?? []) CONFLICT.add(k);   // #2620: yieldCells, which runs after, must not yield to them
+    Object.assign(FIT_STATS, { roads: FIT_ROADS.length, cells: FIT_CELLS.size, triangles: FIT_CELLS.size * (2 * FIT_N * FIT_N - 2), ms: performance.now() - t0, conflict: b.header?.counts?.conflict ?? 0 });
   }
   // whether fitCutRoads or a lifted deck's cap moves any point of cell (i, j) (a 4 m sample, the cell's edges included)
   function fitReaches(i, j) {
@@ -85,8 +88,63 @@ export function terrainPatches(inputs) {
   function yieldNear(i, j, G) { const r = 2 + Math.ceil(FIT.ramp / G.dx); for (let b = j - r; b <= j + r; b++) for (let a = i - r; a <= i + r; a++) if (YIELD_CELLS.has(a + ',' + b)) return true; return false; }
   function yieldCells() {
     const G = TGRID;
-    for (const key of CUT_CELLS.keys()) YIELD_CELLS.add(key);
+    for (const key of CUT_CELLS.keys()) { if (CONFLICT.has(key)) continue; YIELD_CELLS.add(key); }   // #2620: a conflict cell keeps the roads' own ground, nothing yields to it
     if (HIDE) for (const c of HIDE.cuts) for (const [i, j] of patchCells(cutBounds(c, c.u), G)) YIELD_CELLS.add(i + ',' + j);
+  }
+  // #2620: cells where the fit leaves a road's own edge (hw + 0.5 m, walked every 2 m) more than GAP_WARN under its
+  // profile -- another profiled road's flat band or bank took the point (Kirchgasse's band under the Schulhausstrasse's
+  // service road at the Gemeindehaus Sisseln, the higher road floating up to 4.2 m). Each becomes a 1 m patch filled by
+  // splitFitAt: the nearer carriageway keeps its fitted band, so the road's edge sits on the ground and the strip between
+  // the two bands is the bank. Ramped roads (#2488, their own embankment) and cut-corridor roads (CUT_FIT_ROADS) keep
+  // their own fit; cells already drawn at 1 m (cuts, grades, banks, pads) keep theirs. It runs after the fit's own loop:
+  // the conflict patch holds the ground at the roads' profiles, so the fit around it must not yield to it (a yield ring
+  // would lay the neighbouring ribbons onto the raw mesh) -- instead sealFitEdges, which runs after, lays each side on the
+  // neighbouring fit cell's edge exactly as for a cut patch (#1243), skipping sides against another 1 m cell.
+  function conflictCells() {
+    const G = TGRID, W = CUT_N + 1, cellR = Math.hypot(G.dx, G.dz) / 2 + 0.5, margin = fitMargin(CUT_N), marked = new Set();
+    for (const f of FIT_ROADS) {
+      if (f.embankEnds || CUT_FIT_ROADS.has(f.r)) continue;
+      for (let t = 0; t <= f.len + 2; t += 2) {
+        const s = Math.min(t, f.len), [x, z] = pointAtCum(f.pts, f.cum, s);
+        const [ax, az] = pointAtCum(f.pts, f.cum, Math.max(0, s - 1)), [bx, bz] = pointAtCum(f.pts, f.cum, s + 1);
+        const l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l;
+        for (const side of [-1, 1]) for (const off of [0.25, 0.5, 1]) {   // edgeGaps probes the ground from hw + 0.25 out and a junction disc rim sits at hw + 0.3 of the widest way there
+          const ex = x + side * nx * (f.hw + off), ez = z + side * nz * (f.hw + off);
+          const m = meshH(ex, ez), cands = gridQuery(FIT_GRID, ex, ez, 0.5);
+          const y = f.at ? f.at(s, ex, ez, f.hw + off) : f.h(s);   // #1231: a paired carriageway's edge lies on the crossfall
+          // the fit's own value at the point, and the drawn ground (the lattice interpolates: on light an 8 m triangle
+          // stands a road's edge 0.3 m over the band even where the fitted value holds) -- conflictCells runs after the
+          // fit loop, so terrainH is the ground this build draws
+          if (y - (m + roadFitAt(cands, ex, ez, m, FIT_MARGIN)) <= GAP_WARN && y - terrainH(ex, ez) <= GAP_WARN) continue;
+          const key = Math.floor((ex - G.x0) / G.dx) + ',' + Math.floor((ez - G.z0) / G.dz);
+          if (!CUT_CELLS.has(key)) marked.add(key);
+        }
+      }
+    }
+    for (const key of marked) {
+      const [i, j] = key.split(',').map(Number), p = new Float32Array(W * W), base = new Float32Array(W * W);
+      const cands = gridQuery(FIT_GRID, G.x0 + (i + 0.5) * G.dx, G.z0 + (j + 0.5) * G.dz, cellR);
+      for (let b = 0; b < W; b++) for (let k = 0; k < W; k++) {
+        const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz, m = meshH(x, z);
+        p[b * W + k] = Math.min(m + splitFitAt(cands, x, z, m, margin), underLiftedDeck(x, z));
+        base[b * W + k] = m;   // the unfitted mesh at the same vertices, so unfittedH stays the pre-fit ground (#1247)
+      }
+      // #1243: a side against a plain mesh cell (the neighbour has no fit entry -- the band is at the mesh level there)
+      // lies on the mesh's drawn edge, which along the border is the straight line between the cell corners; the band
+      // reaches the patch's border, the mesh does not follow it (a 1 m seam step where a draped ribbon crosses)
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nk = (i + di) + ',' + (j + dj);
+        if (CUT_CELLS.has(nk) || FIT_CELLS.has(nk)) continue;   // a fit cell's edge: sealFitEdges; a 1 m cell: the same pointwise values
+        for (let s = 0; s <= CUT_N; s++) {
+          const k = di ? (di > 0 ? CUT_N : 0) : s, b = dj ? (dj > 0 ? CUT_N : 0) : s;
+          const x = G.x0 + (i + k / CUT_N) * G.dx, z = G.z0 + (j + b / CUT_N) * G.dz;
+          p[b * W + k] = Math.min(meshH(x, z), underLiftedDeck(x, z));
+        }
+      }
+      CUT_CELLS.set(key, p); CUT_BASE.set(key, base); CUT_FLIPS.delete(key); FIT_CELLS.delete(key);   // the 1 m patch owns the cell; the fit entry is dead (CUT wins the draw)
+      CONFLICT.add(key);
+    }
+    FIT_STATS.conflict = marked.size;
   }
   function buildFit() {
     if (FIT_N < FIT_FULL_N) { buildCoarseFit(); return; }
@@ -105,6 +163,7 @@ export function terrainPatches(inputs) {
       }
       if (moved) FIT_CELLS.set(key, p);
     }
+    conflictCells();
     Object.assign(FIT_STATS, { roads: FIT_ROADS.length, cells: FIT_CELLS.size, triangles: FIT_CELLS.size * (2 * FIT_N * FIT_N - 2), ms: performance.now() - t0 });
   }
   // light road gap fix: light's coarse lattice (FIT_N 2, 8 m) takes full's fit at its nodes, so its ground meets the roads as
@@ -152,6 +211,7 @@ export function terrainPatches(inputs) {
       }
       if (moved) FIT_CELLS.set(key, p);
     }
+    conflictCells();
     Object.assign(FIT_STATS, { roads: FIT_ROADS.length, cells: FIT_CELLS.size, triangles: FIT_CELLS.size * (2 * FIT_N * FIT_N - 2), ms: performance.now() - t0 });
   }
   // #1272: a 1 m patch next to a 4 m fit cell takes the fit's straight edge on their shared side. The fit is no longer 0 there
@@ -164,5 +224,5 @@ export function terrainPatches(inputs) {
         for (let s = 0; s <= CUT_N; s++) { const u = s / CUT_N, k = di ? (di > 0 ? CUT_N : 0) : s, b = dj ? (dj > 0 ? CUT_N : 0) : s;
           p[b * W + k] = patchH(q, FIT_N, di ? (di > 0 ? 0 : 1) : u, dj ? (dj > 0 ? 0 : 1) : u); } } }
   }
-  return { fitRoads, buildCuts, buildCutNetwork, fillCutCells, buildFit, yieldCells, applyBaked, sealFitEdges };
+  return { fitRoads, buildCuts, buildCutNetwork, fillCutCells, buildFit, yieldCells, applyBaked, sealFitEdges, conflictCells, conflictKeys: () => [...CONFLICT] };
 }

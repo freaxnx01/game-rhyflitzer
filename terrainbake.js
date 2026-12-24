@@ -1,7 +1,7 @@
 // #2215: the terrain patch bake -- a 32-bit FNV-1a hash/key for staleness, and the TPB1 binary codec for the baked
 // cut/fit cells. Pure: no three.js, no DOM, no fetch -- the same code runs in the pipeline (Node) and the browser.
 
-export const BAKE_VERSION = 1;   // bump by hand on any change to terrainpatch.js's output
+export const BAKE_VERSION = 2;   // bump by hand on any change to terrainpatch.js's output
 
 const MAGIC = 'TPB1';
 const TILE = 500;   // m, the tile a record is grouped under (the cell's south-west corner)
@@ -70,9 +70,10 @@ function encodeRecord({ i, j, kind, p, base, flips }) {
  * @param {{x0: number, z0: number, dx: number, dz: number}} opts.grid  the terrain grid (TGRID), for the cell -> world -> tile mapping
  * @param {Map<string, {p: Float32Array, base: ?Float32Array, flips: ?Uint8Array}>} opts.cut
  * @param {Map<string, Float32Array>} opts.fit
+ * @param {string[]} [opts.conflict]  #2620: the cut cells that are 1 m conflict patches -- yieldCells must not yield to them
  * @returns {Uint8Array}
  */
-export function encodeTerrainBake({ key, profile, fitN, CUT_N, grid, cut, fit }) {
+export function encodeTerrainBake({ key, profile, fitN, CUT_N, grid, cut, fit, conflict = [] }) {
   const tiles = new Map();   // "tx,tz" -> { tx, tz, records: [] }
   const addTo = (tx, tz, rec) => { const tk = tx + ',' + tz; let t = tiles.get(tk); if (!t) tiles.set(tk, t = { tx, tz, records: [] }); t.records.push(rec); };
   for (const [ck, c] of cut) { const { i, j, x, z } = cellXZ(ck, grid); addTo(Math.floor(x / TILE), Math.floor(z / TILE), { i, j, kind: 0, p: c.p, base: c.base, flips: c.flips }); }
@@ -84,7 +85,7 @@ export function encodeTerrainBake({ key, profile, fitN, CUT_N, grid, cut, fit })
     for (const rec of records) { const buf = encodeRecord(rec); chunks.push(buf); offset += buf.byteLength; }
     tileHeader.push({ tx, tz, offset: start, count: records.length });
   }
-  const header = { format: MAGIC, version: BAKE_VERSION, key, profile, fitN, CUT_N, tile: TILE, tiles: tileHeader, counts: { cut: cut.size, fit: fit.size } };
+  const header = { format: MAGIC, version: BAKE_VERSION, key, profile, fitN, CUT_N, tile: TILE, tiles: tileHeader, counts: { cut: cut.size, fit: fit.size, conflict: conflict.length }, conflict };
   const headerBytes = new TextEncoder().encode(JSON.stringify(header));
   const out = new Uint8Array(4 + 4 + headerBytes.length + offset);
   const dv = new DataView(out.buffer);

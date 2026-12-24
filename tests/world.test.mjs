@@ -2222,6 +2222,15 @@ test('splitFitAt_SingleRoad_EqualsRoadFitAt', () => {
   for (const z of [0, 3, 4.5, 6, 9]) assert.equal(splitFitAt(cands(lo), 50, z, m, mg), roadFitAt(cands(lo), 50, z, m, mg));
 });
 
+test('splitFitAt_WhereTwoBandsOverlap_TheHigherGroundWins', () => {
+  // #2620: at a junction corner the two carriageway edges come within 1.4 m and both flat bands cover the strip between
+  // them. The nearer edge would carve the cliff between the roads through both edges' 0.5 m ground samples (red posts
+  // either side); the higher band puts the cliff outside both roads' samples, as a junction's curb.
+  const m = 10, mg = fitMargin(16), lo = fitRoad(SPLIT_LOW, () => m, mg), hi = fitRoad({ ...SPLIT_HIGH, pts: [[0, 6], [100, 6]] }, () => m, mg);
+  assert.equal(splitFitAt([...cands(lo), ...cands(hi)], 50, 3, m, mg), 13 - m);   // 0.5 m past both edges: both bands cover
+  assert.equal(splitFitAt([...cands(lo), ...cands(hi)], 50, 2.6, m, mg), 13 - m); // just past the low road's edge, both bands cover
+});
+
 test('roadFitAt_OnAGrade_BandLiesAtTheProfile', () => {
   // the band used to be cut a sub-cell diagonal of fall deeper (#1152 AC 9): 0.57 m on 10 %, the ground under a road's edges
   const mg = fitMargin(4), up = { pts: [[0, 0], [100, 0]], w: 6, zpFrom: 0, zpLen: 100, zp: Array.from({ length: 26 }, (_, k) => 10 + 0.1 * 4 * k) };

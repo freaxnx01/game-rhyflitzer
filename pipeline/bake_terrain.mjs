@@ -23,15 +23,16 @@ export async function bakeProfile(profile) {
   const { fitN } = profileSettings(profile);
   const t0 = performance.now(), calls = [];
   const fine = { record: (call, key, p) => { (calls[call] ??= []).push({ key, p: p.slice() }); } };   // a copy: the live build seals some of these cells in place later
-  const { HDATA, HW } = await loadHochrheinNode({ fitN, fine });
+  const { HDATA, HW, PATCHES } = await loadHochrheinNode({ fitN, fine });
   const ms = performance.now() - t0;
   const key = bakeKey({ worldHash: HDATA.worldHash, terrainHash: HDATA.terrainHash, fitN });
   const HT = HW.terrain;
   const cut = new Map();
   for (const [k, p] of HT.cutCells) cut.set(k, { p, base: HT.cutBase.get(k) ?? null, flips: HT.cutFlips.get(k) ?? null });
-  const encoded = encodeTerrainBake({ key, profile, fitN, CUT_N: HT.CUT_N, grid: HT.grid, cut, fit: HT.fitCells });
+  const conflict = PATCHES.conflictKeys();
+  const encoded = encodeTerrainBake({ key, profile, fitN, CUT_N: HT.CUT_N, grid: HT.grid, cut, fit: HT.fitCells, conflict });
   const fineEncoded = FINE_PROFILES.includes(profile) ? encodeFineBake({ key: fineBakeKey(key), profile, CUT_N: HT.CUT_N, calls: Array.from(calls, (c) => c ?? []) }) : null;
-  return { profile, fitN, key, encoded, fineEncoded, ms, counts: { cut: cut.size, fit: HT.fitCells.size, fine: calls.reduce((s, c) => s + (c?.length ?? 0), 0) } };
+  return { profile, fitN, key, encoded, fineEncoded, ms, counts: { cut: cut.size, fit: HT.fitCells.size, conflict: conflict.length, fine: calls.reduce((s, c) => s + (c?.length ?? 0), 0) } };
 }
 
 const within = (a, b, eps) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= eps);
@@ -45,6 +46,7 @@ export function checkProfile({ profile, key, encoded }, path = fileFor(profile))
   const committed = decodeTerrainBake(new Uint8Array(readFileSync(path)));
   const fresh = decodeTerrainBake(encoded);
   if (committed.header.key !== key) { console.error(`${profile}: terrain bake is stale (committed key ${committed.header.key}, live ${key}) -- ${RERUN}`); return false; }
+  if (JSON.stringify(committed.header.conflict ?? []) !== JSON.stringify(fresh.header.conflict ?? [])) { console.error(`${profile}: terrain bake is stale (conflict cells differ) -- ${RERUN}`); return false; }
   const cCut = byKey(committed.cut), fCut = byKey(fresh.cut), cFit = byKey(committed.fit), fFit = byKey(fresh.fit);
   if (!sameKeySet(cCut, fCut) || !sameKeySet(cFit, fFit)) { console.error(`${profile}: terrain bake is stale (cell keys differ) -- ${RERUN}`); return false; }
   for (const [k, r] of fCut) if (!within(r.p, cCut.get(k).p, 0.01)) { console.error(`${profile}: terrain bake is stale (cut cell ${k} differs by more than 0.01 m) -- ${RERUN}`); return false; }
@@ -67,7 +69,7 @@ async function main(check) {
   for (const profile of ['full', 'light']) {
     const baked = await bakeProfile(profile);
     const mb = baked.encoded.byteLength / (1024 * 1024);
-    console.log(`${profile} (fitN ${baked.fitN}): cut=${baked.counts.cut} fit=${baked.counts.fit} bytes=${baked.encoded.byteLength} (${mb.toFixed(2)}MB) node=${baked.ms.toFixed(0)}ms key=${baked.key}`);
+    console.log(`${profile} (fitN ${baked.fitN}): cut=${baked.counts.cut} fit=${baked.counts.fit} conflict=${baked.counts.conflict} bytes=${baked.encoded.byteLength} (${mb.toFixed(2)}MB) node=${baked.ms.toFixed(0)}ms key=${baked.key}`);
     if (check) { if (!checkProfile(baked)) ok = false; }
     else writeFileSync(fileFor(baked.profile), baked.encoded);
     if (!baked.fineEncoded) continue;
