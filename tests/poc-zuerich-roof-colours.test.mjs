@@ -191,6 +191,34 @@ test('roofStyle_NoPhoto_SameAsBefore', () => {
   for (const { building, row, style } of styled) assert.deepEqual(roofStyle(building, row), style);
 });
 
+// #1630, over the shipped data: what `aerial_bake.py tiles --only roofs` wrote into the tiles. Before its first run no
+// building carries a photo colour and the guard only waits; from the first run on, nearly every building must have one.
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const PHOTO_SHARE = 0.9;
+const ROOF_SOURCE = 'Roof colours: SWISSIMAGE © swisstopo';
+
+test('shippedTiles_PhotoColoursValid_OnNearlyEveryBuilding', () => {
+  const files = fs.readdirSync(new URL('tiles/', DATA)).filter((file) => file.endsWith('.json'));
+  let seen = 0;
+  let photo = 0;
+  for (const file of files) {
+    const tile = JSON.parse(fs.readFileSync(new URL(`tiles/${file}`, DATA), 'utf8'));
+    for (const building of tile.buildings ?? []) {
+      seen++;
+      if (building.pc === undefined && building.pm === undefined) continue;
+      photo++;
+      assert.match(building.pc ?? '', /^#[0-9a-f]{6}$/, `${building.id}: pc ${building.pc}`);
+      if (building.pm === undefined) continue;
+      assert.ok(PHOTO_KIND[building.pm], `${building.id}: pm ${building.pm}`);
+      assert.equal(building.roof, 'flat', `${building.id}: pm on a ${building.roof} roof`);
+    }
+  }
+  if (photo === 0) return;                       // the bake has not run over the shipped tiles yet
+  assert.ok(photo / seen >= PHOTO_SHARE, `only ${photo} of ${seen} buildings carry a photo colour`);
+  const meta = JSON.parse(fs.readFileSync(new URL('meta.json', DATA), 'utf8'));
+  assert.equal(meta.sources.filter((line) => line === ROOF_SOURCE).length, 1, 'the SWISSIMAGE roof line');
+});
+
 test('roofStyle_Churches_SomeCopperGreen', () => {
   const churches = Array.from({ length: 400 }, (_, id) => roofStyle({ id: id * 7919 + 13, roof: 'gable' }, { year: 1850, gkat: 1060, gklas: 1272 }));
   const copper = share(churches, (style) => style.kind === 'copper');
