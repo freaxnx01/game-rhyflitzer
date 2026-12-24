@@ -113,6 +113,30 @@ def choose(samples: list, flat: bool) -> dict | None:
     return next((sample for sample in usable if sample.get("pm") != "green"), {**first, "pm": "gravel"})
 
 
+def sample_buildings(buildings: list, origin: dict, years: dict, transform) -> dict:
+    """Write `pc` (and `pm` on flat roofs) onto the buildings of one tile, in place; count how it went.
+
+    `years` are the tile window's survey years at the read resolution and `transform` their affine, both as the bake
+    driver holds them. A building the photo cannot answer loses the `pc`/`pm` of an earlier bake rather than keeping
+    a stale colour. The counts are `{"sampled", "green", "no_pixels"}`.
+    """
+    order = year_order(years)
+    counts = {"sampled": 0, "green": 0, "no_pixels": 0}
+    for building in buildings:
+        building.pop("pc", None)
+        building.pop("pm", None)
+        flat = building.get("roof") == "flat"
+        ring = [(x + origin["E"], origin["N"] - z) for x, z in building["ring"]]
+        colour = choose([sample_roof(roof_pixels(years[year], transform, ring), flat) for year in order], flat)
+        if colour is None:
+            counts["no_pixels"] += 1
+            continue
+        building.update(colour)
+        counts["sampled"] += 1
+        counts["green"] += colour.get("pm") == "green"
+    return counts
+
+
 def _is_green(colour: str) -> bool:
     """Whether a sampled colour is the green of vegetation rather than of a roof."""
     hue, saturation = _hue_saturation([int(colour[at:at + 2], 16) for at in (1, 3, 5)])
