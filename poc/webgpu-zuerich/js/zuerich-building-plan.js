@@ -3,12 +3,11 @@
 // The patrol's checks (zuerich-patrol-checks.js) read the same plan. Pure: no three.js, no DOM.
 import { facadeLookup, storeyLayout } from './zuerich-facade-rules.js';
 import { streetBays } from './zuerich-facade-params.js';
-import { drawnHeight, footprintSamples, groundRange, plinthBase, ringCentre } from './zuerich-building-facts.js';
+import { drawnHeight, footprintSamples, groundRange, plinthBase, ringCentre, streetEdge, PHOTO_MIN_WALL } from './zuerich-building-facts.js';
 import { pointInRing } from './zuerich-geom.js';
 import { clipFoot, footAtOf, tubeTopAt } from './zuerich-over-tube.js';
 
 const PHOTO_STREET = 'Limmatquai';
-const PHOTO_MIN_WALL = 3;    // m: a photo or a derived street wall needs a wall to hang on
 export const WALL_STEP = 1;  // m between the ground samples along a wall
 // #1543: m the ground may rise over a storey's floor before that storey's windows give way to plinth: about the height of a
 // window sill, under the patrol's 1.5 m (#1535 review: a metre of slope at a shop window is how a street on a hill looks).
@@ -48,41 +47,9 @@ export const fitsLimits = (size, limits = WEBGPU_LIMITS) => size.buffers <= limi
  */
 export const shownWallSet = (plan, mode) => (mode !== 'procedural' && plan.derived ? 'derived' : 'procedural');
 
-function pointToSegment(px, pz, a, b) {
-  const dx = b[0] - a[0];
-  const dz = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(px - (a[0] + dx * t), pz - (a[1] + dz * t));
-}
-
-function distanceToStreet(px, pz, streetPieces) {
-  let best = Infinity;
-  for (const pts of streetPieces) {
-    for (let i = 1; i < pts.length; i++) best = Math.min(best, pointToSegment(px, pz, pts[i - 1], pts[i]));
-  }
-  return best;
-}
-
 /** The polylines of the street the photos were taken on. */
 export function streetPiecesOf(slice) {
   return slice.roads.filter((road) => road.n === PHOTO_STREET).map((road) => road.pts);
-}
-
-/** The footprint edge (index into the outward ring) whose middle is nearest the street, or -1 without a usable wall. */
-export function streetEdge(ring, streetPieces) {
-  let best = -1;
-  let bestDistance = Infinity;
-  for (let i = 0; i < ring.length; i++) {
-    const from = ring[i];
-    const to = ring[(i + 1) % ring.length];
-    if (Math.hypot(to[0] - from[0], to[1] - from[1]) < PHOTO_MIN_WALL) continue;
-    const distance = distanceToStreet((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, streetPieces);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = i;
-    }
-  }
-  return best;
 }
 
 /** Twice the signed area of a ring in the xz plane; its sign is the winding. */

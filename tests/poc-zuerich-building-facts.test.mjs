@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MIN_HEIGHT, MAX_RIDGE_RISE, ridgeRise, drawnHeight, drawnRise, isGableDrawn, ringCentre, groundRange, footprintSamples, plinthBase, PLINTH_MARGIN,
-  buildingFacts, nearestBuilding, buildingLines
+  buildingFacts, nearestBuilding, buildingLines, streetEdge, streetDatum
 } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
@@ -142,4 +142,43 @@ test('buildingLines_gwrMatch_isTheFirstLineInGerman', () => {
 
 test('buildingLines_none_isOneLine', () => {
   assert.deepEqual(buildingLines(null, null), ['bldg —']);
+});
+
+// #1576: the datum the storey grid is counted up from -- the lowest ground along the street-facing wall.
+const SLOPE_RING = [[0, 0], [10, 0], [10, 10], [0, 10]];
+const slopeGround = (x, z) => 10 - z * 0.3;                       // centre (5, 5) is 8.5, the north wall (z = 10) is 7.0
+const slopeBase = slopeGround(5, 5);
+
+test('streetDatum_streetWallLowerThanCentre_isTheLowestGroundAlongThatWall', () => {
+  const north = [[-20, 15], [20, 15]];                            // a street along z = 15, in front of the north wall
+  const datum = streetDatum({ ring: SLOPE_RING, base: slopeBase, streetPieces: [north], ground: slopeGround });
+  assert.ok(Math.abs(datum - 7.0) < 1e-9, datum);
+});
+
+test('streetDatum_streetWallHigherThanCentre_isTheCentreHeight', () => {
+  const south = [[-20, -5], [20, -5]];                           // the street at the high side: its wall stands at 10.0
+  const datum = streetDatum({ ring: SLOPE_RING, base: slopeBase, streetPieces: [south], ground: slopeGround });
+  assert.ok(Math.abs(datum - slopeBase) < 1e-9, datum);
+});
+
+test('streetDatum_noStreetPieces_isTheCentreHeight', () => {
+  assert.equal(streetDatum({ ring: SLOPE_RING, base: slopeBase, streetPieces: [], ground: slopeGround }), slopeBase);
+});
+
+test('streetDatum_neverBelowTheLowestGroundUnderTheFootprint', () => {
+  // a house whose centre sits in a hole (bad data): min(base, wall) would follow the centre down, the clamp holds the
+  // datum at the lowest ground under the footprint
+  const holed = (x, z) => (x === 5 && z === 5 ? -50 : slopeGround(x, z));
+  const north = [[-20, 15], [20, 15]];
+  const datum = streetDatum({ ring: SLOPE_RING, base: holed(5, 5), streetPieces: [north], ground: holed });
+  assert.ok(Math.abs(datum - groundRange(SLOPE_RING, slopeGround).lo) < 1e-9, datum);
+});
+
+test('streetEdge_nearestWallMiddle_andShortWallsSkipped', () => {
+  const ring = [[0, 0], [2, 0], [10, 0], [10, 10], [0, 10]];      // edge 0 is 2 m, too short to hang a street wall on
+  const south = [[-10, -10], [20, -10]];
+  assert.equal(streetEdge(ring, [south]), 1);                     // edge 0 is nearer, but under 3 m: edge 1 wins
+  const besideTheShortEdge = [[3, -5], [3, 2]];                   // a street that only reaches the short edge
+  assert.equal(streetEdge(ring, [besideTheShortEdge]), 1);
+  assert.equal(streetEdge(ring, []), -1);
 });

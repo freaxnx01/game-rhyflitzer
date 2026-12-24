@@ -9,9 +9,9 @@ import { capGeometry, interleaveSteps, mergeGeometrySteps, runSteps, setBaseY, v
 import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
 import { groundLayout } from './zuerich-shopfront.js';
 import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
-import { isGableDrawn, ridgeRise } from './zuerich-building-facts.js';
+import { isGableDrawn, ridgeRise, streetEdge } from './zuerich-building-facts.js';
 import { hasRoofMesh, roofMeshPositions, roofMeshWallTop } from './zuerich-roof-mesh.js';
-import { WALL_BUFFERS, WALL_STEP, buildingPlan, fitsLimits, pileFootprint, streetEdge, streetPiecesOf } from './zuerich-building-plan.js';
+import { WALL_BUFFERS, WALL_STEP, buildingPlan, fitsLimits, pileFootprint, streetPiecesOf } from './zuerich-building-plan.js';
 import { tubeTopUnder, wallColumns } from './zuerich-over-tube.js';
 import { ridgeAxis, ringHalfWidth, wallTopProfile, gableRoof } from './zuerich-roof.js';
 import { roofStyle } from './zuerich-roof-colours.js';
