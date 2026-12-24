@@ -227,3 +227,17 @@ test('buildingPlan_everyDerivedHouse_streetWallHasBaysOfAtLeastAMetreAndAHalf', 
     assert.ok(length / p.streetBays >= 1.5 || p.streetBays === 1, `${id}: ${length} m in ${p.streetBays} bays`);
   }
 });
+
+// #1576: with datum street pieces (every road of the slice that is neither a bridge nor on another layer) the plan's
+// storey grid starts at the street datum -- 75732015's Limmatquai wall stands about 1.8 m below its centre. Without
+// them the datum is the centre height, today's behaviour for every caller that passes none.
+test('buildingPlan_75732015_withDatumPieces_startsItsGridAtTheStreetDatum', () => {
+  const datumPieces = slice.roads.filter((road) => !road.bridge && road.layer === 0).map((road) => road.pts);
+  const p = buildingPlan(slice.buildings.find((b) => b.id === 75732015), { ...context, datumPieces });
+  const drop = p.base - p.datum;
+  assert.ok(drop > 1.5 && drop < 2.1, `drop ${drop.toFixed(2)} m`);
+  const uphill = p.walls.reduce((a, b) => (b.high > a.high ? b : a));
+  assert.ok(p.datum + uphill.rowStart >= uphill.high - WINDOW_SILL - 1e-9, JSON.stringify(uphill));
+  const without = plan(75732015);
+  assert.equal(without.datum, without.base, 'no datum pieces: the centre height is the origin');
+});

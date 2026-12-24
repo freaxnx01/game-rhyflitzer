@@ -3,7 +3,7 @@
 // The patrol's checks (zuerich-patrol-checks.js) read the same plan. Pure: no three.js, no DOM.
 import { facadeLookup, storeyLayout } from './zuerich-facade-rules.js';
 import { streetBays } from './zuerich-facade-params.js';
-import { drawnHeight, footprintSamples, groundRange, plinthBase, ringCentre, streetEdge, PHOTO_MIN_WALL } from './zuerich-building-facts.js';
+import { drawnHeight, footprintSamples, groundRange, plinthBase, ringCentre, streetDatum, streetEdge, PHOTO_MIN_WALL } from './zuerich-building-facts.js';
 import { pointInRing } from './zuerich-geom.js';
 import { clipFoot, footAtOf, tubeTopAt } from './zuerich-over-tube.js';
 
@@ -50,6 +50,11 @@ export const shownWallSet = (plan, mode) => (mode !== 'procedural' && plan.deriv
 /** The polylines of the street the photos were taken on. */
 export function streetPiecesOf(slice) {
   return slice.roads.filter((road) => road.n === PHOTO_STREET).map((road) => road.pts);
+}
+
+/** #1576: the datum's street pieces -- the polylines of every street around the houses: all roads that are neither a bridge nor on another layer. */
+export function datumPiecesOf(slice) {
+  return slice.roads.filter((road) => !road.bridge && road.layer === 0).map((road) => road.pts);
 }
 
 /** Twice the signed area of a ring in the xz plane; its sign is the winding. */
@@ -120,7 +125,10 @@ export function pileFootprint(building, waterRings) {
  * `facadeParams` the parsed facade-params.json (a Map by id), `streetPieces` streetPiecesOf(slice). `derived` is true when the
  * house has photo-derived values and a street wall to fit them to; otherwise it stays procedural in every mode. `walls` has one
  * entry per ring edge (by index): { from, to, high, rowStart, overTube } (#1543 the rows start per wall, over the highest ground
- * along it; #2108 `overTube` marks an edge a road-tube corridor runs under, the only edges that get refined columns).
+ * along it, counted up from `plan.datum`; #2108 `overTube` marks an edge a road-tube corridor runs under, the only edges that
+ * get refined columns). `datumPieces` (#1576) are the polylines of every street around the house (the roads of the slice or
+ * tile that are neither a bridge nor on another layer); `plan.datum` is the origin the storey grid is counted up from -- the
+ * street datum on land, the centre height without a usable street edge or on piles.
  * `waterLevelOf(building)` (#1588) gives the level of the water body the house stands on piles in, or null on land (default:
  * always null, so every caller without it is unaffected); on piles the house gets `plan.piles = { bottom, top, posts }`
  * (zuerich-buildings.js draws a timber box per post). `tubeTop` (#2072: zuerich-over-tube.js tubeTopUnder) is the highest drawn
@@ -130,12 +138,15 @@ export function pileFootprint(building, waterRings) {
  * elsewhere -- so a house at a corridor edge stands on the ground on both sides; `plan.foot` stays the highest foot of the
  * building. On piles `footAt` is that same constant foot, as before.
  */
-export function buildingPlan(building, { ground, gwr = {}, facadeParams = new Map(), streetPieces = [], waterLevelOf = () => null, tubeTop = null, tunnels = null }) {
+export function buildingPlan(building, { ground, gwr = {}, facadeParams = new Map(), streetPieces = [], datumPieces = [], waterLevelOf = () => null, tubeTop = null, tunnels = null }) {
   const ring = outwardRing(building.ring);
   if (ring.length < 3) return null;
   const [x, z] = ringCentre(ring);
   const waterLevel = waterLevelOf(building);
   const base = waterLevel === null ? ground(x, z) : waterLevel + DECK;
+  // the ground under the footprint, sampled once: the plinth and the datum's clamp share it (#1576)
+  const groundUnder = groundRange(ring, ground);
+  const datum = waterLevel === null ? streetDatum({ ring, base, streetPieces: datumPieces, ground, lo: groundUnder.lo }) : base;
   const height = drawnHeight(building);
   const { era, category } = facadeLookup(gwr, building.id);
   const look = facadeParams.get(String(building.id)) ?? null;
@@ -155,10 +166,9 @@ export function buildingPlan(building, { ground, gwr = {}, facadeParams = new Ma
   const walls = ring.map((from, i) => {
     const to = ring[(i + 1) % ring.length];
     const high = wallHigh(from, to, ground);
-    return { from, to, high, rowStart: rowStart(high, base, layout), overTube: overTube(from, to) };
+    return { from, to, high, rowStart: rowStart(high, datum, layout), overTube: overTube(from, to) };
   });
   const street = derivedEdge >= 0 ? walls[derivedEdge] : null;
-  const groundUnder = groundRange(ring, ground);
   // #1531/#1588: the walls reach down to the lowest ground under the footprint (on land), or stop a plinth's margin under the
   // deck (on piles) -- neither floats where the terrain falls away or the water stands over the floor. #2072: on land, a foot
   // that would hang into a cut-away road tube is lifted to the tube's drawn top instead. #2108: that lift is per point --
@@ -167,7 +177,7 @@ export function buildingPlan(building, { ground, gwr = {}, facadeParams = new Ma
   const foot = waterLevel === null ? clipFoot(plinth, tubeTop) : base - PILE_FOOT_MARGIN;
   const footAt = waterLevel === null ? footAtOf(plinth, ground, tunnels) : () => foot;
   const plan = {
-    id: building.id, ring, x, z, base, height, eaves: base + height,
+    id: building.id, ring, x, z, base, datum, height, eaves: base + height,
     foot, plinth, footAt,
     // #1572: the storeys -- `groundHeight`, then whole storeys of `storeyHeight` up to `rowsTop` (storeyLayout)
     era, category, layout, groundHeight: layout.ground, storeyHeight: layout.upper, rowsTop: layout.rowsTop, seed: building.id % 997,

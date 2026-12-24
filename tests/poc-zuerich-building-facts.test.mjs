@@ -2,6 +2,10 @@
    building meshes are made from (zuerich-buildings.js uses the same functions). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { parseMmh } from '../worlds.js';
+import { sliceWorld } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
+import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import {
   MIN_HEIGHT, MAX_RIDGE_RISE, ridgeRise, drawnHeight, drawnRise, isGableDrawn, ringCentre, groundRange, footprintSamples, plinthBase, PLINTH_MARGIN,
   buildingFacts, nearestBuilding, buildingLines, streetEdge, streetDatum
@@ -181,4 +185,43 @@ test('streetEdge_nearestWallMiddle_andShortWallsSkipped', () => {
   const besideTheShortEdge = [[3, -5], [3, 2]];                   // a street that only reaches the short edge
   assert.equal(streetEdge(ring, [besideTheShortEdge]), 1);
   assert.equal(streetEdge(ring, []), -1);
+});
+
+// #1576: the two Limmatquai houses of the issue, against the real slice -- the datum street pieces are every road of
+// the slice that is neither a bridge nor on another layer, loaded the way tests/poc-zuerich-patrol-checks.test.mjs loads them.
+let worldSlice = null;
+const zurich = () => {
+  if (!worldSlice) {
+    const world = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/world.json', import.meta.url)));
+    const terrain = parseMmh(fs.readFileSync(new URL('./fixtures/poc-zuerich/terrain.mmh', import.meta.url)));
+    const slice = sliceWorld(world);
+    worldSlice = {
+      buildings: slice.buildings,
+      ground: (x, z) => heightAt(terrain, x, z),
+      datumPieces: slice.roads.filter((road) => !road.bridge && road.layer === 0).map((road) => road.pts)
+    };
+  }
+  return worldSlice;
+};
+const datumOf = (id) => {
+  const z = zurich();
+  const building = z.buildings.find((b) => b.id === id);
+  const [cx, cz] = ringCentre(building.ring);
+  const base = z.ground(cx, cz);
+  return { base, datum: streetDatum({ ring: building.ring, base, streetPieces: z.datumPieces, ground: z.ground }) };
+};
+
+test('streetDatum_75732015_lowerThanCentreBy1_8m', () => {
+  const { base, datum } = datumOf(75732015);
+  assert.ok(Math.abs(base - datum - 1.8) <= 0.3, `the street wall stands ${base - datum} m below the centre`);
+});
+
+test('streetDatum_282514039_grossmuensterplatzNearerThanTheLimmatquai_staysAtTheCentreHeight', () => {
+  // The plan expected this house's datum about 4.2 m below the centre (its Limmatquai wall stands there), with the
+  // instruction to record the measured value if it differs by more than the tolerance. Measured, the datum street
+  // pieces include the Grossmünsterplatz (a pedestrian road, layer 0, not a bridge) whose polyline runs along the
+  // house's east wall -- that wall wins streetEdge and stands ABOVE the centre, so the datum stays at the centre
+  // height and the house keeps today's grid. See the PR description.
+  const { base, datum } = datumOf(282514039);
+  assert.ok(Math.abs(base - datum) < 1e-9, `the drop measured ${(base - datum).toFixed(2)} m`);
 });

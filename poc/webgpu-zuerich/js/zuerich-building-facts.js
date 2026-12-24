@@ -94,14 +94,16 @@ export function streetEdge(ring, streetPieces) {
 /**
  * #1576: the origin of the storey grid -- the lowest ground along the wall that faces the street, never above the centre
  * height (`base`) and never below the lowest ground under the footprint; `base` itself without a usable street edge.
- * `streetPieces` are the polylines of the streets around the house, `ground(x, z)` the terrain.
+ * `streetPieces` are the polylines of the streets around the house, `ground(x, z)` the terrain. `lo` (optional) is the
+ * lowest ground under the footprint when the caller has it already (buildingPlan samples it for the plinth); without it
+ * the range is sampled here.
  */
-export function streetDatum({ ring, base, streetPieces, ground }) {
+export function streetDatum({ ring, base, streetPieces, ground, lo = null }) {
   const edge = streetEdge(ring, streetPieces);
   if (edge < 0) return base;
   const wall = [ring[edge], ring[(edge + 1) % ring.length]];
-  const lo = Math.min(...footprintSamples(wall).map(([x, z]) => ground(x, z)));
-  return Math.max(groundRange(ring, ground).lo, Math.min(base, lo));
+  const lowest = Math.min(...footprintSamples(wall).map(([x, z]) => ground(x, z)));
+  return Math.max(lo ?? groundRange(ring, ground).lo, Math.min(base, lowest));
 }
 
 const gwrRow = (gwr, id) => (gwr?.buildings ?? gwr)?.[id] ?? null;

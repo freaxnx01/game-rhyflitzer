@@ -18,7 +18,8 @@ import { lineSamples } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
 import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
-import { pileFootprint, DECK } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
+import { pileFootprint, DECK, streetPiecesOf } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
+import { ringCentre, streetEdge } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { createFacadeSwitch } from '../poc/webgpu-zuerich/js/zuerich-facade-switch.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
@@ -534,6 +535,43 @@ test('buildings_houseInWater_getsAPilesMesh', () => {
   assert.equal(house.base, level + DECK);
   const posts = piles.geometry.getAttribute('position').count / 24;
   assert.ok(Number.isInteger(posts) && posts >= 4 && posts <= 24, `${posts} posts`);
+});
+
+// #1576: the storey grid is counted up from the street datum -- 75732015's Limmatquai wall stands about 1.8 m below
+// its centre, so its walls carry the datum as their baseY and the eaves over it as their wallTop, the eaves themselves
+// stay at base + height, and the photo wall starts at the datum plus its band.
+test('buildings_storeyGrid_isCountedFromTheStreetDatum', () => {
+  const id = tileWith((tile) => tile.data.buildings.some((building) => building.id === 75732015));
+  const tile = view.tile(id);
+  const building = tile.data.buildings.find((b) => b.id === 75732015);
+  const { group } = buildHouses({ ...tile, data: { ...tile.data, buildings: [building] } }, stubCache(), { photos, facadeParams });
+  const house = group.userData.houses.find((h) => h.id === 75732015);
+  const [cx, cz] = ringCentre(building.ring);
+  const centre = view.heightAt(cx, cz);
+  const drop = centre - house.datum;
+  assert.ok(drop > 1.5 && drop < 2.1, `the street wall stands ${drop.toFixed(2)} m below the centre`);
+  assert.ok(Math.abs(house.base - centre) < 1e-9, 'the base stays the centre height');
+  assert.ok(Math.abs(house.eaves - (house.base + building.h)) < 1e-9, 'the eaves stay at base + height');
+  const walls = meshesOf(group).filter((mesh) => mesh.name.startsWith('walls '));
+  assert.ok(walls.length >= 2, 'the procedural and the derived walls');
+  const wallTopOf = (mesh) => mesh.geometry.getAttribute('wallTop');
+  const levelsOf = (mesh) => mesh.geometry.getAttribute('levels');
+  for (const mesh of walls) {
+    const baseY = mesh.geometry.getAttribute('baseY');
+    for (let v = 0; v < baseY.count; v++) assert.ok(Math.abs(baseY.array[v] - house.datum) < 1e-6, `${mesh.name}: baseY ${baseY.array[v]}`);
+    const wallTop = wallTopOf(mesh);
+    for (let v = 0; v < wallTop.count; v++) {
+      assert.ok(Math.abs(wallTop.data.array[v * wallTop.data.stride + wallTop.offset] - (house.eaves - house.datum)) < 1e-6, `${mesh.name}: wallTop`);
+    }
+  }
+  const photo = meshesOf(group.userData.facadeSets.photo).find((mesh) => mesh.name.startsWith('photo '));
+  assert.ok(photo, 'the house has a photo wall');
+  const edge = streetEdge(house.ring, streetPiecesOf(tile.data));
+  const levels = levelsOf(walls[0]);
+  const groundStorey = levels.data.array[levels.offset];                    // levels = (ground storey height, top of the storeys)
+  const rowStart = house.walls[edge].rowStart;
+  const bandStart = house.datum + Math.max(groundStorey, rowStart);        // photoBand starts over the ground storey, raised to the rows
+  assert.ok(Math.abs(photo.geometry.getAttribute('position').array[1] - bandStart) < 1e-6, `photo base ${photo.geometry.getAttribute('position').array[1]} vs ${bandStart}`);
 });
 
 test('facadeSwitch_appliesToLaterTiles', () => {
