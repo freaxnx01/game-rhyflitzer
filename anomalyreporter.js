@@ -62,8 +62,10 @@ export function createReporter({ game, service, token = null, version = '', run 
         return 'skipped';
       }
       sentThisRun.add(fp);
+      if (isNew) newThisRun++;   // reserved before the first await: concurrent calls (Promise.all) see the slot taken
       const fail = () => {
         sentThisRun.delete(fp);   // nothing went out: the fingerprint stays unknown, a retry may send it
+        if (isNew) newThisRun--;  // and its slot is free again
         return 'failed';
       };
       try {
@@ -79,10 +81,7 @@ export function createReporter({ game, service, token = null, version = '', run 
           signal: AbortSignal.timeout(SEND_TIMEOUT_MS)
         });
         if (response.status !== 200 && response.status !== 201) return fail();
-        if (isNew) {
-          newThisRun++;
-          rememberKnown(storage, game, known, fp);
-        }
+        if (isNew) rememberKnown(storage, game, known, fp);
         return 'sent';
       } catch {   // the snapshot or the fetch failed: never into the patrol
         return fail();

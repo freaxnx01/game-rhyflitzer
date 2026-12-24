@@ -505,3 +505,21 @@ def test_options_preflight_allows_get_and_post_on_the_reports_paths(receiver):
         assert status == 204, (path, status)
         assert headers["Access-Control-Allow-Origin"] == "https://rhyflitzer.ch"
         assert headers["Access-Control-Allow-Methods"] == "POST, GET, OPTIONS"
+
+
+def test_report_concurrent_posts_of_one_fingerprint_all_count_as_sightings(receiver):
+    base, storage = receiver
+    assert post_report(base, new_envelope())[0] == 201
+    posts = 24
+    statuses = []
+
+    def post(index):
+        statuses.append(post_report(base, new_envelope(run=f"run-{index}"))[0])
+
+    threads = [threading.Thread(target=post, args=(index,)) for index in range(posts)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert statuses == [200] * posts
+    assert read_record(storage, "zuerich:floating:42")["seen"] == posts + 1

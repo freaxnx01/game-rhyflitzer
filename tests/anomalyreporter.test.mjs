@@ -178,3 +178,23 @@ test('report_without_a_snapshot_sends_no_png', async () => {
   await reporter.report(finding, { pose, repro: '?at=1,2,0' });
   assert.equal('png' in JSON.parse(calls[0].init.body), false);
 });
+test('report_concurrent_calls_never_exceed_maxNew_new_sends', async () => {
+  const { calls, fetchImpl } = recordingFetch(201);
+  const reporter = makeReporter(memoryStorage(), fetchImpl, { maxNew: 5 });
+  // like the patrol's Promise.all: every call passes the throttle before the first snapshot/fetch resolves
+  const results = await Promise.all(
+    Array.from({ length: 20 }, (_, index) => reporter.report({ ...finding, id: index }, options()))
+  );
+  assert.equal(calls.length, 5);
+  assert.equal(results.filter((result) => result === 'sent').length, 5);
+  assert.equal(results.filter((result) => result === 'skipped').length, 15);
+  assert.equal(reporter.skipped, 15);
+});
+
+test('report_failed_send_releases_its_slot_for_a_later_finding', async () => {
+  const { calls, fetchImpl } = recordingFetch(500);
+  const reporter = makeReporter(memoryStorage(), fetchImpl, { maxNew: 1 });
+  assert.equal(await reporter.report({ ...finding, id: 1 }, options()), 'failed');
+  assert.equal(await reporter.report({ ...finding, id: 2 }, options()), 'failed');   // not 'skipped': the slot was freed
+  assert.equal(calls.length, 2);
+});

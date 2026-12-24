@@ -36,6 +36,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -140,6 +141,10 @@ def new_record(envelope, now):
         "runs": [envelope["run"]] if isinstance(envelope.get("run"), str) and envelope["run"] else [],
         "png": None, "resolution": None,
     }
+
+
+# ThreadingHTTPServer handles requests in parallel: a fingerprint's JSON read-modify-write must not interleave
+_RECORD_LOCK = threading.Lock()
 
 
 def bump_sighting(record, envelope, now):
@@ -463,16 +468,17 @@ class AnomalyHandler(BaseHTTPRequestHandler):
         fp = fingerprint(envelope["game"], envelope["kind"], envelope["id"])
         storage = Path(storage_dir())
         now = now_iso()
-        record = load_record(storage, fp)
-        if record is None:
-            record = new_record(envelope, now)
-            new = True
-        else:
-            bump_sighting(record, envelope, now)
-            new = False
-        if envelope.get("png") is not None and record.get("png") is None:
-            record["png"] = store_png(storage, fp, base64.b64decode(envelope["png"], validate=True))
-        store_record(storage, record)
+        with _RECORD_LOCK:
+            record = load_record(storage, fp)
+            if record is None:
+                record = new_record(envelope, now)
+                new = True
+            else:
+                bump_sighting(record, envelope, now)
+                new = False
+            if envelope.get("png") is not None and record.get("png") is None:
+                record["png"] = store_png(storage, fp, base64.b64decode(envelope["png"], validate=True))
+            store_record(storage, record)
         return self._json(201 if new else 200, {"fingerprint": fp, "new": new, "status": record["status"]})
 
     # an answer the browser can read: the CORS headers whenever the request's origin is allowed
