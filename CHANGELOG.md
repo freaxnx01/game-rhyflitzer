@@ -118,6 +118,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-24 09:20` Die **Flugzellen** oben in der Mitte (Kurs und Wind) sitzen jetzt **unter** der Tastenleiste und dem **Checkpoint-Pfeil**, statt darüber; auf dem Handy bleibt alles wie bisher.
+  - en: The **flight cells** at the top centre (heading and wind) now sit **below** the key bar and the **checkpoint arrow** instead of on top of them; on the phone nothing changes.
 - `2026-12-24 00:10` Flugzeuge können jetzt **unter Brücken** durchfliegen, statt am Brückenboden zu **zerschellen**; von oben auf der Brücke landen geht weiterhin.
   - en: Planes can now fly **under bridges** instead of **crashing** into the deck from below; landing on top of a bridge still works.
 - `2026-12-23 16:33` **Wohnblöcke** in selbst gebauten Welten sehen jetzt richtig aus: Ein **Flachdach** bleibt flach, auch mit Liftaufbau, Blöcke ab 1990 haben eine **moderne Fassade**, und normale Häuser tragen nicht mehr die alte Bauernhaus-Fassade aus Sisseln. Für die Dächer und Blöcke musst Du die Welt neu bauen.

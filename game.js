@@ -10210,9 +10210,26 @@ function stepPlaneMode(dt) {
 // centre, height over the ground and vertical speed at the left edge, g and throttle at the right edge, red in a
 // stall, hidden everywhere else. The Cub shows only what it always had (#2278); heading, VS and g are the jet's
 // (#1946). In the Venom's cockpit view body.jethud (below) hides the doubled cells and the green HUD draws them.
+// #2602: the bottom edge, in px from the viewport top, of #tc's currently visible content -- the key bar,
+// the checkpoint arrow/distance/name, the toast -- so #fl-nav can sit below it instead of on top of it.
+// A child counts when it is laid out (not display:none, not visibility:hidden) and not faded out (opacity >= 0.5,
+// so the key bar's 0.28 ghost and the toast's 0 rest do not push the cells down). Read only while a plane is
+// boarded (stepPlanePlate below); never while walking or driving.
+function tcVisibleBottom() {
+  let bottom = 0;
+  for (const ch of $('tc').children) {
+    const cs = getComputedStyle(ch);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.5) continue;
+    const r = ch.getBoundingClientRect();
+    if (r.bottom > bottom) bottom = r.bottom;
+  }
+  return bottom;
+}
+
 function stepPlanePlate() { document.body.classList.toggle('planeflight', PLANE.on);   // #2278: no gear or trip plate while a plane is flown (index.html)
   syncJetHudClass();   // #2133: it runs every frame, so the class never sticks on after leaving
   const el = $('planeplate'), s = PLANE.on ? PLANE.st : null; el.hidden = !s; if (!s) return;
+  el.style.setProperty('--tc-bottom', tcVisibleBottom() + 'px');   // #2602: #fl-nav sits below #tc's visible content
   const venom = PLANE.kind === 'venom', agl = heliAltitude(s.y, planeGround(s.x, s.z, s.y)).agl;
   flCell('fl-hdg', 'planeLblHdg', `${String(headingDeg(s.th)).padStart(3, '0')}°`, venom);
   flCell('fl-agl', 'planeLblAgl', `${agl} m`);

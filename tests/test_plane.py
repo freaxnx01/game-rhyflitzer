@@ -641,3 +641,52 @@ def test_the_venom_flies_under_the_fridolinsbruecke(server):
     assert under_past > 10, f"past the deck line: {under_past}"
     assert higher_crashes > 0 or higher["dmg"] > 0, higher
     assert errors == []
+
+
+# #2602: the top-centre flight cells (#fl-nav inside #planeplate) must sit below whatever #tc shows at the top
+# centre -- the key bar, the checkpoint arrow/distance/name, the toast -- never on top of it. Boards the Venom so
+# #fl-hdg gives #fl-nav a real width (the Cub's #fl-nav holds only the wind cell, which is empty with the wind
+# route blocked).
+OVERLAP_JS = """() => { const tc = document.getElementById('tc');
+  const nav = document.getElementById('fl-nav').getBoundingClientRect();
+  const hit = [];
+  for (const ch of tc.children) {
+    const cs = getComputedStyle(ch);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.5) continue;
+    const r = ch.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    const overlap = !(nav.right <= r.left || r.right <= nav.left || nav.bottom <= r.top || r.bottom <= nav.top);
+    if (overlap) hit.push(ch.id || ch.tagName);
+  }
+  return { hit, nav: { x: nav.x, y: nav.y, w: nav.width, h: nav.height } }; }"""
+
+
+def _board_venom_and_read_overlap(page):
+    jump_into(page, "venom (")
+    page.wait_for_function(PLATE_SHOWN, timeout=120000)
+    page.evaluate(FRAMES)
+    return page.evaluate(OVERLAP_JS)
+
+
+@needs_world
+def test_the_flight_cells_never_cover_the_key_bar_or_the_arrow(server):
+    """#2602: #fl-nav sits below whatever #tc shows (key bar, checkpoint arrow/distance/name, toast), never on
+    top of it, at desktop 1280x720 and 1920x1200."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        res_1280 = _board_venom_and_read_overlap(page)
+        ctx = b.new_context(viewport={"width": 1920, "height": 1200}, locale="en-US")
+        p2 = ctx.new_page()
+        p2.on("pageerror", lambda e: errors.append(str(e)))
+        p2.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+        p2.route(WIND_ROUTE, lambda r: r.fulfill(status=404, body=""))
+        p2.goto(f"{server}/index.html?advent=0")
+        p2.wait_for_function("() => window.__mm && window.__mm.sim && document.querySelector('#worldstatus')?.textContent", timeout=240000)
+        p2.click("#startbtn", timeout=180000)
+        res_1920 = _board_venom_and_read_overlap(p2)
+        ctx.close()
+        b.close()
+    for vp, res in (("1280x720", res_1280), ("1920x1200", res_1920)):
+        assert res["hit"] == [], f"{vp}: #fl-nav overlaps a #tc child {res['hit']}; #fl-nav rect {res['nav']}"
+    assert errors == []
