@@ -10,6 +10,13 @@ const LINE = (cols) => ({ x0: 0, z0: 0, size: 500, cols, rows: 1 });
 const FAR_AWAY = { load: 1e5, unload: 1e5 + 300, buildingsLoad: 1e5, buildingsUnload: 1e5 + 300 };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
+// #2445: a fetch's fake ground bitmap, closed exactly once like an ImageBitmap.
+function makeBitmap(id, grounds) {
+  const bitmap = { closed: 0, close() { this.closed++; } };
+  grounds.set(id, bitmap);
+  return bitmap;
+}
+
 function gridIds(grid) {
   const ids = [];
   for (let j = 0; j < grid.rows; j++) for (let i = 0; i < grid.cols; i++) ids.push(tileId(i, j));
@@ -19,13 +26,14 @@ function gridIds(grid) {
 function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, deferred = false, parallel, removePerFrame, throwIn = {}, failFetch = [] } = {}) {
   const clock = { t: 0 };
   const log = { fetched: [], built: [], added: [], removed: [], disposed: [], maxInFlight: 0 };
+  const grounds = new Map();   // #2445: each fetched tile's fake ground bitmap, by id
   const pending = new Map();
   let inFlight = 0;
   const fetchTile = (id) => {
     log.fetched.push(id);
     inFlight++;
     log.maxInFlight = Math.max(log.maxInFlight, inFlight);
-    const files = { json: { id }, zth: new ArrayBuffer(8) };
+    const files = { json: { id }, zth: new ArrayBuffer(8), ground: makeBitmap(id, grounds) };
     const done = (value) => { inFlight--; return value; };
     if (failFetch.includes(id)) {
       inFlight--;
@@ -48,9 +56,9 @@ function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, de
     *addTileSteps(id, files) {
       yield;
       if (throwIn.addTile === id) throw new Error(`addTile ${id} broke`);
-      log.added.push(id);
-      tiles.set(id, { id, files });
-    },
+    log.added.push(id);
+    tiles.set(id, { id, files, ground: files.ground ?? null });   // #2445: the record takes the bitmap (detailJob clears the files)
+  },
     removeTile(id) { log.removed.push(id); tiles.delete(id); },
     tile: (id) => tiles.get(id) ?? null,
     loadedIds: () => [...tiles.keys()]
@@ -78,7 +86,7 @@ function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, de
   });
   const inScene = (kind, id) => [...scene].some((group) => group.kind === kind && group.id === id);
   const resolveFetch = (id) => { pending.get(id)(); pending.delete(id); };
-  return { clock, log, streamer, world, fade, scene, inScene, coarseMeshes, farCity, pending, resolveFetch };
+  return { clock, log, streamer, world, fade, scene, inScene, coarseMeshes, farCity, pending, resolveFetch, grounds };
 }
 
 // Ticks to completion: build everything fetched, then let every fade run out.
@@ -485,6 +493,50 @@ test('fetchTimesOut_tileFailed_streamerIdle', async () => {
     assert.equal(s.streamer.stats().queued, 0);
     assert.equal(warnings.length, 1, 'the timeout is logged');
     assert.equal(idle, true, 'a timed-out fetch does not keep the streamer busy');
+  } finally {
+    console.warn = warn;
+  }
+});
+
+// #2445: the tile's ground colour map bitmap is closed on the two early exits -- a tile that left the plan while its
+// fetch ran (its files are dropped with the layer) and a build that throws (the tile record took the bitmap before the
+// build, detailJob clears the files). A built tile keeps its bitmap until its group is disposed (Task 4).
+test('staleFetch_closesTheGroundBitmap', async () => {
+  const s = setup({ grid: LINE(3), deferred: true, distances: { load: 600, unload: 900, buildingsLoad: 600, buildingsUnload: 900 } });
+  s.streamer.update({ x: 250, z: 250 });
+  s.streamer.update({ x: 1e6, z: 250 });   // both tiles leave the plan while their fetches run
+  s.resolveFetch('0_0');
+  s.resolveFetch('1_0');
+  await flush();
+  assert.equal(s.grounds.get('0_0').closed, 1, 'the dropped files close their bitmap');
+  assert.equal(s.grounds.get('1_0').closed, 1);
+  assert.deepEqual(s.log.added, [], 'nothing was added');
+});
+
+test('buildThrows_closesTheGroundBitmap_once', async () => {
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const s = setup({ grid: LINE(4), throwIn: { detail: '1_0' } });
+    s.streamer.update({ x: 250, z: 250 });
+    await settle(s);
+    assert.equal(s.grounds.get('1_0').closed, 1, 'the failed build closes its bitmap exactly once');
+    assert.equal(s.grounds.get('0_0').closed, 0, 'a built tile keeps its bitmap for the dispose path');
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('addTileThrows_closesTheGroundBitmap', async () => {
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const s = setup({ grid: LINE(4), throwIn: { addTile: '2_0' } });
+    s.streamer.update({ x: 250, z: 250 });
+    await settle(s);
+    assert.equal(s.grounds.get('2_0').closed, 1, 'the files the half-added tile still held are closed');
   } finally {
     console.warn = warn;
   }

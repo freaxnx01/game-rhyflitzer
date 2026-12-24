@@ -92,8 +92,9 @@ async function loadOptionalJson(url) {
   }
 }
 
-/** #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse. */
-const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
+/** #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
+ * #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too. */
+const fetchTile = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null });
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');

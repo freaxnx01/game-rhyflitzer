@@ -65,6 +65,54 @@ test('fetchOk_nonOkStatus_throws', async () => {
   await assert.rejects(fetchOk('x', undefined, async () => ({ ok: false, status: 404 })), /x: 404/);
 });
 
+// #2445: the tile's ground colour map (the bake's .gc.webp) loads with the tile when its index entry says gnd -- decoded
+// off the main thread, with its own catch, so a failed map never fails the tile.
+test('fetchTile_withoutGnd_groundIsNullAndNoMapIsRequested', async () => {
+  const requests = [];
+  const files = await fetchTile('./data/', '1_2', {
+    fetchImpl: (url) => { requests.push(url); return okFetch(url); },
+    entry: { bytes: 113447 }
+  });
+  assert.equal(files.ground, null);
+  assert.ok(requests.every((url) => !url.endsWith('.gc.webp')), 'no ground map was requested');
+});
+
+test('fetchTile_withGnd_returnsTheDecodedBitmap', async () => {
+  const bitmap = { closed: 0, close() { this.closed++; } };
+  const decodes = [];
+  const files = await fetchTile('./data/', '1_2', {
+    fetchImpl: (url) => url.endsWith('tiles/1_2.gc.webp')
+      ? Promise.resolve({ ok: true, status: 200, blob: async () => ({ blob: true }) })
+      : okFetch(url),
+    entry: { gnd: 1 },
+    decodeImage: async (blob, options) => { decodes.push({ blob, options }); return bitmap; }
+  });
+  assert.equal(files.ground, bitmap);
+  assert.deepEqual(files.json, { url: './data/tiles/1_2.json' });
+  assert.equal(files.zth.byteLength, 4);
+  assert.deepEqual(decodes, [{ blob: { blob: true }, options: { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } }]);
+});
+
+test('fetchTile_failedMapRequest_warnsAndTheTileStillLoads', async () => {
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const files = await fetchTile('./data/', '1_2', {
+      fetchImpl: (url) => (url.endsWith('.gc.webp') ? Promise.resolve({ ok: false, status: 404 }) : okFetch(url)),
+      entry: { gnd: 1 },
+      decodeImage: async () => { throw new Error('decode broke'); }
+    });
+    assert.equal(files.ground, null, 'the failed map gives ground: null');
+    assert.deepEqual(files.json, { url: './data/tiles/1_2.json' }, 'the tile still loads');
+    assert.equal(files.zth.byteLength, 4);
+    assert.equal(warnings.length, 1, 'the failure is logged once');
+    assert.match(String(warnings[0]), /1_2/);
+  } finally {
+    console.warn = warn;
+  }
+});
+
 test('timeout_isTwentySeconds', () => {
   assert.equal(TILE_FETCH_TIMEOUT_MS, 20000);
 });
