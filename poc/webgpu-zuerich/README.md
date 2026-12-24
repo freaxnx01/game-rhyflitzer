@@ -474,6 +474,22 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Auto im Gelände | the drawn ground over the car | 1 m |
   | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as it is drawn -- the roll to the ground's cross slope of the driving car included -- and at its drawn height (ride height 0.06 m, #1547, #1864) | 0.25 m |
   | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
+  | Einschnitt endet mit Stufe | a cutting's FREE end (#2404): the steepest rise of its baked bench top over the ground at the wall foot, per m, over the first 12 m in from the end | 1 m per m |
+  | Stützmauer fehlt | per drivable road side, every 2 m: the bank as the bake reads it (the ground 8 m past the carriageway edge over the road's own ground, less the slope that carries on), where no wall stands within 2 m and no tube owns the ground (#2621) | 3 m over a run of 12 m |
+  | Gelände über Fahrbahn | the drawn terrain (the tile's own cut surface, `surfaceHeightAt`) standing over the road ribbon inside the carriageway (lat -hw … hw, every 2 m); a point the surface does not cover -- a tube, a corridor -- is skipped (#2621) | 0.5 m |
+  | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621) | peak ≥ 6 m and the plateau < 4 m |
+  | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |
+  | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621) | 2 m per m |
+
+  **Planned kinds** — not checked yet. Each comes from a bug found by hand and goes into the table above once it is implemented:
+
+  | Kind (panel) | Measured | Threshold | Found in |
+  |---|---|---|---|
+  | Stützmauer fehlt | drawn ground at the kerb line over the road ribbon, no cutting wall within 2 m, three or more samples in a row | 3 m over 6 m | #2621 (Weinbergstrasse over the Hirschengrabentunnel) |
+  | Gelände über Fahrbahn | drawn (cut and re-seated) terrain over the ribbon inside the carriageway | 0.5 m | #2621 |
+  | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long | peak 6 m | #2621 (Seilergraben) |
+  | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
+  | Mauerende springt | rise per metre at a cutting's dead end (the end the existing step check skips) | 2 m per m | #2621 |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
@@ -572,7 +588,7 @@ the Limmat, and without the pin every height and the landmark models (built on b
 `data/tunnels.json` over a frame that has data already: `tunnels_tlm.py --keep-ids data/tunnels.json`, so the old tunnels keep
 their ids (tests and portals pin them) and new ones follow. The tunnel jump list drops a mouth whose pose lies outside the frame
 (Weinbergtunnel's north mouth) or in no Kreis (Aeschertunnel and the Uetlibergtunnel west mouth, in Schlieren and Urdorf).
-Measured over the new frame: 688 cuttings with 28.6 km of wall, 76 portals, 91 tunnels.
+Measured over the new frame: 667 cuttings with 29.0 km of wall (#2621: ways that meet end to end join into one wall), 76 portals, 91 tunnels.
 
 **Build commands** (tiler `tools/tile-world.mjs`; the sidecars on `agent-jobs`, every step under a memory cap; the cut box for the sidecars is osm.py's own, the frame plus 1 km: `8.430847,47.327428,8.611301,47.41454`):
 
@@ -688,7 +704,7 @@ out — and stays exactly as it looks today — when the roof triangles cover un
 more than 40 vertices, or when a pitched roof came out without a single eaves edge.
 
 The run is a session step on `agent-jobs`, not part of the world build: it downloads the newest tiled CityGML item of
-each of the nine map sheets over the frame (about 2 GB, cached by SHA-256, so a re-run downloads nothing) and scans
+each of the sixteen map sheets over the frame since #1775 (about 2 GB, cached by SHA-256, so a re-run downloads nothing) and scans
 each in well under a minute.
 
 ```bash

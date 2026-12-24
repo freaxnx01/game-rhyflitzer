@@ -32,11 +32,12 @@ test('terrain bake drift: the committed bakes match the live build and current i
   const bCut = byKey(light.cut), bFit = byKey(light.fit);
   assert.ok(sameKeySet(liveCut, bCut), STALE);
   assert.ok(sameKeySet(HT.fitCells, bFit), STALE);
+  const conflict = new Set(light.header.conflict);   // #2620: a conflict cell's base is not baked, applyBaked recomputes it from the mesh
   for (const [key, live] of liveCut) {
     const baked = bCut.get(key);
     assert.ok(within(live.p, baked.p), `${STALE} (cut ${key})`);
-    assert.equal(!!live.base, !!baked.base, `${STALE} (cut base presence ${key})`);
-    if (live.base) assert.ok(within(live.base, baked.base), `${STALE} (cut base ${key})`);
+    if (!conflict.has(key)) assert.equal(!!live.base, !!baked.base, `${STALE} (cut base presence ${key})`);
+    if (live.base && !conflict.has(key)) assert.ok(within(live.base, baked.base), `${STALE} (cut base ${key})`);
     assert.equal(!!live.flips, !!baked.flips, `${STALE} (flips presence ${key})`);
     if (live.flips) assert.deepEqual(Array.from(baked.flips), Array.from(live.flips), `${STALE} (flips ${key})`);
   }

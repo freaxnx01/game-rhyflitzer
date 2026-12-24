@@ -16,7 +16,8 @@ import {
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
   carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp,
-  checkHouseInTube, checkCuttingEnd, checkTerrainOverRail
+  checkHouseInTube, checkCuttingEnd, checkTerrainOverRail, checkWallFree, checkWallGap, checkWallEndJump, endRise,
+  checkWallMissing
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { buildCuttings, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
@@ -1144,11 +1145,12 @@ test('checkCuttingEnd_plainFreeEnd_flagsTheStep', () => {
 });
 
 test('checkCuttingEnd_fadedFreeEnd_isNull', () => {
-  // the same end faded over the cutting's 32 m (D = 12): no step over 1:1 -- null. Red until the run-in applies to
-  // every free end (Task 2): until then the end bakes plain and the check flags it.
-  const cutting = cutTrench();
-  assert.equal(checkCuttingEnd(cutting, 0, stepTrench(44, 74)), null, 'a faded free end does not step');
-  assert.equal(checkCuttingEnd(cutting, 1, stepTrench(44, 74)), null, 'nor the other one');
+  // a free end faded over CUTTING.runIn (a 70 m run): no step over 1:1 -- null. (#2621 Task 6 shortens the fade of
+  // a short two-free-ended cutting to a quarter of its length, so one this short steps within #2404's measure by
+  // design; this case holds to the rule a full-length fade must keep: no step.)
+  const cutting = cuttingsOver(stepTrench(34, 104)).find((c) => c.side === 1);
+  assert.equal(checkCuttingEnd(cutting, 0, stepTrench(34, 104)), null, 'a faded free end does not step');
+  assert.equal(checkCuttingEnd(cutting, 1, stepTrench(34, 104)), null, 'nor the other one');
 });
 
 test('checkCuttingEnd_deadEnd_isNull', () => {
@@ -1166,11 +1168,23 @@ test('checkCuttingEnd_handMadeCuttingWithoutFreeFlags_fallsBackToTheGroundTest',
   assert.equal(checkCuttingEnd(standing, 0, () => 3), null, 'the end top standing over the ground is no free end');
 });
 
-test('kindLabels_cuttingEnd_isTheLastKind', () => {
+test('kindLabels_cuttingEnd_isFollowedByTheWallKinds', () => {
   assert.equal(KIND_LABELS.cuttingEnd, 'Einschnitt endet mit Stufe');
+  // #2621: the five wall kinds follow cuttingEnd, wallEndJump last
   const kinds = Object.keys(KIND_LABELS);
-  assert.equal(kinds[kinds.length - 1], 'cuttingEnd');
+  assert.deepEqual(kinds.slice(kinds.indexOf('cuttingEnd')),
+    ['cuttingEnd', 'wallMissing', 'terrainOverRoad', 'wallFree', 'wallGap', 'wallEndJump']);
   assert.deepEqual(kinds.slice(kinds.indexOf('tunnelRoad'), kinds.indexOf('tunnelRoad') + 2), ['tunnelRoad', 'lamp']);
+  assert.equal(THRESHOLDS.wallMissing, 3);
+  assert.equal(THRESHOLDS.terrainOverRoad, 0.5);
+  assert.equal(THRESHOLDS.wallFree, 6);
+  assert.equal(THRESHOLDS.wallGap, 1.5);
+  assert.equal(THRESHOLDS.wallEndJump, 2);
+  assert.equal(KIND_LABELS.wallMissing, 'Stützmauer fehlt');
+  assert.equal(KIND_LABELS.terrainOverRoad, 'Gelände über Fahrbahn');
+  assert.equal(KIND_LABELS.wallFree, 'Mauer steht frei');
+  assert.equal(KIND_LABELS.wallGap, 'Mauer hat Lücke');
+  assert.equal(KIND_LABELS.wallEndJump, 'Mauerende springt');
 });
 
 test('scanEntriesSteps_cuttingsStage_yieldsTwoEntriesPerCutting', () => {
@@ -1190,7 +1204,168 @@ test('scanEntriesSteps_cuttingsStage_yieldsTwoEntriesPerCutting', () => {
   assert.equal(ends.length, 2, `the two ends of the cutting, at ${JSON.stringify(ends.map((e) => [e.x, e.z]))}`);
   for (const end of ends) assert.equal(end.check().length, 1, 'each end entry carries one check');
   assert.ok(ends.every((e) => e.check().every((f) => !f || f.kind === 'cuttingEnd')), 'the check is checkCuttingEnd');
+  // #2621: a spike entry per cutting at its peak; no dead end here (both ends free), so no jump fires, and the two
+  // ends are 30 m apart, so no pair fires either
+  const cutting = cuttings.find((c) => c.side === 1);
+  const peak = cutting.pts.reduce((best, pt) => (pt[3] - pt[2] > best[3] - best[2] ? pt : best));
+  assert.equal(entries.filter((e) => Math.hypot(e.x - peak[0], e.z - peak[1]) < 0.2).length, 1,
+    'one wallFree entry for the one cutting');
+  assert.equal(entries.filter((e) => e.check().some((f) => f && f.kind === 'wallEndJump')).length, 0, 'no jump fires');
+  assert.equal(entries.filter((e) => e.check().some((f) => f && f.kind === 'wallGap')).length, 0, 'no pair fires');
   // a view without cuttings (viewFromSlice of a slice without them) yields no cuttings entries
   const none = scanEntriesForTile(tile, handMadeView([]), []);
   assert.ok(none.every((e) => Math.abs(e.z) > 1e-6 || (Math.abs(e.x - 44) > 1e-6 && Math.abs(e.x - 74) > 1e-6)));
+});
+
+test('scanEntriesSteps_cuttingsStage_yieldsAWallEntryPerKindOfArtefact', () => {
+  // the fixture's three cuttings: a spike entry per cutting (at its peak), a cuttingEnd entry per end, a jump entry
+  // per DEAD end (the stub is dead at both ends, the wall north of the way change at its south end), and one pair
+  // entry for the notch between the two near ends, homed between their wall feet
+  const view = { ...handMadeView([]), cuttings: createCuttingIndex(BEFORE.cuttings) };
+  const tile = { box: { x0: 100, x1: 160, z0: -720, z1: -540 }, data: { buildings: [], roads: [], rail: { tracks: [] } } };
+  const entries = scanEntriesForTile(tile, view, []);
+  assert.equal(entries.length, 13, JSON.stringify(entries.map((e) => [e.x, e.z])));
+  const near = (x, z) => entries.filter((e) => Math.hypot(e.x - x, e.z - z) < 0.2);
+  for (const cutting of BEFORE.cuttings) {
+    const peak = cutting.pts.reduce((best, pt) => (pt[3] - pt[2] > best[3] - best[2] ? pt : best));
+    assert.equal(near(peak[0], peak[1]).length, 1, `the spike entry for ${cutting.id} at (${peak[0]}, ${peak[1]})`);
+    for (const end of [0, 1]) {
+      const [x, z] = end === 0 ? cutting.pts[0] : cutting.pts[cutting.pts.length - 1];
+      assert.equal(near(x, z).length, cutting.free[end] === false ? 2 : 1,
+        `${cutting.id}/${end}: the end and ${cutting.free[end] === false ? 'its jump' : 'no jump'} at (${x}, ${z})`);
+    }
+  }
+  // the notch: one pair entry between the stub's north foot and the next cutting's south foot, and it fires
+  const gaps = entries.filter((e) => e.check().some((f) => f && f.kind === 'wallGap'));
+  assert.equal(gaps.length, 1, JSON.stringify(gaps.map((e) => [e.x, e.z])));
+  assert.ok(Math.hypot(gaps[0].x - 128.1, gaps[0].z + 607) < 2, `the pair entry at (${gaps[0].x}, ${gaps[0].z})`);
+  const fired = gaps[0].check().find((f) => f && f.kind === 'wallGap');
+  assert.ok(fired.value > 0.2 && fired.value < 1.5, `the notch fires: ${fired.value}`);
+  // and a smaller tile keeps only what it homes: no spike entry for a cutting whose middle lies elsewhere
+  const south = scanEntriesForTile({ ...tile, box: { x0: 100, x1: 160, z0: -640, z1: -540 } }, view, []);
+  for (const cutting of BEFORE.cuttings) {
+    const peak = cutting.pts.reduce((best, pt) => (pt[3] - pt[2] > best[3] - best[2] ? pt : best));
+    const mid = cutting.pts[Math.floor((cutting.pts.length - 1) / 2)];
+    const inSouth = mid[0] >= 100 && mid[0] < 160 && mid[1] >= -640 && mid[1] < -540;
+    assert.equal(south.some((e) => Math.hypot(e.x - peak[0], e.z - peak[1]) < 0.5), inSouth,
+      `${cutting.id}'s spike entry ${inSouth ? 'stays' : 'goes'} with its middle`);
+  }
+});
+
+// ---- #2621: the Weinbergstrasse wall ----
+// The bake as the issue found it: the three cuttings around the Weinbergstrasse corner at Central, kept as a fixture by
+// tests/poc-zuerich-weinberg-cutting.test.mjs. The new patrol kinds fire on them (the real case); on the re-bake they
+// stay quiet (the clean case is the same file's pin of the new data). The ground is the fixture terrain, as the page
+// reads it (view.heightAt).
+const BEFORE = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/weinberg-cuttings-before.json', import.meta.url), 'utf8'));
+const before = (id) => BEFORE.cuttings.find((cutting) => cutting.id === id);
+
+test('checkWallFree_seilergrabenTriangle_flagsTheSpike', () => {
+  // Seilergraben (576802235:1:0): 22 m of real bank, both ends free, so the fade of #2404 drew it as a free-standing
+  // triangle -- 9.8 m at the peak, 2 m of plateau around it (#2621 cause C)
+  const finding = checkWallFree(before('576802235:1:0'));
+  assert.ok(finding, 'the triangle stands free');
+  assert.equal(finding.kind, 'wallFree');
+  assert.ok(finding.value >= 9 && finding.value <= 10, `peak ${finding.value}`);
+  assert.match(finding.id, /^wallFree:[\d.-]+,[\d.-]+$/);
+  assert.match(finding.text, /steht frei/);
+  assert.equal(finding.id, `wallFree:${finding.x.toFixed(1)},${finding.z.toFixed(1)}`);
+});
+
+test('checkWallFree_longPlateau_isNull', () => {
+  // Weinbergstrasse north of the way change (560707572:1:0): 12 m at the peak over 100 m of wall -- a wall, not a spike
+  assert.equal(checkWallFree(before('560707572:1:0')), null);
+  // and the #2404 trench cutting: 30 m of bank between two free ends, faded in over 12 m each
+  assert.equal(checkWallFree(cutTrench()), null);
+});
+
+test('checkWallGap_weinbergWayChange_flagsTheNotch', () => {
+  // 4687956:1:0 ends and 560707572:1:0 starts 0.36 m apart at the OSM way change (z -607): both ends fall to the
+  // ground there, so the 9.6 m wall opens a V hole (#2621 cause B2)
+  const finding = checkWallGap(before('4687956:1:0'), 1, before('560707572:1:0'), 0);
+  assert.ok(finding, 'the notch between the two ways');
+  assert.equal(finding.kind, 'wallGap');
+  assert.ok(finding.value > 0.2 && finding.value < THRESHOLDS.wallGap, `gap ${finding.value}`);
+  assert.match(finding.id, /^wallGap:/);
+  assert.match(finding.text, /Lücke/);
+  // the other pairing of the same ends is the same notch
+  assert.ok(checkWallGap(before('560707572:1:0'), 0, before('4687956:1:0'), 1));
+});
+
+test('checkWallGap_apartOrOne_isNull', () => {
+  // one continuous cutting has its two ends 100 m apart; the Weinberg stub and the Seilergraben triangle 20 m
+  assert.equal(checkWallGap(before('560707572:1:0'), 0, before('560707572:1:0'), 1), null);
+  assert.equal(checkWallGap(before('4687956:1:0'), 0, before('576802235:1:0'), 1), null);
+  // and the ends of a faded cutting carry no wall to speak of one sample in (#2404's fade, on the fixture terrain)
+  const cutting = cutTrench();
+  assert.equal(checkWallGap(cutting, 0, { ...cutting, id: 'other', pts: cutting.pts.map(([x, z, f, t]) => [x + 100, z, f, t]) }, 1), null);
+});
+
+test('checkWallEndJump_deadStub_flagsTheJump', () => {
+  // the stub 4687956:1:0 starts dead at (122.95, -594.84) where the Hirschengraben tube dropped its samples: the top
+  // jumps from the ground to 8.46 m within one 2 m step (#2621 cause A+B) -- 4.2 m per m, over the 2 m/m threshold
+  assert.equal(THRESHOLDS.wallEndJump, 2);
+  const finding = checkWallEndJump(before('4687956:1:0'), 0, ground);
+  assert.ok(finding, 'the dead start jumps out of the ground');
+  assert.equal(finding.kind, 'wallEndJump');
+  assert.ok(finding.value > 2, `slope ${finding.value} m per m`);
+  assert.match(finding.id, /^wallEndJump:12[23]\.[0-9],-59[45]\.[0-9]$/, 'the id sits at the dead start near (123, -594.8)');
+  assert.match(finding.text, /springt/);
+  // the same measure endRise takes, on the free end the stub's road runs on: the north end of the merged wall
+  assert.equal(checkWallEndJump(before('560707572:1:0'), 1, ground), null, 'a free end is no dead end');
+});
+
+test('checkWallEndJump_sharedMeasure_endRise_isWhatCuttingEndMeasures', () => {
+  // endRise is the loop checkCuttingEnd owns (#2404): the steepest rise of the top over the ground at the wall foot,
+  // per metre, over the first 12 m in from the end. A free end that fades gives a slope under 1 m per m.
+  const cutting = cuttingsOver(stepTrench(34, 104)).find((c) => c.side === 1);
+  const worst = endRise(cutting, 0, ground);
+  assert.ok(worst, 'the faded end measures a rise');
+  assert.ok(worst.slope < THRESHOLDS.cuttingEnd, `slope ${worst.slope} m per m`);
+  assert.equal(checkCuttingEnd(cutting, 0, ground), null, 'and checkCuttingEnd stays quiet on it');
+  const plain = cutTrench({ runInSkip: ['91:1:0'] });
+  assert.ok(endRise(plain, 0, ground).slope > THRESHOLDS.cuttingEnd, 'the plain end steps');
+  assert.ok(checkCuttingEnd(plain, 0, ground), 'as before the extraction');
+});
+
+// ---- #2621 Task 3: the missing wall ----
+// A drivable road that lies well below the ground beside it runs between retaining walls (#1989); where the
+// generator dropped the samples (a tube it believed owned the ground, a house, a run short of minLength) the bank
+// stands with nothing drawn on it. The kerb point (hw + kerb) sampled every RIBBON_STEP m along the centre line,
+// against the road's own ground there, where no wall stands within 2 m and no tube owns the ground: a bank of
+// THRESHOLDS.wallMissing over a run of CUTTING.minLength m is a missing Stützmauer.
+const WALL_ROAD = { id: 92, cls: 'residential', w: 8, pts: [[0, 0], [120, 0]] };
+const wallGround = (from, to) => (x, z) => (z <= 6 || x < from || x > to ? 0 : 7);
+const wallOver = (from, to, lists = {}) =>
+  buildCuttings({ roads: [WALL_ROAD], buildings: [], heightAt: wallGround(from, to), ...lists });
+
+test('checkWallMissing_bankWithoutAWall_flagsTheStützmauer', () => {
+  // a 60 m bank whose wall samples a house footprint drops (houseGap, #1989): the bank stands with nothing drawn
+  const house = { ring: [[30, 5.5], [46, 5.5], [46, 20], [30, 20]] };
+  const cuttings = wallOver(30, 90, { buildings: [house] });
+  assert.ok(cuttings.length >= 1, 'the wall runs on past the house');
+  const index = createCuttingIndex(cuttings);
+  const finding = checkWallMissing(WALL_ROAD, { ground: wallGround(30, 90), cuttings: index });
+  assert.ok(finding, 'the bank beside the house stands with no wall');
+  assert.equal(finding.kind, 'wallMissing');
+  assert.ok(finding.value >= 6.9, `bank ${finding.value}`);
+  assert.match(finding.id, /^wallMissing:/);
+  assert.match(finding.text, /Stützmauer fehlt/);
+});
+
+test('checkWallMissing_walledBank_isNull', () => {
+  // the same bank with its wall drawn: the kerb samples all find a ring within 2 m
+  const cuttings = wallOver(30, 90);
+  assert.equal(checkWallMissing(WALL_ROAD, { ground: wallGround(30, 90), cuttings: createCuttingIndex(cuttings) }), null);
+});
+
+test('checkWallMissing_shortBank_isNull', () => {
+  // an 8 m bank: the generator drops such a run on purpose (minLength, #1989), so it is no missing wall
+  assert.deepEqual(wallOver(30, 38), []);
+  assert.equal(checkWallMissing(WALL_ROAD, { ground: wallGround(30, 38), cuttings: createCuttingIndex([]) }), null);
+});
+
+test('thresholds_wallMissing_namesTheIssue', () => {
+  assert.equal(THRESHOLDS.wallMissing, 3);
+  assert.equal(THRESHOLDS.terrainOverRoad, 0.5);
 });

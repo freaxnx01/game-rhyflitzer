@@ -1,0 +1,23 @@
+{
+  "videos": [
+    { "id": "1-dorf", "title": "Das ist unser Dorf", "source": "path", "grab": "canvas", "path": "paths/dorf.json" },
+    { "id": "2-dreiecke", "title": "Alles ist aus Dreiecken", "source": "path", "grab": "canvas", "path": "paths/dreiecke.json",
+      "events": [
+        { "t": 8, "do": "wire", "on": true }, { "t": 17, "do": "wire", "on": false },
+        { "t": 23, "do": "wire", "on": true }, { "t": 32, "do": "wire", "on": false }
+      ] },
+    { "id": "3-karte-welt", "title": "Von der Karte zur Welt", "source": "path", "grab": "page", "path": "paths/karte-welt.json", "map": true,
+      "events": [{ "t": 9, "do": "fadeMap", "secs": 4 }] },
+    { "id": "4-infotafel", "title": "Ein Wunsch wird wahr: die Infotafel", "source": "path", "grab": "page", "path": "paths/infotafel.json",
+      "events": [
+        { "t": 4, "do": "openComputer" }, { "t": 5.5, "do": "click", "sel": "#icicon" },
+        { "t": 7, "do": "type", "sel": "#icline0", "text": "Klasse 4 war hier", "secs": 4 },
+        { "t": 13, "do": "click", "sel": "#ic-send" }, { "t": 16, "do": "click", "sel": "#ic-close" },
+        { "t": 18, "do": "click", "sel": "#ic-send" }, { "t": 23.5, "do": "click", "sel": "#ic-send" }
+      ] },
+    { "id": "5-fahren", "title": "Selbst fahren auf dem Tablet", "source": "touch", "grab": "page",
+      "route": [[1558.3, -261], [1589.2, -300], [1602, -314.7], [1617.5, -322.5], [1627.9, -323.4], [1642.6, -321.5], [1689.5, -305.5], [1723, -295.8], [1731.6, -338.8], [1738.6, -396.8]] },
+    { "id": "6-menue", "title": "So startet das Spiel", "source": "menu", "grab": "page", "seconds": 28,
+      "events": [{ "t": 21, "do": "click", "sel": "#cruisebtn" }] }
+  ]
+}

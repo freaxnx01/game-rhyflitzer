@@ -290,3 +290,17 @@ def test_season_choice_applies_after_the_reload(server):
     assert after == {"snow": False, "search": "?advent=0"}, after            # the old link's season and snow are gone
     assert kept["value"] == "green" and kept["reload"] is False, kept
     assert errors == []
+
+
+def test_dropdown_entries_are_readable(server):
+    """The open list of a settings dropdown is dark (color-scheme: dark): its entries need light text, not the button's ink."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.click("#settingsbtn")
+        colors = page.evaluate("""() => [...document.querySelectorAll('#settings select.btn option')].map(o => {
+          const s = getComputedStyle(o); return { id: o.parentElement.id, color: s.color, bg: s.backgroundColor } })""")
+        b.close()
+    assert colors, "no dropdown entries found"
+    for c in colors:
+        assert c["color"] == "rgb(245, 239, 224)" and c["bg"] == "rgb(20, 23, 29)", c   # --cream on --ink
+    assert errors == []

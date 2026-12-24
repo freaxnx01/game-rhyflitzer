@@ -1,0 +1,10 @@
+{
+  "format": "rhyflitzer-campath", "version": 1, "region": "hochrhein", "speed": 8, "ease": 1.5,
+  "points": [
+    {"x": 1690, "y": 220, "z": -360, "yaw": -90, "pitch": -80},
+    {"x": 1690, "y": 220, "z": -360, "yaw": -90, "pitch": -80, "dt": 12},
+    {"x": 1690, "y": 220, "z": -360, "yaw": -90, "pitch": -80, "dt": 3},
+    {"x": 1690, "y": 160, "z": -290, "yaw": -90, "pitch": -55, "dt": 7},
+    {"x": 1690, "y": 80, "z": -235, "yaw": -90, "pitch": -27, "dt": 8}
+  ]
+}

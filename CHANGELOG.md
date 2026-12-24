@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-24 14:44` Im Debug-Fenster gibt es neu einen **Schulmodus**: **Drahtgitter** und **Schwarzweiss** zum Anklicken, **Texturen** aus (dann zeigt die Welt nur noch ihre Farben), die **Koordinaten** des Autos ganz gross über dem Bild, und zwei Regler, mit denen die **Sonne** um das Auto wandert — Schatten inklusive. <kbd>Zurücksetzen</kbd> stellt die Sonne wieder hin, wo sie immer stand.
+  - en: The debug panel has a new **School mode**: **wireframe** and **black and white** at the click of a button, **textures** off (the world then shows only its colours), the car's **coordinates** in big letters over the picture, and two sliders that walk the **sun** around the car — shadows and all. <kbd>Reset</kbd> puts the sun back where it always stood.
 - `2026-12-24 11:08` Beim **Schulhaus Sisseln** ist der **Pausenplatz** jetzt **asphaltiert**, die **Turnhalle** hat auf der Ostseite vier ganz grosse Fenster, und der **Kindergarten** hat seinen Eingang auf der Strassenseite. Jeder Eingang der Schulhäuser liegt unter einem Vordach.
   - en: At the **Sisseln school** the **school yard** is now **asphalted**, the **gym** has four very large windows on its east side, and the **kindergarten** has its entrance on the street side. Every school entrance sits under a canopy.
 - `2026-12-24 09:56` Mit <kbd>←</kbd>/<kbd>→</kbd> (am Handy: **Wischen** nach links/rechts auf dem freien Bild) springst Du im **Intro** eine Szene zurück oder vor; die Rundfahrt läuft danach von dort ganz normal weiter, und an beiden Enden wird gewickelt.
@@ -128,6 +130,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-24 19:10` Beim **Gemeindehaus Sisseln** schwebt die Zufahrtsstrasse der Schule nicht mehr über dem **Hang** hinunter zur **Kirchgasse**.
+  - en: At the **Sisseln municipal hall** the school's access road no longer **floats** over the **slope** down to the **Kirchgasse**.
+- `2026-12-24 17:55` In den **Einstellungen** sind die Einträge der **Auswahllisten** (Jahreszeit, Grafik, Sender, Strecke) wieder lesbar: helle Schrift auf dunklem Grund statt dunkel auf dunkel.
+  - en: The entries of the **dropdowns** in **Settings** (season, graphics, station, course) are readable again: light text on dark instead of dark on dark.
+- `2026-12-24 13:59` Die **Eingänge** der Schulhäuser Sisseln sitzen jetzt dort, wo sie wirklich sind: beim **alten Schulhaus** unter dem Vordach in der Mitte der Ostwand, beim **neuen Schulhaus** im Winkel des Pausenplatzes unter dem überdachten Gang.
+  - en: The **entrances** of the Sisseln school buildings now sit where they really are: at the **old school** under the porch roof in the middle of the east wall, at the **new school** in the corner of the school yard under the covered walkway.
 - `2026-12-24 09:20` Die **Flugzellen** oben in der Mitte (Kurs und Wind) sitzen jetzt **unter** der Tastenleiste und dem **Checkpoint-Pfeil**, statt darüber; auf dem Handy bleibt alles wie bisher.
   - en: The **flight cells** at the top centre (heading and wind) now sit **below** the key bar and the **checkpoint arrow** instead of on top of them; on the phone nothing changes.
 - `2026-12-24 00:10` Flugzeuge können jetzt **unter Brücken** durchfliegen, statt am Brückenboden zu **zerschellen**; von oben auf der Brücke landen geht weiterhin.

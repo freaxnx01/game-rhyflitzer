@@ -120,7 +120,7 @@ landmarks:
       panes: 4
       frame: "#d9d9d6"
       walls:
-        e: {bay: 3.3, peaks: {size: [1.0, 1.2]}, door: {u: 0.1, w: 2.2, h: 2.5}}   # peaks: a window in each dormer gable
+        e: {bay: 3.3, peaks: {size: [1.0, 1.2]}, door: {u: 0.64, w: 2.2, h: 2.5}}   # peaks: a window in each dormer gable; the entrance sits under the porch roof of the model, near its north end (u 0.64, as the player marked it)
         w: {bay: 3.3, peaks: {size: [1.0, 1.2]}}
         n: {bay: 3.5, floors: 2}
         s: {bay: 3.5, floors: 2}
@@ -147,9 +147,9 @@ landmarks:
       depth: 0.4
       walls:
         s: {bay: 3.4, rows: [[0.7, 1.9], [4.1, 1.9]]}
-        s0: {door: {u: 0.94, w: 2.6, h: 3.0, canopy: {d: 1.2}}}   # the glazed entrance at the east end of the long south wall; #2610: a flat canopy over it, the model has no overhang there
         n: {bay: 3.4, rows: [[0.7, 1.9], [4.1, 1.9]]}
         e: {bay: 4.5, size: [2.6, 2.6, 0.5], depth: 0.5, rows: [[0.5, 2.6], [3.7, 2.6]]}
+        e1: {door: {u: 0.32, w: 2.6, h: 3.0}}   # the glazed entrance in the inner corner of the school yard, under the covered walkway roof of the Schulhaus model (the model's own slab, no canopy)
         w: {bay: 6.0, rows: [[0.7, 1.9], [4.1, 1.9]]}
     select:
       point: [2641429.09, 1267161.53]
