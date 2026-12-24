@@ -21,26 +21,27 @@ import { eachPointNear } from './zuerich-rail-bed.js';
 export const ROAD_BED = Object.freeze({
   hold: 4,          // m beyond half the carriageway's width the strip runs (one grid step, so every triangle under the
                     // ribbon has all three corners on the strip); added to half the road's width per road
-  fadePer: 9,       // m of fade per m of offset between the seat and the ground: the pull on the ground past the strip
-                    // dies out over this multiple of how far the ground stands off the seat, so the drawn ground never
-                    // steps more than about a fifth of the offset per 4 m cell -- the 4 m triangles fold a bigger step
-                    // into a wall, and #1877's sweep read 1-2 m off such folds
+  fadePer: 18,      // m of fade per m of offset between the seat and the ground: the pull on the ground past the strip
+                    // dies out over this multiple of how far the ground stands off the seat. The fade's slope is its
+                    // inverse, so this also bounds the tilt it can give a street that crosses it: under a eighteenth
+                    // per m the patrol's crossfall stays quiet (#1877 review: at a ninth the ETH terrace ways read
+                    // banked by their neighbours' fades)
   fadeMin: 8,       // m: even a small offset fades over at least this (a hairpin's worth of smooth)
   fadeMax: 36,      // m: and a big one over at most this (a cliff is a cutting's job, not the bed's)
-  reach: 42,        // m from the centre line the ground is moved at most (the strip's hold plus the widest fade)
-  blend: 10,        // m of distance difference over which the two nearest roads' terraces blend where their claims meet:
+  reach: 45,        // m from the centre line the ground is moved at most (the strip's hold plus the widest fade)
+  blend: 30,        // m of distance difference over which the two nearest roads' terraces blend where their claims meet:
                     // two ways a hillside apart would otherwise step from one seat to the other at their tie line, and
                     // the 4 m triangles fold such a step into a wall right through the cells of both corridors
   smooth: 3,        // samples either side the seat is averaged over
   sample: 2,        // m between the centre line samples
-  hot: 0.12,       // m per m of crossfall between the carriageway edges from which a sample is treated -- under the
-                    // patrol's THRESHOLDS.crossfall (0.1), so what it would flag is levelled and what it would not is left
+  hot: 0.12,       // m per m of crossfall between the carriageway edges from which a sample is treated: the gap to
+                    // the patrol's THRESHOLDS.crossfall (0.1) below is the fade's tilt budget (1/fadePer under it)
   pad: 12,          // m along the road before and after such a sample the treatment runs on (the sweep of #1877 runs 12 m
                     // each way from a cell, bends included)
   maxMove: 3,       // m one point under the carriageway (within half its width of the centre line) may move by; more and
                     // the road is left alone and named (a retaining wall is a cutting's job, #1989). The overhang out to
                     // `hold` and the fade beyond are not bound: they are the terrace itself, and #1877's streets need them
-  least: 0.1,        // m: a point moved by less is left out: the drawn surface then stays within this of the terrace, well
+  least: 0.1        // m: a point moved by less is left out: the drawn surface then stays within this of the terrace, well
                     // under the patrol thresholds that read it (#1877 needs the file small more than exact)
 });
 
@@ -106,11 +107,11 @@ function terraceAt(seat, ground, distance, hold) {
  * The grid points of the `lattice` ({ x0, z0, step }) the road bed moves, as `[x, z, y]` sorted by z, then x. `roads` are the
  * tiles' roads, `heightAt` the ground as the page loads it (the portals' batter and the rail bed included). A grid point
  * within `hold` (half the road's width + ROAD_BED.hold) of the nearest road's centre line takes that road's seat; beyond it the
- * ground as it is is pulled to the seat by a fade that dies out over ROAD_BED.fade, within ROAD_BED.reach. The centre line keeps
- * its height, so the
+ * ground as it is is pulled to the seat by a fade that dies out over ROAD_BED.fadePer times its own offset, within
+ * ROAD_BED.reach, and where two roads' claims meet the two nearest blend. The centre line keeps its height, so the
  * ribbons and the car's ground do not jump. A point under the carriageway that would move by more than ROAD_BED.maxMove
- * skips its whole road, which `roadBedSkipped` then names. `cuttingRoads` (road ids, data/cuttings.json) keep their ground,
- * and so do points a
+ * skips its whole road, which `roadBedSkipped` then names. `cuttingRoads` (road ids, data/cuttings.json) keep
+ * their ground, and so do points a
  * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]) and anything
  * undrivable, a bridge or an area.
  */
@@ -131,6 +132,10 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
     else if (found.length < 2 || point.distance < found[1].distance) found.push(point);
     if (found.length > 2) found.sort((a, b) => a.distance - b.distance).length = 2;
   };
+  // `${i},${j}` -> { distance, id } of the road whose carriageway (half width + ROAD_BED.ribbon) holds the point: its
+  // own terrace stands alone there, whatever a neighbour's claims would blend into it -- a street that lies level keeps
+  // its level, a treated one keeps its seat (#1877 review: the blend tilted the corridors of two ways a hillside apart)
+  const owner = new Map();
   for (const road of roads) {
     if (road.bridge || road.area || !isDrivable(road) || cuttingRoads.has(road.id)
       || (road.pts?.length ?? 0) < 2) continue;
@@ -141,6 +146,11 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
     const mine = new Map();   // this road's nearest point per lattice point, and the most one under the carriageway moves
     let worst = 0;
     for (let k = 1; k < line.length; k++) {
+      eachPointNear({ pts: line, ys: seats }, k, half + ROAD_BED.ribbon, lattice, (i, j, distance) => {
+        const key = `${i},${j}`;
+        const found = owner.get(key);
+        if (!found || distance < found.distance) owner.set(key, { distance, id: road.id });
+      });
       if (!treated[k]) continue;
       eachPointNear({ pts: line, ys: seats }, k, ROAD_BED.reach, lattice, (i, j, distance, seat) => {
         const key = `${i},${j}`;
@@ -153,7 +163,7 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
         if (tubeOwnsGround(tunnels, x, z, seat)) return;
         const y = terraceAt(seat, ground, distance, hold);
         const move = Math.abs(y - ground);
-        mine.set(key, { distance, x, z, y, move });
+        mine.set(key, { distance, x, z, y, move, id: road.id });
         if (distance <= half) worst = Math.max(worst, move);
       });
     }
@@ -164,10 +174,22 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
     for (const [key, point] of mine) put(key, point);
   }
   const points = [];
-  for (const [near, far] of claim.values()) {
-    // the nearer road's terrace, blended into the second one's over ROAD_BED.blend of distance difference
-    const share = far ? Math.max(0, Math.min(1, 0.5 + (far.distance - near.distance) / (2 * ROAD_BED.blend))) : 1;
-    const y = far ? near.y * share + far.y * (1 - share) : near.y;
+  for (const [key, [near, far]] of claim.entries()) {
+    const owns = owner.get(key);
+    let y;
+    if (owns) {
+      // the carriageway's own road stands alone: its claim alone, or -- it lies level, so it claims nothing -- the
+      // ground as it is, whatever the neighbour's terrace wanted here
+      const own = near.id === owns.id ? near : far?.id === owns.id ? far : null;
+      if (!own) continue;
+      y = own.y;
+    } else if (far) {
+      // the nearer road's terrace, blended into the second one's over ROAD_BED.blend of distance difference
+      const share = Math.max(0, Math.min(1, 0.5 + (far.distance - near.distance) / (2 * ROAD_BED.blend)));
+      y = near.y * share + far.y * (1 - share);
+    } else {
+      y = near.y;
+    }
     const move = Math.abs(y - heightAt(near.x, near.z));
     if (move >= ROAD_BED.least) points.push([near.x, near.z, round2(y)]);
   }

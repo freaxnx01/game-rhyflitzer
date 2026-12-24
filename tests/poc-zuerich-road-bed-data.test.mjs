@@ -113,3 +113,44 @@ test('roadBedJson_isTheRebuildFromTheCommittedTiles', async () => {
   assert.equal(committed.format, FORMAT);
   assert.deepEqual(committed, bakeRoadBed(), 'data/road-bed.json is stale: run node poc/webgpu-zuerich/tools/road-bed.mjs');
 });
+
+test('roadCrossfall_withTheRoadBed_leavesTheStatedResidue', async () => {
+  const { checkRoadCrossfall } = await import('../poc/webgpu-zuerich/js/zuerich-patrol-checks.js');
+  const { isDrivable } = await import('../poc/webgpu-zuerich/js/zuerich-patrol-route.js');
+  const file = new URL('road-bed.json', DATA);
+  if (!existsSync(file)) assert.fail('data/road-bed.json is missing: run node poc/webgpu-zuerich/tools/road-bed.mjs');
+  const withBed = frameWith(railBed.points, JSON.parse(readFileSync(file, 'utf8')).points);
+  const without = frameWith(railBed.points, []);
+  // the stretch of each road through the cell's 24 m bucket and a little beyond; only a finding that lands in the
+  // bucket itself is this cell's
+  const near = (road, cell) => {
+    const gaps = road.pts.map(([x, z]) => Math.hypot(x - cell.x, z - cell.z));
+    const pts = road.pts.filter((_, k) => gaps[k] <= 30 || gaps[Math.max(0, k - 1)] <= 30
+      || gaps[Math.min(gaps.length - 1, k + 1)] <= 30);
+    return pts.length >= 2 ? { ...road, pts } : null;
+  };
+  const findings = [];
+  for (const cell of CELLS) {
+    const { i, j } = tileOf(cell.x, cell.z, frame.tile);
+    const roads = withBed.tile(tileId(i, j)).data.roads
+      .filter((road) => isDrivable(road) && !road.bridge && !road.area
+        && road.pts.some(([x, z]) => Math.hypot(x - cell.x, z - cell.z) <= 12))
+      .map((road) => near(road, cell))
+      .filter(Boolean);
+    assert.ok(roads.length > 0, `${cell.id} has a road to measure`);
+    for (const road of roads) {
+      const found = checkRoadCrossfall(road, withBed.heightAt);
+      if (found && Math.hypot(found.x - cell.x, found.z - cell.z) <= 12) {
+        const raw = checkRoadCrossfall(road, without.heightAt);
+        findings.push({ cell: cell.id, road: road.id, value: found.value, raw: raw?.value ?? 0 });
+      }
+    }
+  }
+  // one residue, measured on 2026-12-24: the -3,-23 cell sits between two carriageways one hillside apart (4799414 and
+  // 35164364 touch edges 2.4 m in height) -- a scarp for a wall, not a bed; the bed still halves it
+  assert.ok(findings.length <= 1, JSON.stringify(findings));
+  for (const found of findings) {
+    assert.equal(found.cell, '-3,-23', JSON.stringify(found));
+    assert.ok(found.value < found.raw, `the bed improves its residue: ${found.value} vs ${found.raw} raw`);
+  }
+});
