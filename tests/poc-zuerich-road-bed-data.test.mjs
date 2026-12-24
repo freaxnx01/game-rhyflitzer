@@ -41,7 +41,9 @@ function frameWith(railBedPoints, roadBed) {
 }
 
 // The heading of the nearest drivable ground road of the tile the cell lies in: the direction of the piece its nearest
-// point lies on.
+// point lies on. Drivable is the patrol checks' set (DRIVABLE, zuerich-cuttings.js) -- this is the issue's own sweep,
+// which read the depths of its table with it (the cells of the ETH terraces sit on pedestrian ways, and this heading
+// crosses the hillside beside them).
 function headingAt(view, cell) {
   const { i, j } = tileOf(cell.x, cell.z, frame.tile);
   const data = view.tile(tileId(i, j)).data;

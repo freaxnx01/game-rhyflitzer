@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ROAD_BED, roadBedPoints, roadBedSkipped } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
-import { gradedHeightAt } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
+import { gradedHeightAt, gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 
 // a straight residential street along x at z = 0, 5 m wide, on a ground that climbs 0.5 m per m in z
 const road = { id: 4310926, cls: 'residential', w: 5, pts: [[-40, 0], [40, 0]] };
@@ -40,7 +40,7 @@ test('roadBedPoints_beyondHold_followsTheBankAndMovesLessThanReach', () => {
   const near = Math.abs((heightOf(points, 20, 8) ?? 0) - slope(20, 8)) / Math.abs(slope(20, 8));
   const far = Math.abs((heightOf(points, 20, 12) ?? 0) - slope(20, 12)) / Math.abs(slope(20, 12));
   assert.ok(near >= far, `the pull's share dies out with distance (${near.toFixed(2)} then ${far.toFixed(2)})`);
-  assert.equal(heightOf(points, 20, 40), null, 'beyond the reach the ground keeps its own steps');
+  assert.equal(heightOf(points, 20, 48), null, 'beyond the reach the ground keeps its own steps');
   for (const [x, z, y] of points) {
     assert.ok(Math.abs(y - slope(x, z)) < ROAD_BED.reach, `the move at ${x}, ${z} is ${Math.abs(y - slope(x, z))} m`);
   }
@@ -118,4 +118,13 @@ test('roadBedPoints_railBedPoint_isNeverReWritten', () => {
   // point takes the rail bed's value at runtime -- the road-bed one is absent
   const points = roadBedPoints([road], slope, LATTICE, { railBed: [[8, 4, 9]] });
   assert.ok(!points.some(([x, z]) => x === 8 && z === 4), 'the rail-bed point is not re-written by the road bed');
+});
+
+test('gradeTile_roadBed_isWrittenAfterTheRailBed', () => {
+  // gradeTile writes the road bed's points after the rail bed's; in the committed files the two never name one point
+  // (roadBedPoints skips the rail bed's), so a point both name takes the rail bed's value -- here only the rail bed's
+  // point falls inside the 2x2 tile, the road bed's own lands beside it
+  const heights = { hdr: { x0: 0, z0: 0, step: 4, w: 2, h: 2 }, data: new Float32Array([1, 1, 1, 1]) };
+  gradeTile(heights, [{ batter: [[0, 0, 5], [4, 0, 6]] }], [[4, 0, 2]], [[4, 4, 3]]);
+  assert.deepEqual([...heights.data], [5, 2, 1, 3]);
 });

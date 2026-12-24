@@ -21,14 +21,14 @@ import { eachPointNear } from './zuerich-rail-bed.js';
 export const ROAD_BED = Object.freeze({
   hold: 4,          // m beyond half the carriageway's width the strip runs (one grid step, so every triangle under the
                     // ribbon has all three corners on the strip); added to half the road's width per road
-  fadePer: 7,       // m of fade per m of offset between the seat and the ground: the pull on the ground past the strip
+  fadePer: 9,       // m of fade per m of offset between the seat and the ground: the pull on the ground past the strip
                     // dies out over this multiple of how far the ground stands off the seat, so the drawn ground never
                     // steps more than about a fifth of the offset per 4 m cell -- the 4 m triangles fold a bigger step
                     // into a wall, and #1877's sweep read 1-2 m off such folds
   fadeMin: 8,       // m: even a small offset fades over at least this (a hairpin's worth of smooth)
-  fadeMax: 30,      // m: and a big one over at most this (a cliff is a cutting's job, not the bed's)
-  reach: 36,        // m from the centre line the ground is moved at most (the strip's hold plus the widest fade)
-  blend: 6,         // m of distance difference over which the two nearest roads' terraces blend where their claims meet:
+  fadeMax: 36,      // m: and a big one over at most this (a cliff is a cutting's job, not the bed's)
+  reach: 42,        // m from the centre line the ground is moved at most (the strip's hold plus the widest fade)
+  blend: 10,        // m of distance difference over which the two nearest roads' terraces blend where their claims meet:
                     // two ways a hillside apart would otherwise step from one seat to the other at their tie line, and
                     // the 4 m triangles fold such a step into a wall right through the cells of both corridors
   smooth: 3,        // samples either side the seat is averaged over
