@@ -63,3 +63,9 @@ test('catapultStart: the cat spot on the deck, heading along the carrier', () =>
   const c = catapultStart(), f = deckFrame(c.x, c.z);
   close(f.along, 170); close(f.cross, -6); assert.equal(c.th, CARRIER.th);
 });
+
+test('catReady: K first, then the throttle, in both languages (#2140)', async () => {
+  const { translate } = await import('../strings.js');
+  assert.equal(translate('en', 'catReady'), 'Catapult: K, then full throttle');
+  assert.equal(translate('de', 'catReady'), 'Katapult: K, dann Vollgas');
+});

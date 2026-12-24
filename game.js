@@ -1180,7 +1180,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1, carrier: null, trap: null, bolter: false, landing: false };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js); #2140: carrier = the Rhine carrier's group (carriermesh.js), built on the first boarding, trap = { wire, t, v0, th, baseX } while the Venom's hook holds a wire, bolter = a deck touchdown that caught none
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1, carrier: null, trap: null, bolter: false, landing: false, cat: null, catRest: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js); #2140: carrier = the Rhine carrier's group (carriermesh.js), built on the first boarding, trap = { wire, t, v0, th, baseX } while the Venom's hook holds a wire, bolter = a deck touchdown that caught none, landing = the Venom's deck landing roll the hook is judged in, cat = { on } while it sits on the catapult, catRest = s at rest on the deck (the K hint)
 // #2330: the Schupfart windsock -- cur holds the last good Open-Meteo reading (null offline/before the first fetch: a
 // limp sock, no HUD line, a board that says so); at is when cur was last set (Date.now(), for the board's staleness
 // check); sock is the shared eased pose (wind.js sockPose); socks is one entry per runway end (buildSock); board is
@@ -5614,7 +5614,7 @@ function leaveBelow() { const wasBelow = WV.levels.onJump(); LIFT_RIDE.abort(); 
 let LAST_JUMP = null;   // #534: where the last jump landed [x, z]; the tutorial's jump step reads and clears it
 // #1945: a teleport while flying keeps the plane flying: 150 m over the spot, at cruise, facing th; the car stays parked
 function beamPlane(x, z, th, name, kind) {
-  umamiTrack('jump', jumpData(name, kind)); LAST_JUMP = [x, z]; clearNavi();
+  umamiTrack('jump', jumpData(name, kind)); LAST_JUMP = [x, z]; clearNavi(); clearTrap();   // #2140: a beam leaves the catapult and the trap behind
   PLANE.st = beamState(x, z, th, planeGround(x, z)); PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP;
   syncPlaneP();
   if (R.state === 'racing' || R.state === 'armed') R.jumped = true;
@@ -10067,7 +10067,7 @@ function seatInPlaneAt(kind) {
   stopAuto('reset'); PLANE.car = parked; PLANE.on = true; PLANE.last = null; planeToStand();   // #1948: the plane's nitro is endless — no tank to fill
   if (R.state === 'racing' || R.state === 'armed') R.planed = true;
 }
-// R, J, the map, the beam, Start and Ctrl+Y end it here: back into the parked car, the plane back on its stand
+// R, the map, Start and Ctrl+Y end it here (J and the beam keep it flying, #1945): back into the parked car, the plane back on its stand
 function endPlane() {
   if (!PLANE.on) return;
   showCockpit(PLANE.group, false); camera.up.set(0, 1, 0); setCameraNear(CAM_NEAR.out);   // #1676: the Cub whole again and the horizon level, whatever view was on; #1866: the near plane back out
@@ -10086,6 +10086,7 @@ function jumpToPlane(r) {
   if (canBoardPlane() && (r.plane === 'cub' || VENOM_S)) seatInPlane(r.plane);
 }
 function leavePlane() { const s = PLANE.st; if (!s.ground || s.v > 0.5) { toast(tr('planeGround')); return; } endPlane(); }
+const CARRIER_BOXES = carrierBoxes(CARRIER.water);   // #2140: the water is fixed, so the hit boxes are built once
 const PLANE_HOP = 1;   // s: a touch sooner than this after lift-off is still the take-off roll (the wheels skip while lift builds), no verdict
 const PLANE_HIT_REACH = 30;   // m: how far around the plane gridQuery looks for boxes
 function planeCrash() { SFX.crash(); toast(tr('planeCrash')); PLANE.crashes++; PLANE.last = 'crash'; planeToStand(); }
@@ -10142,8 +10143,8 @@ function pressCatapult() {
   PLANE.cat = { on: true }; PLANE.landing = PLANE.bolter = false; PLANE.cam = null;
 }
 function stepCatapult(prev, input, dt, cfg, flightCfg) {
-  if (input.throttle < CAT_THROTTLE) return { ...prev, v: 0, throttle: Math.max(0, input.throttle) };   // waits on the catapult
-  const s = stepPlane({ ...prev, v: prev.v + catapultAccel(cfg) * dt }, { ...input, bank: 0 }, dt, planeGround(prev.x, prev.z, prev.y), flightCfg);
+  if (prev.v === 0 && input.throttle < CAT_THROTTLE) return { ...prev, v: 0, throttle: Math.max(0, input.throttle) };   // waits on the catapult until the throttle releases the shuttle; once it runs, it runs to the end of the stroke (M1)
+  const s = stepPlane({ ...prev, v: prev.v + catapultAccel(cfg) * dt }, { ...input, throttle: Math.max(input.throttle, CAT_THROTTLE), bank: 0 }, dt, planeGround(prev.x, prev.z, prev.y), flightCfg);
   if (!s.ground) { PLANE.cat = null; return s; }
   const f = deckFrame(s.x, s.z), p = deckPoint(f.along, CARRIER.cat.cross);   // stays on the catapult line, nose along the deck
   if (f.along > CARRIER.len) PLANE.cat = null;
@@ -10168,6 +10169,7 @@ function stepPlaneMode(dt) {
   const cfg = flyer().cfg;
   let s = PLANE.trap ? stepTrap(prev, dt, cfg) : PLANE.cat?.on ? stepCatapult(prev, input, dt, cfg, boostCfg(cfg, PLANE.boost)) : stepPlane(prev, turn === null ? input : { ...input, bank: turn, bankTo: turn }, dt, planeGround(prev.x, prev.z, prev.y), boostCfg(cfg, PLANE.boost));   // #2140: a caught wire decides the roll-out, not the flight model
   if (carrierActive() && prev.ground && s.ground && onDeck(prev.x, prev.z) && !onDeck(s.x, s.z)) s = { ...s, y: prev.y, ground: false };   // #2140: rolling off the deck edge is a fall, not a drive down to the river bed
+  if (PLANE.landing && prev.ground && !s.ground && onDeck(s.x, s.z)) s = { ...s, ground: true };   // #2140: the deck holds a landing jet down until the hook has been judged -- the flare's nose-up or a fast touchdown must not hop it over the wires
   PLANE.st = s;
   if (!prev.ground && s.ground && PLANE.airT >= PLANE_HOP) {
     // #1868: the strip, or any road wide enough for the heading the plane came down with
@@ -10185,7 +10187,7 @@ function stepPlaneMode(dt) {
   PLANE.airT = s.ground ? 0 : PLANE.airT + dt;
   if (airBefore < PLANE_HOP && PLANE.airT >= PLANE_HOP) say(PLANE.kind === 'venom' ? 'venomTakeoff' : 'cubTakeoff');   // #2139
   PLANE.hitT = Math.max(0, PLANE.hitT - dt);
-  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders, ...(carrierActive() ? carrierBoxes(CARRIER.water) : [])], s.x, s.z, s.y, cfg);
+  const hit = planeHitBox([...WV.collidersNear(s.x, s.z, PLANE_HIT_REACH), ...POSTAUTO.colliders, ...(carrierActive() ? CARRIER_BOXES : [])], s.x, s.z, s.y, cfg);
   if (hit) {
     if (hitOutcome(hit, s.ground) === 'crash') { planeCrash(); return; }
     if (PLANE.hitT === 0) {   // #1868: one hit per cooldown, damage and sound by the car's formula

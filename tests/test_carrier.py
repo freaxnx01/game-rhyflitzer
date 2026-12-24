@@ -287,3 +287,100 @@ def test_leaving_or_resetting_clears_the_carrier_state(server):
     assert mid_trap["trap"] is not None, mid_trap
     assert after_e["cat"] is False and after_e["trap"] is None and after_e["bolter"] is False and after_e["shown"] is False, after_e
     assert errors == []
+
+
+@needs_world
+def test_touchdown_that_would_hop_still_gets_the_hook(server):
+    """Final review I1: a touchdown at 50 m/s, and one at 45 m/s with the nose held up, both reach a wire (or are a
+    bolter) -- the jet never lifts off again unjudged and rolls on with the brakes."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        results = []
+        for v, hold in ((50, []), (45, ["ArrowDown"])):
+            on_deck_pose(page, 10, agl=0.1, v=v, vy=-1, throttle=0)
+            plane_sim(page, 0.15)   # the touchdown; the nose is pulled up only after it (a held pull would just flare the jet)
+            seen = False
+            for _ in range(8):
+                plane_sim(page, 0.15, hold)
+                seen = seen or carrier(page)["trap"] is not None or carrier(page)["bolter"]
+            results.append((v, seen, plane_sim(page, 2, hold)))
+        b.close()
+    for v, seen, end in results:
+        assert seen, (v, end)
+        assert end["ground"] is True and end["v"] < 0.5 or end["ground"] is False, (v, end)
+    assert errors == []
+
+
+@needs_world
+def test_catapult_hint_says_k_first_and_k_then_space_launches(server):
+    """Final review I2: the hint names the working order; K then hold Space launches."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        land_and_stop_on_deck(page, "venom")
+        plane_sim(page, 1.6)
+        hint = toast_text(page)
+        page.keyboard.press("KeyK")
+        end = plane_sim(page, 6, ["Space"])
+        b.close()
+    assert hint == "Catapult: K, then full throttle", hint
+    assert end["ground"] is False and end["x"] > STERN_X + 267, end
+    assert errors == []
+
+
+@needs_world
+def test_a_j_beam_clears_the_catapult(server):
+    """Final review I3: K on the deck, then J to a target: the plane flies on, it does not hang frozen in the air."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        land_and_stop_on_deck(page, "venom")
+        page.keyboard.press("KeyK")
+        page.keyboard.press("KeyJ")
+        page.keyboard.type("münst")
+        page.keyboard.press("Enter")
+        cat = carrier(page)["cat"]
+        flown = plane_sim(page, 1)
+        b.close()
+    assert cat is False, cat
+    assert flown["v"] > 5 and flown["ground"] is False, flown
+    assert errors == []
+
+
+@needs_world
+def test_letting_go_of_space_mid_stroke_does_not_stop_the_jet(server):
+    """Final review M1: once the shuttle runs, it runs to the end of the stroke whatever the throttle does."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        land_and_stop_on_deck(page, "venom")
+        page.keyboard.press("KeyK")
+        plane_sim(page, 0.8, ["Space"])
+        mid = plane(page)
+        end = plane_sim(page, 5)   # Space let go
+        b.close()
+    assert mid["v"] > 5, mid
+    assert end["ground"] is False and end["x"] > STERN_X + 267, end
+    assert errors == []
+
+
+@needs_world
+def test_rolling_into_a_parked_jet_is_a_crash(server):
+    """Final review M2: a ground roll into the island or a parked jet crashes (spec), it does not just damage."""
+    errors = []
+    with sync_playwright() as p:
+        b, page = open_page(p, server, errors)
+        jump_into(page, "Venom (ready")
+        before = plane(page)["crashes"]
+        on_deck_pose(page, 185, agl=0, v=12, throttle=0)
+        # parked jets sit at cross 8, the centre line is cross 0 -> roll at the jets' side
+        plane_pose(page, x=STERN_X + 185 + 6, z=STERN_Z + 8, th=0, agl=0, v=12, throttle=0)
+        end = plane_sim(page, 3)
+        b.close()
+    assert end["crashes"] == before + 1, end
+    assert errors == []

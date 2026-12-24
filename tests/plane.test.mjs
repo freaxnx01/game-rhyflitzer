@@ -898,3 +898,10 @@ test('stepPlane: no turn and no rudder on its back; touching down there is a cra
   assert.equal(s.th, 0);
   assert.equal(touchdown({ ...s, vy: -1 }, true), 'crash');
 });
+
+// #2140: the carrier's boxes (island, parked jets) crash a plane even on the ground; every other box only damages there
+test('hitOutcome: a carrier box crashes on the ground too (#2140)', () => {
+  assert.equal(hitOutcome({ carrier: true }, true), 'crash');
+  assert.equal(hitOutcome({ carrier: true }, false), 'crash');
+  assert.equal(hitOutcome({}, true), 'damage');
+});

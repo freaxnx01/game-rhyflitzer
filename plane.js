@@ -308,7 +308,8 @@ export function planeHitBox(boxes, x, z, y, cfg = PLANE) {
 
 // #1868: what a hit costs -- on the ground any obstacle only damages, in the air the road's own ones do
 // (buses, bridge parapets, lamps and hydrants); flying into anything else is still a crash
-export const hitOutcome = (o, ground) => (ground || o.postauto || o.bridge || o.prop ? 'damage' : 'crash');
+// #2140: the carrier's island and parked jets (o.carrier) crash it on the ground too
+export const hitOutcome = (o, ground) => (!o.carrier && (ground || o.postauto || o.bridge || o.prop) ? 'damage' : 'crash');
 // one hit, by the car's formula (wreck.js), with the plane's speed as the closing speed
 export const hitDamage = (v, cfg = PLANE) => impactDamage(impactStrength(v), cfg.mass);
 
