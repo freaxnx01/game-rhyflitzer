@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPECIES, KINDS, SPECIES_WEIGHTS, SPECIES_SHAPE, LOD, lodTier, treeHash, treeSpecies, treeParts, treeColour, billShape, billTints, seasonFor, isBare } from '../trees.js';
+import { SPECIES, KINDS, SPECIES_WEIGHTS, SPECIES_SHAPE, LOD, lodTier, treeHash, treeSpecies, treeParts, treeColour, billShape, billTints, seasonFor, isBare, SEASONS, SEASON_STORE, seasonChoiceFrom, seasonFromQuery } from '../trees.js';
 import { rng } from '../world.js';
 
 const samples = (kind, n, seed = 7) => { const r = rng(seed), out = {}; for (const s of SPECIES) out[s] = 0; for (let i = 0; i < n; i++) out[treeSpecies(-3000 + r() * 6000, -3000 + r() * 6000, kind)]++; return out; };
@@ -140,6 +140,25 @@ test('seasonFor: September to November are autumn, December to February winter, 
   assert.equal(seasonFor(new Date(2026, 10, 30, 23, 59)), 'autumn', 'the last minute of November');
   assert.equal(seasonFor(new Date(2027, 1, 28, 23, 59)), 'winter', 'the last minute of February');
   assert.equal(seasonFor(new Date(2027, 2, 1)), 'green', 'the first of March');
+});
+
+test('seasonChoiceFrom_StoredValue_KnownOrAuto', () => {
+  assert.equal(SEASON_STORE, 'mm.season');
+  assert.deepEqual([...SEASONS], ['green', 'autumn', 'winter']);
+  for (const s of ['auto', ...SEASONS]) assert.equal(seasonChoiceFrom(s), s);
+  for (const junk of [null, '', 'summer', 'WINTER', '1']) assert.equal(seasonChoiceFrom(junk), 'auto', String(junk));
+});
+
+test('seasonFromQuery_QueryThenStoredThenDate', () => {
+  const july = new Date(2026, 6, 15, 12), january = new Date(2027, 0, 15, 12);
+  assert.equal(seasonFromQuery('?season=autumn', january, 'green'), 'autumn', 'the query wins');
+  assert.equal(seasonFromQuery('?gfx=light', january, 'green'), 'green', 'the stored choice beats the date');
+  assert.equal(seasonFromQuery('', july, 'winter'), 'winter');
+  assert.equal(seasonFromQuery('?season=foo', january, 'green'), 'green', 'a junk query is no override');
+  for (const stored of [undefined, null, 'auto', 'summer']) {
+    assert.equal(seasonFromQuery('', january, stored), 'winter', String(stored));
+    assert.equal(seasonFromQuery('', july, stored), 'green', String(stored));
+  }
 });
 
 test('treeColour in the green season (and without a season) is exactly what it was', () => {

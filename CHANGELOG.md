@@ -14,6 +14,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-24 00:10` Auf dem **Rhein** liegt etwas Unerwartetes, das Du nur **im Flug** findest. Mit dem **Venom** musst Du dort mit dem **Haken** einen Fangdraht erwischen, sonst heisst es durchstarten und nochmals anfliegen; mit <kbd>K</kbd> startet der **Katapult**. Die **Cub** landet dort ganz frei.
   - en: Something unexpected lies on the **Rhine**, and you only find it **while flying**. The **Venom** has to catch an arrester wire with its **hook**, otherwise go around and try again; <kbd>K</kbd> fires the **catapult**. The **Cub** can land there freely.
+- `2026-12-23 22:37` In den **Einstellungen** wählst Du jetzt die **Jahreszeit**: Automatisch (nach dem Datum), Sommer, Herbst oder Winter. Dein Gerät merkt sich die Wahl; sie gilt nach dem Neuladen.
+  - en: **Settings** now let you choose the **season**: Automatic (by date), Summer, Autumn or Winter. Your device remembers the choice; it applies after a reload.
 - `2026-12-23 22:36` **Rückenflug**: Lass in der Rolle <kbd>A</kbd> oder <kbd>D</kbd> los, wenn die Super Cub oder die Venom **kopfüber** liegt, und sie bleibt auf dem Rücken. Nochmals halten rollt sie weiter oder zurück.
   - en: **Inverted flight**: let go of <kbd>A</kbd> or <kbd>D</kbd> in a roll while the Super Cub or the Venom is **upside down**, and she stays on her back. Hold a key again to roll on or back.
 - `2026-12-23 21:27` Im **Lieferdienst** gehen Bestellungen jetzt auch an **Kirchen** und **Kapellen**, etwa die Kirche Bruder Klaus in Stein oder die Fridolinskapelle in Sisseln.
