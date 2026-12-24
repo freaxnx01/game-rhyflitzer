@@ -1,7 +1,11 @@
 """#2419: the Zürich anomaly report receiver (tools/anomaly-receiver/, Python stdlib only, dev only). The pure validators
 and the CORS/token rules are unit-tested; the HTTP contract (one JSON envelope -> two stored files) runs against a real
-ThreadingHTTPServer on port 0 with a temporary storage dir. No browser, no network beyond loopback."""
+ThreadingHTTPServer on port 0 with a temporary storage dir. No browser, no network beyond loopback.
+
+#2631: the multi-game envelope (game, kind, id, ...), the fingerprint records under <storage>/<game>/ and their status
+machine are tested the same way."""
 import base64
+import hashlib
 import json
 import os
 import sys
@@ -43,11 +47,29 @@ def envelope(stem=STEM, png=None, report=None):
     return {"stem": stem, "png": base64.b64encode(png_bytes() if png is None else png).decode(), "report": report or report_dict()}
 
 
+def new_envelope(**over):
+    """The #2631 multi-game envelope: a finding plus pose, repro link and run facts, as the reporter posts it."""
+    envelope_ = {
+        "game": "zuerich", "kind": "floating", "id": 42, "value": 0.7, "text": "Haus schwebt",
+        "pose": {"x": 10.0, "z": -5.0, "y": 402.0, "heading": 0.5,
+                 "lv95": {"E": 2683385, "N": 1247380}, "wgs84": {"lat": 47.37, "lon": 8.54}},
+        "repro": "?at=10,-5,0.5", "version": "0.2.0", "run": "run-1", "source": "patrol",
+    }
+    envelope_.update(over)
+    return envelope_
+
+
+def read_record(storage, fingerprint):
+    """The stored record of a fingerprint, straight from the storage dir."""
+    return json.loads(server.record_paths(storage, fingerprint)[0].read_text(encoding="utf-8"))
+
+
 @pytest.fixture
 def receiver(tmp_path, monkeypatch):
     monkeypatch.setenv("ANOMALY_STORAGE", str(tmp_path))
     monkeypatch.delenv("ANOMALY_TOKEN", raising=False)
     monkeypatch.delenv("ANOMALY_ORIGINS", raising=False)
+    monkeypatch.delenv("ANOMALY_GAMES", raising=False)
     httpd = server.make_server("127.0.0.1", 0)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}", tmp_path
@@ -218,3 +240,122 @@ def test_report_answers_deeply_nested_json_with_400(receiver):
     status, _, body = request(base + "/report", method="POST", body=(b"[" * 200000 + b"]" * 200000),
                               headers={"Content-Type": "application/json"})
     assert status == 400, body
+
+
+# --- #2631: the multi-game envelope, the games config and the fingerprint records ---
+
+
+def test_fingerprint_is_game_kind_id():
+    assert server.fingerprint("zuerich", "floating", 42) == "zuerich:floating:42"
+    assert server.fingerprint("hochrhein", "house", "w123") == "hochrhein:house:w123"
+
+
+def test_record_paths_hash_the_fingerprint(tmp_path):
+    json_path, png_path = server.record_paths(tmp_path, "zuerich:floating:42")
+    digest = hashlib.sha1(b"zuerich:floating:42").hexdigest()[:16]
+    assert json_path == tmp_path / "zuerich" / f"zuerich--{digest}.json"
+    assert png_path == tmp_path / "zuerich" / f"zuerich--{digest}.png"
+
+
+def test_games_default_has_zuerich_and_hochrhein():
+    games = server.games()
+    assert games["zuerich"] == {"repo": "freaxnx01/game-rhyflitzer", "label": "game:zuerich"}
+    assert games["hochrhein"] == {"repo": "freaxnx01/game-rhyflitzer", "label": "game:hochrhein"}
+
+
+def test_games_reads_the_anomaly_games_file(tmp_path, monkeypatch):
+    config = tmp_path / "games.json"
+    config.write_text(json.dumps({
+        "zuerich": {"repo": "freaxnx01/game-rhyflitzer", "label": "game:zuerich"},
+        "basel": {"repo": "freaxnx01/game-basel", "label": "game:basel"},
+    }), encoding="utf-8")
+    monkeypatch.setenv("ANOMALY_GAMES", str(config))
+    games = server.games()
+    assert set(games) == {"zuerich", "basel"}
+    assert games["basel"] == {"repo": "freaxnx01/game-basel", "label": "game:basel"}
+
+
+def test_report_new_envelope_creates_an_open_record(receiver):
+    base, storage = receiver
+    status, _, body = post_report(base, new_envelope())
+    assert status == 201, body
+    assert json.loads(body) == {"fingerprint": "zuerich:floating:42", "new": True, "status": "open"}
+    record = read_record(storage, "zuerich:floating:42")
+    assert record["game"] == "zuerich" and record["kind"] == "floating" and record["id"] == 42
+    assert record["status"] == "open" and record["seen"] == 1 and record["runs"] == ["run-1"]
+    assert record["pose"]["x"] == 10.0 and record["pose"]["z"] == -5.0
+    assert record["repro"] == "?at=10,-5,0.5" and record["version"] == "0.2.0"
+    assert record["png"] is None and record["resolution"] is None
+    assert record["first_seen"] == record["last_seen"]
+
+
+def test_report_new_envelope_stores_the_png_and_keeps_it_over_a_repeat(receiver):
+    base, storage = receiver
+    first, second = PNG_MAGIC + b"one", PNG_MAGIC + b"two"
+    status, _, body = post_report(base, new_envelope(png=base64.b64encode(first).decode()))
+    assert status == 201, body
+    json_path, png_path = server.record_paths(storage, "zuerich:floating:42")
+    assert png_path.read_bytes() == first
+    assert read_record(storage, "zuerich:floating:42")["png"] == png_path.name
+    # a repeat sighting is not new: seen/last_seen/runs bump, the PNG stays the first one
+    status, _, body = post_report(base, new_envelope(png=base64.b64encode(second).decode(), run="run-2"))
+    assert status == 200, body
+    assert json.loads(body) == {"fingerprint": "zuerich:floating:42", "new": False, "status": "open"}
+    record = read_record(storage, "zuerich:floating:42")
+    assert record["seen"] == 2 and record["runs"] == ["run-1", "run-2"]
+    assert record["last_seen"] >= record["first_seen"]
+    assert png_path.read_bytes() == first
+
+
+def test_report_new_envelope_without_a_png_stores_a_later_one(receiver):
+    base, storage = receiver
+    status, _, body = post_report(base, new_envelope())
+    assert status == 201, body
+    later = base64.b64encode(PNG_MAGIC + b"late").decode()
+    status, _, body = post_report(base, new_envelope(png=later))
+    assert status == 200, body
+    _, png_path = server.record_paths(storage, "zuerich:floating:42")
+    assert png_path.read_bytes() == PNG_MAGIC + b"late"
+    assert read_record(storage, "zuerich:floating:42")["png"] == png_path.name
+
+
+def test_report_rejects_an_unknown_game(receiver):
+    base, storage = receiver
+    status, _, body = post_report(base, new_envelope(game="basel"))
+    assert status == 400, body
+    assert list(storage.iterdir()) == []
+
+
+def test_report_rejects_a_missing_kind_or_id(receiver):
+    base, storage = receiver
+    for over in ({"kind": None}, {"kind": ""}, {"id": None}):
+        status, _, body = post_report(base, new_envelope(**over))
+        assert status == 400, body
+    assert list(storage.iterdir()) == []
+
+
+def test_report_rejects_a_nonfinite_pose(receiver):
+    base, storage = receiver
+    for bad in ({"x": float("nan")}, {"z": float("inf")}, {"x": None, "z": None}):
+        pose = {**new_envelope()["pose"], **bad}
+        status, _, body = post_report(base, new_envelope(pose=pose))
+        assert status == 400, body
+    assert list(storage.iterdir()) == []
+
+
+def test_report_old_envelope_still_works_and_maps_to_a_manual_record(receiver):
+    base, storage = receiver
+    status, _, body = post_report(base, envelope())
+    assert status == 201, body
+    assert json.loads(body) == {"stem": STEM}                       # the old answer, unchanged
+    assert (storage / f"{STEM}.png").exists() and (storage / f"{STEM}.json").exists()   # the old pair
+    fingerprint = f"zuerich:manual:{STEM}"
+    record = read_record(storage, fingerprint)
+    assert record["kind"] == "manual" and record["id"] == STEM and record["status"] == "open"
+    assert record["source"] == "manual" and record["pose"]["x"] == 10.0 and record["pose"]["y"] == 400.0
+    assert record["repro"].startswith("https://") and record["version"] == "0.2.0"
+    assert record["png"] is not None
+    # the old contract keeps its 409 for the same stem, and the record keeps its first sighting
+    status, _, body = post_report(base, envelope())
+    assert status == 409, body
+    assert read_record(storage, fingerprint)["seen"] == 1
