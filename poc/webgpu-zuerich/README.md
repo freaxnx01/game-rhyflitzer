@@ -702,6 +702,36 @@ An XML tree parser is no use here — one sheet is a 2.46 GB GML file with 3.54 
 of the same 2 GB cap twice. The reader scans the file as lines and keeps the `posList` lines inside a
 `bldg:RoofSurface`, which the FME output writes one per line.
 
+**The bake into the tiles** (`tools/roof-mesh.mjs`, `tools/roof-shapes-tiles.mjs`, part 3) turns the records into roof
+meshes on level eaves: every `g` edge's line is pushed 30 m outward (the **eaves polygon**), the straight skeleton of
+that polygon is cut back to the inner side of each `g` edge, and the faces get their heights from the skeleton time `t`
+(single profile `h = rr · t / tmax`; a mansard or gambrel in two stages, the break at `rb` at up to 70° tilt and at most
+0.8 of the way in). A gable's ridge runs wall to wall and its `g` walls rise to it (`rm.w`, part 2); all other walls stay
+level at the eaves. A mesh ships only when its plan area matches the footprint within 1 %, every node lies inside it and
+no height is out of range — otherwise the **ladder** gives the building a hip (all edges `e`, `gable` → `hipped`,
+`gambrel` → `mansard`), then `roof: "flat"` without a mesh; rings over 40 vertices are baked flat. The tool patches the
+shipped tiles in place — `roof`, `rr`, `rs: "sb3d"`, `rm` — and moves each building's `far.json` box top by the change of
+its drawn rise, updates the `index.json` byte counts, adds the source line "Roof shapes: swissBUILDINGS3D © swisstopo"
+once, and drops `pm` and the tile's `roofs` flag whenever a building's flat-ness changes, so #1630's
+`aerial_bake.py --only roofs` samples it again (the roof bake runs first; the flag reset makes the other order safe
+too). A building under a rail-bridge deck (`deck`, #1788) keeps its flat roof up to the deck. The run is idempotent: a
+second run changes no file.
+
+The skeleton comes from the npm package `straight-skeleton` 3.0.0 (CGAL compiled to Wasm), a bake tool installed
+**outside the repo** — no `package.json`, nothing of it ships with the game, and the CGAL licence (GPL) touches only
+the machine that runs the bake:
+
+```bash
+npm i --prefix <scratch> straight-skeleton@3.0.0
+node poc/webgpu-zuerich/tools/roof-shapes-tiles.mjs \
+  --records pipeline/roof_shapes_zuerich.json \
+  --skeleton <scratch>/node_modules/straight-skeleton/dist/index.js
+```
+
+The CLI prints ms per roof, bytes per roof and the growth of the tiles and exits 1 over a budget (20 ms, 300 B,
++8 MB). A full dry run with hip records on every ring of the frame: 35,502 of 40,279 buildings meshed at 2.0 ms and
+189 B per roof, 10 rings the CGAL Wasm refused (they fall to flat), +7.3 MB of tiles.
+
 ## What it draws
 
 - **Procedural facades on every building** (`js/zuerich-facades.js`, rules in `js/zuerich-facade-rules.js`): a TSL
