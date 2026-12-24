@@ -147,7 +147,7 @@ landmarks:
       depth: 0.4
       walls:
         s: {bay: 3.4, rows: [[0.7, 1.9], [4.1, 1.9]]}
-        s0: {door: {u: 0.94, w: 2.6, h: 3.0}}   # the glazed entrance at the east end of the long south wall
+        s0: {door: {u: 0.94, w: 2.6, h: 3.0, canopy: {d: 1.2}}}   # the glazed entrance at the east end of the long south wall; #2610: a flat canopy over it, the model has no overhang there
         n: {bay: 3.4, rows: [[0.7, 1.9], [4.1, 1.9]]}
         e: {bay: 4.5, size: [2.6, 2.6, 0.5], depth: 0.5, rows: [[0.5, 2.6], [3.7, 2.6]]}
         w: {bay: 6.0, rows: [[0.7, 1.9], [4.1, 1.9]]}
@@ -173,8 +173,8 @@ landmarks:
       frame: "#8c8f93"
       walls:
         w: {bay: 3.4, size: [2.2, 1.5, 0.7]}   # #2570: big windows on the west side, as in a gym
-        w1: {door: {u: 0.8, w: 2.2, h: 2.4}}
-        e: {bay: 5.0, size: [3.2, 1.3, 0], rows: [[5.2, 1.3]]}
+        w1: {door: {u: 0.8, w: 2.2, h: 2.4, canopy: {d: 1.2}}}   # #2610: a flat canopy over the entrance, the model has no overhang there
+        e: {bay: 7.7, size: [6.4, 4.6, 1.0], panes: 4, rows: [[1.0, 4.6]]}   # #2610: four very large gym windows across the whole east wall
         s: {bay: 4.0, size: [1.5, 1.7, 0], rows: [[3.4, 1.7]]}
         n: {bay: 4.0, size: [1.5, 1.7, 0], rows: [[3.4, 1.7]]}
       glassBand:        # #2570: the hall's west wall above the low block (a "party wall" to the wall finder): a tall band of close panes, from the corners
@@ -198,7 +198,7 @@ landmarks:
     name: Kindergarten Sisseln
     wall: "#9c9a95"
     roof: "#908270"
-    facade:             # #2558: Kindergarten photo; weathered grey battens, one framed window and the orange entrance niche on the west side
+    facade:             # #2558: Kindergarten photo; weathered grey battens, one framed window; #2610: the orange entrance niche faces the street (Schulhausstrasse, east of the building) under a flat canopy
       style: battens
       slat: open
       floors: 1
@@ -208,8 +208,8 @@ landmarks:
       depth: 0.1
       walls:
         w: {bay: 8.0}
-        w0: {door: {u: 0.5, w: 2.6, h: 2.3, colour: "#c0662a"}}
         e: {bay: 5.0, size: [4.0, 1.0, 1.0]}
+        e0: {door: {u: 0.5, w: 2.6, h: 2.3, colour: "#c0662a", canopy: {d: 1.2}}}
     select:
       point: [2641496.39, 1267150.02]
     expect:             # Werte aus --inspect (2026-12-22): EGID 263014131, measuredHeight 5.64 m

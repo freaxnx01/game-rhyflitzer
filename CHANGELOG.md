@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-24 11:08` Beim **Schulhaus Sisseln** ist der **Pausenplatz** jetzt **asphaltiert**, die **Turnhalle** hat auf der Ostseite vier ganz grosse Fenster, und der **Kindergarten** hat seinen Eingang auf der Strassenseite. Jeder Eingang der Schulhäuser liegt unter einem Vordach.
+  - en: At the **Sisseln school** the **school yard** is now **asphalted**, the **gym** has four very large windows on its east side, and the **kindergarten** has its entrance on the street side. Every school entrance sits under a canopy.
 - `2026-12-24 09:56` Mit <kbd>←</kbd>/<kbd>→</kbd> (am Handy: **Wischen** nach links/rechts auf dem freien Bild) springst Du im **Intro** eine Szene zurück oder vor; die Rundfahrt läuft danach von dort ganz normal weiter, und an beiden Enden wird gewickelt.
   - en: With <kbd>←</kbd>/<kbd>→</kbd> (on a phone: **swiping** left/right on the free picture) you step one scene back or forward in the **Intro**; the tour then carries on from there as usual, and both ends wrap.
 - `2026-12-24 00:10` Auf dem **Rhein** liegt etwas Unerwartetes, das Du nur **im Flug** findest. Mit dem **Venom** musst Du dort mit dem **Haken** einen Fangdraht erwischen, sonst heisst es durchstarten und nochmals anfliegen; mit <kbd>K</kbd> startet der **Katapult**. Die **Cub** landet dort ganz frei.

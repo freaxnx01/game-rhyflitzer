@@ -5,13 +5,14 @@
 //   glassBand { drop, h, pitch, frame, spans { s0: [from, to] }, back { from [wall, u], to [wall, u], h } }  (#2570: a glazed storey hung from the roof edge)
 //   relief { wall, u, y, d }  (#2570: a round coat of arms, u and y of its centre in metres, y above the ground)
 //   walls { n|e|s|w: { bay, size, rows [[sill, h]], floors, door { u, w, h, colour, sign }, shutters, standoff, peaks { size [w, h], drop } } }  (a side that is not listed has no openings)
+//   door.canopy { d }: a flat dark-grey weather canopy over the door, d metres deep (#2610); only for a door with no roof overhang over it in the model
 //   standoff: metres everything on that wall moves out of the fitted line (#2570: one fitted line can lie up to 0.3 m behind the real face and bury the openings)
 // u is metres from the wall's left end, seen from outside; a door's u is a fraction of the wall's length.
 
 import { topAt } from './landmarkwalls.js';
 
 export const FACADE_DEFAULTS = { style: 'plaster', floors: 2, floorH: 3.2, size: [1.2, 1.5, 0.9], panes: 2, frame: '#6b6f73', depth: 0, shutters: 0 };
-export const LAYOUT = { lift: 0.03, margin: 0.9, topClear: 0.3, doorClear: 0.4, frameWidth: 0.12, deepAbove: 0.08, cladLift: 1.3, batten: { w: 1, h: 2 } };
+export const LAYOUT = { lift: 0.03, margin: 0.9, topClear: 0.3, doorClear: 0.4, frameWidth: 0.12, deepAbove: 0.08, cladLift: 1.3, batten: { w: 1, h: 2 }, canopy: { depth: 1.2, over: 0.4, rise: 0.2, thick: 0.14, rgb: [0.27, 0.28, 0.3] } };
 export const ATLAS_CELLS = { 1: 0, 2: 1, 4: 2, door: 3, slats: 4, count: 5 };   // the cells of the glass atlas, left to right
 
 // the spec of one wall: the defaults, the facade's own values, then walls.<side> and walls.<side><n> (the n-th wall facing that way, left to right)
@@ -38,6 +39,12 @@ export function peaksOf(wall, rise = 0.8) {
   return e.flatMap(([u, y], i) => i > 0 && i < e.length - 1 && y - e[i - 1][1] >= rise && y - e[i + 1][1] >= rise ? [u] : []);
 }
 
+// the canopy over a door: a slab slightly wider than the door, `rise` above its top, `depth` metres out of the wall
+export function canopyOf(door, cfg) {
+  const { depth, over, rise, thick } = LAYOUT.canopy, y0 = door.y1 + rise;
+  return { u0: door.u0 - over, u1: door.u1 + over, y0, y1: y0 + thick, depth: cfg.d ?? depth };
+}
+
 // the openings of one wall: windows [{u0,u1,y0,y1,row,col}] and doors [{u0,u1,y0,y1,colour}]; y absolute. floor0 = the ground at the door
 export function layoutWall(wall, spec, floor0) {
   const out = { windows: [], doors: [] };
@@ -47,6 +54,7 @@ export function layoutWall(wall, spec, floor0) {
   if (spec.door) {
     const dw = spec.door.w ?? 1.4, uc = wall.len * spec.door.u;
     door = { u0: uc - dw / 2, u1: uc + dw / 2, y0: floor0, y1: floor0 + (spec.door.h ?? 2.3), colour: spec.door.colour ?? null, sign: spec.door.sign ?? null };
+    if (spec.door.canopy) door.canopy = canopyOf(door, spec.door.canopy);
     out.doors.push(door);
   }
   const rows = rowsOf(spec);
@@ -144,6 +152,17 @@ export function doorQuads(wall, door, bufs) {
   flatRect(f, bufs.glass, door.u0 + ft, door.u1 - ft, door.y0, door.y1 - ft, off + 0.005, [cell * cw, 0, (cell + 1) * cw, 1], [1, 1, 1]);
 }
 
+// a flat canopy: a slab standing out of the wall over a door, dark grey, closed on the three sides that show
+export function canopyQuads(wall, canopy, bufs) {
+  const f = frameOf(wall), { u0, u1, y0, y1, depth } = canopy, back = LAYOUT.lift, r = f.right, left = [-r[0], 0, -r[2]], at = f.at, rgb = LAYOUT.canopy.rgb;
+  const q = (c, n) => pushQuad(bufs.frame, c, n, [0, 0, 1, 1], rgb);
+  flatRect(f, bufs.frame, u0, u1, y0, y1, depth, [0, 0, 1, 1], rgb);
+  q([at(u0, y1, back), at(u1, y1, back), at(u1, y1, depth), at(u0, y1, depth)], [0, 1, 0]);
+  q([at(u0, y0, depth), at(u1, y0, depth), at(u1, y0, back), at(u0, y0, back)], [0, -1, 0]);
+  q([at(u0, y0, back), at(u0, y0, depth), at(u0, y1, depth), at(u0, y1, back)], left);
+  q([at(u1, y0, depth), at(u1, y0, back), at(u1, y1, back), at(u1, y1, depth)], r);
+}
+
 // the lettering over a door: a strip as wide as the door, 0.4 m high, on its own alpha texture
 export function signQuad(wall, door, bufs) {
   const f = frameOf(wall), w = Math.max(door.u1 - door.u0, 2.4), uc = (door.u0 + door.u1) / 2;
@@ -239,7 +258,7 @@ export function buildFacade(sourceWalls, facade, wallRgb, groundAt) {
     }
     const laid = layoutWall(wall, spec, floor0), ds = laid.doors, ws = laid.windows.filter(win => !covered.some(area => covers(area, win)));
     ws.forEach(win => { windowQuads(wall, win, spec, bufs); if (spec.shutters && (win.col + win.row) % 3 === 0) shutterQuad(wall, win, spec.shutters, bufs); });
-    ds.forEach(door => { doorQuads(wall, door, bufs); if (door.sign) signQuad(wall, door, bufs); });
+    ds.forEach(door => { doorQuads(wall, door, bufs); if (door.sign) signQuad(wall, door, bufs); if (door.canopy) canopyQuads(wall, door.canopy, bufs); });
     windows.push(...ws.map(win => ({ ...win, compass: wall.compass }))); doors.push(...ds.map(door => ({ ...door, compass: wall.compass })));
   }
   for (const band of bands) bandQuads(band, facade.glassBand, bufs);

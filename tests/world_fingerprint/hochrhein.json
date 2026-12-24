@@ -6854,7 +6854,7 @@
   "geo/Group:/Group:/Mesh:#58": [4,0,0,0],
   "geo/Group:/Mesh:#575": [40458,16236606.256,1241925.272,68927535.725],
   "geo/Group:/Mesh:#576": [214152,124816839.596,14404248.751,489273543.039],
-  "geo/Group:/Mesh:#577": [375804,325191522.821,18822686.78,771144233.448],
+  "geo/Group:/Mesh:#577": [380022,332208625.384,18908303.132,769462055.723],
   "geo/Group:/Mesh:#578": [1326,-1743472.925,16280.259,675883.969],
   "geo/Group:/Mesh:#579": [6798,-2156889.88,314967.493,3335676.055],
   "geo/Group:/Mesh:#580": [3702,1898988.959,147551.307,7706308.193],
@@ -11314,14 +11314,14 @@
   "geo/Group:schulhaus-sisseln-facade/Mesh:schulhaus-sisseln-glass#0": [240,393836.29,6012.397,-97697.406],
   "geo/Group:neues-schulhaus-sisseln/Mesh:ID_D745C223-7497-4B52-83E1-74F15A3EB611#0": [375,535462.059,10340.768,-60879.07],
   "geo/Group:neues-schulhaus-sisseln-facade/Mesh:neues-schulhaus-sisseln-clad#0": [56,92236.213,1354.496,-20938.907],
-  "geo/Group:neues-schulhaus-sisseln-facade/Mesh:neues-schulhaus-sisseln-frame#0": [1884,3105407.533,45018.789,-701838.413],
+  "geo/Group:neues-schulhaus-sisseln-facade/Mesh:neues-schulhaus-sisseln-frame#0": [1904,3138645.834,45494.774,-709087.756],
   "geo/Group:neues-schulhaus-sisseln-facade/Mesh:neues-schulhaus-sisseln-glass#0": [160,263770.599,3817.004,-59576.509],
   "geo/Group:turnhalle-sisseln/Mesh:ID_20A9AD2D-4AB2-4248-93DE-C728B1A1FEA6#0": [552,809615.508,14501.088,-98480.421],
-  "geo/Group:turnhalle-sisseln-facade/Mesh:turnhalle-sisseln-frame#0": [404,681388.087,10040.754,-158290.557],
-  "geo/Group:turnhalle-sisseln-facade/Mesh:turnhalle-sisseln-glass#0": [168,283073.393,4263.366,-65648.963],
+  "geo/Group:turnhalle-sisseln-facade/Mesh:turnhalle-sisseln-frame#0": [376,633448.747,9070.504,-147047.205],
+  "geo/Group:turnhalle-sisseln-facade/Mesh:turnhalle-sisseln-glass#0": [156,262712.247,3904.344,-60933.32],
   "geo/Group:kindergarten-sisseln/Mesh:ID_CD82AA9F-A079-46C2-A360-510412DD57E5#0": [345,516127.624,8548.978,-51864.632],
   "geo/Group:kindergarten-sisseln-facade/Mesh:kindergarten-sisseln-clad#0": [60,102909.979,1332.881,-21819.413],
-  "geo/Group:kindergarten-sisseln-facade/Mesh:kindergarten-sisseln-frame#0": [280,480291.018,6110.954,-101399.121],
-  "geo/Group:kindergarten-sisseln-facade/Mesh:kindergarten-sisseln-glass#0": [20,34337.155,436.249,-7240.132]
+  "geo/Group:kindergarten-sisseln-facade/Mesh:kindergarten-sisseln-frame#0": [252,432752.26,5512.579,-91216.639],
+  "geo/Group:kindergarten-sisseln-facade/Mesh:kindergarten-sisseln-glass#0": [16,27441.4,349.612,-5794.564]
 }
 }
