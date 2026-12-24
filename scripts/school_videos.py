@@ -99,12 +99,12 @@ def expand_events(events: list[dict]) -> list[tuple[float, str, object]]:
             actions.append((t, JS_CLICK, event["sel"]))
         elif kind == "type":
             text, secs = str(event["text"]), event.get("secs", 0)
-            for k, char in enumerate(text):
-                actions.append((t + k * secs / max(len(text), 1), JS_TYPE, [event["sel"], text[:k + 1]]))
+            for k in range(len(text)):
+                actions.append((t + k * secs / len(text), JS_TYPE, [event["sel"], text[:k + 1]]))
         elif kind == "fadeMap":
             secs = event.get("secs", 0)
             for k in range(1, round(secs / FADE_STEP_S) + 1):
-                actions.append((t + k * FADE_STEP_S, JS_FADE_MAP, 1 - k * FADE_STEP_S / secs if secs else 0))
+                actions.append((t + k * FADE_STEP_S, JS_FADE_MAP, 1 - k * FADE_STEP_S / secs))
         else:
             raise ValueError(f"unknown event action {kind!r}")
     return sorted(actions, key=lambda action: action[0])
@@ -214,8 +214,8 @@ def show_map_overlay(page, path_text: str) -> None:
       const at = sampleTrack(buildTrack(parseCamPath(text).path), 0);
       const { showMap } = await import('/marketing/school/mapoverlay.js');
       showMap(world, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch: at.pitch,
-                       fov: 62, width: window.innerWidth, height: window.innerHeight }, 20);
-    }""", path_text)
+                       fov: %d, width: window.innerWidth, height: window.innerHeight }, %d);
+    }""" % (FOV, MAP_GROUND_Y), path_text)
 
 
 def path_frames(page, base_url: str, video: dict, args):
