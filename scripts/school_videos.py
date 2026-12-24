@@ -314,10 +314,12 @@ def touch_frames(recorder, page, route: list, fps: int):
     ptr("#tB", "pointerdown", BRAKE_ID)
     try:
         for _ in range(round(10 * fps)):   # a brake phase that never ends would hang the render
+            frame = recorder.frame()   # the frame first: the pose has not moved since the last drive read, so a speed read before it is 0 and ends the brake phase unfilmed
+            slowing = pose["speed"]
             pose = read_pose(page, pose, fps)
-            if pose["speed"] < BRAKE_MPS:
-                break
-            yield recorder.frame()
+            yield frame
+            if pose["speed"] < BRAKE_MPS or (pose["speed"] > slowing and slowing < 1.0):
+                break   # standing -- or already creeping backwards: the brake held at a standstill reverses the car
         else:
             raise RuntimeError("the car did not come to a halt on the school yard")
     finally:
