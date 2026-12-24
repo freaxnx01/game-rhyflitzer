@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -44,6 +45,35 @@ JS_CLICK = "(sel) => document.querySelector(sel).click()"
 JS_TYPE = "(a) => { document.querySelector(a[0]).value = a[1]; }"
 JS_FADE_MAP = "(o) => { const el = document.querySelector('#schoolmap'); if (el) el.style.opacity = o; }"
 FADE_STEP_S = 0.05          # one opacity step per this much video time, never a CSS transition (real time)
+
+# the tablet drive: the route is followed on the touch controls, with two finger dots for the thumbs
+REACH_M = 8                  # a route point this close counts as reached, the steer moves on to the next
+TARGET_MPS = 8               # the drive's cruising speed: above it the gas goes off
+MAX_DRIVE_S = 58             # the drive may not take longer -- the video has to stay under 60 s
+BRAKE_MPS = 0.3              # under this speed the car counts as standing on the school yard
+STANDSTILL_S = 2             # calm seconds on the yard after the halt, still filmed
+SETTLE_TICKS = 60            # thrown away after the placement, so the camera settles before the first frame
+STICK_ID, GAS_ID, BRAKE_ID = 1, 2, 3
+STICK_RADIUS_PX = 56         # touch.js STICK.radius: the stick's full deflection in pixels
+JS_NO_FADE = "#touch.faded>*{opacity:1!important}"   # the stepped capture is slower than real time; the dimming must not darken it
+# the synthetic touch pointer of tests/test_touch_controls.py: two of them at once is what a thumb pair does
+PTR = """([sel, type, id, dx, dy]) => { const el = document.querySelector(sel), r = el.getBoundingClientRect();
+  el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, bubbles: true, cancelable: true,
+    clientX: r.left + r.width / 2 + dx, clientY: r.top + r.height / 2 + dy })); }"""
+JS_DOTS = """() => {
+  for (const id of ['schooldot-stick', 'schooldot-gas']) document.getElementById(id)?.remove();
+  const mk = (id) => { const d = document.createElement('div'); d.id = id;
+    d.style.cssText = 'position:fixed;width:56px;height:56px;border-radius:50%;background:#fff;opacity:.45;pointer-events:none;z-index:9999';
+    document.body.appendChild(d); return d; };
+  window.__schooldots = { stick: mk('schooldot-stick'), gas: mk('schooldot-gas') };
+  window.__schooldots.gas.hidden = true; }"""
+JS_MOVE_DOTS = """([stickSel, gasSel, dx, gasOn]) => {
+  const s = document.querySelector(stickSel).getBoundingClientRect();
+  const stick = document.getElementById('schooldot-stick');
+  stick.style.left = (s.left + s.width / 2 + dx - 28) + 'px'; stick.style.top = (s.top + s.height / 2 - 28) + 'px';
+  const g = document.querySelector(gasSel).getBoundingClientRect();
+  const gas = document.getElementById('schooldot-gas');
+  gas.hidden = !gasOn; gas.style.left = (g.left + g.width / 2 - 28) + 'px'; gas.style.top = (g.top + g.height / 2 - 28) + 'px'; }"""
 
 
 def load_videos(path: Path) -> list[dict]:
@@ -215,6 +245,96 @@ def path_frames(page, base_url: str, video: dict, args):
     return generate()
 
 
+def steer(pose: dict, route: list, i: int) -> tuple[int, float, bool]:
+    """(next index, stick -1..1, gas): drive the car towards route[i], moving on within REACH_M; past the
+    last point the stick centres and the gas goes off. `pose` = {"x", "z", "th", "speed"}."""
+    while i < len(route) and math.hypot(route[i][0] - pose["x"], route[i][1] - pose["z"]) <= REACH_M:
+        i += 1
+    if i >= len(route):
+        return i, 0.0, False
+    error = math.atan2(route[i][1] - pose["z"], route[i][0] - pose["x"]) - pose["th"]
+    error = (error + math.pi) % (2 * math.pi) - math.pi
+    return i, max(-1.0, min(1.0, error * 1.5)), pose["speed"] < TARGET_MPS
+
+
+def read_pose(page, previous: dict | None, fps: int) -> dict:
+    """The car's pose: x, z and th from __mm.foot() (it reports the car's pose while driving), the speed
+    from the distance to the previous frame."""
+    foot = page.evaluate("() => window.__mm.foot()")
+    pose = {"x": foot["x"], "z": foot["z"], "th": foot["th"], "speed": 0.0}
+    if previous is not None:
+        pose["speed"] = math.hypot(pose["x"] - previous["x"], pose["z"] - previous["z"]) * fps
+    return pose
+
+
+def touch_frames(recorder, page, route: list, fps: int):
+    """The frames of the tablet drive: two finger dots follow the thumbs, the stick steers along the
+    route, the gas holds the cruising speed, the brake ends the drive on the school yard. Raises
+    RuntimeError when the car does not reach the school. A generator of PNG bytes."""
+    start_cruise(page)
+    heading = math.atan2(route[1][1] - route[0][1], route[1][0] - route[0][0])
+    page.evaluate("([x, z, th]) => window.__mm.place(x, z, th)", [route[0][0], route[0][1], heading])
+    if not page.evaluate("() => matchMedia('(pointer: coarse)').matches"):
+        raise RuntimeError("the touch controls did not turn on: this context is not pointer: coarse")
+    page.evaluate("() => window.__mm.stepped(true)")
+    page.add_style_tag(content=JS_NO_FADE)
+    page.evaluate(JS_DOTS)
+
+    def ptr(sel, kind, pointer_id, dx=0):
+        page.evaluate(PTR, [sel, kind, pointer_id, dx, 0])
+
+    ptr("#tStick", "pointerdown", STICK_ID)
+    for _ in range(SETTLE_TICKS):
+        page.evaluate("(dt) => window.__mm.tick(dt)", 1 / fps)
+
+    i, previous, seconds, gas_held = 0, None, 0.0, False
+    while True:
+        pose = read_pose(page, previous, fps)
+        i, stick, gas = steer(pose, route, i)
+        if i >= len(route):
+            break
+        if seconds >= MAX_DRIVE_S:
+            raise RuntimeError(f"the car did not reach the school within {MAX_DRIVE_S} s")
+        ptr("#tStick", "pointermove", STICK_ID, round(stick * STICK_RADIUS_PX))
+        if gas and not gas_held:
+            ptr("#tG", "pointerdown", GAS_ID)
+            gas_held = True
+        elif gas_held and not gas:
+            ptr("#tG", "pointerup", GAS_ID)
+            gas_held = False
+        page.evaluate(JS_MOVE_DOTS, ["#tStick", "#tG", round(stick * STICK_RADIUS_PX), gas])
+        yield recorder.frame()
+        previous, seconds = pose, seconds + 1 / fps
+
+    if gas_held:
+        ptr("#tG", "pointerup", GAS_ID)
+    ptr("#tB", "pointerdown", BRAKE_ID)
+    try:
+        for _ in range(round(10 * fps)):   # a brake phase that never ends would hang the render
+            pose = read_pose(page, pose, fps)
+            if pose["speed"] < BRAKE_MPS:
+                break
+            yield recorder.frame()
+        else:
+            raise RuntimeError("the car did not come to a halt on the school yard")
+    finally:
+        ptr("#tB", "pointerup", BRAKE_ID)
+    page.evaluate(JS_MOVE_DOTS, ["#tStick", "#tG", 0, False])
+    for _ in range(round(STANDSTILL_S * fps)):
+        yield recorder.frame()
+
+
+def menu_frames(recorder, seconds: float, fps: int):
+    """The frames of the menu video: the four-tile menu over the live intro tour (attract_video's boot,
+    but the overlay stays visible), then -- through the shot list's click event -- the drive beginning."""
+    page = recorder.page
+    page.wait_for_function("() => window.__mm.attract().on", timeout=120000)
+    page.wait_for_function("() => !['holding', 'fading'].includes(window.__mm.stills().state)", timeout=120000)
+    page.evaluate("() => window.__mm.stepped(true)")
+    for _ in range(round(seconds * fps)):
+        yield recorder.frame()
+
+
 def context_options(video: dict) -> dict:
     """The context of one video: the tablet drive alone is smaller with touch, everything else is 1920x1080."""
     if video["source"] == "touch":
@@ -227,6 +347,13 @@ def frames_of(page, base_url: str, video: dict, args):
     """The frame generator of one video by its source."""
     if video["source"] == "path":
         return path_frames(page, base_url, video, args)
+    if video["source"] == "touch":
+        open_game(page, base_url)
+        return touch_frames(Recorder(page, args.fps, video["grab"], []), page, video["route"], args.fps)
+    if video["source"] == "menu":
+        open_game(page, base_url)
+        recorder = Recorder(page, args.fps, video["grab"], expand_events(video.get("events") or []))
+        return menu_frames(recorder, video.get("seconds", 28), args.fps)
     raise ValueError(f"{video['id']}: unknown source {video['source']!r}")
 
 

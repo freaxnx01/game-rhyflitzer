@@ -75,3 +75,64 @@ def test_load_videos_resolves_paths_against_the_manifest():
     videos = sv.load_videos(sv.SHOT_LIST)
     assert [v["id"] for v in videos] == ["1-dorf", "2-dreiecke", "3-karte-welt", "4-infotafel", "5-fahren", "6-menue"]
     assert all(v["path"].is_absolute() and v["path"].exists() for v in videos if v.get("path"))
+
+
+# ---------- the tablet drive and the steer along the route (#2554) ----------
+
+ROUTE = [[0, 0], [100, 0]]
+
+
+def test_steer_is_straight_on_the_line_and_gives_gas_when_slow():
+    assert sv.steer({"x": 10, "z": 0, "th": 0, "speed": 3}, ROUTE, 1) == (1, 0, True)
+
+
+def test_steer_turns_right_for_a_target_on_the_right():   # z grows to the south, th grows clockwise
+    assert sv.steer({"x": 50, "z": -30, "th": 0, "speed": 3}, ROUTE, 1)[1] > 0
+
+
+def test_steer_takes_the_short_way_round():
+    assert abs(sv.steer({"x": 200, "z": 1, "th": 3.1, "speed": 3}, ROUTE, 1)[1]) < 0.2
+
+
+def test_steer_releases_the_gas_above_the_target_speed():
+    assert sv.steer({"x": 10, "z": 0, "th": 0, "speed": 9}, ROUTE, 1)[2] is False
+
+
+def test_steer_moves_on_within_reach_and_ends_after_the_last_point():
+    assert sv.steer({"x": 93, "z": 0, "th": 0, "speed": 8}, ROUTE, 1)[0] == 2
+
+
+class FakePage:
+    """Answers the calls touch_frames makes: the pose never changes, so the car never arrives."""
+
+    def click(self, sel, timeout=None):
+        pass
+
+    def wait_for_function(self, js, arg=None, timeout=None):
+        pass
+
+    def add_style_tag(self, content=None):
+        pass
+
+    def evaluate(self, js, arg=None):
+        if "matchMedia" in js:
+            return True
+        if "foot()" in js:
+            return {"x": 0, "z": 0, "th": 0}
+        return None
+
+
+class FakeRecorder:
+    def __init__(self):
+        self.frames = 0
+
+    def frame(self):
+        self.frames += 1
+        return b"png"
+
+
+def test_touch_frames_fail_when_the_car_never_arrives():
+    recorder = FakeRecorder()
+    with pytest.raises(RuntimeError, match="did not reach the school"):
+        list(sv.touch_frames(recorder, FakePage(), ROUTE, 10))
+    assert recorder.frames == 58 * 10   # MAX_DRIVE_S of video time, then the error -- not a moment more
