@@ -61,6 +61,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-24 09:58` **Flüssiger fahren** auf schwachen Tablets: Tacho, Distanz und **Rennuhr** aktualisieren ihre Ziffern jetzt, ohne dass der Browser das ganze **HUD** neu berechnen muss (rund 1,5 ms weniger pro Bild, gedrosselt etwa 5 ms).
+  - en: **Smoother driving** on slow tablets: the speedo, the distance and the **race clock** now update their digits without making the browser restyle the whole **HUD** (about 1.5 ms less per frame, about 5 ms when throttled).
 - `2026-12-24 10:06` **Leichte Grafik** (Tablets): Was hinter dem Nebel liegt, wird nach dem Laden in kleinen Häppchen **vorab auf die Grafikkarte** geladen. Fährst Du in eine neue Gegend, **ruckelt** es nicht mehr, wenn Häuser und Strassen aus dem Nebel auftauchen.
   - en: **Light graphics** (tablets): what lies past the fog is **uploaded to the graphics card ahead of time** in small bites after loading. Driving into a new area no longer **stutters** when houses and roads come out of the fog.
 - `2026-12-24 00:01` Im **Venom-Cockpit** sitzt Du jetzt unter einer durchgehenden, leicht getönten **Glashaube** wie von aussen zu sehen: kein Bügel über dem Kopf, keine Seitenschienen, kein Bogen hinten, nur ein schmaler Rahmen um die Frontscheibe mit dem Reflexvisier. Die Blendhaube sitzt etwas tiefer, so ist mehr **Welt voraus** zu sehen.
