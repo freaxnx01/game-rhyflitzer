@@ -128,6 +128,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-24 13:59` Die **Eingänge** der Schulhäuser Sisseln sitzen jetzt dort, wo sie wirklich sind: beim **alten Schulhaus** unter dem Vordach in der Mitte der Ostwand, beim **neuen Schulhaus** im Winkel des Pausenplatzes unter dem überdachten Gang.
+  - en: The **entrances** of the Sisseln school buildings now sit where they really are: at the **old school** under the porch roof in the middle of the east wall, at the **new school** in the corner of the school yard under the covered walkway.
 - `2026-12-24 09:20` Die **Flugzellen** oben in der Mitte (Kurs und Wind) sitzen jetzt **unter** der Tastenleiste und dem **Checkpoint-Pfeil**, statt darüber; auf dem Handy bleibt alles wie bisher.
   - en: The **flight cells** at the top centre (heading and wind) now sit **below** the key bar and the **checkpoint arrow** instead of on top of them; on the phone nothing changes.
 - `2026-12-24 00:10` Flugzeuge können jetzt **unter Brücken** durchfliegen, statt am Brückenboden zu **zerschellen**; von oben auf der Brücke landen geht weiterhin.
