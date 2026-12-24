@@ -11,6 +11,7 @@ import { WIRE, isWireKey, createWireView } from './wireframe.js';   // #2438
 import { fogReach, sphereBeyond, fogPass } from './fogcull.js';
 import { setText, setHtml, setHidden } from './domwrite.js';
 import { freezeStatic, freezeContainers, matrixWalk } from './staticfreeze.js';
+import { preUploadBudget, batchSize, nextRate, inRing } from './preupload.js';   // #2200: light uploads what lies past its fog before the drive gets there
 import { isMonoKey } from './oldphoto.js';
 import { isEraKey, eraAvailable, clearExempt, ERA_VILLAGE, hideOutsideVillage, eraShown, eraRoads, roadGoneAt, hallGoneIn, eraLockedBy, ERA_CAR, eraCarIn, eraCarOut, eraCarLost } from './timelayer.js';   // #530; #1241: hallGoneIn; #1968: the 1952 car
 import { FUTURE_TOUR, tourFor, tourDone, tourAwaitsRide, tourLegHint, tourHintSeconds, futureShown, BACHEM } from './future.js';   // #582; #581: tourDone; #1751: tourLegHint; #2109: tourHintSeconds; #2112: tourAwaitsRide
@@ -7534,6 +7535,90 @@ function fogSweep(o) {
 }
 // everything back on its own layer and a pass on the next frame: a teleport (place) must not find the new spot still culled
 function fogCullReset() { for (const [o, mask] of FOGCULL.hidden) o.layers.mask = mask; FOGCULL.hidden.clear(); FOGCULL.t = 0; FOGCULL.sweepT = 0; }
+// #2200 pre-upload (preupload.js): once the world is complete, light uploads what lies within the fog's reach plus
+// PREUP_MARGIN of the camera and was never drawn, nearest first, a batch per frame on a time budget -- the drive then finds
+// it on the GPU instead of uploading it at first sight. three.js uploads a mesh's buffers when a render reaches it and its
+// textures when it is drawn, so a batch is drawn once by PREUP.cam, which looks at nothing (far below the map), with
+// frustumCulled off for the batch alone, into one scissored pixel of the canvas the main pass then clears. For that render
+// the scene's children are only the shown lights and the batch (their matrices are already composed): the same scene, fog
+// and lights, so the same render state and programs, without walking the ~8 000 objects; no shadow pass, no matrix walk.
+// The list of candidates is taken once (one walk of the scene); the lights again with every new queue.
+const PREUP_MARGIN = 700;   // m past the fog: ~25 s of driving at 100 km/h
+const PREUP = { list: null, queue: [], lights: [], rate: 131072, meshes: 0, bytes: 0, ms: 0, slices: 0, maxMs: 0, menuMaxMs: 0, doneMs: null, pos: new THREE.Vector3(Infinity, 0, 0), cam: new THREE.PerspectiveCamera(50, 1, 1, 2) };
+PREUP.cam.position.set(0, -1e7, 0); PREUP.cam.lookAt(0, -2e7, 0); PREUP.cam.updateMatrixWorld();
+const PREUP_SCISSOR = new THREE.Vector4();
+// three.js r187's WebGLGeometries listens for a geometry's dispose from its first upload on; a tile's dropped array says the same
+const onGpu = (g) => g.attributes.position.array === null || !!(g._listeners && g._listeners.dispose && g._listeners.dispose.length);
+// a material's textures (its own maps and a shader's uniforms), listed once per material; pending = not uploaded yet
+const MAT_TEXTURES = new WeakMap();
+function materialTextures(m) {
+  let ts = MAT_TEXTURES.get(m); if (ts) return ts;
+  ts = []; for (const k in m) { const v = m[k]; if (v && v.isTexture) ts.push(v); }
+  if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture) ts.push(v); }
+  MAT_TEXTURES.set(m, ts); return ts;
+}
+const texturePending = (t) => t.version > 0 && !t.isRenderTargetTexture && !t.isVideoTexture && !renderer.properties.get(t).__webglInit;   // version 0: no image yet, nothing to upload
+function pendingTextures(m) { const out = []; for (const x of Array.isArray(m) ? m : m ? [m] : []) for (const t of materialTextures(x)) if (texturePending(t)) out.push(t); return out; }
+const needsUpload = (o) => !onGpu(o.geometry) || pendingTextures(o.material).length > 0;
+function stepPreUpload(menu, frameMs) {
+  if (!GFX.preUpload || !LOAD_DONE.ms || STAGE2.pending || LOOKS_WARM.pending || WIRE_VIEW.on) return;
+  if (!PREUP.list) { PREUP.list = []; collectPreUpload(scene); }
+  if (!PREUP.queue.length && camera.position.distanceToSquared(PREUP.pos) >= 900) queuePreUpload();
+  if (PREUP.queue.length) preUploadSlice(preUploadBudget(menu, frameMs), menu);
+}
+// leaf meshes (tiles, not the role meshes that hold them) on the visible chain whose buffers or textures are not uploaded yet
+function collectPreUpload(o) {
+  if (!o.visible) return;
+  const ch = o.children;
+  for (let i = 0; i < ch.length; i++) collectPreUpload(ch[i]);
+  if (!ch.length && (o.isMesh || o.isLine || o.isPoints) && o.geometry && o.geometry.attributes.position && needsUpload(o)) PREUP.list.push(o);
+}
+// what the main pass would draw if it looked at it: shown up to the scene, on the camera's layers (or only fogged away), a visible material
+const shownInScene = (o) => { for (let p = o; p !== scene; p = p.parent) if (!p || !p.visible) return false; return true; };
+function preUploadable(o) {
+  if (!shownInScene(o)) return false;
+  if (!o.layers.test(camera.layers) && !FOGCULL.hidden.has(o)) return false;
+  const m = o.material; return Array.isArray(m) ? m.some((x) => x.visible) : !!m && m.visible;
+}
+function queuePreUpload() {
+  PREUP.pos.copy(camera.position); const reach = fogReach(scene.fog), due = [];
+  PREUP.lights = []; scene.traverse((o) => { if (o.isLight) PREUP.lights.push(o); });
+  PREUP.list = PREUP.list.filter((o) => o.parent && needsUpload(o));
+  for (const o of PREUP.list) {
+    if (!preUploadable(o)) continue;
+    const g = o.isInstancedMesh ? o : o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+    const s = g.boundingSphere; if (!s || !Number.isFinite(s.radius)) continue;
+    const d = FC_C.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(camera.position) - s.radius * o.matrixWorld.getMaxScaleOnAxis();
+    if (inRing(d, reach, PREUP_MARGIN)) due.push({ o, d, bytes: uploadBytes(o) });
+  }
+  PREUP.queue = due.sort((a, b) => a.d - b.d);
+}
+// what a mesh's upload moves: its buffers (unless on the GPU already) and its pending textures, at 4 bytes a texel
+function uploadBytes(o) {
+  const g = o.geometry; let n = 0;
+  if (!onGpu(g)) { if (g.index && g.index.array) n += g.index.array.byteLength; for (const k in g.attributes) { const a = g.attributes[k]; if (a.array) n += a.array.byteLength; } }
+  for (const t of pendingTextures(o.material)) { const im = t.image; if (im && im.width) n += im.width * im.height * 4; }
+  return n;
+}
+// what the main pass uploaded at first sight (buffers, textures), for __mm.preUpload: what the pre-upload missed
+const FIRST_SIGHT = { geometries: 0, textures: 0 };
+function countFirstSight(geometries, textures) { if (geometries > 0) FIRST_SIGHT.geometries += geometries; if (textures > 0) FIRST_SIGHT.textures += textures; }
+function preUploadSlice(ms, menu) {
+  const n = batchSize(PREUP.queue.map((q) => q.bytes), PREUP.rate * ms), batch = PREUP.queue.splice(0, n).filter((q) => q.o.parent && needsUpload(q.o));
+  if (!batch.length) return;
+  const t0 = performance.now(), culled = batch.map((q) => q.o.frustumCulled), ac = renderer.autoClear, su = renderer.shadowMap.autoUpdate, mw = scene.matrixWorldAutoUpdate, kids = scene.children;
+  PREUP.cam.layers.mask = camera.layers.mask | (1 << FOG_LAYER); renderer.getScissor(PREUP_SCISSOR);
+  for (const q of batch) q.o.frustumCulled = false;
+  renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; scene.matrixWorldAutoUpdate = false; renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
+  scene.children = PREUP.lights.filter(shownInScene).concat(batch.map((q) => q.o));
+  try { renderer.render(scene, PREUP.cam); } finally {
+    scene.children = kids; batch.forEach((q, i) => { q.o.frustumCulled = culled[i]; });
+    renderer.setScissorTest(false); renderer.setScissor(PREUP_SCISSOR); renderer.autoClear = ac; renderer.shadowMap.autoUpdate = su; scene.matrixWorldAutoUpdate = mw;
+  }
+  const took = performance.now() - t0, bytes = batch.reduce((a, q) => a + q.bytes, 0);
+  PREUP.rate = nextRate(PREUP.rate, bytes, took); PREUP.meshes += batch.length; PREUP.bytes += bytes; PREUP.ms += took; PREUP.slices++; if (menu) PREUP.menuMaxMs = Math.max(PREUP.menuMaxMs, took); else PREUP.maxMs = Math.max(PREUP.maxMs, took);   // the longest slice behind the menu / while playing
+  if (!PREUP.queue.length && PREUP.doneMs === null) { PREUP.doneMs = Math.round(performance.now()); console.info(`Pre-uploaded ${PREUP.meshes} meshes (${Math.round(PREUP.bytes / 1e6)} MB) near the start in ${Math.round(PREUP.ms)} ms of slices.`); }
+}
 // #7 turntable: orbit the standing car at the chase distance, car.visible whatever V / the eye views say, look target shifted so the car sits in the stage's centre
 function stepTurntable(dt) { CARSEL.spin = spinStep(CARSEL.spin, dt, { dir: CARSEL.dir, drag: CARSEL.drag }); CARSEL.drag = 0; const a = CARSEL.spin.angle, d = VEH.camera.chase.dist * 1.5, h = VEH.camera.chase.h * 0.75, s = stageAt(), cy = s.y + 0.8 * VEH.scale; car.visible = true; heli.visible = false; camPos.set(s.x + Math.cos(a) * d, s.y + h, s.z + Math.sin(a) * d); camera.position.copy(camPos); const r = $('csstage').getBoundingClientRect(), ox = (r.left + r.width / 2) / innerWidth * 2 - 1, oy = 1 - (r.top + r.height / 2) / innerHeight * 2; const [sx, sy] = lookShift(ox, oy, Math.hypot(d, h - 0.8 * VEH.scale), camera.fov, camera.aspect); camera.lookAt(s.x + Math.sin(a) * sx, cy + sy, s.z - Math.cos(a) * sx); }   // right vector of a camera at angle a looking at the car: (sin a, 0, -cos a)
 
@@ -11447,6 +11532,7 @@ $('debuggrid').addEventListener('click', e => { e.stopPropagation(); setGroundGr
 window.__mm.tiles = () => ({ on: !!GFX.tiles, ...TILE_STATS });   // #2200
 window.__mm.frozen = () => ({ on: !!GFX.freeze, ...FREEZE_STATS, ...matrixWalk(scene) });   // #2200: objects whose matrices light composed once; how many of all one frame's matrix update visits
 window.__mm.fogCull = () => ({ on: !!GFX.fogCull, hidden: FOGCULL.hidden.size, reach: FOGCULL.reach });   // #2200
+window.__mm.preUpload = () => ({ on: !!GFX.preUpload, listed: PREUP.list ? PREUP.list.length : null, queued: PREUP.queue.length, meshes: PREUP.meshes, bytes: PREUP.bytes, ms: Math.round(PREUP.ms), slices: PREUP.slices, maxMs: Math.round(PREUP.maxMs * 10) / 10, menuMaxMs: Math.round(PREUP.menuMaxMs * 10) / 10, doneMs: PREUP.doneMs, firstSight: { ...FIRST_SIGHT }, programs: renderer.info.programs.length });   // #2200: pre-upload progress, for the test
 window.__mm.groundGrid = () => ({ on: GGRID.on, shown: GGRID.posts.visible, stats: GGRID.stats, edges: GGRID.posts.visible ? GGRID.edges.length : 0, segments: GGRID.grid.visible ? GGRID.grid.geometry.attributes.position.count / 2 : 0 });
 window.__mm.setGroundGrid = setGroundGrid;
 window.__mm.debug = () => ({ on: DEBUG.on, lines: [...DEBUG.lines], copy: copyText(DEBUG.lines), pos: debugPosition(L && L.origin, P.x, P.z), links: mapUrls(debugPosition(L && L.origin, P.x, P.z), bearing()), heights: DEBUG_H.shown.map((l, i) => { const s = DEBUG_H.pool[i], ny = labelNdcY(camera.matrixWorldInverse.elements, camTanHalf(), s.position.x, s.position.y, s.position.z); return { t: l.t, id: l.id, d: +l.d.toFixed(1), ny: Number.isNaN(ny) ? null : +ny.toFixed(3), clamped: s.position.y < l.y - 1e-6 }; }), sprites: DEBUG_H.pool.filter(s => s.visible).length, labels: [...document.querySelectorAll('#debugtext > div')].map(d => d.dataset.label), legend: !$('debuglegend').hidden, open: $('debug').classList.contains('open') });
@@ -12614,14 +12700,14 @@ window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
-function loop(now) { warmLooksDue(); fillDataCacheDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
+function loop(now) { warmLooksDue(); fillDataCacheDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); else stepPreUpload(!$('overlay').hidden, now - last); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open || INFOPC.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
   frame(dt);
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
   syncAttract();   // #2071: the tour follows the main menu -- started when it is up, stopped the moment anything else is
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); stepTourSmoke(dt);   /* #2393: stepped every frame, also after a scene ends, so puffs fade instead of freezing */ if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepWindsock(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); stepFogCull(dt); const tDraw = performance.now(); renderer.render(scene, camera); splitFrame(tDraw - t0, performance.now() - tDraw); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); maybeClearGfxFlag(); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); stepTourSmoke(dt);   /* #2393: stepped every frame, also after a scene ends, so puffs fade instead of freezing */ if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepWindsock(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); stepFogCull(dt); const tDraw = performance.now(), mem = renderer.info.memory, geo0 = mem.geometries, tex0 = mem.textures; renderer.render(scene, camera); countFirstSight(mem.geometries - geo0, mem.textures - tex0); splitFrame(tDraw - t0, performance.now() - tDraw); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); maybeClearGfxFlag(); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {
