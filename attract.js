@@ -127,8 +127,41 @@ export function attractStep(state, dt, ctx) {
   return { state: { ...state, phase: 'play', t: 0 }, action: { type: 'play', scene } };
 }
 
+// ---------- stepping through the Intro scenes (#2604) ----------
+// A jump one scene forward or back: ←/→ on a PC, a swipe left/right on the free picture on touch. Pure -- game.js owns
+// the guards (the open dialog, the stills, the input focus) and applies the state the same way attractGo does.
+
+// the swipe thresholds: touch only, one finger, at least 60 px, at least twice as wide as it is high, within 0.8 s
+export const SWIPE = { minPx: 60, ratio: 2, maxSeconds: 0.8 };
+
+// dir = -1 (previous) or +1 (next): from state.index walk dir steps over the order, wrapping at both ends, to the
+// first scene runnable accepts (the current scene is not a target; scenes passed over are not marked skipped -- A6).
+// No such scene: the state comes back unchanged. Otherwise the target leaves skipped (and a wrap to index 0 empties
+// it, as advance does), a pending resume is dropped, and the jump enters the usual dip -- the same state change
+// attractGo makes, so placement and the take-over rules need no change (A5).
+export function attractJump(state, dir, runnable) {
+  const n = state.order.length;
+  for (let step = 1; step < n; step++) {
+    const index = (((state.index + dir * step) % n) + n) % n;
+    if (!runnable(state.order[index])) continue;
+    const skipped = new Set(state.skipped);
+    skipped.delete(state.order[index].id);
+    const wrapped = dir > 0 ? index < state.index : index > state.index;
+    return { ...state, index, resume: undefined, phase: 'dip', t: 0, placed: false, skipped: wrapped && index === 0 ? new Set() : skipped };
+  }
+  return state;
+}
+
+// start and end = { x, y, t } in px and seconds: +1 (next) for a swipe to the left, -1 (previous) for one to the
+// right, else 0 -- too short, too steep or too slow is no step (A3, A10).
+export function swipeDir(start, end) {
+  const dx = end.x - start.x, dy = end.y - start.y;
+  if (end.t - start.t > SWIPE.maxSeconds || Math.abs(dx) < SWIPE.minPx || Math.abs(dx) < SWIPE.ratio * Math.abs(dy)) return 0;
+  return dx < 0 ? 1 : -1;
+}
+
 // a tour vehicle out of its scene (#2253): only a borrowed one (the parked helicopter) comes back, and only while the
-// player flies it. Always a real boolean -- three.js skips a node only when visible === false, an undefined one is drawn.
+// the player flies it. Always a real boolean -- three.js skips a node only when visible === false, an undefined one is drawn.
 export const parkedTourVisible = (borrowed, flyOn) => borrowed === true && flyOn === true;
 
 // ---------- the Intro take-over (#2499) ----------

@@ -33,6 +33,18 @@ export const SPECIES_SHAPE = {
 // #1062: the months September to November (local time) are autumn; #1302: December to February are winter, the rest green
 export function seasonFor(date) { const m = date.getMonth(); return m >= 8 && m <= 10 ? 'autumn' : m === 11 || m <= 1 ? 'winter' : 'green'; }
 
+// #2581: the Settings choice, stored under SEASON_STORE -- a known value ('green' is "Summer", which also covers spring),
+// else 'auto'. #2581 precedence: a valid ?season= wins, then this stored choice, then the date.
+export const SEASONS = Object.freeze(['green', 'autumn', 'winter']);
+export const SEASON_STORE = 'mm.season';
+export function seasonChoiceFrom(stored) { return stored === 'auto' || SEASONS.includes(stored) ? stored : 'auto'; }
+export function seasonFromQuery(search, date, stored = null) {
+  const q = new URLSearchParams(search || '').get('season');
+  if (SEASONS.includes(q)) return q;
+  const choice = seasonChoiceFrom(stored);
+  return choice === 'auto' ? seasonFor(date) : choice;
+}
+
 // #1302: in winter the species with a winter palette stand bare; the spruce (and every other season) never
 export function isBare(species, season) { return season === 'winter' && !!SPECIES_SHAPE[species].winter; }
 

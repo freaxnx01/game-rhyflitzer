@@ -1,7 +1,7 @@
 // #2071: the attract tour -- the scene list, the playback order and the scheduler. Pure module, so node --test imports it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, rollAt, parkedTourVisible, snapToGround, shotAt, slipSmokeRate } from '../attract.js';
+import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractOrder, attractInit, attractStep, attractJump, SWIPE, swipeDir, rollAt, parkedTourVisible, snapToGround, shotAt, slipSmokeRate } from '../attract.js';
 import { BOXER } from '../boxer.js';
 
 const SCENE_IDS = ['coupe-drift', 'sisseln-car', 'postauto-thanks', 'planes-rhine', 'venom-action', 'heli-holzbruecke', 'train', 'cablecar-future', 'duck-1952', 'sportscar-country', 'plattform-orbit', 'boxer-nitro', 'tanker-suedspange', 'harvester-field', 'venom-valley', 'landscape-views', 'landmarks-sisseln', 'landmarks-industrie', 'landmarks-stein'];
@@ -248,6 +248,89 @@ test('attractStep_OutPhase_DipAfterTheSceneSeconds', () => {
   assert.equal(over.state.t, 0);
   assert.equal(over.state.placed, false);
   assert.equal(over.state.index, (index + 1) % orderLength);
+});
+
+// ---------- stepping through the Intro scenes (#2604) ----------
+
+test('attractJump_Next_MovesToTheNextRunnableSceneInADip', () => {
+  const state = attractInit(ATTRACT_SCENES);
+  const jumped = attractJump(state, 1, () => true);
+  assert.equal(jumped.index, 1);
+  assert.equal(jumped.phase, 'dip');   // A5: the same state change attractGo makes, so the dip, placement and take-over rules need no change
+  assert.equal(jumped.t, 0);
+  assert.equal(jumped.placed, false);
+  assert.equal(jumped.resume, undefined);
+  assert.deepEqual(jumped.order, state.order);
+  assert.equal(jumped.skipped.size, 0);
+});
+
+test('attractJump_Previous_WrapsFromIndexZeroToTheLast', () => {
+  const state = attractInit(ATTRACT_SCENES);
+  const jumped = attractJump(state, -1, () => true);
+  assert.equal(jumped.index, state.order.length - 1);
+  assert.equal(jumped.phase, 'dip');
+  assert.equal(jumped.t, 0);
+  assert.equal(jumped.placed, false);
+});
+
+test('attractJump_Next_WrapsFromTheLastToIndexZeroAndClearsSkipped', () => {
+  let state = attractInit(ATTRACT_SCENES);
+  state = { ...state, index: state.order.length - 1, skipped: new Set(['planes-rhine', 'train']) };
+  const jumped = attractJump(state, 1, () => true);
+  assert.equal(jumped.index, 0);
+  assert.equal(jumped.skipped.size, 0, 'a new loop asks the skipped scenes again, as advance does');
+});
+
+test('attractJump_UnrunnableNeighbour_IsPassedOverInTheDirection', () => {
+  const state = attractInit(ATTRACT_SCENES);
+  const runnable = (scene) => scene.id !== state.order[1].id;   // the model of scene 2 is still loading
+  const next = attractJump(state, 1, runnable);
+  assert.equal(next.index, 2);
+  assert.ok(!next.skipped.has(state.order[1].id), 'a scene passed over is not marked skipped');
+  const back = attractJump(next, -1, runnable);
+  assert.equal(back.index, 0, 'stepping back passes over the same scene in the other direction');
+});
+
+test('attractJump_NoOtherRunnableScene_ReturnsTheSameState', () => {
+  const state = { ...attractInit(ATTRACT_SCENES), skipped: new Set(['train']) };
+  const onlyCurrent = (scene) => scene.id === state.order[0].id;
+  assert.deepEqual(attractJump(state, 1, onlyCurrent), state);
+  assert.deepEqual(attractJump(state, -1, onlyCurrent), state);
+});
+
+test('attractJump_ResumePending_IsDropped', () => {
+  const state = { ...attractInit(ATTRACT_SCENES), resume: 3 };
+  const jumped = attractJump(state, -1, () => true);
+  assert.equal(jumped.resume, undefined, 'a jump drops the catch-up debt');
+  assert.equal(jumped.index, state.order.length - 1);
+});
+
+test('attractJump_Target_LeavesSkipped', () => {
+  const ids = attractOrder(ATTRACT_SCENES).map((s) => s.id);
+  const state = { ...attractInit(ATTRACT_SCENES), skipped: new Set([ids[1], ids[3]]) };
+  const jumped = attractJump(state, 1, () => true);
+  assert.equal(jumped.index, 1);
+  assert.ok(!jumped.skipped.has(ids[1]), 'the target leaves skipped');
+  assert.ok(jumped.skipped.has(ids[3]), 'the rest of the debt stays');
+});
+
+test('swipeDir_LeftSwipe_IsNext', () => {
+  assert.equal(swipeDir({ x: 300, y: 400, t: 1 }, { x: 180, y: 405, t: 1.3 }), 1);   // A3: a swipe to the left is next, as in a gallery
+  assert.equal(swipeDir({ x: 300, y: 400, t: 1 }, { x: 300 - SWIPE.minPx, y: 400, t: 1.3 }), 1);   // exactly the minimum counts
+});
+
+test('swipeDir_RightSwipe_IsPrevious', () => {
+  assert.equal(swipeDir({ x: 180, y: 400, t: 1 }, { x: 320, y: 390, t: 1.5 }), -1);
+  assert.equal(swipeDir({ x: 0, y: 0, t: 0 }, { x: SWIPE.minPx, y: 0, t: 0.5 }), -1);
+});
+
+test('swipeDir_TooShortTooSteepTooSlow_IsZero', () => {
+  assert.equal(swipeDir({ x: 0, y: 0, t: 0 }, { x: -SWIPE.minPx + 1, y: 0, t: 0.3 }), 0);   // too short
+  assert.equal(swipeDir({ x: 0, y: 0, t: 0 }, { x: -100, y: -80, t: 0.3 }), 0);            // too steep: |dx| < 2 |dy|
+  assert.equal(swipeDir({ x: 0, y: 0, t: 0 }, { x: -100, y: 0, t: SWIPE.maxSeconds + 0.1 }), 0);   // too slow
+  assert.equal(swipeDir({ x: 0, y: 0, t: 0 }, { x: 0, y: 100, t: 0.3 }), 0);                // a vertical drag is no step
+  assert.equal(swipeDir({ x: 0, y: 0, t: 0 }, { x: 100, y: -50, t: 0.3 }), -1);              // the steepness boundary passes
+  assert.equal(swipeDir({ x: 0, y: 0, t: 0 }, { x: -100, y: 0, t: SWIPE.maxSeconds }), 1);   // the time boundary passes
 });
 
 test('ATTRACT_TIMING_FadeOut_MatchesTheDipCss', () => {
