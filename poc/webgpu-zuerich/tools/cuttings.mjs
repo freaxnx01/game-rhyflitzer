@@ -44,8 +44,9 @@ function chained(pieces) {
   }
 }
 
-/** The tiles' roads as whole ways: one entry per chain of pieces, keeping the first piece's own fields. */
-function joinedRoads(tiles) {
+/** The tiles' roads as whole ways: one entry per chain of pieces, keeping the first piece's own fields. #1877: exported for
+ * the road bed bake. */
+export function joinedRoads(tiles) {
   const byId = new Map();
   for (const tile of tiles) {
     for (const road of tile.roads) {
