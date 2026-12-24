@@ -8,7 +8,8 @@ import { withSkirts } from './zuerich-terrain.js';
 import { coarseSurface } from './zuerich-terrain-field.js';
 import { parseZth } from './zuerich-zth.js';
 import { tileBox, tileCell, tileId } from './zuerich-tile-grid.js';
-import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
+import { terrainTileSteps, groundMesh, indexRings, colourAt, createTerrainMaterial, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
+import { makeGroundTexture } from './zuerich-ground-texture.js';
 import { roadTileSteps } from './zuerich-roads.js';
 import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
@@ -135,6 +136,35 @@ function meshesOf(object) {
   return [...own, ...(object.children || []).flatMap(meshesOf)];
 }
 
+// #2445: the materials whose meshes take the tile's aerial colour -- the terrain and every road surface, which the
+// apron of a tunnel portal and the floor of a street cutting draw on too. The tube's own floor is a road surface in
+// look but its own material (the photo there shows the ground above the tube), and everything else stays off it.
+function groundMaterials(materials) {
+  return new Set([
+    materials.get('terrain', 'detail', createTerrainMaterial),
+    materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial())
+  ]);
+}
+
+/**
+ * #2445: the tile's baked colour map becomes one texture, and every mesh on the shared ground materials carries it
+ * in `userData.groundColour` for the materials' per-object swap (zuerich-materials.js). The record hands the bitmap
+ * over here -- the texture owns it now, and `disposeTile` closes it with the tile. A tile without a map (the bake
+ * left none, or the request failed) gets no texture: its meshes keep the placeholder's weight-0 today-look.
+ */
+function groundOf(tile, group, materials, lib) {
+  const bitmap = tile.ground ?? null;
+  if (!bitmap) return null;
+  const texture = makeGroundTexture(bitmap, lib);
+  const on = groundMaterials(materials);
+  for (const mesh of meshesOf(group)) {
+    if (on.has(mesh.material)) mesh.userData.groundColour = texture;
+  }
+  tile.ground = null;
+  group.userData.ground = { texture, bitmap };
+  return texture;
+}
+
 // verts: every vertex of the tile's geometries; draws: one per mesh, but the rail's chunks count as the rail says (each chunk is
 // drawn in its near or its far version, never both).
 function tileStats(group, railGroup, rail) {
@@ -162,12 +192,14 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   }
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, stats: tileStats(group, railGroup, context.rail) };
+  groundOf(tile, group, materials, lib);   // #2445: the last thing built, after every mesh exists
   return group;
 }
 
 /**
  * Frees what the tile owns: its geometries and the instance buffers of its instanced meshes (lamps, sleepers; InstancedMesh's
- * dispose frees those and leaves the material). The materials are the shared cache's and stay.
+ * dispose frees those and leaves the material). The materials are the shared cache's and stay. #2445: the tile's own ground
+ * texture is disposed and its bitmap closed, exactly once each.
  * #1551 round 5: every mesh also fires 'dispose' (InstancedMesh's dispose does it itself) -- three 0.187 drops a mesh's render
  * objects (bindings, uniform buffers, and the references that keep the whole tile reachable) only on that event or the material's.
  */
@@ -176,6 +208,11 @@ export function disposeTile(group) {
     mesh.geometry.dispose();
     if (mesh.isInstancedMesh) mesh.dispose();
     else mesh.dispatchEvent(DISPOSE_EVENT);
+  }
+  const ground = group.userData?.ground;
+  if (ground) {
+    ground.texture.dispose();
+    ground.bitmap.close?.();
   }
 }
 
