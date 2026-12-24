@@ -221,14 +221,16 @@ function cuttingsOnSide(lane, side, context) {
  * everywhere: the ground at the wall's foot can read below the road's floor there, a dip, a culvert). The wall, the
  * bench behind it and the lift liftAt gives all read the baked top, so all three rise out of the ground together; at a
  * plain mouth the bench used to jump out within one sample and the clip left shards of it standing (the Milchbuck ramp,
- * between portals 37 and 44).
+ * between portals 37 and 44). #2621 (cause C): a cutting with BOTH ends free fades over a quarter of its length per end,
+ * never half of it, so half of even a short wall stands at full top instead of fading to a spike (the Seilergraben
+ * triangle); one free end fades over min(runIn, length) as before.
  */
 function fadeIn(cutting, runInCuttings, runInSkip) {
   const n = cutting.pts.length;
   const length = (n - 1) * CUTTING.sample;
   const fades = [0, 1].map((e) => (cutting.free?.[e] || runInCuttings.includes(cutting.id)) && !runInSkip.includes(cutting.id));
   if (!fades[0] && !fades[1]) return;
-  const D = Math.min(CUTTING.runIn, length / (fades[0] && fades[1] ? 2 : 1));
+  const D = Math.min(CUTTING.runIn, length / (fades[0] && fades[1] ? 4 : 1));
   cutting.pts = cutting.pts.map(([x, z, floor, top], i) => {
     const ground = cutting.grounds[i];
     const f = Math.min(1, Math.min(...fades.map((on, e) => (on ? Math.abs(i - (e === 0 ? 0 : n - 1)) * CUTTING.sample / D : Infinity))));

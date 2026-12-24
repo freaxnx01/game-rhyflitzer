@@ -1145,11 +1145,12 @@ test('checkCuttingEnd_plainFreeEnd_flagsTheStep', () => {
 });
 
 test('checkCuttingEnd_fadedFreeEnd_isNull', () => {
-  // the same end faded over the cutting's 32 m (D = 12): no step over 1:1 -- null. Red until the run-in applies to
-  // every free end (Task 2): until then the end bakes plain and the check flags it.
-  const cutting = cutTrench();
-  assert.equal(checkCuttingEnd(cutting, 0, stepTrench(44, 74)), null, 'a faded free end does not step');
-  assert.equal(checkCuttingEnd(cutting, 1, stepTrench(44, 74)), null, 'nor the other one');
+  // a free end faded over CUTTING.runIn (a 70 m run): no step over 1:1 -- null. (#2621 Task 6 shortens the fade of
+  // a short two-free-ended cutting to a quarter of its length, so one this short steps within #2404's measure by
+  // design; this case holds to the rule a full-length fade must keep: no step.)
+  const cutting = cuttingsOver(stepTrench(34, 104)).find((c) => c.side === 1);
+  assert.equal(checkCuttingEnd(cutting, 0, stepTrench(34, 104)), null, 'a faded free end does not step');
+  assert.equal(checkCuttingEnd(cutting, 1, stepTrench(34, 104)), null, 'nor the other one');
 });
 
 test('checkCuttingEnd_deadEnd_isNull', () => {
@@ -1262,7 +1263,7 @@ test('checkWallEndJump_deadStub_flagsTheJump', () => {
 test('checkWallEndJump_sharedMeasure_endRise_isWhatCuttingEndMeasures', () => {
   // endRise is the loop checkCuttingEnd owns (#2404): the steepest rise of the top over the ground at the wall foot,
   // per metre, over the first 12 m in from the end. A free end that fades gives a slope under 1 m per m.
-  const cutting = cutTrench();
+  const cutting = cuttingsOver(stepTrench(34, 104)).find((c) => c.side === 1);
   const worst = endRise(cutting, 0, ground);
   assert.ok(worst, 'the faded end measures a rise');
   assert.ok(worst.slope < THRESHOLDS.cuttingEnd, `slope ${worst.slope} m per m`);

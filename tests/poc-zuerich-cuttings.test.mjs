@@ -72,7 +72,8 @@ test('buildCuttings_runIn_freeEndsFadeIn_deadEndsStayPlain', () => {
   assert.deepEqual(faded.free, [true, true], 'the road runs on past both ends');
   assert.deepEqual([...CUTTING.runInSkip], [], 'nothing is skipped yet');
   // the fade holds every top between the ground at its wall foot and the plain bake, and reaches full D m in
-  const D = Math.min(CUTTING.runIn, ((faded.pts.length - 1) * CUTTING.sample) / 2);
+  // (#2621: a quarter of the length per end when both ends fade, runIn when it is shorter)
+  const D = Math.min(CUTTING.runIn, ((faded.pts.length - 1) * CUTTING.sample) / 4);
   for (let i = 0; i < faded.pts.length; i++) {
     const [x, , floor, top] = faded.pts[i];
     const [wx, wz] = wallPoint(faded, i);
@@ -98,21 +99,45 @@ test('buildCuttings_runIn_freeEndsFadeIn_deadEndsStayPlain', () => {
   }
 });
 
-test('buildCuttings_shortTwoFreeEndedCutting_fadesOverHalfItsLength', () => {
-  // a 16 m cutting (a 12 m run plus its two free extensions) fades over half its length: the top reaches full only
-  // at its middle sample and never dips under the floor
-  const heightAt = BANK(44, 60);
+test('buildCuttings_shortTwoFreeEndedCutting_keepsHalfItsLengthAtFull', () => {
+  // #2621 cause C: a short cutting with two FREE ends used to fade over half its length from each end, so it never
+  // reached a plateau -- the Seilergraben's last 22 m drew a free-standing triangle (0.5 - 9.8 - 0.5 m). Both ends
+  // now fade over a quarter of the length each, so half of the cutting stands at full top.
+  const heightAt = (x, z) => (z <= 6 || x < 44 || x > 62 ? 0 : 9);
   const cutting = theCutting(bankOver(heightAt));
   const plain = theCutting(bankOver(heightAt, { runInSkip: ['1:1:0'] }));
   assert.deepEqual(cutting.free, [true, true]);
   const n = cutting.pts.length;
   const length = (n - 1) * CUTTING.sample;
-  assert.ok(length < 24 && length >= CUTTING.minLength, `a short cutting: ${length} m`);
-  assert.equal(cutting.pts[(n - 1) / 2][3], plain.pts[(n - 1) / 2][3], 'the middle reaches full');
-  for (const i of [(n - 1) / 2 - 1, (n - 1) / 2 + 1]) {
-    assert.ok(cutting.pts[i][3] < plain.pts[i][3], `sample ${i} is still on the ramp`);
+  assert.ok(length >= CUTTING.minLength && length <= 32, `a short cutting: ${length} m`);
+  const D = Math.min(CUTTING.runIn, length / 4);
+  const full = cutting.pts.map((_, i) => i).filter((i) => Math.min(i, n - 1 - i) * CUTTING.sample >= D);
+  assert.ok(full.length > 0, 'no sample of the cutting reaches full top');
+  // half the length stands at full top (the samples at each end of the plateau cost up to one step each) ...
+  const span = cutting.pts[full[full.length - 1]][0] - cutting.pts[full[0]][0];
+  assert.ok(span * 2 >= length - 4 * CUTTING.sample, `only ${span} m of ${length} m at full top`);
+  // ... and the plateau is a plateau, not a spike: patrol checkWallFree needs 4 m of it
+  assert.ok(span >= 4, `plateau ${span} m`);
+  for (const [i, [x, , floor, top]] of cutting.pts.entries()) {
+    if (full.includes(i)) {
+      assert.equal(top, plain.pts[i][3], `x ${x}: past the fade the top is the plain bake's`);
+    }
+    assert.ok(top >= floor - 1e-9, `top ${top} under the floor ${floor} at x ${x}`);
   }
-  for (const [x, , floor, top] of cutting.pts) {
+});
+
+test('buildCuttings_oneFreeEnd_fadesOverRunIn', () => {
+  // one free end fades over min(runIn, length): the whole length, however short -- unchanged by #2621. The tunnel
+  // stub past the run's end makes that end dead, so only the south one fades.
+  const heightAt = (x, z) => (z <= 6 || x < 44 || x > 60 ? 0 : 9);
+  const stub = { at: (x) => (x >= 62 ? { floor: 0 } : null), portals: [] };
+  const tunnelled = theCutting(bankOver(heightAt, { tunnels: stub }));
+  assert.deepEqual(tunnelled.free, [true, false]);
+  const plain = theCutting(bankOver(heightAt, { tunnels: stub, runInSkip: ['1:1:0'] }));
+  const n = tunnelled.pts.length;
+  const D = Math.min(CUTTING.runIn, (n - 1) * CUTTING.sample);
+  for (const [i, [x, , floor, top]] of tunnelled.pts.entries()) {
+    if (i * CUTTING.sample >= D) assert.equal(top, plain.pts[i][3], `x ${x}: past the fade the top is the plain bake's`);
     assert.ok(top >= floor - 1e-9, `top ${top} under the floor ${floor} at x ${x}`);
   }
 });
