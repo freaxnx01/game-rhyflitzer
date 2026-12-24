@@ -1,0 +1,113 @@
+// PoC Zürich (#1877): data/road-bed.json is what tools/road-bed.mjs bakes from the committed frame, and with it the drawn ground
+// no longer banks up through the car on the ten hillside street cells of the issue. A re-tile or a new data/portals.json moves the
+// ground: bake the file again.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
+import { tileOf, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
+import { bodyAngles, PITCH_REACH, CROSS_REACH, RIDE_HEIGHT } from '../poc/webgpu-zuerich/js/zuerich-body.js';
+import { DRIVABLE } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { checkCarBody, THRESHOLDS } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const readJson = (name) => JSON.parse(readFileSync(new URL(name, DATA), 'utf8'));
+const frame = readJson('index.json');
+const { portals } = readJson('portals.json');
+const railBed = readJson('rail-bed.json');
+
+// #1877's ten cells: the patrol's 24 m cell id (zuerich-patrol-checks.js cellId) and the spot the issue measured.
+const CELLS = [
+  { id: '6,6', x: 146.6, z: 158.1 },
+  { id: '17,-5', x: 410.4, z: -109.9 },
+  { id: '6,-17', x: 161.8, z: -406.3 },
+  { id: '6,7', x: 149.0, z: 168.1 },
+  { id: '7,12', x: 170.7, z: 291.9 },
+  { id: '6,10', x: 150.6, z: 256.6 },
+  { id: '16,-6', x: 407.7, z: -123.5 },
+  { id: '5,-19', x: 120.9, z: -451.3 },
+  { id: '6,11', x: 166.2, z: 285.1 },
+  { id: '-3,-23', x: -61.3, z: -531.5 }
+];
+
+// The whole frame loaded as the page loads it, with the rail bed and the road bed or without either.
+function frameWith(railBedPoints, roadBed) {
+  const view = createTiledWorld({ index: frame, coarse: readFileSync(new URL('coarse.zth', DATA)), global: readJson('global.json'), portals, railBed: railBedPoints, roadBed });
+  for (const id of Object.keys(frame.tiles)) {
+    if (!existsSync(new URL(`tiles/${id}.json`, DATA))) continue;
+    view.addTile(id, { json: readJson(`tiles/${id}.json`), zth: readFileSync(new URL(`tiles/${id}.zth`, DATA)) });
+  }
+  return view;
+}
+
+// The heading of the nearest drivable ground road of the tile the cell lies in: the direction of the piece its nearest
+// point lies on.
+function headingAt(view, cell) {
+  const { i, j } = tileOf(cell.x, cell.z, frame.tile);
+  const data = view.tile(tileId(i, j)).data;
+  let best = null;
+  for (const road of data.roads) {
+    if (road.bridge || road.area || !DRIVABLE.has(road.cls)) continue;
+    for (let k = 1; k < road.pts.length; k++) {
+      const [ax, az] = road.pts[k - 1];
+      const [bx, bz] = road.pts[k];
+      const [dx, dz] = [bx - ax, bz - az];
+      const span = dx * dx + dz * dz;
+      const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((cell.x - ax) * dx + (cell.z - az) * dz) / span));
+      const gap = Math.hypot(cell.x - (ax + dx * u), cell.z - (az + dz * u));
+      if (!best || gap < best.gap) best = { gap, th: Math.atan2(dz, dx) };
+    }
+  }
+  return best.th;
+}
+
+// #1877's sweep: ±12 m along the heading in 0.5 m steps, per step the body as zuerich-car.js settleBody tilts it (the roll eased in
+// at speed 5), checked against the drawn ground; the deepest corner over the sweep (0 where no corner sinks past the threshold).
+function deepest(view, cell) {
+  const th = headingAt(view, cell);
+  const [fx, fz] = [Math.cos(th), Math.sin(th)];
+  let worst = 0;
+  for (let along = -12; along <= 12; along += 0.5) {
+    const [px, pz] = [cell.x + fx * along, cell.z + fz * along];
+    const ground = view.heightAt(px, pz);
+    const { pitch, roll } = bodyAngles({
+      air: false,
+      centre: ground,
+      fore: view.heightAt(px + fx * PITCH_REACH, pz + fz * PITCH_REACH),
+      aft: view.heightAt(px - fx * PITCH_REACH, pz - fz * PITCH_REACH),
+      left: view.heightAt(px + fz * CROSS_REACH, pz - fx * CROSS_REACH),
+      right: view.heightAt(px - fz * CROSS_REACH, pz + fx * CROSS_REACH),
+      vs: 0, vy: 0, speed: 5
+    });
+    const found = checkCarBody({ x: px, z: pz, y: ground + RIDE_HEIGHT, th, pitch, roll }, view.heightAt);
+    if (found) worst = Math.max(worst, found.value);
+  }
+  return worst;
+}
+
+test('tenCells_withoutRoadBed_areDeeperThanSinking', () => {
+  const view = frameWith(railBed.points, []);
+  const depths = CELLS.map((cell) => deepest(view, cell));
+  const over = depths.filter((depth) => depth > THRESHOLDS.sinking).length;
+  assert.ok(over >= 8, `${over} of ${CELLS.length} cells over ${THRESHOLDS.sinking} m: ${depths.map((d) => d.toFixed(2)).join(', ')}`);
+});
+
+test('tenCells_withCommittedRoadBed_areWithinSinking', () => {
+  const file = new URL('road-bed.json', DATA);
+  if (!existsSync(file)) assert.fail('data/road-bed.json is missing: run node poc/webgpu-zuerich/tools/road-bed.mjs');
+  const roadBed = JSON.parse(readFileSync(file, 'utf8'));
+  const view = frameWith(railBed.points, roadBed.points);
+  for (const cell of CELLS) {
+    const depth = deepest(view, cell);
+    assert.ok(depth <= THRESHOLDS.sinking, `cell ${cell.id} at ${cell.x}, ${cell.z}: ${depth.toFixed(2)} m under the drawn ground`);
+  }
+});
+
+test('roadBedJson_isTheRebuildFromTheCommittedTiles', async () => {
+  const file = new URL('road-bed.json', DATA);
+  if (!existsSync(file)) assert.fail('data/road-bed.json is missing: run node poc/webgpu-zuerich/tools/road-bed.mjs');
+  const { bakeRoadBed, FORMAT } = await import('../poc/webgpu-zuerich/tools/road-bed.mjs');
+  const committed = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(committed.format, FORMAT);
+  assert.deepEqual(committed, bakeRoadBed(), 'data/road-bed.json is stale: run node poc/webgpu-zuerich/tools/road-bed.mjs');
+});
