@@ -475,6 +475,16 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as it is drawn -- the roll to the ground's cross slope of the driving car included -- and at its drawn height (ride height 0.06 m, #1547, #1864) | 0.25 m |
   | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
 
+  **Planned kinds** — not checked yet. Each comes from a bug found by hand and goes into the table above once it is implemented:
+
+  | Kind (panel) | Measured | Threshold | Found in |
+  |---|---|---|---|
+  | Stützmauer fehlt | drawn ground at the kerb line over the road ribbon, no cutting wall within 2 m, three or more samples in a row | 3 m over 6 m | #2621 (Weinbergstrasse over the Hirschengrabentunnel) |
+  | Gelände über Fahrbahn | drawn (cut and re-seated) terrain over the ribbon inside the carriageway | 0.5 m | #2621 |
+  | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long | peak 6 m | #2621 (Seilergraben) |
+  | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
+  | Mauerende springt | rise per metre at a cutting's dead end (the end the existing step check skips) | 2 m per m | #2621 |
+
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
   back where it was and drives on; *Ende* stops. While paused the keys drive.
