@@ -359,6 +359,14 @@ def frames_of(page, base_url: str, video: dict, args):
     raise ValueError(f"{video['id']}: unknown source {video['source']!r}")
 
 
+def quarantine(out: Path) -> Path:
+    """A rendered file that may not carry its final name: kept as <id>.fehler.mp4 instead, the marker a
+    maintainer skims for. Returns the marker path."""
+    bad = out.with_suffix(".fehler.mp4")
+    out.replace(bad)
+    return bad
+
+
 def render_one(browser, base_url: str, video: dict, args, out_dir: Path) -> None:
     """One video: its own context (closed in finally), its frames, the encode, then the file check."""
     import hermetic_api
@@ -371,11 +379,11 @@ def render_one(browser, base_url: str, video: dict, args, out_dir: Path) -> None
         out = out_dir / f"{video['id']}.mp4"
         encode(frames_of(page, base_url, video, args), out, args.fps, args.crf)
         if errors:
-            raise RuntimeError(f"page error during the capture: {errors[0]}")
+            bad = quarantine(out)   # the encode finished, but the capture was not clean -- the final name is reserved for clean runs
+            raise RuntimeError(f"page error during the capture: {errors[0]}; kept as {bad.name}")
         problems = probe_file(out)
         if problems:
-            bad = out.with_suffix(".fehler.mp4")
-            out.replace(bad)
+            bad = quarantine(out)
             raise RuntimeError(f"{out.name} failed the check ({'; '.join(problems)}); kept as {bad.name}")
     finally:
         context.close()

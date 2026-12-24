@@ -1,4 +1,5 @@
 """#2554: the pure parts of scripts/school_videos.py (no browser, no GPU). ffmpeg is only needed by the encode test."""
+import argparse
 import shutil
 import sys
 from pathlib import Path
@@ -75,6 +76,59 @@ def test_load_videos_resolves_paths_against_the_manifest():
     videos = sv.load_videos(sv.SHOT_LIST)
     assert [v["id"] for v in videos] == ["1-dorf", "2-dreiecke", "3-karte-welt", "4-infotafel", "5-fahren", "6-menue"]
     assert all(v["path"].is_absolute() and v["path"].exists() for v in videos if v.get("path"))
+
+
+# ---------- render_one: a FAIL never carries the final name (#2554) ----------
+
+class FakeRenderPage:
+    """Just the page render_one touches: it records the pageerror handler, so a test fires one mid-capture."""
+
+    def __init__(self):
+        self.handlers = {}
+
+    def on(self, event, handler):
+        self.handlers[event] = handler
+
+
+class FakeRenderContext:
+    """Answers hermetic_api.route_gallery's context.route and render_one's new_page/close."""
+
+    def route(self, pattern, handler):
+        pass
+
+    def new_page(self):
+        return FakeRenderPage()
+
+    def close(self):
+        pass
+
+
+class FakeRenderBrowser:
+    """new_context takes whatever context_options hands it."""
+
+    def new_context(self, **options):
+        return FakeRenderContext()
+
+
+def test_render_one_quarantines_a_page_error_capture(tmp_path, monkeypatch):
+    """A page error recorded during an otherwise finished capture must not leave the video under its final
+    name (#2623): like a failed check, it is kept as <id>.fehler.mp4, the marker a maintainer skims for."""
+    video = {"id": "0-test", "source": "path"}
+
+    def fake_frames_of(page, base_url, video, args):
+        page.handlers["pageerror"]("Uncaught (in promise) TypeError: the audio context blew up")
+        return iter([b"frame"])
+
+    def fake_encode(frames, out, fps, crf):
+        list(frames)
+        Path(out).write_bytes(b"the finished video")   # a quiet encode leaves the file under its final name
+
+    monkeypatch.setattr(sv, "frames_of", fake_frames_of)
+    monkeypatch.setattr(sv, "encode", fake_encode)
+    with pytest.raises(RuntimeError, match="page error"):
+        sv.render_one(FakeRenderBrowser(), "http://gpu:9223", video, argparse.Namespace(fps=30, crf=18), tmp_path)
+    assert (tmp_path / "0-test.fehler.mp4").exists()
+    assert not (tmp_path / "0-test.mp4").exists()
 
 
 # ---------- the tablet drive and the steer along the route (#2554) ----------
