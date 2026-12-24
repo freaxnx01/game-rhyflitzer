@@ -31,7 +31,7 @@ def test_cruise_is_preselected_and_enter_starts_it(server):
         line = page.text_content("#tl .mode")
         shown = {sel: page.evaluate(SHOWN, sel) for sel in ["#tr", "#arrow", "#dist", "#cpname", "#pips"]}
         b.close()
-    assert start["focus"] == "cruisebtn" and "No clock" in start["text"] and start["label"] == "Cruise", start
+    assert start["focus"] == "cruisebtn" and "No clock" in start["text"] and start["label"] == "Drive", start   # #2493: the tile reads Drive
     assert s["mode"] == "cruise" and s["state"] == "armed" and not s["cpsVisible"] and s["boxesVisible"] == 0, s
     assert line == "Cruising · Hochrhein"
     assert shown == {"#tr": False, "#arrow": False, "#dist": False, "#cpname": False, "#pips": False}, shown
