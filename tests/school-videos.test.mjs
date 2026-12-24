@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { parseCamPath, buildTrack, sampleTrack } from '../campath.js';
 import { decodeMmh2 } from '../mmh2.js';
 import { INFO_BOARDS } from '../infoboard.js';
+import { projectPoint, mapSvg } from '../marketing/school/mapoverlay.js';
 
 const LIST = JSON.parse(readFileSync(new URL('../marketing/school/videos.json', import.meta.url), 'utf8'));
 const IDS = ['1-dorf', '2-dreiecke', '3-karte-welt', '4-infotafel', '5-fahren', '6-menue'];
@@ -114,4 +115,36 @@ test('touchRoute_EndsAtTheSchool', () => {
   const last = route[route.length - 1];
   const d = Math.hypot(last[0] - 1687, last[1] - -393);
   assert.ok(d <= 60, `the route ends ${d.toFixed(1)} m from the school, not there`);
+});
+
+// ---------- the OpenStreetMap overlay of video 3 (#2554) ----------
+// The map is drawn through the same camera as the game's first frame, so the crossfade lands without a jump.
+
+const CAM = { x: 0, y: 200, z: 0, yaw: -Math.PI / 2, pitch: -80 * Math.PI / 180, fov: 62, width: 1920, height: 1080 };
+const AIMED_Z = -200 / Math.tan(80 * Math.PI / 180);   // where the 80-deg-down view axis meets the ground
+
+test('projectPoint_AimedPoint_IsTheCentre', () => {
+  const at = projectPoint(CAM, 0, 0, AIMED_Z);
+  assert.ok(at, 'the aimed point counts as behind the camera');
+  assert.ok(Math.abs(at.x - 960) < 0.01 && Math.abs(at.y - 540) < 0.01, JSON.stringify(at));
+});
+
+test('projectPoint_East_IsRightAndNorth_IsUp', () => {
+  const mid = projectPoint(CAM, 0, 0, AIMED_Z);
+  const east = projectPoint(CAM, 50, 0, AIMED_Z);
+  const north = projectPoint(CAM, 0, 0, AIMED_Z - 50);
+  assert.ok(east.x > mid.x, 'east must land right of the centre');
+  assert.ok(north.y < mid.y, '50 m north must land higher on the screen');
+});
+
+test('projectPoint_BehindTheCamera_IsNull', () => {
+  assert.equal(projectPoint(CAM, 0, 400, 0), null);
+});
+
+test('mapSvg_World_HasRoadNamesAndCredit', () => {
+  const cam = { ...CAM, x: 1690, y: 220, z: -360 };
+  const svg = mapSvg(WORLD, cam, 20);
+  for (const text of ['Schulhausstrasse', 'Hauptstrasse', '© OpenStreetMap-Mitwirkende']) {
+    assert.ok(svg.includes(text), `the map SVG lacks ${text}`);
+  }
 });
