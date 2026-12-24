@@ -9,6 +9,7 @@ import { createGroundRoadIndex } from './zuerich-bridges.js';
 import { CEILING, lineSamples } from './zuerich-tunnels.js';
 import { createKeepIndex, waterLevelAt } from './zuerich-water.js';
 import { capSurface } from './zuerich-surface.js';
+import { surfaceHeightAt } from './zuerich-terrain.js';
 import { threeLib } from './zuerich-tile-fade.js';
 import { bridgeBuffers } from './zuerich-bridge-mesh.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
@@ -40,7 +41,12 @@ export const KIND_LABELS = {
   landmarkFloat: 'Landmark schwebt',
   landmarkBuried: 'Landmark im Gelände',
   houseInTube: 'Haus ragt in Tunnelröhre',
-  cuttingEnd: 'Einschnitt endet mit Stufe'
+  cuttingEnd: 'Einschnitt endet mit Stufe',
+  wallMissing: 'Stützmauer fehlt',
+  terrainOverRoad: 'Gelände über Fahrbahn',
+  wallFree: 'Mauer steht frei',
+  wallGap: 'Mauer hat Lücke',
+  wallEndJump: 'Mauerende springt'
 };
 
 export const THRESHOLDS = {
@@ -1016,12 +1022,23 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   }
   yield flush('bridges');
   const mouths = portalPoints(view.tunnels?.tunnels ?? []);
+  // #2621: the drawn terrain of this tile (the build's own cut surface, kept on the record by the terrain stage)
+  // against the road ribbons, and the ground the ribbons lie on (#1940/#1989): the chain zuerich-tile-mesh.js
+  // roadGroundOf lays them on.
+  const drawnAt = tile.surface ? (x, z) => surfaceHeightAt(tile.surface, x, z) : null;
+  const ribbonAt = (x, z) => view.tunnels?.roadFloorAt(x, z,
+    view.cuttings?.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z)) ?? view.heightAt(x, z);
   const checkedRoads = new Set();
   for (const road of data.roads) {
     const check = () => {
       if (checkedRoads.has(road)) return [];
       checkedRoads.add(road);
-      return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths)];
+      // #2621: the wall the generator dropped beside a banked road (Stützmauer fehlt), and the drawn terrain
+      // standing up through the carriageway (Gelände über Fahrbahn)
+      const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
+      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt }));
+      return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths),
+        ...walls];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
     if (count()) yield flush('roads');
@@ -1043,16 +1060,44 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
     if (count()) yield flush('lamps');
   }
   yield flush('lamps');
-  // #2404: the cutting ends -- a free end fades its bench into the ground (zuerich-cuttings.js); one that steps out of
-  // it is a finding. Two entries per cutting, at its two end samples, homed in the tile that holds its middle.
-  for (const cutting of (view.cuttings?.cuttings ?? [])) {
+  // #2404 + #2621: the cutting walls -- a step per end (cuttingEnd, and wallEndJump where the end is dead), a
+  // free-standing spike per cutting (wallFree, at its peak) and a notch per pair of near ends (wallGap, the ends
+  // bucketed in 4 m cells so each pair is visited once, its entry homed between the two wall feet).
+  const cuttings = view.cuttings?.cuttings ?? [];
+  const wallEnds = [];
+  for (const cutting of cuttings) {
     const mid = cutting.pts[Math.floor((cutting.pts.length - 1) / 2)];
+    // every end of every cutting pairs up, whichever tile homes the cutting itself (a pair's entry sits between
+    // its two wall feet, in whichever tile holds that)
+    for (const end of [0, 1]) wallEnds.push({ cutting, end, foot: wallPoint(cutting, end === 0 ? 0 : cutting.pts.length - 1) });
     if (!insideBox(box, mid[0], mid[1])) continue;
+    const peak = cutting.pts.reduce((best, pt) => (pt[3] - pt[2] > best[3] - best[2] ? pt : best));
+    entries.push({ x: peak[0], z: peak[1], check: () => [checkWallFree(cutting)] });
     for (const end of [0, 1]) {
       const [x, z] = end === 0 ? cutting.pts[0] : cutting.pts[cutting.pts.length - 1];
       entries.push({ x, z, check: () => [checkCuttingEnd(cutting, end, ground)] });
+      if (cutting.free?.[end] === false) entries.push({ x, z, check: () => [checkWallEndJump(cutting, end, ground)] });
     }
     if (count()) yield flush('cuttings');
+  }
+  const wallPairs = new Map();
+  const paired = new Set();
+  for (const one of wallEnds) {
+    const [ci, cj] = [Math.floor(one.foot[0] / 4), Math.floor(one.foot[1] / 4)];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      for (const other of wallPairs.get(`${ci + di},${cj + dj}`) ?? []) {
+        const key = [one.cutting.id, one.end, other.cutting.id, other.end].sort().join('|');
+        if (paired.has(key)) continue;
+        paired.add(key);
+        const x = (one.foot[0] + other.foot[0]) / 2;
+        const z = (one.foot[1] + other.foot[1]) / 2;
+        if (!insideBox(box, x, z)) continue;
+        entries.push({ x, z, check: () => [checkWallGap(one.cutting, one.end, other.cutting, other.end)] });
+      }
+    }
+    const key = `${ci},${cj}`;
+    if (!wallPairs.has(key)) wallPairs.set(key, []);
+    wallPairs.get(key).push(one);
   }
   yield flush('cuttings');
   return entries.map((entry) => whereDetailed(view.detailAt, entry));

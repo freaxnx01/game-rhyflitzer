@@ -1168,11 +1168,23 @@ test('checkCuttingEnd_handMadeCuttingWithoutFreeFlags_fallsBackToTheGroundTest',
   assert.equal(checkCuttingEnd(standing, 0, () => 3), null, 'the end top standing over the ground is no free end');
 });
 
-test('kindLabels_cuttingEnd_isTheLastKind', () => {
+test('kindLabels_cuttingEnd_isFollowedByTheWallKinds', () => {
   assert.equal(KIND_LABELS.cuttingEnd, 'Einschnitt endet mit Stufe');
+  // #2621: the five wall kinds follow cuttingEnd, wallEndJump last
   const kinds = Object.keys(KIND_LABELS);
-  assert.equal(kinds[kinds.length - 1], 'cuttingEnd');
+  assert.deepEqual(kinds.slice(kinds.indexOf('cuttingEnd')),
+    ['cuttingEnd', 'wallMissing', 'terrainOverRoad', 'wallFree', 'wallGap', 'wallEndJump']);
   assert.deepEqual(kinds.slice(kinds.indexOf('tunnelRoad'), kinds.indexOf('tunnelRoad') + 2), ['tunnelRoad', 'lamp']);
+  assert.equal(THRESHOLDS.wallMissing, 3);
+  assert.equal(THRESHOLDS.terrainOverRoad, 0.5);
+  assert.equal(THRESHOLDS.wallFree, 6);
+  assert.equal(THRESHOLDS.wallGap, 1.5);
+  assert.equal(THRESHOLDS.wallEndJump, 2);
+  assert.equal(KIND_LABELS.wallMissing, 'Stützmauer fehlt');
+  assert.equal(KIND_LABELS.terrainOverRoad, 'Gelände über Fahrbahn');
+  assert.equal(KIND_LABELS.wallFree, 'Mauer steht frei');
+  assert.equal(KIND_LABELS.wallGap, 'Mauer hat Lücke');
+  assert.equal(KIND_LABELS.wallEndJump, 'Mauerende springt');
 });
 
 test('scanEntriesSteps_cuttingsStage_yieldsTwoEntriesPerCutting', () => {
@@ -1192,9 +1204,52 @@ test('scanEntriesSteps_cuttingsStage_yieldsTwoEntriesPerCutting', () => {
   assert.equal(ends.length, 2, `the two ends of the cutting, at ${JSON.stringify(ends.map((e) => [e.x, e.z]))}`);
   for (const end of ends) assert.equal(end.check().length, 1, 'each end entry carries one check');
   assert.ok(ends.every((e) => e.check().every((f) => !f || f.kind === 'cuttingEnd')), 'the check is checkCuttingEnd');
+  // #2621: a spike entry per cutting at its peak; no dead end here (both ends free), so no jump fires, and the two
+  // ends are 30 m apart, so no pair fires either
+  const cutting = cuttings.find((c) => c.side === 1);
+  const peak = cutting.pts.reduce((best, pt) => (pt[3] - pt[2] > best[3] - best[2] ? pt : best));
+  assert.equal(entries.filter((e) => Math.hypot(e.x - peak[0], e.z - peak[1]) < 0.2).length, 1,
+    'one wallFree entry for the one cutting');
+  assert.equal(entries.filter((e) => e.check().some((f) => f && f.kind === 'wallEndJump')).length, 0, 'no jump fires');
+  assert.equal(entries.filter((e) => e.check().some((f) => f && f.kind === 'wallGap')).length, 0, 'no pair fires');
   // a view without cuttings (viewFromSlice of a slice without them) yields no cuttings entries
   const none = scanEntriesForTile(tile, handMadeView([]), []);
   assert.ok(none.every((e) => Math.abs(e.z) > 1e-6 || (Math.abs(e.x - 44) > 1e-6 && Math.abs(e.x - 74) > 1e-6)));
+});
+
+test('scanEntriesSteps_cuttingsStage_yieldsAWallEntryPerKindOfArtefact', () => {
+  // the fixture's three cuttings: a spike entry per cutting (at its peak), a cuttingEnd entry per end, a jump entry
+  // per DEAD end (the stub is dead at both ends, the wall north of the way change at its south end), and one pair
+  // entry for the notch between the two near ends, homed between their wall feet
+  const view = { ...handMadeView([]), cuttings: createCuttingIndex(BEFORE.cuttings) };
+  const tile = { box: { x0: 100, x1: 160, z0: -720, z1: -540 }, data: { buildings: [], roads: [], rail: { tracks: [] } } };
+  const entries = scanEntriesForTile(tile, view, []);
+  assert.equal(entries.length, 13, JSON.stringify(entries.map((e) => [e.x, e.z])));
+  const near = (x, z) => entries.filter((e) => Math.hypot(e.x - x, e.z - z) < 0.2);
+  for (const cutting of BEFORE.cuttings) {
+    const peak = cutting.pts.reduce((best, pt) => (pt[3] - pt[2] > best[3] - best[2] ? pt : best));
+    assert.equal(near(peak[0], peak[1]).length, 1, `the spike entry for ${cutting.id} at (${peak[0]}, ${peak[1]})`);
+    for (const end of [0, 1]) {
+      const [x, z] = end === 0 ? cutting.pts[0] : cutting.pts[cutting.pts.length - 1];
+      assert.equal(near(x, z).length, cutting.free[end] === false ? 2 : 1,
+        `${cutting.id}/${end}: the end and ${cutting.free[end] === false ? 'its jump' : 'no jump'} at (${x}, ${z})`);
+    }
+  }
+  // the notch: one pair entry between the stub's north foot and the next cutting's south foot, and it fires
+  const gaps = entries.filter((e) => e.check().some((f) => f && f.kind === 'wallGap'));
+  assert.equal(gaps.length, 1, JSON.stringify(gaps.map((e) => [e.x, e.z])));
+  assert.ok(Math.hypot(gaps[0].x - 128.1, gaps[0].z + 607) < 2, `the pair entry at (${gaps[0].x}, ${gaps[0].z})`);
+  const fired = gaps[0].check().find((f) => f && f.kind === 'wallGap');
+  assert.ok(fired.value > 0.2 && fired.value < 1.5, `the notch fires: ${fired.value}`);
+  // and a smaller tile keeps only what it homes: no spike entry for a cutting whose middle lies elsewhere
+  const south = scanEntriesForTile({ ...tile, box: { x0: 100, x1: 160, z0: -640, z1: -540 } }, view, []);
+  for (const cutting of BEFORE.cuttings) {
+    const peak = cutting.pts.reduce((best, pt) => (pt[3] - pt[2] > best[3] - best[2] ? pt : best));
+    const mid = cutting.pts[Math.floor((cutting.pts.length - 1) / 2)];
+    const inSouth = mid[0] >= 100 && mid[0] < 160 && mid[1] >= -640 && mid[1] < -540;
+    assert.equal(south.some((e) => Math.hypot(e.x - peak[0], e.z - peak[1]) < 0.5), inSouth,
+      `${cutting.id}'s spike entry ${inSouth ? 'stays' : 'goes'} with its middle`);
+  }
 });
 
 // ---- #2621: the Weinbergstrasse wall ----
