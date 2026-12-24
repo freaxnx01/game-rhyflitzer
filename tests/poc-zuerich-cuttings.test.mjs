@@ -4,7 +4,7 @@
 // Synthetic height functions here; the committed data is checked in poc-zuerich-cuttings-data.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUTTING, DRIVABLE, buildCuttings, wallPoint, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { CUTTING, DRIVABLE, buildCuttings, wallPoint, createCuttingIndex, tubeOwnsGround } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 const ROAD = (id, pts, extra = {}) => ({ id, cls: 'residential', w: 8, pts, ...extra });
@@ -220,6 +220,39 @@ test('buildCuttings_tunnelSamples_skipped', () => {
   for (const cutting of cuttingsOf({ tunnels: { at: () => null, portals: [portal] } })) {
     for (const [x] of cutting.pts) assert.ok(x < 40 || x > 60, `sample at x ${x} lies in the portal's cutting`);
   }
+});
+
+// ---- #2621 Task 4: a tube owns the ground only where it runs near the road ----
+// The Hirschengraben rail tube passes 12-13 m under the Weinbergstrasse; the wall it used to knock out stands over
+// it in the real street. A sample drops only where the tube's ceiling (floor + CEILING of its kind) reaches up to
+// within CUTTING.rise of the road's own floor, or where a hill portal's cutting owns the ring outright.
+
+test('buildCuttings_deepRailTube_keepsTheSamples', () => {
+  // a 5 m bank with a rail tube 12 m under the road: the ceiling (-5 m) sits far under the floor, the wall runs whole
+  const tube = { at: (x) => (x >= 40 && x <= 60 ? { tunnel: { kind: 'rail' }, floor: -12 } : null), portals: [] };
+  const cuttings = cuttingsOf({ tunnels: tube });
+  assert.equal(cuttings.length, 2, JSON.stringify(cuttings.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of cuttings) assert.deepEqual(spanOf(cutting), [0, 100], cutting.id);
+});
+
+test('buildCuttings_shallowRailTube_ceilingWithinRise_dropsTheSamples', () => {
+  // the ceiling at -3.5 + 7 = 3.5 m reaches within the rise (3 m) of the road's 0 m floor: #1940 owns the ground,
+  // the wall gives way around the tube -- two runs per side, none of them crossing x 40 … 60
+  const tube = { at: (x) => (x >= 40 && x <= 60 ? { tunnel: { kind: 'rail' }, floor: -3.5 } : null), portals: [] };
+  const cuttings = cuttingsOf({ tunnels: tube });
+  assert.equal(cuttings.length, 4, JSON.stringify(cuttings.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of cuttings) {
+    for (const [x] of cutting.pts) assert.ok(x < 40 || x > 60, `${cutting.id}: sample at x ${x} lies in the tube`);
+  }
+});
+
+test('tubeOwnsGround_stubWithoutAKind_countsAsShallow', () => {
+  // a tube record without a kind (the hand-made stubs of the tests) takes the road's ceiling, so it owns the ground
+  // wherever it covers the point; a hit without a kind at all, likewise -- the deep rule must not throw on one
+  const floor = 0;
+  assert.equal(tubeOwnsGround({ at: () => ({ floor: 0 }), portals: [] }, 0, 0, floor), true);
+  assert.equal(tubeOwnsGround({ at: () => ({ tunnel: { kind: 'road' }, floor: -20 }), portals: [] }, 0, 0, floor), false);
+  assert.equal(tubeOwnsGround(null, 0, 0, floor), false);
 });
 
 test('buildCuttings_bridgeRoad_skipped', () => {

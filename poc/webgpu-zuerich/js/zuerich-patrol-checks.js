@@ -15,7 +15,7 @@ import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
-import { CUTTING, DRIVABLE, wallPoint } from './zuerich-cuttings.js';
+import { CUTTING, DRIVABLE, tubeOwnsGround, wallPoint } from './zuerich-cuttings.js';
 import { groundOverSeat } from './zuerich-rail-bed.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
@@ -537,18 +537,6 @@ export function checkWallGap(a, endA, b, endB) {
     text: `Mauer hat Lücke: ${m1(gap)} m breit, Wand ${m1(one)} m und ${m1(other)} m`
   };
 }
-
-// #2621 Task 4 replaces this with the exported tubeOwnsGround of zuerich-cuttings.js (the generator drops a wall
-// sample wherever a tube owns the ground: #1940's rule), so the check and the bake cannot drift apart. A tube owns the
-// ground only where it runs near the road surface: its ceiling (floor + CEILING of its kind) reaches up to within
-// CUTTING.rise of the road's own floor; a record without a kind (a hand-made stub) counts as shallow, and a hill
-// portal's cutting owns its ring outright. The same text stands in zuerich-cuttings.js from Task 4 on.
-const tubeOwnsGround = (tunnels, x, z, floor) => {
-  if (!tunnels) return false;
-  const hit = tunnels.at(x, z);
-  if (hit && (CEILING[hit.tunnel.kind] ?? CEILING.road) + hit.floor >= floor - CUTTING.rise) return true;
-  return (tunnels.portals ?? []).some((portal) => portal.cls === 'hill' && pointInRing(x, z, portal.ring));
-};
 
 /**
  * #2621: a drivable road that lies THRESHOLDS.wallMissing m or more under the ground beside it, with no wall drawn

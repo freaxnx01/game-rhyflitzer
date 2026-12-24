@@ -6,7 +6,7 @@
 // Pure: no three.js, no DOM, so node --test can load it.
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
-import { lineSamples } from './zuerich-tunnels.js';
+import { CEILING, lineSamples } from './zuerich-tunnels.js';
 
 export const CUTTING = Object.freeze({
   sample: 2,        // m between the samples along the centre line
@@ -107,10 +107,18 @@ function smoothed(values) {
   });
 }
 
-// Whether the sample at the centre point belongs to a tunnel tube or to a hill portal's cutting: #1940 owns the ground there.
-function inTunnel(tunnels, x, z) {
+/**
+ * Whether a tunnel tube owns the ground at (x, z) for a road whose own floor is `floor`: #1940 owns the ground
+ * there, and the wall gives way. A tube owns it only where it runs NEAR the road surface -- its ceiling
+ * (`floor + CEILING` of its kind) reaches up to within CUTTING.rise of the road's own floor. A tube deep under the
+ * street (#2621: the Hirschengraben rail tube, 12-13 m under the Weinbergstrasse) must not remove its wall; a
+ * portal's hill cutting owns its ring outright. A record without a `kind` (the hand-made stubs of the tests) counts
+ * as shallow, as a road tube does.
+ */
+export function tubeOwnsGround(tunnels, x, z, floor) {
   if (!tunnels) return false;
-  if (tunnels.at(x, z)) return true;
+  const hit = tunnels.at(x, z);
+  if (hit && (CEILING[hit.tunnel?.kind] ?? CEILING.road) + hit.floor >= floor - CUTTING.rise) return true;
   return (tunnels.portals ?? []).some((portal) => portal.cls === 'hill' && pointInRing(x, z, portal.ring));
 }
 
@@ -180,7 +188,7 @@ function cuttingsOnSide(lane, side, context) {
   const tops = smoothed(probe.map(([x, z]) => heightAt(x, z)));
   const slopes = beyond.map(([x, z]) => heightAt(x, z));
   const bank = floors.map((floor, k) => tops[k] - floor - Math.max(0, slopes[k] - tops[k]));
-  const dropped = pts.map(([x, z], k) => inTunnel(tunnels, x, z) || atAHouse(houses, wall[k])
+  const dropped = pts.map(([x, z], k) => tubeOwnsGround(tunnels, x, z, floors[k]) || atAHouse(houses, wall[k])
     || atAnotherRoad(context, lane, wall[k], probe[k], floors[k]));
 
   // the sample before and after a run joins it where the run ended on a low bank, so the wall falls to the ground there instead
