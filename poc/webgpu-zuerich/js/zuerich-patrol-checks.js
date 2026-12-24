@@ -6,16 +6,17 @@ import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js
 import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
-import { lineSamples } from './zuerich-tunnels.js';
+import { CEILING, lineSamples } from './zuerich-tunnels.js';
 import { createKeepIndex, waterLevelAt } from './zuerich-water.js';
 import { capSurface } from './zuerich-surface.js';
+import { surfaceHeightAt } from './zuerich-terrain.js';
 import { threeLib } from './zuerich-tile-fade.js';
 import { bridgeBuffers } from './zuerich-bridge-mesh.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
-import { CUTTING, wallPoint } from './zuerich-cuttings.js';
+import { CUTTING, DRIVABLE, tubeOwnsGround, wallPoint } from './zuerich-cuttings.js';
 import { groundOverSeat } from './zuerich-rail-bed.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
@@ -40,7 +41,12 @@ export const KIND_LABELS = {
   landmarkFloat: 'Landmark schwebt',
   landmarkBuried: 'Landmark im Gelände',
   houseInTube: 'Haus ragt in Tunnelröhre',
-  cuttingEnd: 'Einschnitt endet mit Stufe'
+  cuttingEnd: 'Einschnitt endet mit Stufe',
+  wallMissing: 'Stützmauer fehlt',
+  terrainOverRoad: 'Gelände über Fahrbahn',
+  wallFree: 'Mauer steht frei',
+  wallGap: 'Mauer hat Lücke',
+  wallEndJump: 'Mauerende springt'
 };
 
 export const THRESHOLDS = {
@@ -64,8 +70,17 @@ export const THRESHOLDS = {
   terrainOverSleeper: 0.5, // m it may at a sleeper end, 1.3 m beside it (#2503)
   landmarkFloat: 0.5,  // m a landmark's foot may stand over the lowest drawn ground under it (PR#1938, #1941)
   landmarkBuried: 15,  // m the landmark's top may stand under the highest drawn ground under it (PR#1938, #1941)
-  cuttingEnd: 1.0     // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a free end (#2404)
+  cuttingEnd: 1.0,    // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a free end (#2404)
+  wallFree: 6,        // m: a wall peaking this high with less than WALL_PLATEAU of plateau stands free (#2621)
+  wallGap: 1.5,       // m between two cuttings' wall feet before the wall between them reads as a hole (#2621)
+  wallEndJump: 2,     // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a DEAD end (#2621)
+  wallMissing: 3,     // m of bank over the road, with no wall drawn on it, over a run of CUTTING.minLength m (#2621)
+  terrainOverRoad: 0.5   // m of drawn terrain standing over a road ribbon inside the carriageway (#2621)
 };
+
+const WALL_PLATEAU = 4;            // m: the part of a wall within WALL_PLATEAU_SHARE of its peak, before it is a spike
+const WALL_PLATEAU_SHARE = 0.9;     // of the peak (#2621)
+const WALL_GAP_WALL = 3;           // m: both walls this tall one sample in from their near ends before it is a hole
 
 const MODE_LABELS = { photo: 'Foto', derived: 'Abgeleitet', procedural: 'Prozedural' };   // main.js FACADE_LABELS
 // the bulldog's capsule (bulldog.js): its body ends hl + r ahead and behind the centre and r to each side
@@ -416,10 +431,28 @@ export function checkLamp(spot, roads) {
  */
 export function checkCuttingEnd(cutting, end, ground) {
   const pts = cutting.pts;
-  const n = pts.length;
-  const k = end === 0 ? 0 : n - 1;
+  const k = end === 0 ? 0 : pts.length - 1;
   const free = cutting.free?.[end] ?? pts[k][3] - ground(...wallPoint(cutting, k)) <= CUTTING.minWall;
   if (!free) return null;
+  const worst = endRise(cutting, end, ground);
+  if (!worst || worst.slope <= THRESHOLDS.cuttingEnd) return null;
+  const [x, z] = pts[k];
+  return {
+    kind: 'cuttingEnd', id: `cuttingEnd:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: worst.slope,
+    text: `Einschnitt endet mit Stufe: ${m1(worst.slope)} m pro m, ${m1(worst.rise)} m Wand auf ${Math.round(worst.dist)} m`
+  };
+}
+
+/**
+ * #2621: the measure checkCuttingEnd (#2404) and checkWallEndJump share: the steepest rise of a cutting's baked top over
+ * the ground at its wall foot, per metre, along the first CUTTING_END_WINDOW m in from `end` (0 or 1) -- { slope, rise,
+ * dist } at the steepest step, or null. A free end faded over CUTTING.runIn gives a slope under THRESHOLDS.cuttingEnd; a
+ * plain mouth or a dead end against dropped samples steps out of the ground within one sample.
+ */
+export function endRise(cutting, end, ground) {
+  const pts = cutting.pts;
+  const n = pts.length;
+  const k = end === 0 ? 0 : n - 1;
   let worst = null;
   let dist = 0;
   let prev = pts[k][3] - ground(...wallPoint(cutting, k));
@@ -434,11 +467,157 @@ export function checkCuttingEnd(cutting, end, ground) {
     if (!worst || slope > worst.slope) worst = { slope, rise, dist };
     prev = rise;
   }
-  if (!worst || worst.slope <= THRESHOLDS.cuttingEnd) return null;
+  return worst;
+}
+
+/**
+ * #2621: a cutting's DEAD end -- one that stops against something (dropped tunnel samples, a house, another road, the
+ * end of the road), the case checkCuttingEnd skips by design -- whose bench jumps out of the ground: endRise's slope
+ * over THRESHOLDS.wallEndJump. The wall ends standing 8.5 m in the air where its run was cut short (#2621 cause A).
+ */
+export function checkWallEndJump(cutting, end, ground) {
+  const pts = cutting.pts;
+  const k = end === 0 ? 0 : pts.length - 1;
+  const free = cutting.free?.[end] ?? pts[k][3] - ground(...wallPoint(cutting, k)) <= CUTTING.minWall;
+  if (free) return null;
+  const worst = endRise(cutting, end, ground);
+  if (!worst || worst.slope <= THRESHOLDS.wallEndJump) return null;
   const [x, z] = pts[k];
   return {
-    kind: 'cuttingEnd', id: `cuttingEnd:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: worst.slope,
-    text: `Einschnitt endet mit Stufe: ${m1(worst.slope)} m pro m, ${m1(worst.rise)} m Wand auf ${Math.round(worst.dist)} m`
+    kind: 'wallEndJump', id: `wallEndJump:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: worst.slope,
+    text: `Mauerende springt: ${m1(worst.slope)} m pro m, ${m1(worst.rise)} m Wand auf ${Math.round(worst.dist)} m`
+  };
+}
+
+/**
+ * #2621: a drawn cutting standing as a free triangle: its wall peaks at THRESHOLDS.wallFree while the part of it within
+ * WALL_PLATEAU_SHARE of that peak spans less than WALL_PLATEAU m -- no plateau at all (the Seilergraben 22 m run, both
+ * ends free, faded to 0.5 - 9.8 - 0.5 m). One finding per cutting, at its peak; `value` is the peak wall height.
+ */
+export function checkWallFree(cutting) {
+  const walls = cutting.pts.map(([, , floor, top]) => top - floor);
+  const peak = Math.max(...walls);
+  if (peak < THRESHOLDS.wallFree) return null;
+  let first = -1;
+  let last = -1;
+  walls.forEach((wall, k) => {
+    if (wall < WALL_PLATEAU_SHARE * peak) return;
+    if (first < 0) first = k;
+    last = k;
+  });
+  let span = 0;
+  for (let k = first; k < last; k++) {
+    span += Math.hypot(cutting.pts[k + 1][0] - cutting.pts[k][0], cutting.pts[k + 1][1] - cutting.pts[k][1]);
+  }
+  if (span >= WALL_PLATEAU) return null;
+  const peakAt = walls.indexOf(peak);
+  const [x, z] = cutting.pts[peakAt];
+  return {
+    kind: 'wallFree', id: `wallFree:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: peak,
+    text: `Mauer steht frei: ${m1(peak)} m hoch auf ${m1(span)} m Plateau`
+  };
+}
+
+/**
+ * #2621: two drawn cuttings whose wall feet at `endA` of `a` and `endB` of `b` lie within THRESHOLDS.wallGap of each
+ * other, each carrying WALL_GAP_WALL m of wall one sample in from that end: the wall falls to the ground between them
+ * and opens a notch (the 0.36 m V hole at the Weinbergstrasse OSM way change). One finding per pair, between the feet;
+ * `value` is the gap.
+ */
+export function checkWallGap(a, endA, b, endB) {
+  const footOf = (cutting, end) => wallPoint(cutting, end === 0 ? 0 : cutting.pts.length - 1);
+  const [fx, fz] = footOf(a, endA);
+  const [gx, gz] = footOf(b, endB);
+  const gap = Math.hypot(fx - gx, fz - gz);
+  if (gap >= THRESHOLDS.wallGap) return null;
+  const wallIn = (cutting, end) => {
+    const k = end === 0 ? 1 : cutting.pts.length - 2;
+    return cutting.pts[k][3] - cutting.pts[k][2];
+  };
+  const [one, other] = [wallIn(a, endA), wallIn(b, endB)];
+  if (one < WALL_GAP_WALL || other < WALL_GAP_WALL) return null;
+  const x = (fx + gx) / 2;
+  const z = (fz + gz) / 2;
+  return {
+    kind: 'wallGap', id: `wallGap:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: gap,
+    text: `Mauer hat Lücke: ${m1(gap)} m breit, Wand ${m1(one)} m und ${m1(other)} m`
+  };
+}
+
+/**
+ * #2621: a drivable road that lies THRESHOLDS.wallMissing m or more under the ground beside it, with no wall drawn
+ * there: the bank the generator dropped (over a tube it believed owned the ground, at a house, short of minLength)
+ * reads as a missing Stützmauer -- the issue's own case is the Weinbergstrasse over the Hirschengraben rail tube.
+ * Per side, every RIBBON_STEP m along the centre line, the bank is read exactly as zuerich-cuttings.js reads it at
+ * its own bake: the ground at the probe (hw + CUTTING.probe) over the road's own ground, less the slope that carries
+ * on to `far`, so an ordinary hillside street is not taken for a wall (#1989). The wall is looked for at the wall line
+ * (hw + kerb): no ring within 2 m (cuttings.wallsNear) and no tube that owns the ground there (tubeOwnsGround).
+ * A run of at least CUTTING.minLength m -- a shorter bank the generator drops on purpose, so it is no defect -- is
+ * the finding, at its deepest sample. One finding per road.
+ */
+export function checkWallMissing(road, { ground, cuttings, tunnels = null }) {
+  if (!DRIVABLE.has(road.cls) || road.bridge || road.area || (road.pts?.length ?? 0) < 2) return null;
+  const hw = Math.max(road.w || 4, 2.5) / 2;
+  let worst = null;
+  for (const side of [-1, 1]) {
+    const at = (lat) => (x, z, ux, uz) => [x - uz * side * lat, z + ux * side * lat];
+    let run = 0;
+    let depth = null;
+    for (const { x, z, ux, uz } of lineSamples(road.pts, RIBBON_STEP)) {
+      const centre = ground(x, z);
+      const [wx, wz] = at(hw + CUTTING.kerb)(x, z, ux, uz);
+      // wallsNear files its rings by 32 m cell, so the answer is one lookup and no allocation -- the coarseness is
+      // ours to filter out: a wall counts where one of its rings reaches within the 2 m asked about.
+      const walled = [...(cuttings?.wallsNear(wx, wz, 2) ?? [])].some((ring) => shoreGap(ring, wx, wz) <= 2);
+      if (!Number.isFinite(centre) || walled || tubeOwnsGround(tunnels, wx, wz, centre)) {
+        run = 0;
+        depth = null;
+        continue;
+      }
+      const top = ground(...at(hw + CUTTING.probe)(x, z, ux, uz));
+      const slope = ground(...at(hw + CUTTING.far)(x, z, ux, uz));
+      const bank = top - centre - Math.max(0, slope - top);
+      if (!Number.isFinite(bank) || bank < THRESHOLDS.wallMissing) {
+        run = 0;
+        depth = null;
+        continue;
+      }
+      run += RIBBON_STEP;
+      if (!depth || bank > depth.value) depth = { value: bank, x: wx, z: wz };
+      if (run >= CUTTING.minLength && (!worst || depth.value > worst.value)) worst = { ...depth, run };
+    }
+  }
+  if (!worst) return null;
+  return {
+    kind: 'wallMissing', id: `wallMissing:${worst.x.toFixed(1)},${worst.z.toFixed(1)}`, x: worst.x, z: worst.z,
+    value: worst.value, text: `Stützmauer fehlt: ${m1(worst.value)} m Böschung auf ${Math.round(worst.run)} m ohne Mauer`
+  };
+}
+
+/**
+ * #2621: drawn terrain standing up through a ground road's carriageway: the drawn surface (`drawnAt`, surfaceHeightAt
+ * of the tile's cut terrain, zuerich-terrain.js) over the road's own ground (`ribbonAt`, the road ground chain) at
+ * samples across the carriageway (lat -hw, -hw/2, 0, hw/2, hw every RIBBON_STEP m), over THRESHOLDS.terrainOverRoad.
+ * A corridor cut short at a dead end leaves its lifted corners standing over the road (#2621 cause B). A point the
+ * surface does not cover -- a tube, a corridor -- is skipped. One finding per road, at the worst sample.
+ */
+export function checkTerrainOverRoad(road, { drawnAt, ribbonAt }) {
+  if (road.bridge || (road.pts?.length ?? 0) < 2) return null;
+  const hw = Math.max(road.w || 4, 2.5) / 2;
+  let worst = null;
+  for (const { x, z, ux, uz } of lineSamples(road.pts, RIBBON_STEP)) {
+    const ribbon = ribbonAt(x, z);
+    if (!Number.isFinite(ribbon)) continue;
+    for (const lat of [-hw, -hw / 2, 0, hw / 2, hw]) {
+      const value = drawnAt(x - uz * lat, z + ux * lat) - ribbon;
+      if (!Number.isFinite(value)) continue;
+      if (value > THRESHOLDS.terrainOverRoad && (!worst || value > worst.value)) worst = { value, x: x - uz * lat, z: z + ux * lat };
+    }
+  }
+  if (!worst) return null;
+  return {
+    kind: 'terrainOverRoad', id: `terrainOverRoad:${worst.x.toFixed(1)},${worst.z.toFixed(1)}`, x: worst.x, z: worst.z,
+    value: worst.value, text: `Gelände ${m1(worst.value)} m über der Fahrbahn`
   };
 }
 
@@ -843,12 +1022,23 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   }
   yield flush('bridges');
   const mouths = portalPoints(view.tunnels?.tunnels ?? []);
+  // #2621: the drawn terrain of this tile (the build's own cut surface, kept on the record by the terrain stage)
+  // against the road ribbons, and the ground the ribbons lie on (#1940/#1989): the chain zuerich-tile-mesh.js
+  // roadGroundOf lays them on.
+  const drawnAt = tile.surface ? (x, z) => surfaceHeightAt(tile.surface, x, z) : null;
+  const ribbonAt = (x, z) => view.tunnels?.roadFloorAt(x, z,
+    view.cuttings?.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z)) ?? view.heightAt(x, z);
   const checkedRoads = new Set();
   for (const road of data.roads) {
     const check = () => {
       if (checkedRoads.has(road)) return [];
       checkedRoads.add(road);
-      return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths)];
+      // #2621: the wall the generator dropped beside a banked road (Stützmauer fehlt), and the drawn terrain
+      // standing up through the carriageway (Gelände über Fahrbahn)
+      const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
+      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt }));
+      return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths),
+        ...walls];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
     if (count()) yield flush('roads');
@@ -870,16 +1060,44 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
     if (count()) yield flush('lamps');
   }
   yield flush('lamps');
-  // #2404: the cutting ends -- a free end fades its bench into the ground (zuerich-cuttings.js); one that steps out of
-  // it is a finding. Two entries per cutting, at its two end samples, homed in the tile that holds its middle.
-  for (const cutting of (view.cuttings?.cuttings ?? [])) {
+  // #2404 + #2621: the cutting walls -- a step per end (cuttingEnd, and wallEndJump where the end is dead), a
+  // free-standing spike per cutting (wallFree, at its peak) and a notch per pair of near ends (wallGap, the ends
+  // bucketed in 4 m cells so each pair is visited once, its entry homed between the two wall feet).
+  const cuttings = view.cuttings?.cuttings ?? [];
+  const wallEnds = [];
+  for (const cutting of cuttings) {
     const mid = cutting.pts[Math.floor((cutting.pts.length - 1) / 2)];
+    // every end of every cutting pairs up, whichever tile homes the cutting itself (a pair's entry sits between
+    // its two wall feet, in whichever tile holds that)
+    for (const end of [0, 1]) wallEnds.push({ cutting, end, foot: wallPoint(cutting, end === 0 ? 0 : cutting.pts.length - 1) });
     if (!insideBox(box, mid[0], mid[1])) continue;
+    const peak = cutting.pts.reduce((best, pt) => (pt[3] - pt[2] > best[3] - best[2] ? pt : best));
+    entries.push({ x: peak[0], z: peak[1], check: () => [checkWallFree(cutting)] });
     for (const end of [0, 1]) {
       const [x, z] = end === 0 ? cutting.pts[0] : cutting.pts[cutting.pts.length - 1];
       entries.push({ x, z, check: () => [checkCuttingEnd(cutting, end, ground)] });
+      if (cutting.free?.[end] === false) entries.push({ x, z, check: () => [checkWallEndJump(cutting, end, ground)] });
     }
     if (count()) yield flush('cuttings');
+  }
+  const wallPairs = new Map();
+  const paired = new Set();
+  for (const one of wallEnds) {
+    const [ci, cj] = [Math.floor(one.foot[0] / 4), Math.floor(one.foot[1] / 4)];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      for (const other of wallPairs.get(`${ci + di},${cj + dj}`) ?? []) {
+        const key = [one.cutting.id, one.end, other.cutting.id, other.end].sort().join('|');
+        if (paired.has(key)) continue;
+        paired.add(key);
+        const x = (one.foot[0] + other.foot[0]) / 2;
+        const z = (one.foot[1] + other.foot[1]) / 2;
+        if (!insideBox(box, x, z)) continue;
+        entries.push({ x, z, check: () => [checkWallGap(one.cutting, one.end, other.cutting, other.end)] });
+      }
+    }
+    const key = `${ci},${cj}`;
+    if (!wallPairs.has(key)) wallPairs.set(key, []);
+    wallPairs.get(key).push(one);
   }
   yield flush('cuttings');
   return entries.map((entry) => whereDetailed(view.detailAt, entry));

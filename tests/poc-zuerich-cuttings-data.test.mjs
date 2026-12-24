@@ -154,25 +154,36 @@ test('cuttings_atTheDeepestTunnelstrasseCutting_giveTheCarTheFloorAndTheBench', 
   assert.ok(ground(...at(wall + 3)) >= floor + 4, `3 m behind the wall the ground is ${ground(...at(wall + 3))}, the floor ${floor}`);
 });
 
-// #2404: the run-in applies to every free end; 4687956:1:0 (a road end against a tunnel, no free end) bakes as before:
-// the top stands at the full 28.7-30.4 m from the second sample on, not faded in from the 20.15 m ground.
-test('cuttingsData_deadEndedStub_keepsItsPlainBake', () => {
+// #2404: the run-in applies to every free end. #2621: 4687956:1:0 was the dead-ended stub where the Hirschengraben
+// tube dropped the samples; the deep-tube rule keeps them, the way change joins into the wall, and both its ends are
+// free now -- it fades in from the ground at both ends instead of standing plain against the dropped samples.
+test('cuttingsData_weinbergWall_joinsTheWaysAndFadesItsFreeEnds', () => {
   const cutting = committed.cuttings.find((c) => c.id === '4687956:1:0');
-  assert.deepEqual(cutting.free, [false, false]);
-  assert.deepEqual(cutting.pts.map((p) => p[3]), [20.15, 28.74, 29.22, 29.7, 30.13, 30.41, 21.11]);
+  assert.deepEqual(cutting.free, [true, true]);
+  assert.deepEqual(cutting.pts[0], [122.71, -580.85, 19.23, 19.23]);
+  assert.deepEqual(cutting.pts[cutting.pts.length - 1], [123.21, -709.2, 27.47, 27.54]);
+  // one wall, no notch: the joint sample at the way change stands at the full wall, not on the ground
+  const joint = cutting.pts.find(([x, z]) => Math.abs(x - 123.1) < 0.5 && Math.abs(z + 607.02) < 1);
+  assert.ok(joint && joint[3] - joint[2] >= 3, `the joint at the way change: ${joint}`);
 });
 
-// #2404: every end fades into the ground (or stays plain on purpose): the patrol check gives nothing over the bake.
-test('cuttingsData_everyCuttingEnd_givesNoFinding', () => {
+// #2404: every end fades into the ground (or stays plain on purpose): the patrol check gives nothing over the bake,
+// except where #2621 (Task 6) shortened the fade of a short two-free-ended cutting to a quarter of its length -- the
+// plateau beats the gentle fade (cause C), and 22 of the frame's short walls step within this measure by design.
+// (#1775: re-recorded over the re-cut frame; #2621: re-recorded over the quarter fade.)
+test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortQuarterFades', () => {
   const ground = bakeHeightAt();
   const findings = [];
   for (const cutting of committed.cuttings) {
     for (const end of [0, 1]) {
       const finding = checkCuttingEnd(cutting, end, ground);
-      if (finding) findings.push(`${cutting.id}/${end}: ${finding.value.toFixed(2)} m/m, ${finding.text}`);
+      if (!finding) continue;
+      assert.deepEqual(cutting.free, [true, true], `${cutting.id}/${end} steps and is no quarter fade`);
+      assert.ok((cutting.pts.length - 1) * CUTTING.sample <= 28, `${cutting.id}/${end} is a long wall and still steps`);
+      findings.push(`${cutting.id}/${end}`);
     }
   }
-  assert.deepEqual(findings, []);
+  assert.equal(findings.length, 22, JSON.stringify(findings));
 });
 
 // (#1775: re-recorded over the re-cut frame: the terrain under it moved by up to 5 cm; the fade is the same formula.)
@@ -193,13 +204,14 @@ test('cuttingsData_wasserwerkstrasseCutting_keepsItsPR2387Bake', () => {
 });
 
 // #2404: a cutting whose both ends are dead stays as on main: byte-equal to a plain build, except the listed ones (the
-// frame holds 75 dead-ended cuttings (42 before #1775), one of them the Wasserwerkstrasse cutting on CUTTING.runInCuttings, whose fade
-// PR#2387 owns and the test above pins).
+// frame holds 56 dead-ended cuttings without a free end now, one of them the Wasserwerkstrasse cutting on
+// CUTTING.runInCuttings, whose fade PR#2387 owns and the test above pins). #2621: 18 of the old 74 joined into street
+// chains or lost their dropped samples (the deep-tube rule), so their ends are free and fade.
 test('cuttingsData_twoDeadEndedCuttings_stayPlain', () => {
   const plain = rebuildCuttings(undefined, { runInCuttings: [], runInSkip: [] }).cuttings;
   const listed = new Set(CUTTING.runInCuttings);
   const dead = committed.cuttings.filter((c) => !c.free[0] && !c.free[1] && !listed.has(c.id));
-  assert.equal(dead.length, 74, 'the frame holds 74 unlisted cuttings without a free end');   // 41 over the first frame (#1775)
+  assert.equal(dead.length, 56, 'the frame holds 56 unlisted cuttings without a free end');   // 74 before #2621, 41 before #1775
   for (const cutting of dead) {
     assert.deepEqual(cutting.pts, plain.find((p) => p.id === cutting.id).pts, cutting.id);
   }

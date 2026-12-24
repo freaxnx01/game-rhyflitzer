@@ -8,6 +8,7 @@ import { debugAtStart, debugPosition, heightLabels, eraLabels, positionLines, bu
 import { edgeGaps, gapStats, gridSegments, stiltSegments, gapLine } from './groundgap.js';
 import { splitTiles, createTopologyKeeper } from './tiles.js';
 import { WIRE, isWireKey, createWireView } from './wireframe.js';   // #2438
+import { defaultSunAngles, sunOffset, createFlatColours, coordsText } from './schoolmode.js';   // #2618
 import { fogReach, sphereBeyond, fogPass } from './fogcull.js';
 import { setText, setHtml, setHidden } from './domwrite.js';
 import { freezeStatic, freezeContainers, matrixWalk } from './staticfreeze.js';
@@ -7496,7 +7497,10 @@ const dth = P.th - CAM.th, yaw = dt > 0 ? Math.atan2(Math.sin(dth), Math.cos(dth
     if (snap) camPos.copy(target); else camPos.lerp(target, 1 - Math.exp(-(drone ? DRONE.rate : 6) * dt)); camPos.y = underCeiling(camPos.x, camPos.z, camPos.y); camera.position.copy(camPos);
     const ahead = drone ? DRONE.aimAhead : 6, aim = new THREE.Vector3(P.x + bx * ahead, P.y + (drone ? DRONE.aimUp : 1.2), P.z + bz * ahead); if (snap || (drone && !CAM.aiming)) CAM.aim.copy(aim); else if (drone) CAM.aim.lerp(aim, 1 - Math.exp(-DRONE.aimRate * dt)); CAM.aiming = drone; const look = drone ? CAM.aim.clone() : aim; camera.lookAt(look); }
   camTail(); }
-function camTail() { CAM.prevView = camView;   /* #1106: the side view snaps on entry */ sky.position.copy(camera.position); sunSprite.position.set(camera.position.x - 1200, camera.position.y + 560, camera.position.z - 900); const base = WV.levels.isSurface() ? 0 : levelY(WV.levels.id); sun.position.set(P.x - 300, base + 400, P.z - 200); sun.target.position.set(P.x, base, P.z);
+// #2618: school mode's own state -- where its two sliders put the sun (the defaults are camTail's old fixed offset), and
+// whether the textures and the big coordinates are on. Nothing of it is remembered: a reload is the normal game again.
+const SCHOOL = { textures: true, coords: false, sweptAt: 0, coordAt: 0, ...defaultSunAngles() };
+function camTail() { CAM.prevView = camView;   /* #1106: the side view snaps on entry */ sky.position.copy(camera.position); sunSprite.position.set(camera.position.x - 1200, camera.position.y + 560, camera.position.z - 900); const base = WV.levels.isSurface() ? 0 : levelY(WV.levels.id); const [sunX, sunY, sunZ] = sunOffset(SCHOOL.az, SCHOOL.el, SCHOOL.dist); sun.position.set(P.x + sunX, base + sunY, P.z + sunZ); sun.target.position.set(P.x, base, P.z);
   const camWl = WV.waterLevelAt(camera.position.x, camera.position.z, camera.position.y), under = camWl !== null && camera.position.y < camWl; if (under !== UWS.on) setUnderwater(under);
   if (BACKDROP.mesh) { const m = BACKDROP.mesh, s = BACKDROP_SCALE; m.visible = backdropVisible({ surface: WV.levels.isSurface(), underwater: UWS.on, cave: CAVE_MODE.on }); m.scale.setScalar(s); m.position.copy(camera.position).multiplyScalar(1 - s); m.material.uniforms.camPos.value.copy(camera.position); m.material.uniforms.hazeCol.value.copy(skyMat.uniforms.hor.value); if (scene.fog) m.material.uniforms.fogCol.value.copy(scene.fog.color); }   // #593; #617: the fog colour too
 }   // #101: the look follows the camera, not the car
@@ -11354,7 +11358,7 @@ function setFuture(on) {
   PRESENT_TREES.group.visible = !want; PRESENT.group.visible = !want; CLEARED.group.visible = !want; for (const o of FUTURE.presentSolids) o.off = want;   // #1686: the trees the two Rhine crossings clear stand only today; #1754: and the buildings in their lane
   paintMapShade(); MAPBASE.ver++;   // the minimap shows the halls during the tour and drops them after
 }
-function toggleMono() { const on = document.body.classList.toggle('mono'); toast(tr(on ? 'monoOn' : 'monoOff')); }   // #530
+function toggleMono() { const on = document.body.classList.toggle('mono'); toast(tr(on ? 'monoOn' : 'monoOff')); refreshSchoolSwitches(); }   // #530; #2618: the school-mode switch shows it
 // #2438: the wireframe view (wireframe.js) for the class visit -- the world as triangle edges, on Ctrl+G or the ☰ menu. Not remembered.
 const WIRE_VIEW = createWireView({ scene, renderer, material: new THREE.MeshBasicMaterial({ color: WIRE.line, wireframe: true }), background: col(WIRE.back), fog: new THREE.Fog(WIRE.back, WIRE.near, WIRE.far) });
 function setWire(on) {
@@ -11362,6 +11366,7 @@ function setWire(on) {
   WIRE_VIEW.setOn(on);
   if (!on) TOPOLOGY.release();
   fogCullReset();   // the two views see differently far
+  refreshSchoolSwitches();   // #2618: the school-mode switch shows the same state as the ☰ menu row
 }
 function toggleWire() { setWire(!WIRE_VIEW.on); toast(tr(WIRE_VIEW.on ? 'wireOn' : 'wireOff')); }
 window.__mm.wire = () => ({ on: WIRE_VIEW.on, lines: WIRE_VIEW.lines });
@@ -11531,6 +11536,65 @@ debugSection(() => GGRID.stats ? [gapLine(GGRID.stats)] : []);
 function setGroundGrid(on) { GGRID.on = !!on; $('debuggrid').setAttribute('aria-pressed', String(GGRID.on)); if (!GGRID.on) hideGroundGrid(); DEBUG.t = 0; try { localStorage.setItem(GGRID_STORE, GGRID.on ? '1' : '0'); } catch (e) { /* private mode: not remembered */ } }
 $('debuggrid').setAttribute('aria-pressed', String(GGRID.on));
 $('debuggrid').addEventListener('click', e => { e.stopPropagation(); setGroundGrid(!GGRID.on); e.currentTarget.blur(); });
+// #2618: school mode -- the block that shows a class what a 3D world is made of. Two of its switches are the views the
+// game already has (Ctrl+G, Ctrl+B) and only press their own handlers; the bookkeeping of the other two is schoolmode.js.
+const SCHOOL_SWEEP_MS = 2000;   // while the textures are off: how often the materials that streamed in since are caught
+const SCHOOL_COORD_MS = 100;    // how often the big coordinates are rewritten while the car drives
+const FLAT_GREY = { r: 0.5, g: 0.5, b: 0.5 };   // a texture whose image is not decoded yet: grey, and the next sweep tries again
+const FLAT_AVG = new WeakMap();   // texture -> its average colour, sampled once
+const AVG_CANVAS = document.createElement('canvas'); AVG_CANVAS.width = AVG_CANVAS.height = 1;
+const srgbToLinear = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+// a texture's average colour: the image drawn into a 1x1 canvas. The picture is sRGB, a material colour is linear.
+function averageTextureColour(map) {
+  const known = FLAT_AVG.get(map);
+  if (known) return known;
+  if (!map.image || !(map.image.width > 0)) return FLAT_GREY;
+  try {
+    const g = AVG_CANVAS.getContext('2d', { willReadFrequently: true });
+    g.clearRect(0, 0, 1, 1); g.drawImage(map.image, 0, 0, 1, 1);
+    const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+    const avg = { r: srgbToLinear(r), g: srgbToLinear(gr), b: srgbToLinear(b) };
+    FLAT_AVG.set(map, avg);
+    return avg;
+  } catch (e) { return FLAT_GREY; }   // a data texture or a render target: no picture to average
+}
+const FLAT_COLOURS = createFlatColours({ averageOf: averageTextureColour });
+// every material in the scene that paints a picture; a shader material (sky, water) runs its own code and is left alone
+function texturedMaterials() {
+  const out = [];
+  scene.traverse(o => { if (!o.isMesh) return; for (const m of [].concat(o.material || [])) if (m && m.map && !m.isShaderMaterial) out.push(m); });
+  return out;
+}
+function setSchoolTextures(on) {
+  SCHOOL.textures = !!on;
+  if (SCHOOL.textures) FLAT_COLOURS.restore(); else FLAT_COLOURS.apply(texturedMaterials());
+  SCHOOL.sweptAt = performance.now();
+  refreshSchoolSwitches();
+}
+// a tile that streams in while the textures are off still carries its pictures: the sweep catches it
+function sweepFlatColours() {
+  if (SCHOOL.textures || performance.now() - SCHOOL.sweptAt < SCHOOL_SWEEP_MS) return;
+  SCHOOL.sweptAt = performance.now();
+  FLAT_COLOURS.apply(texturedMaterials());
+}
+function setSchoolCoords(on) { SCHOOL.coords = !!on; $('schoolcoords').hidden = !SCHOOL.coords; SCHOOL.coordAt = 0; refreshSchoolSwitches(); }
+function drawSchoolCoords() {
+  if (!SCHOOL.coords || performance.now() - SCHOOL.coordAt < SCHOOL_COORD_MS) return;
+  SCHOOL.coordAt = performance.now();
+  setText($('schoolcoords'), coordsText(debugPosition(L && L.origin, P.x, P.z)).join('\n'));
+}
+function showSchoolSun() { $('schoolsunaz').value = String(SCHOOL.az); $('schoolsunel').value = String(SCHOOL.el); }
+function resetSchoolSun() { const d = defaultSunAngles(); SCHOOL.az = d.az; SCHOOL.el = d.el; SCHOOL.dist = d.dist; showSchoolSun(); }
+// the wireframe and black-and-white states come from where the ☰ menu rows read them, so the two never drift apart
+const SCHOOL_SWITCHES = { schoolwire: MENU_TOGGLES.wireframe, schoolmono: MENU_TOGGLES.mono, schooltex: () => SCHOOL.textures, schoolcoordsbtn: () => SCHOOL.coords };
+function refreshSchoolSwitches() { for (const [id, state] of Object.entries(SCHOOL_SWITCHES)) $(id).setAttribute('aria-pressed', String(!!state())); }
+const SCHOOL_PRESSES = { schoolwire: toggleWire, schoolmono: toggleMono, schooltex: () => setSchoolTextures(!SCHOOL.textures), schoolcoordsbtn: () => setSchoolCoords(!SCHOOL.coords), schoolsunreset: resetSchoolSun };
+for (const [id, press] of Object.entries(SCHOOL_PRESSES)) $(id).addEventListener('click', e => { press(); e.currentTarget.blur(); });   // blur: Enter is the horn
+$('debugschool').addEventListener('click', e => e.stopPropagation());   // the panel copies its text on a click -- its own controls must not
+$('schoolsunaz').addEventListener('input', e => { SCHOOL.az = +e.currentTarget.value; });
+$('schoolsunel').addEventListener('input', e => { SCHOOL.el = +e.currentTarget.value; });
+showSchoolSun(); refreshSchoolSwitches();
+window.__mm.school = () => ({ ...SCHOOL, sun: sunDir(), flat: FLAT_COLOURS.count, mapped: texturedMaterials().length });
 window.__mm.tiles = () => ({ on: !!GFX.tiles, ...TILE_STATS });   // #2200
 window.__mm.frozen = () => ({ on: !!GFX.freeze, ...FREEZE_STATS, ...matrixWalk(scene) });   // #2200: objects whose matrices light composed once; how many of all one frame's matrix update visits
 window.__mm.fogCull = () => ({ on: !!GFX.fogCull, hidden: FOGCULL.hidden.size, reach: FOGCULL.reach });   // #2200
@@ -12709,6 +12773,7 @@ function loop(now) { warmLooksDue(); fillDataCacheDue(); if (STAGE2.pending && L
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
   syncAttract();   // #2071: the tour follows the main menu -- started when it is up, stopped the moment anything else is
+  drawSchoolCoords(); sweepFlatColours();   // #2618: school mode's big coordinates, and the tiles that streamed in while the textures are off
   const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); stepTourSmoke(dt);   /* #2393: stepped every frame, also after a scene ends, so puffs fade instead of freezing */ if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepWindsock(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); stepFogCull(dt); const tDraw = performance.now(), mem = renderer.info.memory, geo0 = mem.geometries, tex0 = mem.textures; renderer.render(scene, camera); countFirstSight(mem.geometries - geo0, mem.textures - tex0); splitFrame(tDraw - t0, performance.now() - tDraw); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); maybeClearGfxFlag(); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.

@@ -162,6 +162,7 @@ export function* terrainTileSteps(tile, materials, cut = null, lib = threeLib) {
   if (!ground) throw new Error(`tile ${tile.id} has no ground colouring data (data.ground): rebuild the tiles`);
   startStep();
   const surface = yield* terrainSurfaceSteps(tile.heights, tile.box, cut);
+  tile.surface = surface;   // #2621: the patrol measures the drawn terrain against the road ribbons with it (no copy)
   yield;
   const skirted = withSkirts(surface, surface.xs.length, surface.zs.length, tile.data.skirt);
   const colours = yield* groundColourSteps(skirted.positions, { buildings: tile.data.buildings, ...ground });
