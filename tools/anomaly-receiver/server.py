@@ -364,9 +364,6 @@ class AnomalyHandler(BaseHTTPRequestHandler):
 
     def _resolve(self, fp, body):
         """The fix agent's answer: cause, fix and link stored with a timestamp, the status set to one of the five."""
-        record, storage = self._find_record(fp)
-        if record is None:
-            return self._json(404, {"error": "unknown fingerprint"})
         if not isinstance(body, dict):
             return self._json(400, {"error": "not an object"})
         status = body.get("status")
@@ -375,10 +372,14 @@ class AnomalyHandler(BaseHTTPRequestHandler):
         for key in ("cause", "fix", "link"):
             if not isinstance(body.get(key), str):
                 return self._json(400, {"error": f"{key} must be a string"})
-        record["status"] = status
-        record["resolution"] = {"cause": body["cause"], "fix": body["fix"], "link": body["link"],
-                                "status": status, "at": now_iso()}
-        store_record(storage, record)
+        with _RECORD_LOCK:   # a sighting posted at the same moment must not undo the resolution, nor the other way round
+            record, storage = self._find_record(fp)
+            if record is None:
+                return self._json(404, {"error": "unknown fingerprint"})
+            record["status"] = status
+            record["resolution"] = {"cause": body["cause"], "fix": body["fix"], "link": body["link"],
+                                    "status": status, "at": now_iso()}
+            store_record(storage, record)
         return self._json(200, record)
 
     def do_OPTIONS(self):
