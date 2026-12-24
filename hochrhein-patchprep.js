@@ -490,11 +490,11 @@ export function prepareTerrainInputs({ HW, L, REAL, ROADS, NO_PROFILE, HIDE, cla
 export function runTerrainPatches(P, baked = null) {
   const { L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, FIT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_CELLS, FINE_KEYS,
     YIELD_CELLS, FIT_ROADS, FIT_GRID, FIT_FULL_N, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
-    ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH, underLiftedDeck,
+    ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, terrainH, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH, underLiftedDeck,
     fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads, RAMPED, DECK_LIFT } = P;
   const PATCHES = terrainPatches({ L, REAL, NO_PROFILE, HIDE, TGRID, CUT_N, FIT_N, CUT_CELLS, CUT_BASE, CUT_FLIPS, FIT_CELLS, FINE_KEYS,
     YIELD_CELLS, FIT_ROADS, FIT_GRID, FIT_FULL_N, FIT_MARGIN, FIT_STATS, DUAL_PAIRS, DUAL_ENDS, CUT_FIT_ROADS, GRADE_CUTS, CUTS, ARMS, ROAD_CUTS,
-    ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH, underLiftedDeck,
+    ROAD_GUARDS, ROAD_DECKS, EMBANK_DECKS, PATCH_BLEED, terrainH, meshH, patchGround, cutFloorMin, carriageFloor, railEmbankH, underLiftedDeck,
     fitCutRoads, profileWeight, cellFlips, patchCuts, makeCut, gradeCaps, hallTerrainPads, RAMPED, DECK_LIFT });
   if (L && !NO_PROFILE) PATCHES.fitRoads();
   if (baked) {

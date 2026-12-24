@@ -130,9 +130,10 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-24 19:10` Beim **Gemeindehaus Sisseln** schwebt die Zufahrtsstrasse der Schule nicht mehr über dem **Hang** hinunter zur **Kirchgasse**.
+  - en: At the **Sisseln municipal hall** the school's access road no longer **floats** over the **slope** down to the **Kirchgasse**.
 - `2026-12-24 17:55` In den **Einstellungen** sind die Einträge der **Auswahllisten** (Jahreszeit, Grafik, Sender, Strecke) wieder lesbar: helle Schrift auf dunklem Grund statt dunkel auf dunkel.
   - en: The entries of the **dropdowns** in **Settings** (season, graphics, station, course) are readable again: light text on dark instead of dark on dark.
-
 - `2026-12-24 13:59` Die **Eingänge** der Schulhäuser Sisseln sitzen jetzt dort, wo sie wirklich sind: beim **alten Schulhaus** unter dem Vordach in der Mitte der Ostwand, beim **neuen Schulhaus** im Winkel des Pausenplatzes unter dem überdachten Gang.
   - en: The **entrances** of the Sisseln school buildings now sit where they really are: at the **old school** under the porch roof in the middle of the east wall, at the **new school** in the corner of the school yard under the covered walkway.
 - `2026-12-24 09:20` Die **Flugzellen** oben in der Mitte (Kurs und Wind) sitzen jetzt **unter** der Tastenleiste und dem **Checkpoint-Pfeil**, statt darüber; auf dem Handy bleibt alles wie bisher.

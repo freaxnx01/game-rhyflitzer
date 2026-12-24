@@ -6,7 +6,7 @@ import { oldNationalBorder, apartRuns } from '../world.js';
 import { borderCrossing, BORDER } from '../holzbruecke.js';
 import { makeGrid, gridAddSegment, gridQuery, sdfSampler, waterIndex, parkingIndex, polylineLength, nearestOnPolyline, offsetPolyline, layoutFromWorld, roadNameAt, addrLabels, pickLabels, facadeLabels, subdivideTris, cutRect, splitByBands, lineQuads, VILLAGES, VILLAGES_EHRENDINGEN, VILLAGE_FADE, villageFade, villageHeight, villageLabels, minimapNames, BORDER_DE, VILLAGE_BANK_FADE, nationalBorder, villageRing, outsideRing, sameBank, bankFade, villageQuiet, villageNames, roofTop, hipFaces, PITCHED, ROW_HOUSE_IDS, isRowHouse, rowUnits, rowHouseTile, ringPush, UNDERPASS, pointAtLength, railRoadCrossings, cutFlat, cutFloorTarget, capFloor, cutFloor, armReach, armNodes, budgetRunOut, cutNetwork, wallSpans, cutFloorAt, cutBounds, mergeIntervals, wallStations, patchCells, triLerp, TREE_TRUNK, treeTrunkR, treeCollider, forestCollider, FOREST_FLOOR, floorDrag, rollingDrag, rng, forestIndex, forestEdges, forestTrees, FOREST_BUDGET, tileKey, settleCut, armSpan, sharedTrough, cornerPiece, roadBounds, dropEdgeCaps } from '../world.js';
 import { GRADE_BAND, GRADE_CUT, gradeProfile, profileY, gradeY, gradeCut, gradeCutAt, gradeCells } from '../world.js';
-import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
+import { PROFILE_STEP, profileAt, roadProfileH, FIT, fitMargin, fitRoad, roadFitAt, splitFitAt, yieldWeight, yieldIndex, patchH } from '../world.js';
 import { sampled, trisHeightAt, motorwayLabelSpots, ribbonLift, surfTriAt, surfFolds, keptRuns, FIELD_KINDS, fieldUV, meshLift, refineDraped, edgeKey, SURFACE_DEPTH_OFFSET, depthOffsetFor, DECAL_DEPTH_OFFSET, groundColours, fieldColour, WINTER_GRASS } from '../world.js';
 
 test('grid finds segments near a point only', () => {
@@ -2200,6 +2200,35 @@ test('#1152 roadFitAt: two roads at different heights -> the ground takes the lo
   const fl = fitRoad(low, () => 12, mg), fh = fitRoad(high, () => 12, mg), both = [...cands(fl), ...cands(fh)];
   assert.equal(roadFitAt(both, 50, 6, 12, mg), -2);            // on the high road's axis, the low one still wins
   assert.equal(roadFitAt(both, 50, 0, 12, mg), -2);
+});
+
+// #2620: a low road (8 m) along z = 0 and a high road (13 m) along z = 11, both w 5: edges 6 m apart (Kirchgasse / Schulhausstrasse)
+const SPLIT_LOW = { pts: [[0, 0], [100, 0]], w: 5, zp: Array.from({ length: 26 }, () => 8), zpFrom: 0, zpLen: 100 };
+const SPLIT_HIGH = { ...SPLIT_LOW, pts: [[0, 11], [100, 11]], zp: SPLIT_LOW.zp.map(() => 13) };
+
+test('splitFitAt_BesideTheHigherRoadsEdge_KeepsItsProfile', () => {
+  const m = 10, mg = fitMargin(16), lo = fitRoad(SPLIT_LOW, () => m, mg), hi = fitRoad(SPLIT_HIGH, () => m, mg), all = [...cands(lo), ...cands(hi)];
+  assert.equal(splitFitAt(all, 50, 11 - 2.5 - 1, m, mg), 13 - m);   // 1 m past the high road's edge
+  assert.equal(splitFitAt(all, 50, 2.5 + 1, m, mg), 8 - m);         // 1 m past the low road's edge
+});
+
+test('splitFitAt_OnACarriageway_LowestWinsAsInRoadFitAt', () => {
+  const m = 10, mg = fitMargin(16), lo = fitRoad(SPLIT_LOW, () => m, mg), hi = fitRoad({ ...SPLIT_HIGH, pts: [[0, 4], [100, 4]] }, () => m, mg);
+  assert.equal(splitFitAt([...cands(lo), ...cands(hi)], 50, 2, m, mg), 8 - m);   // overlapping carriageways: the low one
+});
+
+test('splitFitAt_SingleRoad_EqualsRoadFitAt', () => {
+  const m = 10, mg = fitMargin(16), lo = fitRoad(SPLIT_LOW, () => m, mg);
+  for (const z of [0, 3, 4.5, 6, 9]) assert.equal(splitFitAt(cands(lo), 50, z, m, mg), roadFitAt(cands(lo), 50, z, m, mg));
+});
+
+test('splitFitAt_WhereTwoBandsOverlap_TheHigherGroundWins', () => {
+  // #2620: at a junction corner the two carriageway edges come within 1.4 m and both flat bands cover the strip between
+  // them. The nearer edge would carve the cliff between the roads through both edges' 0.5 m ground samples (red posts
+  // either side); the higher band puts the cliff outside both roads' samples, as a junction's curb.
+  const m = 10, mg = fitMargin(16), lo = fitRoad(SPLIT_LOW, () => m, mg), hi = fitRoad({ ...SPLIT_HIGH, pts: [[0, 6], [100, 6]] }, () => m, mg);
+  assert.equal(splitFitAt([...cands(lo), ...cands(hi)], 50, 3, m, mg), 13 - m);   // 0.5 m past both edges: both bands cover
+  assert.equal(splitFitAt([...cands(lo), ...cands(hi)], 50, 2.6, m, mg), 13 - m); // just past the low road's edge, both bands cover
 });
 
 test('roadFitAt_OnAGrade_BandLiesAtTheProfile', () => {
