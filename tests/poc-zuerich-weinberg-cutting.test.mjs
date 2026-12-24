@@ -15,7 +15,7 @@ import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 import { tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { bakeHeightAt } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
-import { checkWallMissing, checkTerrainOverRoad } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { checkWallMissing, checkTerrainOverRoad, checkWallFree, checkWallGap, checkWallEndJump } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
 
@@ -30,38 +30,40 @@ const WAY_CHANGE = [123.1, -607];       // where OSM way 4687956 ends and 560707
 const TUNNEL_END = [122.95, -594.84];   // where the wall's south piece stopped dead (dropped tunnel samples)
 const NOTCH = 1.5;                      // m: no cutting end this close to the way change
 
-// The east side of Weinbergstrasse between Central and the way change: the centre line (tile 14_6) runs
-// (122.2, -575) … (122.93, -593); a step's middle falls there when both its z and x are in these bands.
-const eastOf = (step) => {
-  const z = (step.az + step.bz) / 2;
-  const x = (step.ax + step.bx) / 2;
-  return z <= -574.6 && z >= -593.4 && x >= 121.5 && x <= 124.5;
-};
+// The east side of Weinbergstrasse where the wall stands: the centre line (tile 14_6) runs (122.2, -575) …
+// (122.93, -593). The bank south of z -581 reads under `rise` (the slope carries on, #1989), so the wall's run
+// starts at z ≈ -581, inside the tube's stretch (z -575 … -593).
 
 test('weinberg_wallOnTheEastSide_overTheHirschengraben_keepsEverySample', () => {
   // The Hirschengraben rail tube passes 12-13 m UNDER the road at z -575 … -593; the wall it used to knock out
-  // stands there in the real street (Street View, Aug 2024), so the bake keeps those samples: every step of the
-  // east side over the tunnel carries at least 3 m of wall, and there is a wall at all.
-  const steps = createCuttingIndex(weinbergBaked().cuttings).steps.filter(eastOf);
-  assert.ok(steps.length >= 8, `only ${steps.length} steps on the east side over the tunnel`);
-  for (const step of steps) {
-    assert.ok(step.wall >= 3, `${step.cutting.id} step ${step.k} at (${step.ax}, ${step.az}): ${step.wall.toFixed(2)} m of wall`);
+  // stands there in the real street (Street View, Aug 2024), so the bake keeps those samples: the east-side wall
+  // runs on over the tube without a gap -- its samples stay the 2 m chain, no sample dropped for the tube.
+  const wall = weinbergBaked().cuttings.find((cutting) => cutting.id === '4687956:1:0');
+  const overTube = wall.pts.filter(([x, z]) => z >= -593.5 && z <= -574.5 && x >= 121.5 && x <= 124.5);
+  assert.ok(overTube.length >= 5, `only ${overTube.length} samples over the tube`);
+  assert.ok(overTube[0][1] >= -582.5, `the chain starts at z ${overTube[0][1]}, inside the tube's stretch`);
+  assert.ok(overTube[overTube.length - 1][1] <= -592, `the chain ends at z ${overTube[overTube.length - 1][1]}`);
+  for (let k = 1; k < overTube.length; k++) {
+    assert.ok(Math.hypot(overTube[k][0] - overTube[k - 1][0], overTube[k][1] - overTube[k - 1][1]) <= 2.5,
+      `a dropped sample between (${overTube[k - 1]}) and (${overTube[k]})`);
   }
 });
 
 test('weinberg_oneWall_runsFromCentralToTheNorthEnd', () => {
-  // One continuous wall from Central (z -575) to the north end of the frame's Weinbergstrasse (z -709): the way
-  // change joins into it (#2621 cause B2), so the cutting that reaches over the tunnel runs on to the end.
+  // One continuous wall from the bank's rise (z ≈ -581, where the slope towards Central reads under `rise`) to the
+  // north end of the frame's Weinbergstrasse (z -709): the way change joins into it (#2621 cause B2), so the
+  // cutting that reaches over the tube runs on to the end.
   const walls = weinbergBaked().cuttings.filter((cutting) => cutting.side === 1
-    && cutting.pts.some(([x, z]) => z <= -574 && z >= -594 && x >= 121.5 && x <= 124.5));
+    && cutting.pts.some(([x, z]) => z <= -579 && z >= -594 && x >= 121.5 && x <= 124.5));
   assert.equal(walls.length, 1, `${walls.length} walls on the east side: ${JSON.stringify(walls.map((w) => [w.id, w.pts[0], w.pts[w.pts.length - 1]]))}`);
   const [first, last] = [walls[0].pts[0], walls[0].pts[walls[0].pts.length - 1]];
-  assert.ok(first[1] >= -578 && first[1] <= -572, `the wall starts at z ${first[1]}, not near Central`);
+  assert.ok(first[1] >= -583 && first[1] <= -578, `the wall starts at z ${first[1]}, not where the bank rises`);
   assert.ok(last[1] <= -707, `the wall ends at z ${last[1]}, not near the north end`);
-  for (let k = 1; k < walls[0].pts.length - 1; k++) {
-    const [x, z] = walls[0].pts[k];
-    assert.ok(!(Math.abs(x - WAY_CHANGE[0]) < 0.5 && Math.abs(z - WAY_CHANGE[1]) < 1),
-      `the wall fades over the way change (sample ${k} at (${x}, ${z}))`);
+  // no notch at the way change: the joint sample stands at the full wall, the wall never falls to the ground there
+  for (const [x, z, floor, top] of walls[0].pts) {
+    if (Math.abs(x - WAY_CHANGE[0]) < 0.5 && Math.abs(z - WAY_CHANGE[1]) < 1) {
+      assert.ok(top - floor >= 3, `the wall falls to the ground at the way change: (${x}, ${z}) top ${top}, floor ${floor}`);
+    }
   }
 });
 
@@ -143,4 +145,47 @@ test('weinberg_terrainOverTheCarriageway_firesAtTheCorridorEnd', () => {
   // and the notch itself: 0.5 m or more of terrain over the road, between the two corridor ends
   const [x, z] = [126, -607];
   assert.ok(drawnAt(x, z) !== null && drawnAt(x, z) - ribbonAt(x, z) > 0.5, `${drawnAt(x, z)} over ${ribbonAt(x, z)}`);
+});
+
+test('weinberg_theFiveKinds_areQuietOnTheNewBake', () => {
+  // The re-bake of Tasks 4-7: the wall stands over the Hirschengraben tube, the way change joins into it, no dead
+  // end jumps, no spike, no notch -- and the terrain of its corridor stays cut away over the carriageway. The
+  // fixture of the same three ids still fires all five (the tests above); this is the clean case after the bake.
+  const baked = weinbergBaked();
+  const index = createCuttingIndex(baked.cuttings);
+  const walls = baked.cuttings.filter((cutting) => cutting.side === 1
+    && cutting.pts.some(([x, z]) => z <= -540 && z >= -720 && x >= 120 && x <= 146));
+  assert.ok(walls.length >= 2, `the Weinbergstrasse and Seilergraben walls: ${walls.map((w) => w.id)}`);
+  for (const cutting of walls) {
+    for (const end of [0, 1]) {
+      assert.equal(checkWallEndJump(cutting, end, bakeGround), null, `${cutting.id}/${end} jumps`);
+      for (const other of walls) for (const otherEnd of [0, 1]) {
+        if (other === cutting && otherEnd === end) continue;   // an end against itself is no pair
+        assert.equal(checkWallGap(cutting, end, other, otherEnd), null, `${cutting.id}/${end} against ${other.id}/${otherEnd}`);
+      }
+    }
+    assert.equal(checkWallFree(cutting), null, `${cutting.id} stands free`);
+  }
+  for (const id of [4687956, 560707572]) {
+    assert.equal(checkWallMissing(roadOf(id), { ground: bakeGround, cuttings: index, tunnels: tunnelsIndex }), null,
+      `road ${id} misses a wall`);
+  }
+  // the terrain over the carriageway: both tiles that hold the road, drawn over the new bake
+  const surfaces = ['14_6', '15_6'].map((cell) => {
+    const heights = parseZth(readFileSync(new URL(`tiles/${cell}.zth`, DATA)));
+    gradeTile(heights, readJson('portals.json').portals);
+    return terrainSurface(heights, tileBox(Number(cell.split('_')[0]), Number(cell.split('_')[1]), frame.tile),
+      cutOf({ tunnels: tunnelsIndex, cuttings: index }));
+  });
+  const drawnAt = (x, z) => {
+    for (const surface of surfaces) {
+      const y = surfaceHeightAt(surface, x, z);
+      if (y !== null) return y;
+    }
+    return null;
+  };
+  const ribbonAt = (x, z) => index.groundAt(x, z, bakeGround) ?? bakeGround(x, z);
+  for (const id of [4687956, 560707572]) {
+    assert.equal(checkTerrainOverRoad(roadOf(id), { drawnAt, ribbonAt }), null, `road ${id} carries terrain over it`);
+  }
 });
