@@ -237,12 +237,88 @@ function fadeIn(cutting, runInCuttings, runInSkip) {
 }
 
 /**
+ * #2621 (cause B2): the runs of one street chain, joined. The tiler files each OSM way as its own road, so a
+ * street drawn from several ways gets a cutting per way, and wherever two of them meet their end samples fall to
+ * the ground and open a notch in a wall that runs on (the 0.36 m V hole at the Weinbergstrasse way change). Two
+ * cuttings merge when the wall foot at one end of the first lies within JOIN_END m of the wall foot at one end of
+ * the second, on the same physical side (`side` equal once both are turned to run the same way) and at much the
+ * same width (JOIN_HW). The second is turned to meet the first -- points, `grounds` and `free` reversed, `side`
+ * negated -- the merged cutting takes the first's `road`, `hw` and `side`, and the two joint samples (each an
+ * `edge` sample with its top on the ground) become one: the mean of their positions and floors, the mean of the
+ * tops of their inner neighbours, so the wall runs on over the way change; `grounds` likewise. Merging repeats
+ * until nothing joins, so a chain of three ways becomes one cutting. Naming and `fadeIn` see the joined chain.
+ */
+const JOIN_END = 1.5;    // m between the wall feet of two ends that belong to one chain
+const JOIN_HW = 0.5;     // m the half widths may differ by and still chain
+
+const reversedCutting = (cutting) => ({
+  ...cutting,
+  pts: [...cutting.pts].reverse(),
+  grounds: [...cutting.grounds].reverse(),
+  side: -cutting.side,
+  free: [cutting.free?.[1], cutting.free?.[0]]
+});
+
+export function joinCuttings(out) {
+  for (let found = true; found;) {
+    found = false;
+    outer:
+    for (let i = 0; i < out.length; i++) {
+      for (let j = 0; j < out.length; j++) {
+        if (i === j) continue;
+        const a = out[i];
+        const b = out[j];
+        if (Math.abs(a.hw - b.hw) > JOIN_HW) continue;
+        for (const endA of [0, 1]) {
+          const footA = wallPoint(a, endA === 0 ? 0 : a.pts.length - 1);
+          for (const endB of [0, 1]) {
+            const footB = wallPoint(b, endB === 0 ? 0 : b.pts.length - 1);
+            if (Math.hypot(footA[0] - footB[0], footA[1] - footB[1]) > JOIN_END) continue;
+            // the first turned so the joint is its last sample, the second so the joint is its first
+            const first = endA === 1 ? a : reversedCutting(a);
+            const second = endB === 0 ? b : reversedCutting(b);
+            if (first.side !== second.side) continue;
+            // the chain runs on: what leaves the first's end carries the second's first step along
+            const last = first.pts[first.pts.length - 1];
+            const [vx, vz] = [last[0] - first.pts[first.pts.length - 2][0], last[1] - first.pts[first.pts.length - 2][1]];
+            const [wx, wz] = [second.pts[1][0] - second.pts[0][0], second.pts[1][1] - second.pts[0][1]];
+            if ((vx * wx + vz * wz) <= 0) continue;
+            out[i] = joinedCutting(first, second);
+            out.splice(j, 1);
+            found = true;
+            break outer;
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The two oriented cuttings as one: their joint samples replaced by a single one between the inner neighbours.
+function joinedCutting(first, second) {
+  const [ax, az, fA] = first.pts[first.pts.length - 1];
+  const [bx, bz, fB] = second.pts[0];
+  const top = (first.pts[first.pts.length - 2][3] + second.pts[1][3]) / 2;
+  const ground = (first.grounds[first.grounds.length - 1] + second.grounds[0]) / 2;
+  return {
+    road: first.road, hw: first.hw, side: first.side,
+    pts: [...first.pts.slice(0, -1), [round2((ax + bx) / 2), round2((az + bz) / 2), round2((fA + fB) / 2), round2(top)],
+      ...second.pts.slice(1)],
+    grounds: [...first.grounds.slice(0, -1), round2(ground), ...second.grounds.slice(1)],
+    free: [first.free?.[0], second.free?.[1]]
+  };
+}
+
+/**
  * The cuttings of the frame: one per run of a road side whose bank reaches CUTTING.rise, sorted by road, then side, then the
  * first x, and named `${road}:${side}:${k}` in that order. `roads` are the tiles' roads (joined, so a road is one polyline, and
  * a way that leaves the frame and comes back may appear as two), `buildings` their rings, `heightAt(x, z)` the 4 m terrain and
- * `tunnels` the tunnel index (#1590/#1940), whose tubes and hill portals are left out. `runInCuttings` are the cuttings whose
- * dead ends fade as well (CUTTING.runInCuttings), `runInSkip` those kept plain (#2404's look gate); every FREE end fades
- * regardless. The output keeps `free` per cutting (the patrol check reads it, zuerich-patrol-checks.js); `grounds` stays out.
+ * `tunnels` the tunnel index (#1590/#1940), whose shallow tubes and hill portals own their ground (#2621). `runInCuttings`
+ * are the cuttings whose dead ends fade as well (CUTTING.runInCuttings), `runInSkip` those kept plain (#2404's look gate);
+ * every FREE end fades regardless. Runs whose wall feet meet end to end on one street chain join into one cutting before
+ * they are named (joinCuttings, #2621). The output keeps `free` per cutting (the patrol check reads it,
+ * zuerich-patrol-checks.js); `grounds` stays out.
  */
 export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null, runInCuttings = CUTTING.runInCuttings,
   runInSkip = CUTTING.runInSkip }) {
@@ -251,6 +327,8 @@ export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null,
   })).filter((lane) => lane.pts.length >= 2);
   const context = { centres: centreGrid(lanes), houses: buildingGrid(buildings), heightAt, tunnels };
   const out = lanes.flatMap((lane) => [-1, 1].flatMap((side) => cuttingsOnSide(lane, side, context)));
+  out.sort((one, other) => one.road - other.road || one.side - other.side || one.pts[0][0] - other.pts[0][0]);
+  joinCuttings(out);
   out.sort((one, other) => one.road - other.road || one.side - other.side || one.pts[0][0] - other.pts[0][0]);
   const counts = new Map();
   for (const cutting of out) {

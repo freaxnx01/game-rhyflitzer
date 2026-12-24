@@ -385,3 +385,56 @@ test('createCuttingIndex_inBox_putsEveryStepInExactlyOneOfTwoAdjacentBoxes', () 
   assert.deepEqual([...inWest].filter((id) => inEast.includes(id)), []);
   assert.ok(inWest.length > 0 && inEast.length > 0);
 });
+
+// ---- #2621 Task 5: cuttings join across OSM way changes ----
+// The tiler files each OSM way as its own road, so a street drawn from several ways gets a cutting per way and a
+// notch wherever they meet (the 0.36 m V hole at the Weinbergstrasse way change). Cuttings whose wall feet meet end
+// to end, on the same physical side, join into one before they are named and faded.
+const JOINED = (x, z) => (Math.abs(z) <= 6 ? 0 : 7);   // the trench runs under every way at once
+
+test('buildCuttings_waysEndToEnd_joinIntoOneCutting', () => {
+  // two roads end to end, their wall feet 0.4 m apart: one cutting per side, spanning both, no edge at the joint
+  const roads = [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[100.4, 0], [200.4, 0]])];
+  const cuttings = buildCuttings({ roads, buildings: [], heightAt: JOINED });
+  assert.equal(cuttings.length, 2, JSON.stringify(cuttings.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of cuttings) {
+    assert.deepEqual(spanOf(cutting), [0, 200.4], cutting.id);
+    assert.deepEqual(cutting.free, [false, false], cutting.id);   // the outer ends: the roads end there
+    const joint = cutting.pts.findIndex(([x]) => Math.abs(x - 100.2) < 1);
+    assert.ok(joint > 0, cutting.id);
+    assert.ok(Math.abs(cutting.pts[joint][3] - 7) < 0.05, `${cutting.id}: joint top ${cutting.pts[joint][3]}`);
+    // the wall runs on over the joint; only the outer end samples fall to the ground (dead ends, baked plain)
+    for (const [k, [x, , floor, top]] of cutting.pts.entries()) {
+      if (k === 0 || k === cutting.pts.length - 1) continue;
+      assert.ok(Math.abs(top - 7) < 0.05, `${cutting.id}: top ${top} at x ${x}`);
+    }
+  }
+});
+
+test('buildCuttings_wayDrawnTheOtherWay_joinsToo', () => {
+  // the second road drawn from far to near: its east bank is side -1, and the merge reverses it into the chain
+  const roads = [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[200.4, 0], [100.4, 0]])];
+  const cuttings = buildCuttings({ roads, buildings: [], heightAt: JOINED });
+  assert.equal(cuttings.length, 2, JSON.stringify(cuttings.map((c) => [c.id, c.side, spanOf(c)])));
+  for (const cutting of cuttings) {
+    assert.deepEqual(spanOf(cutting), [0, 200.4], cutting.id);
+    const joint = cutting.pts.findIndex(([x]) => Math.abs(x - 100.2) < 1);
+    assert.ok(Math.abs(cutting.pts[joint][3] - 7) < 0.05, `${cutting.id}: joint top ${cutting.pts[joint][3]}`);
+  }
+});
+
+test('buildCuttings_apartOrDifferentWidth_stayTwo', () => {
+  // 3 m apart: no chain; and a road half a metre wider does not chain either (the walls would not meet)
+  const apart = buildCuttings({ roads: [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[103, 0], [203, 0]])], buildings: [], heightAt: JOINED });
+  assert.equal(apart.length, 4, JSON.stringify(apart.map((c) => [c.id, spanOf(c)])));
+  const wide = buildCuttings({ roads: [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[100.4, 0], [200.4, 0]], { w: 10 })],
+    buildings: [], heightAt: JOINED });
+  assert.equal(wide.length, 4, JSON.stringify(wide.map((c) => [c.id, spanOf(c)])));
+});
+
+test('buildCuttings_chainOfThreeWays_isOneCutting', () => {
+  const roads = [ROAD(1, [[0, 0], [100, 0]]), ROAD(2, [[100.4, 0], [200.4, 0]]), ROAD(3, [[200.8, 0], [300.8, 0]])];
+  const cuttings = buildCuttings({ roads, buildings: [], heightAt: JOINED });
+  assert.equal(cuttings.length, 2, JSON.stringify(cuttings.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of cuttings) assert.deepEqual(spanOf(cutting), [0, 300.8], cutting.id);
+});
