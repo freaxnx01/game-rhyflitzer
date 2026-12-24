@@ -64,8 +64,15 @@ export const THRESHOLDS = {
   terrainOverSleeper: 0.5, // m it may at a sleeper end, 1.3 m beside it (#2503)
   landmarkFloat: 0.5,  // m a landmark's foot may stand over the lowest drawn ground under it (PR#1938, #1941)
   landmarkBuried: 15,  // m the landmark's top may stand under the highest drawn ground under it (PR#1938, #1941)
-  cuttingEnd: 1.0     // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a free end (#2404)
+  cuttingEnd: 1.0,    // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a free end (#2404)
+  wallFree: 6,        // m: a wall peaking this high with less than WALL_PLATEAU of plateau stands free (#2621)
+  wallGap: 1.5,       // m between two cuttings' wall feet before the wall between them reads as a hole (#2621)
+  wallEndJump: 2      // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a DEAD end (#2621)
 };
+
+const WALL_PLATEAU = 4;            // m: the part of a wall within WALL_PLATEAU_SHARE of its peak, before it is a spike
+const WALL_PLATEAU_SHARE = 0.9;     // of the peak (#2621)
+const WALL_GAP_WALL = 3;           // m: both walls this tall one sample in from their near ends before it is a hole
 
 const MODE_LABELS = { photo: 'Foto', derived: 'Abgeleitet', procedural: 'Prozedural' };   // main.js FACADE_LABELS
 // the bulldog's capsule (bulldog.js): its body ends hl + r ahead and behind the centre and r to each side
@@ -416,10 +423,28 @@ export function checkLamp(spot, roads) {
  */
 export function checkCuttingEnd(cutting, end, ground) {
   const pts = cutting.pts;
-  const n = pts.length;
-  const k = end === 0 ? 0 : n - 1;
+  const k = end === 0 ? 0 : pts.length - 1;
   const free = cutting.free?.[end] ?? pts[k][3] - ground(...wallPoint(cutting, k)) <= CUTTING.minWall;
   if (!free) return null;
+  const worst = endRise(cutting, end, ground);
+  if (!worst || worst.slope <= THRESHOLDS.cuttingEnd) return null;
+  const [x, z] = pts[k];
+  return {
+    kind: 'cuttingEnd', id: `cuttingEnd:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: worst.slope,
+    text: `Einschnitt endet mit Stufe: ${m1(worst.slope)} m pro m, ${m1(worst.rise)} m Wand auf ${Math.round(worst.dist)} m`
+  };
+}
+
+/**
+ * #2621: the measure checkCuttingEnd (#2404) and checkWallEndJump share: the steepest rise of a cutting's baked top over
+ * the ground at its wall foot, per metre, along the first CUTTING_END_WINDOW m in from `end` (0 or 1) -- { slope, rise,
+ * dist } at the steepest step, or null. A free end faded over CUTTING.runIn gives a slope under THRESHOLDS.cuttingEnd; a
+ * plain mouth or a dead end against dropped samples steps out of the ground within one sample.
+ */
+export function endRise(cutting, end, ground) {
+  const pts = cutting.pts;
+  const n = pts.length;
+  const k = end === 0 ? 0 : n - 1;
   let worst = null;
   let dist = 0;
   let prev = pts[k][3] - ground(...wallPoint(cutting, k));
@@ -434,11 +459,80 @@ export function checkCuttingEnd(cutting, end, ground) {
     if (!worst || slope > worst.slope) worst = { slope, rise, dist };
     prev = rise;
   }
-  if (!worst || worst.slope <= THRESHOLDS.cuttingEnd) return null;
+  return worst;
+}
+
+/**
+ * #2621: a cutting's DEAD end -- one that stops against something (dropped tunnel samples, a house, another road, the
+ * end of the road), the case checkCuttingEnd skips by design -- whose bench jumps out of the ground: endRise's slope
+ * over THRESHOLDS.wallEndJump. The wall ends standing 8.5 m in the air where its run was cut short (#2621 cause A).
+ */
+export function checkWallEndJump(cutting, end, ground) {
+  const pts = cutting.pts;
+  const k = end === 0 ? 0 : pts.length - 1;
+  const free = cutting.free?.[end] ?? pts[k][3] - ground(...wallPoint(cutting, k)) <= CUTTING.minWall;
+  if (free) return null;
+  const worst = endRise(cutting, end, ground);
+  if (!worst || worst.slope <= THRESHOLDS.wallEndJump) return null;
   const [x, z] = pts[k];
   return {
-    kind: 'cuttingEnd', id: `cuttingEnd:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: worst.slope,
-    text: `Einschnitt endet mit Stufe: ${m1(worst.slope)} m pro m, ${m1(worst.rise)} m Wand auf ${Math.round(worst.dist)} m`
+    kind: 'wallEndJump', id: `wallEndJump:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: worst.slope,
+    text: `Mauerende springt: ${m1(worst.slope)} m pro m, ${m1(worst.rise)} m Wand auf ${Math.round(worst.dist)} m`
+  };
+}
+
+/**
+ * #2621: a drawn cutting standing as a free triangle: its wall peaks at THRESHOLDS.wallFree while the part of it within
+ * WALL_PLATEAU_SHARE of that peak spans less than WALL_PLATEAU m -- no plateau at all (the Seilergraben 22 m run, both
+ * ends free, faded to 0.5 - 9.8 - 0.5 m). One finding per cutting, at its peak; `value` is the peak wall height.
+ */
+export function checkWallFree(cutting) {
+  const walls = cutting.pts.map(([, , floor, top]) => top - floor);
+  const peak = Math.max(...walls);
+  if (peak < THRESHOLDS.wallFree) return null;
+  let first = -1;
+  let last = -1;
+  walls.forEach((wall, k) => {
+    if (wall < WALL_PLATEAU_SHARE * peak) return;
+    if (first < 0) first = k;
+    last = k;
+  });
+  let span = 0;
+  for (let k = first; k < last; k++) {
+    span += Math.hypot(cutting.pts[k + 1][0] - cutting.pts[k][0], cutting.pts[k + 1][1] - cutting.pts[k][1]);
+  }
+  if (span >= WALL_PLATEAU) return null;
+  const peakAt = walls.indexOf(peak);
+  const [x, z] = cutting.pts[peakAt];
+  return {
+    kind: 'wallFree', id: `wallFree:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: peak,
+    text: `Mauer steht frei: ${m1(peak)} m hoch auf ${m1(span)} m Plateau`
+  };
+}
+
+/**
+ * #2621: two drawn cuttings whose wall feet at `endA` of `a` and `endB` of `b` lie within THRESHOLDS.wallGap of each
+ * other, each carrying WALL_GAP_WALL m of wall one sample in from that end: the wall falls to the ground between them
+ * and opens a notch (the 0.36 m V hole at the Weinbergstrasse OSM way change). One finding per pair, between the feet;
+ * `value` is the gap.
+ */
+export function checkWallGap(a, endA, b, endB) {
+  const footOf = (cutting, end) => wallPoint(cutting, end === 0 ? 0 : cutting.pts.length - 1);
+  const [fx, fz] = footOf(a, endA);
+  const [gx, gz] = footOf(b, endB);
+  const gap = Math.hypot(fx - gx, fz - gz);
+  if (gap >= THRESHOLDS.wallGap) return null;
+  const wallIn = (cutting, end) => {
+    const k = end === 0 ? 1 : cutting.pts.length - 2;
+    return cutting.pts[k][3] - cutting.pts[k][2];
+  };
+  const [one, other] = [wallIn(a, endA), wallIn(b, endB)];
+  if (one < WALL_GAP_WALL || other < WALL_GAP_WALL) return null;
+  const x = (fx + gx) / 2;
+  const z = (fz + gz) / 2;
+  return {
+    kind: 'wallGap', id: `wallGap:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: gap,
+    text: `Mauer hat Lücke: ${m1(gap)} m breit, Wand ${m1(one)} m und ${m1(other)} m`
   };
 }
 

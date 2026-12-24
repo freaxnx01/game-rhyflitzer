@@ -16,7 +16,7 @@ import {
   checkCarInGround, createFindings, createScanner, createViewpoints, KIND_LABELS, checkRoof, checkCarBody, THRESHOLDS,
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
   carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp,
-  checkHouseInTube, checkCuttingEnd, checkTerrainOverRail
+  checkHouseInTube, checkCuttingEnd, checkTerrainOverRail, checkWallFree, checkWallGap, checkWallEndJump, endRise
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { buildCuttings, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
@@ -1193,4 +1193,80 @@ test('scanEntriesSteps_cuttingsStage_yieldsTwoEntriesPerCutting', () => {
   // a view without cuttings (viewFromSlice of a slice without them) yields no cuttings entries
   const none = scanEntriesForTile(tile, handMadeView([]), []);
   assert.ok(none.every((e) => Math.abs(e.z) > 1e-6 || (Math.abs(e.x - 44) > 1e-6 && Math.abs(e.x - 74) > 1e-6)));
+});
+
+// ---- #2621: the Weinbergstrasse wall ----
+// The bake as the issue found it: the three cuttings around the Weinbergstrasse corner at Central, kept as a fixture by
+// tests/poc-zuerich-weinberg-cutting.test.mjs. The new patrol kinds fire on them (the real case); on the re-bake they
+// stay quiet (the clean case is the same file's pin of the new data). The ground is the fixture terrain, as the page
+// reads it (view.heightAt).
+const BEFORE = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/weinberg-cuttings-before.json', import.meta.url), 'utf8'));
+const before = (id) => BEFORE.cuttings.find((cutting) => cutting.id === id);
+
+test('checkWallFree_seilergrabenTriangle_flagsTheSpike', () => {
+  // Seilergraben (576802235:1:0): 22 m of real bank, both ends free, so the fade of #2404 drew it as a free-standing
+  // triangle -- 9.8 m at the peak, 2 m of plateau around it (#2621 cause C)
+  const finding = checkWallFree(before('576802235:1:0'));
+  assert.ok(finding, 'the triangle stands free');
+  assert.equal(finding.kind, 'wallFree');
+  assert.ok(finding.value >= 9 && finding.value <= 10, `peak ${finding.value}`);
+  assert.match(finding.id, /^wallFree:[\d.-]+,[\d.-]+$/);
+  assert.match(finding.text, /steht frei/);
+  assert.equal(finding.id, `wallFree:${finding.x.toFixed(1)},${finding.z.toFixed(1)}`);
+});
+
+test('checkWallFree_longPlateau_isNull', () => {
+  // Weinbergstrasse north of the way change (560707572:1:0): 12 m at the peak over 100 m of wall -- a wall, not a spike
+  assert.equal(checkWallFree(before('560707572:1:0')), null);
+  // and the #2404 trench cutting: 30 m of bank between two free ends, faded in over 12 m each
+  assert.equal(checkWallFree(cutTrench()), null);
+});
+
+test('checkWallGap_weinbergWayChange_flagsTheNotch', () => {
+  // 4687956:1:0 ends and 560707572:1:0 starts 0.36 m apart at the OSM way change (z -607): both ends fall to the
+  // ground there, so the 9.6 m wall opens a V hole (#2621 cause B2)
+  const finding = checkWallGap(before('4687956:1:0'), 1, before('560707572:1:0'), 0);
+  assert.ok(finding, 'the notch between the two ways');
+  assert.equal(finding.kind, 'wallGap');
+  assert.ok(finding.value > 0.2 && finding.value < THRESHOLDS.wallGap, `gap ${finding.value}`);
+  assert.match(finding.id, /^wallGap:/);
+  assert.match(finding.text, /Lücke/);
+  // the other pairing of the same ends is the same notch
+  assert.ok(checkWallGap(before('560707572:1:0'), 0, before('4687956:1:0'), 1));
+});
+
+test('checkWallGap_apartOrOne_isNull', () => {
+  // one continuous cutting has its two ends 100 m apart; the Weinberg stub and the Seilergraben triangle 20 m
+  assert.equal(checkWallGap(before('560707572:1:0'), 0, before('560707572:1:0'), 1), null);
+  assert.equal(checkWallGap(before('4687956:1:0'), 0, before('576802235:1:0'), 1), null);
+  // and the ends of a faded cutting carry no wall to speak of one sample in (#2404's fade, on the fixture terrain)
+  const cutting = cutTrench();
+  assert.equal(checkWallGap(cutting, 0, { ...cutting, id: 'other', pts: cutting.pts.map(([x, z, f, t]) => [x + 100, z, f, t]) }, 1), null);
+});
+
+test('checkWallEndJump_deadStub_flagsTheJump', () => {
+  // the stub 4687956:1:0 starts dead at (122.95, -594.84) where the Hirschengraben tube dropped its samples: the top
+  // jumps from the ground to 8.46 m within one 2 m step (#2621 cause A+B) -- 4.2 m per m, over the 2 m/m threshold
+  assert.equal(THRESHOLDS.wallEndJump, 2);
+  const finding = checkWallEndJump(before('4687956:1:0'), 0, ground);
+  assert.ok(finding, 'the dead start jumps out of the ground');
+  assert.equal(finding.kind, 'wallEndJump');
+  assert.ok(finding.value > 2, `slope ${finding.value} m per m`);
+  assert.match(finding.id, /^wallEndJump:12[23]\.[0-9],-59[45]\.[0-9]$/, 'the id sits at the dead start near (123, -594.8)');
+  assert.match(finding.text, /springt/);
+  // the same measure endRise takes, on the free end the stub's road runs on: the north end of the merged wall
+  assert.equal(checkWallEndJump(before('560707572:1:0'), 1, ground), null, 'a free end is no dead end');
+});
+
+test('checkWallEndJump_sharedMeasure_endRise_isWhatCuttingEndMeasures', () => {
+  // endRise is the loop checkCuttingEnd owns (#2404): the steepest rise of the top over the ground at the wall foot,
+  // per metre, over the first 12 m in from the end. A free end that fades gives a slope under 1 m per m.
+  const cutting = cutTrench();
+  const worst = endRise(cutting, 0, ground);
+  assert.ok(worst, 'the faded end measures a rise');
+  assert.ok(worst.slope < THRESHOLDS.cuttingEnd, `slope ${worst.slope} m per m`);
+  assert.equal(checkCuttingEnd(cutting, 0, ground), null, 'and checkCuttingEnd stays quiet on it');
+  const plain = cutTrench({ runInSkip: ['91:1:0'] });
+  assert.ok(endRise(plain, 0, ground).slope > THRESHOLDS.cuttingEnd, 'the plain end steps');
+  assert.ok(checkCuttingEnd(plain, 0, ground), 'as before the extraction');
 });
