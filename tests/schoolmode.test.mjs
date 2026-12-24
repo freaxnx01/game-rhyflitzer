@@ -1,8 +1,13 @@
 // #2618: school mode -- the sun direction behind the two sliders, the flat-colour bookkeeping and the big coordinates.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { SUN_OFFSET } from '../sunlight.js';
+import { translate } from '../strings.js';
 import { defaultSunAngles, sunOffset, createFlatColours, coordsText } from '../schoolmode.js';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const KEYS = ['dbgSchoolTitle', 'dbgSchoolWire', 'dbgSchoolMono', 'dbgSchoolTextures', 'dbgSchoolCoords', 'dbgSchoolSunAz', 'dbgSchoolSunEl', 'dbgSchoolSunReset'];
 
 const texture = (name) => ({ name, image: {} });
 const material = (map, colour = { r: 1, g: 1, b: 1 }) => ({ map, color: colour, needsUpdate: false });
@@ -88,4 +93,29 @@ test('coordsText_WithAnOrigin_ShowsTheCarAndTheLv95Spot', () => {
 
 test('coordsText_WithoutAnOrigin_StillShowsTheCar', () => {
   assert.deepEqual(coordsText({ x: 0, z: 0, E: null, N: null }), ['x 0  z 0', 'LV95 —']);
+});
+
+test('schoolStrings_BothLanguages_AreTranslatedAndGermanKeepsItsUmlauts', () => {
+  for (const key of KEYS) {
+    const en = translate('en', key), de = translate('de', key);
+    assert.notEqual(en, key, `en.${key}`);
+    assert.notEqual(de, key, `de.${key}`);
+    assert.notEqual(de, en, `de.${key} is still the English text`);
+    assert.doesNotMatch(de, /ae|oe|ue/, `de.${key} spells an umlaut out`);
+  }
+});
+
+test('schoolMarkup_DebugPanel_HasTheBlockAndTheCoordinateOverlay', () => {
+  for (const key of KEYS) assert.ok(html.includes(`data-i18n="${key}"`), key);
+  for (const id of ['debugschool', 'schoolwire', 'schoolmono', 'schooltex', 'schoolcoordsbtn', 'schoolsunaz', 'schoolsunel', 'schoolsunreset']) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  assert.ok(html.includes('<div id="schoolcoords" hidden></div>'), 'the coordinate overlay starts empty and hidden');
+  assert.ok(html.indexOf('id="debugschool"') > html.indexOf('id="debuggrid" type'), 'the block sits in the debug panel, after the ground grid');
+});
+
+test('schoolMarkup_TheFourSwitches_ShowTheirState', () => {
+  for (const id of ['schoolwire', 'schoolmono', 'schooltex', 'schoolcoordsbtn']) {
+    assert.match(html, new RegExp(`id="${id}"[^>]*aria-pressed="(true|false)"`), id);
+  }
 });
