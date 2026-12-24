@@ -57,6 +57,55 @@ export function groundRange(ring, ground) {
 /** Where the walls start: the centre height buried 1.5 m, or the lowest ground under the footprint minus a margin if that is lower. */
 export const plinthBase = ({ base, ground }) => Math.min(base - BURIED, ground.lo - PLINTH_MARGIN);
 
+export const PHOTO_MIN_WALL = 3;   // m: a photo or a derived street wall needs a wall to hang on (#1576: moved from zuerich-building-plan.js)
+
+function pointToSegment(px, pz, a, b) {
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(px - (a[0] + dx * t), pz - (a[1] + dz * t));
+}
+
+function distanceToStreet(px, pz, streetPieces) {
+  let best = Infinity;
+  for (const pts of streetPieces) {
+    for (let i = 1; i < pts.length; i++) best = Math.min(best, pointToSegment(px, pz, pts[i - 1], pts[i]));
+  }
+  return best;
+}
+
+/** The footprint edge (index into the outward ring) whose middle is nearest the street, or -1 without a usable wall. */
+export function streetEdge(ring, streetPieces) {
+  let best = -1;
+  let bestDistance = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const from = ring[i];
+    const to = ring[(i + 1) % ring.length];
+    if (Math.hypot(to[0] - from[0], to[1] - from[1]) < PHOTO_MIN_WALL) continue;
+    const distance = distanceToStreet((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, streetPieces);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/**
+ * #1576: the origin of the storey grid -- the lowest ground along the wall that faces the street, never above the centre
+ * height (`base`) and never below the lowest ground under the footprint; `base` itself without a usable street edge.
+ * `streetPieces` are the polylines of the streets around the house, `ground(x, z)` the terrain. `lo` (optional) is the
+ * lowest ground under the footprint when the caller has it already (buildingPlan samples it for the plinth); without it
+ * the range is sampled here.
+ */
+export function streetDatum({ ring, base, streetPieces, ground, lo = null }) {
+  const edge = streetEdge(ring, streetPieces);
+  if (edge < 0) return base;
+  const wall = [ring[edge], ring[(edge + 1) % ring.length]];
+  const lowest = Math.min(...footprintSamples(wall).map(([x, z]) => ground(x, z)));
+  return Math.max(lo ?? groundRange(ring, ground).lo, Math.min(base, lowest));
+}
+
 const gwrRow = (gwr, id) => (gwr?.buildings ?? gwr)?.[id] ?? null;
 
 /**

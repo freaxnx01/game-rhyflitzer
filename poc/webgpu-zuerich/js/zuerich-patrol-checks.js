@@ -4,7 +4,7 @@
 // finding { kind, id, x, z, value, text } where it is off by more than its threshold. Pure: no three.js, no DOM.
 import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js';
 import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
-import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
+import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight, streetDatum, streetEdge } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
 import { CEILING, lineSamples } from './zuerich-tunnels.js';
 import { createKeepIndex, waterLevelAt } from './zuerich-water.js';
@@ -14,7 +14,7 @@ import { threeLib } from './zuerich-tile-fade.js';
 import { bridgeBuffers } from './zuerich-bridge-mesh.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
-import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
+import { WEBGPU_LIMITS, fitsLimits, shownWallSet, datumPiecesOf } from './zuerich-building-plan.js';
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
 import { CUTTING, DRIVABLE, tubeOwnsGround, wallPoint } from './zuerich-cuttings.js';
 import { groundOverSeat } from './zuerich-rail-bed.js';
@@ -24,6 +24,7 @@ export const KIND_LABELS = {
   floating: 'Haus schwebt',
   roof: 'Dach schwebt',
   buried: 'Gelände an der Fassade',
+  streetGap: 'Erdgeschoss über der Strasse',
   water: 'Gelände im Wasser',
   houseInWater: 'Haus im Wasser',
   bridgeStep: 'Brückenstufe',
@@ -51,7 +52,8 @@ export const KIND_LABELS = {
 
 export const THRESHOLDS = {
   floating: 0.5,     // m the wall foot stands over the lowest drawn ground under the footprint
-  buried: 1.5,       // m the drawn ground rises over the ground the facade is drawn from (1 to 1.5 m: a slope cutting a shop window, #1535 patrol review)
+  buried: 1.5,       // m the drawn ground rises over the street datum the facade is drawn from since #1576 (1 to 1.5 m: a slope cutting a shop window, #1535 patrol review)
+  streetGap: 0.5,    // m the storey grid's origin (the street datum, #1576) stands over the lowest drawn ground along the street wall
   water: 0.3,        // m the drawn ground stands over the water surface
   houseInWater: 0.2, // m a wall foot may stand under the water level of the body its centre is in (#1588: piles bury it a little)
   waterShore: 3,     // m inside the outline before a water sample counts (the mesh makes every shore a slope)
@@ -121,13 +123,18 @@ export function terrainMesh(terrain) {
  * level of the body its centre stands in, if any (houseInWater: the plinth/pile margin may bury it a little, not drown it).
  * `ground` is the terrain, `mesh` the drawn one, `plan` what zuerich-buildings.js draws the house from
  * (zuerich-building-plan.js): its `base`, `eaves`, `foot` and `walls` [{ from, to, rowStart }] (#1543: the rows start per
- * wall, over the highest ground along it). A wall whose rows start at or over the eaves has no windows. `waterLevel` is
- * `waterLevelAt(view.water, cx, cz)` (zuerich-water.js), or null on land.
+ * wall, over the highest ground along it, counted up from the street datum since #1576 -- as the plan and the buried check
+ * both do here). A wall whose rows start at or over the eaves has no windows. `waterLevel` is
+ * `waterLevelAt(view.water, cx, cz)` (zuerich-water.js), or null on land. `streetPieces` (#1576) are the datum's street
+ * pieces (datumPiecesOf): the house's street datum is worked out from them, the buried rows are measured from it, and
+ * streetGap checks the storey grid's origin (that datum) against the lowest drawn ground along the street wall.
  */
-export function checkBuilding(building, { ground, mesh, plan, waterLevel = null }) {
+export function checkBuilding(building, { ground, mesh, plan, waterLevel = null, streetPieces = [] }) {
   const [cx, cz] = ringCentre(building.ring);
   const base = ground(cx, cz);
-  const foot = plinthBase({ base, ground: groundRange(building.ring, ground) });
+  const groundUnder = groundRange(building.ring, ground);
+  const foot = plinthBase({ base, ground: groundUnder });
+  const datum = streetDatum({ ring: building.ring, base, streetPieces, ground, lo: groundUnder.lo });
   const drawn = footprintSamples(building.ring, FOOT_STEP).map(([x, z]) => ({ x, z, y: mesh(x, z) }));
   const lowest = drawn.reduce((a, b) => (b.y < a.y ? b : a));
   const found = [];
@@ -136,11 +143,13 @@ export function checkBuilding(building, { ground, mesh, plan, waterLevel = null 
     const value = foot - lowest.y;
     found.push({ kind: 'floating', id: building.id, x: lowest.x, z: lowest.z, value, text: `Wandfuss ${m1(value)} m über dem Gelände` });
   }
-  const buried = worstBuriedWall(plan, mesh);
+  const buried = worstBuriedWall(plan, datum, mesh);
   if (buried && buried.value > THRESHOLDS.buried) {
     const text = `Gelände ${m1(buried.value)} m über der Fensterreihe (Traufe ${m1(drawnHeight(building))} m)`;
     found.push({ kind: 'buried', id: building.id, x: buried.x, z: buried.z, value: buried.value, text });
   }
+  const gap = streetGap(building, { mesh, streetPieces }, datum);
+  if (gap) found.push(gap);
   if (typeof waterLevel === 'number' && plan && plan.foot < waterLevel - THRESHOLDS.houseInWater) {
     const value = waterLevel - plan.foot;
     found.push({ kind: 'houseInWater', id: building.id, x: cx, z: cz, value, text: `Wandfuss ${m1(value)} m unter dem Wasserspiegel` });
@@ -148,12 +157,12 @@ export function checkBuilding(building, { ground, mesh, plan, waterLevel = null 
   return found;
 }
 
-// The wall whose drawn ground rises highest over the start of its window rows: { value, x, z } at that point, or null.
-function worstBuriedWall(plan, mesh) {
+// The wall whose drawn ground rises highest over the start of its window rows, counted up from the datum: { value, x, z } at that point, or null.
+function worstBuriedWall(plan, datum, mesh) {
   let worst = null;
   if (!plan) return worst;
   for (const wall of plan.walls) {
-    const rows = plan.base + wall.rowStart;
+    const rows = datum + wall.rowStart;
     if (rows >= plan.eaves) continue;
     const [ax, az] = wall.from;
     const [bx, bz] = wall.to;
@@ -166,6 +175,27 @@ function worstBuriedWall(plan, mesh) {
     }
   }
   return worst;
+}
+
+/**
+ * #1576: the storey grid's origin (`origin`, the street datum the page draws from) over the lowest drawn ground along the
+ * wall that faces the street -- the ground storey hanging over the pavement. With the datum as the origin the check is
+ * quiet by construction; it exists to flag the old centre origin coming back. `mesh` is the drawn terrain,
+ * `streetPieces` the datum's street pieces (datumPiecesOf). Without a usable street wall there is nothing to measure.
+ */
+export function streetGap(building, { mesh, streetPieces }, origin) {
+  const edge = streetEdge(building.ring, streetPieces);
+  if (edge < 0) return null;
+  const from = building.ring[edge];
+  const to = building.ring[(edge + 1) % building.ring.length];
+  let lowest = null;
+  for (const [x, z] of footprintSamples([from, to], FOOT_STEP)) {
+    const y = mesh(x, z);
+    if (!lowest || y < lowest.y) lowest = { x, z, y };
+  }
+  const value = origin - lowest.y;
+  if (value <= THRESHOLDS.streetGap) return null;
+  return { kind: 'streetGap', id: building.id, x: lowest.x, z: lowest.z, value, text: `Erdgeschoss ${m1(value)} m über der Strasse` };
 }
 
 /**
@@ -985,6 +1015,8 @@ export function scanEntriesForTile(tile, view, houses = [], facadeMode = () => '
 export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'procedural', perStep = 100) {
   const { box, data } = tile;
   const ground = view.heightAt;
+  // #1576: the datum's street pieces of this tile, computed once -- the same set buildTileBuildings plans its houses with
+  const datumPieces = datumPiecesOf(data);
   const plans = new Map(houses.map((house) => [house.id, house]));
   const entries = [];
   let work = 0;
@@ -997,7 +1029,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   for (const building of data.buildings) {
     const [x, z] = ringCentre(building.ring);
     const waterLevel = waterLevelAt(view.water, x, z);
-    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id), waterLevel }) });
+    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id), waterLevel, streetPieces: datumPieces }) });
     if (count()) yield flush('buildings');
   }
   entries.push(...houseEntries(houses.filter((house) => insideBox(box, house.x, house.z)), facadeMode, ground, view.tunnels));
