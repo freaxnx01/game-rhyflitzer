@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-24 13:30` Die Häuser in Zürich tragen jetzt ihre **echten Dächer**: Giebel-, **Walm-**, **Mansard-** und Gambrel-Dächer nach den gemessenen swissBUILDINGS3D-Formen statt flacher Kisten — vor allem in der **Altstadt** und im **Kreis 4** steigt aus vielen Flachdächern jetzt ein First oder ein Walm. Rund 26'000 Dächer sind gebacken, die Kacheln wachsen um 5,8 MB.
+  - en: Houses in Zürich now carry their **real roofs**: gable, **hipped**, **mansard** and gambrel roofs from the measured swissBUILDINGS3D shapes instead of flat boxes — above all in the **Altstadt** and **Kreis 4**, many flat tops now rise to a ridge or a hip. About 26,000 roofs are baked, the tiles grow by 5.8 MB.
 - `2026-12-23 18:40` Die Seite kann jetzt **echte Dachformen** aus swissBUILDINGS3D zeichnen: Ein Haus mit gebackener Dachnetz-`rm`-Kachel trägt sein Dach auf waagrechter Traufe, die Giebelwände steigen bis zum First. Noch ist keine Kachel gebacken — sichtbar wird es, sobald der Datenschritt (#1661 Teil 3) die Formen in die Kacheln schreibt; `__poc.state().roofShapes` zählt die gezeichneten Dächer.
   - en: The page can now draw **real roof shapes** from swissBUILDINGS3D: a house with a baked roof-mesh (`rm`) key in its tile carries its roof on level eaves, its gable walls rising to the ridge. No tile is baked yet — it becomes visible once the data step (#1661 part 3) writes the shapes into the tiles; `__poc.state().roofShapes` counts the roofs drawn.
 - `2026-12-23 18:15` Zürich reicht jetzt bis nach **Schlieren**: ganz **Altstetten** mit **Farbhof**, **Grünau** und **Werdhölzli** ist befahrbar, auf **Karte** und in der **Ferne** mit dabei, und **J** findet die Strassen dort.

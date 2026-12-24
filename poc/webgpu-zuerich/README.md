@@ -688,7 +688,7 @@ out — and stays exactly as it looks today — when the roof triangles cover un
 more than 40 vertices, or when a pitched roof came out without a single eaves edge.
 
 The run is a session step on `agent-jobs`, not part of the world build: it downloads the newest tiled CityGML item of
-each of the nine map sheets over the frame (about 2 GB, cached by SHA-256, so a re-run downloads nothing) and scans
+each of the sixteen map sheets over the frame since #1775 (about 2 GB, cached by SHA-256, so a re-run downloads nothing) and scans
 each in well under a minute.
 
 ```bash
