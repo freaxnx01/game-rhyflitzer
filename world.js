@@ -840,6 +840,24 @@ export function roadFitAt(cands, x, z, m, margin) {
   if (bank !== null && otherBand >= bank) return bank;
   return any ? best : 0;
 }
+// #2620: lowest-wins hands two fitted roads whose flat bands overlap (Kirchgasse below the Schulhausstrasse's service
+// road, their edges 6 m apart) to the lower one, so the higher road's edge floats over its band. In a 1 m conflict cell
+// this split gives the ground to the carriageway it is beside: on a carriageway (d < hw) lowest wins as before, past every
+// carriageway edge the nearer edge keeps its flat band (so each road holds 1 m of fitted ground past its edge), and
+// beyond both bands it is roadFitAt's lowest-wins as before.
+export function splitFitAt(cands, x, z, m, margin) {
+  let on = null, band = null, bandD = Infinity;
+  for (const { f, i } of cands) {
+    const { d, t } = segFoot(f, i, x, z);
+    if (d >= f.outer || nearerNeighbour(f, i, x, z, d)) continue;
+    const delta = fitDelta(f, d, t, m, margin, x, z);
+    if (d < f.hw) on = on === null || delta < on ? delta : on;
+    else if (d - f.hw <= margin && (d - f.hw < bandD || (d - f.hw === bandD && delta < band))) { band = delta; bandD = d - f.hw; }
+  }
+  if (on !== null) return on;
+  if (band !== null) return band;
+  return roadFitAt(cands, x, z, m, margin);
+}
 // #1231: OSM draws a dual carriageway's two one-way ways closer than their drawn widths (the A3: axes 11.4 m apart, each
 // 14 m wide), and each has its own profile, so the higher strip's edge stood over the lower one. Paired carriageways
 // share one surface between their axes -- a crossfall from one profile to the other -- and each is drawn only up to its
