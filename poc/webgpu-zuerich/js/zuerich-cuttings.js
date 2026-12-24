@@ -32,7 +32,6 @@ export const CUTTING = Object.freeze({
 export const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential',
   'service', 'living_street', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
 
-const INNER_LIFT = 4;       // m inside the wall line grid points are still lifted: their triangles straddle it (see liftAt)
 const SHAPE_PAD = 4;        // m a shape's box is grown by in its grid: the terrain asks at a triangle's centroid, up to that far in
 const SEAT_SLACK = 0.005;   // m: a point the clip put on the corridor's outline counts as beside it (the outline is rounded to mm)
 const SPAN = 1e6;           // a cell (i, j) of a keyed grid as one number: i * SPAN + j
@@ -507,9 +506,14 @@ export function createCuttingIndex(cuttings = []) {
     return best === null ? null : best.floor;
   }
 
-  // The top of the wall over the point, where it stands behind one: from INNER_LIFT m inside the wall line (those grid points'
-  // triangles straddle the wall, so lifting them makes the cut piece behind it flat on top instead of sagging into the cutting)
-  // out to the probe the top was read at. Null anywhere else.
+  // The top of the wall over the point, where it stands behind one: from the carriageway edge (hw) out to the probe the top
+  // was read at. #2621 (cause B): a grid point INSIDE the carriageway is never lifted -- the corridor clip ends square at a
+  // dead end, and lifted corners there climbed out of the road as a shard of terrain. From hw out, the grid points' triangles
+  // straddle the wall line (hw + kerb), so lifting them keeps the cut piece behind it flat on top instead of sagging into the
+  // cutting.
+  const insideWall = (hw) => hw;
+  const behindWall = (hw) => hw + CUTTING.kerb + 1e-9;
+
   function topOver(x, z, from) {
     let best = null;
     for (const hit of hitsAt(x, z)) {
@@ -519,9 +523,6 @@ export function createCuttingIndex(cuttings = []) {
     }
     return best;
   }
-
-  const insideWall = (hw) => hw + CUTTING.kerb - INNER_LIFT;
-  const behindWall = (hw) => hw + CUTTING.kerb + 1e-9;
 
   function groundAt(x, z, heightAt) {
     const floor = floorAt(x, z);
@@ -535,12 +536,25 @@ export function createCuttingIndex(cuttings = []) {
     return top === null ? y : Math.max(y, top);
   }
 
+  // Whether a hit lies on a corridor's END edge: the first step at its start (u 0) or the last at its end (u 1).
+  // The clip puts the split's points exactly there, so u is 0 or 1 to within rounding.
+  const atEndEdge = (hit) => (hit.u < 1e-6 && hit.step.k === 0)
+    || (hit.u > 1 - 1e-6 && hit.step.k === hit.step.cutting.pts.length - 2);
+
   // What lies at (x, z), for seatAt: whether it is ground beside a corridor at all (`beside`), and the cuttings whose wall it is behind.
   function sidesAt(x, z) {
     const behind = [];
     let beside = false;
-    for (const { step: { cutting }, lat } of hitsAt(x, z)) {
+    for (const hit of hitsAt(x, z)) {
+      const { step: { cutting }, lat } = hit;
       if (lat <= SEAT_SLACK - cutting.hw) beside = true;
+      // #2621 (cause B): a point on a corridor's END edge inside the carriageway is ground beside the corridor, not a
+      // lifted corner of it. The clip ends square at a dead end, and the kept corner pieces behind that edge belong to
+      // the road: seating them onto their own ground keeps a lifted interpolation from standing a shard over it.
+      if (atEndEdge(hit) && Math.abs(lat) < cutting.hw) {
+        beside = true;
+        continue;
+      }
       if (lat < cutting.hw + CUTTING.kerb - SEAT_SLACK || lat > cutting.hw + CUTTING.probe) continue;
       beside = true;
       behind.push(cutting);

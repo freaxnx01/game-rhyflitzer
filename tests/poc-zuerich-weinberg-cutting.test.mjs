@@ -133,14 +133,14 @@ test('weinberg_terrainOverTheCarriageway_firesAtTheCorridorEnd', () => {
   assert.ok(finding, 'terrain stands over the carriageway at the corridor end');
   assert.equal(finding.kind, 'terrainOverRoad');
   assert.ok(finding.value > 1, `${finding.value} m over the road`);
-  // the shard sits at the corridor's dead end (both its ends are dead: the tunnel dropped the samples ahead,
-  // the way change behind) -- one of the two, wherever the slope reads worst
+  // the shard sits at the corridor's dead ends: the notch between the two corridors (the way change) carries the
+  // lifted bench of the wall north of it straight into the carriageway -- the terrain there belongs to no corridor
   assert.ok(Math.hypot(finding.x - 124, finding.z + 594.8) < 8 || Math.hypot(finding.x - 124, finding.z + 606.8) < 8,
     `at (${finding.x}, ${finding.z})`);
   assert.match(finding.text, /über der Fahrbahn/);
   // clean: the wall north of the way change, over its whole corridor -- the terrain is cut away over the road
   assert.equal(checkTerrainOverRoad(roadOf(560707572), { drawnAt, ribbonAt }), null);
-  // and the shard itself: 0.5 m or more of terrain over the road, at the corridor's south end
-  const [x, z] = [124, -594.5];
+  // and the notch itself: 0.5 m or more of terrain over the road, between the two corridor ends
+  const [x, z] = [126, -607];
   assert.ok(drawnAt(x, z) !== null && drawnAt(x, z) - ribbonAt(x, z) > 0.5, `${drawnAt(x, z)} over ${ribbonAt(x, z)}`);
 });

@@ -309,8 +309,12 @@ test('createCuttingIndex_floorAt_insideTheCorridorIsTheFloor', () => {
 });
 
 test('createCuttingIndex_liftAt_raisesTheGroundFromBehindTheWallOutToTheProbe', () => {
-  assert.ok(near(TRENCH_INDEX.liftAt(50, 2, 0), 7), TRENCH_INDEX.liftAt(50, 2, 0));    // inside hw + kerb - 4 = 1.5
+  // #2621 (cause B): a grid point inside the carriageway (lat < hw) is never lifted -- the corridor clip ends square at
+  // a dead end, and lifted corners there climbed out of the road as a shard. The lift starts at the carriageway edge
+  // (hw) and reaches the wall line and out to the probe, so the bench behind the wall stays level at the top.
+  assert.equal(TRENCH_INDEX.liftAt(50, 3, 0), 0, '1 m inside the carriageway edge (hw 4)');   // 1 m inside hw
   assert.equal(TRENCH_INDEX.liftAt(50, 1, 0), 0);
+  assert.ok(near(TRENCH_INDEX.liftAt(50, 4.5, 0), 7), TRENCH_INDEX.liftAt(50, 4.5, 0));      // hw + 0.5, still lifted
   assert.ok(near(TRENCH_INDEX.liftAt(50, 10, 3), 7), TRENCH_INDEX.liftAt(50, 10, 3));
   assert.equal(TRENCH_INDEX.liftAt(50, 13, 3), 3);                                     // past hw + probe = 12
   assert.equal(TRENCH_INDEX.liftAt(50, 10, 9), 9);                                     // the ground there already stands higher
@@ -322,11 +326,26 @@ test('createCuttingIndex_liftAt_raisesTheGroundFromBehindTheWallOutToTheProbe', 
 test('createCuttingIndex_liftAt_fadesInOverTheRunInAtARunsEnds', () => {
   const index = createCuttingIndex(cuttingsOf({ runInCuttings: ['1:-1:0', '1:1:0'] }));
   for (const [x, bound] of [[1, 0.7], [3, 0.7 * 3], [CUTTING.runIn - 1, 0.7 * (CUTTING.runIn - 1)]]) {
-    const lift = index.liftAt(x, 2, 0);
+    const lift = index.liftAt(x, 5, 0);   // behind the wall line (hw 4 + kerb 1.5 = 5.5): the bench lift fades in
     assert.ok(lift <= bound + 0.01, `the lift ${lift.toFixed(2)} m at ${x} m from the run's end is steeper than 0.7 m per m`);
   }
-  assert.ok(near(index.liftAt(CUTTING.runIn + 2, 2, 0), 7), `a point past runIn lifts fully (${index.liftAt(CUTTING.runIn + 2, 2, 0)})`);
-  assert.ok(near(index.liftAt(100 - CUTTING.runIn - 2, 2, 0), 7), 'the last sample fades out the same way');
+  assert.ok(near(index.liftAt(CUTTING.runIn + 2, 5, 0), 7), `a point past runIn lifts fully (${index.liftAt(CUTTING.runIn + 2, 5, 0)})`);
+  assert.ok(near(index.liftAt(100 - CUTTING.runIn - 2, 5, 0), 7), 'the last sample fades out the same way');
+});
+
+test('createCuttingIndex_seatAt_onADeadEndsEndEdge_seatsTheCornersOnTheirOwnGround', () => {
+  // #2621 (cause B): the corridor clip ends square at a dead end; a point on that end edge inside the carriageway
+  // is ground beside the corridor, so the seating moves the split's corners onto their own unlifted ground
+  // instead of letting the lifted interpolation of the mesh stand a shard of terrain over the road.
+  const dead = { id: '1:1:0', road: 1, hw: 3.5, side: 1, free: [false, false],
+    pts: [[10, 0, 20, 20], [12, 0, 20, 24], [14, 0, 20, 24], [16, 0, 20, 24], [18, 0, 20, 24]] };
+  const index = createCuttingIndex([dead]);
+  const corners = [[10, 26, 0], [14, 26, 0], [12, 26, 0]];   // as the mesh built them: lifted
+  const grounds = [20.8, 20.9, 20.85];                       // their own unlifted ground
+  const heights = index.seatAt(10, 0, corners, grounds);     // a split point on the corridor's start edge, lat 0
+  assert.deepEqual(heights, grounds, 'the corners seat onto their own ground, not their lifted heights');
+  const other = index.seatAt(14, 0, corners, grounds);       // mid-corridor: not beside it, nothing to seat
+  assert.equal(other, null);
 });
 
 test('createCuttingIndex_groundAt_isTheFloorInTheCorridorAndTheTopOnTheBench', () => {
