@@ -61,6 +61,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-24 10:06` **Leichte Grafik** (Tablets): Was hinter dem Nebel liegt, wird nach dem Laden in kleinen Häppchen **vorab auf die Grafikkarte** geladen. Fährst Du in eine neue Gegend, **ruckelt** es nicht mehr, wenn Häuser und Strassen aus dem Nebel auftauchen.
+  - en: **Light graphics** (tablets): what lies past the fog is **uploaded to the graphics card ahead of time** in small bites after loading. Driving into a new area no longer **stutters** when houses and roads come out of the fog.
 - `2026-12-24 00:01` Im **Venom-Cockpit** sitzt Du jetzt unter einer durchgehenden, leicht getönten **Glashaube** wie von aussen zu sehen: kein Bügel über dem Kopf, keine Seitenschienen, kein Bogen hinten, nur ein schmaler Rahmen um die Frontscheibe mit dem Reflexvisier. Die Blendhaube sitzt etwas tiefer, so ist mehr **Welt voraus** zu sehen.
   - en: In the **Venom cockpit** you now sit under one continuous, lightly tinted **glass bubble** as seen from outside: no bar over your head, no side rails, no arch behind, only a slim frame round the windscreen with the reflector gunsight. The anti-glare hood sits a little lower, so more of the **world ahead** shows.
 - `2026-12-23 23:04` Stürzt das Spiel auf einem **schwachen Gerät** (z. B. einem iPad) ab, obwohl es schon mit Grafik «leicht» lief, schaltet es beim nächsten Öffnen auf eine **sparsame Stufe**: ohne die fernen Häuser, mit weniger Bäumen und näherem Nebel, damit es nicht wieder abstürzt. Erkannt wird jetzt auch ein Absturz **während des Fahrens**. Eine Grafik-Wahl in den Einstellungen beendet die Stufe.
