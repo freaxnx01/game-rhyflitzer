@@ -10210,18 +10210,17 @@ function stepPlaneMode(dt) {
 // centre, height over the ground and vertical speed at the left edge, g and throttle at the right edge, red in a
 // stall, hidden everywhere else. The Cub shows only what it always had (#2278); heading, VS and g are the jet's
 // (#1946). In the Venom's cockpit view body.jethud (below) hides the doubled cells and the green HUD draws them.
-// #2602: the bottom edge, in px from the viewport top, of #tc's currently visible content -- the key bar,
-// the checkpoint arrow/distance/name, the toast -- so #fl-nav can sit below it instead of on top of it.
-// A child counts when it is laid out (not display:none, not visibility:hidden) and not faded out (opacity >= 0.5,
-// so the key bar's 0.28 ghost and the toast's 0 rest do not push the cells down). Read only while a plane is
-// boarded (stepPlanePlate below); never while walking or driving.
+// #2602: the bottom edge, in px from the viewport top, of the fixed top-centre group in #tc -- the key bar (its faded
+// ghost included: it still shows) and the checkpoint arrow, distance and name -- so #fl-nav sits below it instead of
+// on top of it. The passing rows under them (toast, road and water names, the blinker) are left out: they would push
+// the cells down into the picture and make them jump. Read only while a plane is boarded (stepPlanePlate below).
+const TC_TOP_GROUP = ['keybar', 'arrow', 'dist', 'cpname'];
 function tcVisibleBottom() {
   let bottom = 0;
-  for (const ch of $('tc').children) {
-    const cs = getComputedStyle(ch);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.5) continue;
-    const r = ch.getBoundingClientRect();
-    if (r.bottom > bottom) bottom = r.bottom;
+  for (const id of TC_TOP_GROUP) {
+    const el = $(id); if (!el || el.hidden) continue;
+    const r = el.getBoundingClientRect();
+    if (r.height > 0 && r.bottom > bottom && getComputedStyle(el).opacity !== '0') bottom = r.bottom;
   }
   return bottom;
 }

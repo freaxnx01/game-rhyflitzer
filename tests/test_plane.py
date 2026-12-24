@@ -650,15 +650,15 @@ def test_the_venom_flies_under_the_fridolinsbruecke(server):
 OVERLAP_JS = """() => { const tc = document.getElementById('tc');
   const nav = document.getElementById('fl-nav').getBoundingClientRect();
   const hit = [];
-  for (const ch of tc.children) {
+  for (const ch of ['keybar', 'arrow', 'dist', 'cpname'].map(id => document.getElementById(id))) {   // the fixed top-centre group
     const cs = getComputedStyle(ch);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.5) continue;
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;   // the key bar's faded ghost still shows, so it counts
     const r = ch.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
     const overlap = !(nav.right <= r.left || r.right <= nav.left || nav.bottom <= r.top || r.bottom <= nav.top);
     if (overlap) hit.push(ch.id || ch.tagName);
   }
-  return { hit, nav: { x: nav.x, y: nav.y, w: nav.width, h: nav.height } }; }"""
+  return { hit, nav: { x: nav.x, y: nav.y, w: nav.width, h: nav.height }, vh: innerHeight }; }"""
 
 
 def _board_venom_and_read_overlap(page):
@@ -676,6 +676,11 @@ def test_the_flight_cells_never_cover_the_key_bar_or_the_arrow(server):
     with sync_playwright() as p:
         b, page = open_page(p, server, errors)
         res_1280 = _board_venom_and_read_overlap(page)
+        # the tester's shot: the faded key bar after its 30 s -- hold the ghost class (stepKeybar re-toggles it every frame)
+        page.evaluate("() => { const k = document.getElementById('keybar'); const hold = () => { if (!k.classList.contains('ghost')) k.classList.add('ghost'); }; new MutationObserver(hold).observe(k, { attributes: true, attributeFilter: ['class'] }); hold(); }")
+        page.wait_for_timeout(1200)
+        page.evaluate(FRAMES)
+        res_ghost = page.evaluate(OVERLAP_JS)
         ctx = b.new_context(viewport={"width": 1920, "height": 1200}, locale="en-US")
         p2 = ctx.new_page()
         p2.on("pageerror", lambda e: errors.append(str(e)))
@@ -687,6 +692,7 @@ def test_the_flight_cells_never_cover_the_key_bar_or_the_arrow(server):
         res_1920 = _board_venom_and_read_overlap(p2)
         ctx.close()
         b.close()
-    for vp, res in (("1280x720", res_1280), ("1920x1200", res_1920)):
+    for vp, res in (("1280x720", res_1280), ("1280x720 faded key bar", res_ghost), ("1920x1200", res_1920)):
         assert res["hit"] == [], f"{vp}: #fl-nav overlaps a #tc child {res['hit']}; #fl-nav rect {res['nav']}"
+        assert res["nav"]["y"] < 0.3 * res["vh"], f"{vp}: #fl-nav pushed down into the picture {res['nav']}"   # not by the toast or the name rows
     assert errors == []
