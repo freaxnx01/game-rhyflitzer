@@ -1,7 +1,8 @@
-// Zürich roofs from the air: which colour a building's roof gets. The slice was one orange; real colours from the aerial
-// photo come with #1630. Until then a palette picked per building: an OSM roof colour first (world.json `rc`, already a
-// validated hex from roof:colour / roof:material), else by GWR year band, roof shape and building class, with a stable hash
-// of the building id so a house keeps its roof and neighbours differ a little. Pure: no three.js, no DOM.
+// Zürich roofs from the air: which colour a building's roof gets. The slice was one orange. Since #1630 the colour the aerial
+// bake measured in the SWISSIMAGE photo comes first (world.json `pc`, with `pm` naming what a flat roof is made of), then an
+// OSM roof colour (`rc`, already a validated hex from roof:colour / roof:material), then a palette picked per building by GWR
+// year band, roof shape and building class, with a stable hash of the building id so a house keeps its roof and neighbours
+// differ a little. Pure: no three.js, no DOM.
 
 const hex = (value) => [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16) / 255);
 const tone = (kind, value) => ({ kind, rgb: hex(value) });
@@ -126,8 +127,14 @@ function worn(rgb, id) {
 
 const isHex = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
-/** The family an OSM roof colour belongs to, by how grey, dark, green or blue it is. */
-function osmKind(rgb, pitched) {
+/** How much of the photo colour a roof keeps: the scene's light lifts it by about a factor of two (#1630). */
+export const PHOTO_GAIN = 0.5;
+/** The family a flat roof's measured material (`pm`) belongs to. */
+export const PHOTO_KIND = { green: 'green', gravel: 'gravel', tiles: 'clay', metal: 'sheet' };
+const PHOTO_WEATHER = 0.5;         // the photo already shows the soot and the moss: the material only adds its grain
+
+/** The family a measured or mapped roof colour belongs to, by how grey, dark, green or blue it is. */
+function colourKind(rgb, pitched) {
   const [r, g, b] = rgb;
   const high = Math.max(r, g, b);
   if (high - Math.min(r, g, b) < 0.15 * high) {
@@ -148,17 +155,26 @@ function tamed(rgb) {
   return rgb.map((channel) => (1 - (1 - channel / high) * keep) * value);
 }
 
+/** The roof as the aerial bake measured it (#1630): the photo colour damped, the material class as its family. */
+function photoStyle(building, pitched) {
+  const rgb = hex(building.pc);
+  const kind = PHOTO_KIND[building.pm] ?? colourKind(rgb, pitched);
+  return { kind, tone: 'photo', base: rgb.map((channel) => clamp(channel * PHOTO_GAIN, 0, 1)), weather: WEATHER[kind][0] * PHOTO_WEATHER };
+}
+
 /**
- * The roof of one building: `{ kind, tone, base, weather }`. `building` is a world.json building ({ id, roof, rc? }), `row` its
- * GWR row ({ year, gkat, gklas }) or undefined. `kind` is the family (clay, eternit, sheet, copper, gravel, green, bitumen),
- * `tone` the palette entry of ROOF_TONES it was drawn from ('osm' for a mapped roof colour), `base` its sRGB colour 0..1 and
- * `weather` (0..1) how much of the roof the patches of soot and moss take.
+ * The roof of one building: `{ kind, tone, base, weather }`. `building` is a world.json building ({ id, roof, pc?, pm?, rc? }),
+ * `row` its GWR row ({ year, gkat, gklas }) or undefined. `kind` is the family (clay, eternit, sheet, copper, gravel, green,
+ * bitumen), `tone` the palette entry of ROOF_TONES it was drawn from ('photo' for the colour the aerial bake measured, 'osm'
+ * for a mapped one), `base` its sRGB colour 0..1 and `weather` (0..1) how much of the roof the patches of soot and moss take.
+ * The photo comes first, then the OSM colour, then the palette.
  */
 export function roofStyle(building, row) {
   const pitched = isPitched(building);
+  if (isHex(building.pc)) return photoStyle(building, pitched);
   const mapped = isHex(building.rc) ? hex(building.rc) : null;
   const name = mapped ? 'osm' : toneFor(building, row);
-  const kind = mapped ? osmKind(mapped, pitched) : ROOF_TONES[name].kind;
+  const kind = mapped ? colourKind(mapped, pitched) : ROOF_TONES[name].kind;
   const aged = kind === 'clay' && yearBand(row?.year) === 'old' ? OLD_CLAY_WEATHER : 0;
   return {
     kind,

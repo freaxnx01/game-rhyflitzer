@@ -13,6 +13,11 @@ ORIGIN = {"E": 2683000.0, "N": 1248000.0}
 YEARS = {"2019": 120, "2022": 124, "2025": 122}
 
 
+# The two houses of every test tile, 20 m square at z 20..40 of its box: (roof shape, x0, x1, the colour the photo
+# paints over them). A red clay roof and a smooth grey sheet-metal one.
+ROOFS = (("gable", 20.0, 40.0, (170, 80, 60)), ("flat", 60.0, 80.0, (150, 152, 155)))
+
+
 def _fake_read(empty=()):
     """A stand-in for `aerial.read_years`: three flat survey years, nothing at all for the listed tile boxes."""
     def read(box, hrefs, res):
@@ -20,17 +25,32 @@ def _fake_read(empty=()):
         if box in empty:
             return {}
         height, width = round((box[3] - box[1]) / res), round((box[2] - box[0]) / res)
-        return {year: np.full((3, height, width), value, np.uint8) for year, value in YEARS.items()}
+        years = {year: np.full((3, height, width), value, np.uint8) for year, value in YEARS.items()}
+        for rgb in years.values():
+            for _, x0, x1, colour in ROOFS:
+                _paint(rgb, res, x0, x1, colour)
+        return years
     read.calls = []
     return read
 
 
+def _paint(rgb, res, x0, x1, colour):
+    """One roof into a fake photo window: the window is the tile box grown by MARGIN, so the box starts there."""
+    rgb[:, round((20.0 + B.MARGIN) / res):round((40.0 + B.MARGIN) / res),
+        round((x0 + B.MARGIN) / res):round((x1 + B.MARGIN) / res)] = np.array(colour, np.uint8)[:, None, None]
+
+
 def _tile(id_):
-    """One tile as the tiler writes it: a house and an untagged (asphalt) road across the box."""
+    """One tile as the tiler writes it: two houses and an untagged (asphalt) road across its box, in world metres."""
+    i, j = (int(part) for part in id_.split("_"))
+    x0, z0 = GRID["x0"] + i * GRID["size"], GRID["z0"] + j * GRID["size"]
     return {
         "id": id_,
-        "buildings": [{"ring": [[20.0, 20.0], [40.0, 20.0], [40.0, 40.0], [20.0, 40.0]]}],
-        "roads": [{"pts": [[5.0, 70.0], [95.0, 70.0]], "w": 10}],
+        "buildings": [{"id": 11 * (n + 1), "roof": roof,
+                       "ring": [[x0 + west, z0 + 20.0], [x0 + east, z0 + 20.0],
+                                [x0 + east, z0 + 40.0], [x0 + west, z0 + 40.0]]}
+                      for n, (roof, west, east, _) in enumerate(ROOFS)],
+        "roads": [{"pts": [[x0 + 5.0, z0 + 70.0], [x0 + 95.0, z0 + 70.0]], "w": 10}],
         "parks": [],
         "forests": [],
     }
@@ -66,14 +86,16 @@ def _read_map(path):
         return ds.read()
 
 
+def _photo(box, read=None):
+    """The 0.2 m survey years of a tile box, as the driver hands them to `bake_tile` and the roof sampler."""
+    return (read or _fake_read())(B.lv95_box(box, ORIGIN), {}, B.READ_RES)
+
+
 def test_BakeTile_WritesBothMaps_512(tmp_path):
-    read = _fake_read()
-    row = B.bake_tile(_tile("0_0"), B.tile_box(0, 0, GRID), ORIGIN, {}, [], tmp_path, read=read)
+    box = B.tile_box(0, 0, GRID)
+    row = B.bake_tile(_tile("0_0"), box, _photo(box), [], tmp_path)
     assert row["years"] == ["2019", "2022", "2025"] and row["usable"] == 1.0
     assert row["agreement"] == 1.0                                 # the untagged road is asphalt, so is the photo
-    # the box the reader sees is LV95, grown by the margin, with row 0 of the raster at the north edge
-    assert read.calls == [(2683000.0 - B.MARGIN, 1248000.0 - 100 - B.MARGIN,
-                           2683000.0 + 100 + B.MARGIN, 1248000.0 + B.MARGIN)]
     assert _read_map(tmp_path / "0_0.gc.webp").shape == (3, 512, 512)
     material = _read_map(tmp_path / "0_0.gm.png")
     assert material.shape == (1, 512, 512)
@@ -169,7 +191,8 @@ def test_BakeTile_Water_NeutralDarkColour_NoMaterial(tmp_path):
         return {year: rgb[:, n] for n, year in enumerate(YEARS)}
 
     lake = {"rings": [[[-20.0, -20.0], [120.0, -20.0], [120.0, 50.0], [-20.0, 50.0]]]}
-    B.bake_tile(_tile("0_0"), B.tile_box(0, 0, GRID), ORIGIN, {}, [], tmp_path, read=read, water=[lake])
+    box = B.tile_box(0, 0, GRID)
+    B.bake_tile(_tile("0_0"), box, _photo(box, read), [], tmp_path, water=[lake])
     colour = _read_map(tmp_path / "0_0.gc.webp")
     material = _read_map(tmp_path / "0_0.gm.png")
     wet, dry = round(25 * (MAP_PX - 1) / 100), round(90 * (MAP_PX - 1) / 100)
@@ -185,9 +208,71 @@ def test_WaterNear_KeepsOnlyBodiesReachingTheBox():
 
 def test_BakeTile_SoilForest_AgreementNotDraggedDown(tmp_path):
     tile = dict(_tile("0_0"), forests=[{"ring": [[0.0, 0.0], [100.0, 0.0], [100.0, 60.0], [0.0, 60.0]]}])
-    row = B.bake_tile(tile, B.tile_box(0, 0, GRID), ORIGIN, {}, [], tmp_path, read=_fake_read())
+    box = B.tile_box(0, 0, GRID)
+    row = B.bake_tile(tile, box, _photo(box), [], tmp_path)
     assert row["agreement"] == 1.0                                 # only the asphalt road is a test of the photo rule
     assert row["excluded"] > row["pixels"] and 0.0 < row["excludedShare"] < 1.0
+
+
+def test_SampleBuildings_SetsPcAndPm_RemovesStale():
+    box = B.tile_box(0, 0, GRID)
+    stale = {"id": 33, "roof": "flat", "ring": [[300.0, 300.0], [320.0, 300.0], [320.0, 320.0], [300.0, 320.0]],
+             "pc": "#ffffff", "pm": "green"}                      # outside the window: a roof an earlier bake saw
+    buildings = _tile("0_0")["buildings"] + [stale]
+    counts = B.roof_photo.sample_buildings(buildings, ORIGIN, _photo(box), B.read_transform(box, ORIGIN))
+    assert buildings[0]["pc"] == "#aa503c" and "pm" not in buildings[0]        # a pitched roof gets no material
+    assert buildings[1]["pc"] == "#96989b" and buildings[1]["pm"] == "metal"
+    assert "pc" not in buildings[2] and "pm" not in buildings[2]
+    assert counts == {"sampled": 2, "green": 0, "no_pixels": 1}
+
+
+def test_Main_OnlyRoofs_PatchesTilesAndMeta_NoMapsWritten(tmp_path, monkeypatch):
+    data = _frame(tmp_path)
+    read = _fake_read()
+    assert _run(data, monkeypatch, read, "--only", "roofs") == 0
+    assert len(read.calls) == 2
+    buildings = json.loads((data / "tiles" / "0_0.json").read_text(encoding="utf-8"))["buildings"]
+    assert buildings[0]["pc"] == "#aa503c" and buildings[1] == dict(_tile("0_0")["buildings"][1],
+                                                                   pc="#96989b", pm="metal")
+    assert not (data / "tiles" / "0_0.gc.webp").exists() and not (data / "ground-coarse.webp").exists()
+    index = json.loads((data / "index.json").read_text(encoding="utf-8"))
+    assert index["tiles"]["0_0"]["roofs"] == 1 and "gnd" not in index["tiles"]["0_0"] and "ground" not in index
+    meta = json.loads((data / "meta.json").read_text(encoding="utf-8"))
+    assert meta["sources"].count(B.ROOF_SOURCE_LINE) == 1 and B.SOURCE_LINE not in meta["sources"]
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert report["tiles"]["1_0"]["roofs"] == {"sampled": 2, "green": 0, "no_pixels": 0}
+    assert report["frame"]["roofs"] == {"sampled": 4, "green": 0, "no_pixels": 0, "share": 1.0}
+
+
+def test_Main_Default_WritesMapsAndRoofs_OneRead(tmp_path, monkeypatch):
+    data = _frame(tmp_path)
+    read = _fake_read()
+    assert _run(data, monkeypatch, read) == 0
+    # one read per tile feeds both halves of the bake; the box is LV95, grown by the margin, row 0 at its north edge
+    assert read.calls == [(2683000.0 - B.MARGIN, 1248000.0 - 100 - B.MARGIN,
+                           2683000.0 + 100 + B.MARGIN, 1248000.0 + B.MARGIN),
+                          B.lv95_box(B.tile_box(1, 0, GRID), ORIGIN)]
+    assert (data / "tiles" / "0_0.gc.webp").exists() and (data / "ground-coarse.webp").exists()
+    assert json.loads((data / "tiles" / "0_0.json").read_text(encoding="utf-8"))["buildings"][0]["pc"] == "#aa503c"
+    index = json.loads((data / "index.json").read_text(encoding="utf-8"))
+    assert index["tiles"]["0_0"] == {"bytes": 1, "gnd": 1, "roofs": 1}
+    meta = json.loads((data / "meta.json").read_text(encoding="utf-8"))
+    assert meta["sources"][-2:] == [B.SOURCE_LINE, B.ROOF_SOURCE_LINE]
+    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert report["tiles"]["0_0"]["years"] == ["2019", "2022", "2025"]
+    assert report["tiles"]["0_0"]["roofs"]["sampled"] == 2 and report["frame"]["tiles"] == 2
+
+
+def test_Main_RoofsFinishedTile_Skipped(tmp_path, monkeypatch):
+    data = _frame(tmp_path)
+    assert _run(data, monkeypatch, _fake_read(), "--only", "roofs") == 0
+    read = _fake_read()
+    assert _run(data, monkeypatch, read, "--only", "roofs") == 0
+    assert read.calls == []                                        # both tiles carry the flag, nothing is read again
+    assert _run(data, monkeypatch, read, "--only", "roofs", "--force") == 0
+    assert len(read.calls) == 2
+    assert _run(data, monkeypatch, read) == 0                      # the ground maps are still missing
+    assert len(read.calls) == 4
 
 
 def test_FrameTotals_ExcludedSummed():

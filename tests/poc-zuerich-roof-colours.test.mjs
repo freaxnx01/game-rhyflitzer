@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { roofStyle, isPitched, yearBand, ROOF_TONES, GREY_KINDS } from '../poc/webgpu-zuerich/js/zuerich-roof-colours.js';
+import { roofStyle, isPitched, yearBand, ROOF_TONES, GREY_KINDS, PHOTO_GAIN, PHOTO_KIND } from '../poc/webgpu-zuerich/js/zuerich-roof-colours.js';
 
 // #1551: the slice the page loads became the test fixture (the same world.json and gwr.json the palette was tuned on)
 const read = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url)));
@@ -165,6 +165,58 @@ test('roofStyle_OsmRoofColour_IsTamedNotCopied', () => {
 test('roofStyle_InvalidOsmRoofColour_FallsBackToTheRule', () => {
   const building = { id: 51445380, roof: 'gable' };
   assert.deepEqual(roofStyle({ ...building, rc: 'nope' }, { year: 1880 }), roofStyle(building, { year: 1880 }));
+});
+
+// #1630: the roof colour the aerial bake measured (`pc`, and `pm` on a flat roof) comes before the OSM colour and the palette
+test('roofStyle_PhotoColour_UsedAndDamped', () => {
+  const style = roofStyle({ id: 1, roof: 'gable', pc: '#a05030' }, { year: 1880 });
+  assert.equal(style.tone, 'photo');
+  assert.equal(style.kind, 'clay');
+  assert.deepEqual(style.base.map((c) => +c.toFixed(4)), [0xa0, 0x50, 0x30].map((c) => +((c / 255) * PHOTO_GAIN).toFixed(4)));
+});
+
+test('roofStyle_PhotoBeatsOsm_MalformedPhotoFallsBack', () => {
+  assert.equal(roofStyle({ id: 2, roof: 'gable', pc: '#a05030', rc: '#00ff00' }).tone, 'photo');
+  assert.equal(roofStyle({ id: 3, roof: 'gable', pc: 'red', rc: '#884422' }).tone, 'osm');
+});
+
+test('roofStyle_PhotoMaterial_SetsKind_LightWeather', () => {
+  for (const [pm, kind] of Object.entries(PHOTO_KIND)) assert.equal(roofStyle({ id: 4, roof: 'flat', pc: '#808080', pm }).kind, kind);
+  assert.ok(roofStyle({ id: 5, roof: 'flat', pc: '#556644', pm: 'green' }).weather <= 0.35 * 0.5 + 1e-9);
+  // without a material the colour itself says what the roof is, as a mapped OSM colour does
+  assert.equal(roofStyle({ id: 6, roof: 'flat', pc: '#9a958c' }).kind, 'gravel');
+});
+
+test('roofStyle_NoPhoto_SameAsBefore', () => {
+  for (const { building, row, style } of styled) assert.deepEqual(roofStyle(building, row), style);
+});
+
+// #1630, over the shipped data: what `aerial_bake.py tiles --only roofs` wrote into the tiles. Before its first run no
+// building carries a photo colour and the guard only waits; from the first run on, nearly every building must have one.
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const PHOTO_SHARE = 0.9;
+const ROOF_SOURCE = 'Roof colours: SWISSIMAGE © swisstopo';
+
+test('shippedTiles_PhotoColoursValid_OnNearlyEveryBuilding', () => {
+  const files = fs.readdirSync(new URL('tiles/', DATA)).filter((file) => file.endsWith('.json'));
+  let seen = 0;
+  let photo = 0;
+  for (const file of files) {
+    const tile = JSON.parse(fs.readFileSync(new URL(`tiles/${file}`, DATA), 'utf8'));
+    for (const building of tile.buildings ?? []) {
+      seen++;
+      if (building.pc === undefined && building.pm === undefined) continue;
+      photo++;
+      assert.match(building.pc ?? '', /^#[0-9a-f]{6}$/, `${building.id}: pc ${building.pc}`);
+      if (building.pm === undefined) continue;
+      assert.ok(PHOTO_KIND[building.pm], `${building.id}: pm ${building.pm}`);
+      assert.equal(building.roof, 'flat', `${building.id}: pm on a ${building.roof} roof`);
+    }
+  }
+  if (photo === 0) return;                       // the bake has not run over the shipped tiles yet
+  assert.ok(photo / seen >= PHOTO_SHARE, `only ${photo} of ${seen} buildings carry a photo colour`);
+  const meta = JSON.parse(fs.readFileSync(new URL('meta.json', DATA), 'utf8'));
+  assert.equal(meta.sources.filter((line) => line === ROOF_SOURCE).length, 1, 'the SWISSIMAGE roof line');
 });
 
 test('roofStyle_Churches_SomeCopperGreen', () => {
