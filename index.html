@@ -233,6 +233,7 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 .btn:active{transform:translate(4px,4px);box-shadow:1px 1px 0 var(--ink)}
 .btn:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .btn.small{height:40px;padding:0 14px;font-size:17px;display:inline-flex;align-items:center;box-shadow:3px 3px 0 var(--ink)}
+select.btn option{font-style:normal;color:var(--cream);background:var(--ink)}   /* the open list is dark (color-scheme: dark), so its entries need light text, not the button's ink */
 .sw{display:inline-flex;align-items:center;justify-content:center;min-width:56px;min-height:44px;padding:0;background:none;border:0;cursor:pointer}   /* #1061 sliding switch */
 .sw-track{position:relative;display:inline-block;flex:none;width:44px;height:24px;box-sizing:border-box;border:2px solid var(--steel);border-radius:12px;background:#3a404b;transition:background .15s,border-color .15s}
 .sw-knob{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--cream);transition:transform .15s,background .15s}
