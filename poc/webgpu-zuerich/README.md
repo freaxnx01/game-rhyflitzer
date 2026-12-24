@@ -315,6 +315,22 @@ tunnel stays high enough to be drawn. Nine places are left where a street or a h
 and after re-baking the portals. `tests/poc-zuerich-rail-bed-data.test.mjs` turns red when it is stale. Without the file the ground stays
 as it was.
 
+## The ground across the streets (#1877)
+
+The height grid carries a hillside's slope straight through a street, so where the ground banks up across the carriageway it clips the
+car's body corners even with the body rolled to the cross slope (#1864). There the grid points near every road the car drives
+(`isDrivable`, so the Altstadt's pedestrian ways included) are set to the road's seat -- the ground along its centre line, smoothed --
+so the ground across the carriageway is level; past the strip the ground as it is is pulled to the seat by a fade that dies out over
+18 times its own offset, so the drawn ground never steps more than a patrol threshold's worth per cell and a street crossing a
+neighbour's fade does not read banked. A road's own carriageway has the final say on its ground, where two roads' claims meet the two
+nearest blend, and a move over 3 m under the carriageway skips and names the road (a retaining wall is a cutting's job). Only
+stretches that bank by more than 0.12 per m are treated; 35 roads in the frame are named as skipped by the bake.
+
+**`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
+the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
+`tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
+`tests/poc-zuerich-road-bed.test.mjs` over a synthetic slope. Without the file the ground stays as it was.
+
 ## Zebra crossings (#1902)
 
 The OSM crossings with stripes — `highway=crossing` nodes tagged `crossing=zebra` or `marked`, or `crossing:markings=zebra|yes`
@@ -481,6 +497,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621) | peak ≥ 6 m and the plateau < 4 m |
   | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |
   | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621) | 2 m per m |
+  | Strasse hängt quer | per ground road, every 2 m: the drawn ground's height difference between the two carriageway edges over the width | 0.1 per m over 6 m (#1877) |
 
   **Planned kinds** — not checked yet. Each comes from a bug found by hand and goes into the table above once it is implemented:
 
@@ -491,7 +508,6 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long | peak 6 m | #2621 (Seilergraben) |
   | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
   | Mauerende springt | rise per metre at a cutting's dead end (the end the existing step check skips) | 2 m per m | #2621 |
-  | Strasse hängt quer | the drawn ground's height difference between the two carriageway edges of a ground road, per metre of width, every 2 m, over a run | 0.1 per m over 6 m | #1877 (ten hillside street cells clip the car) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
