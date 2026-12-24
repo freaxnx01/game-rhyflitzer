@@ -99,8 +99,8 @@ export function heightAt(terrain, x, z) {
 // hump between two far-apart OSM points (#1541: Münstergasse lay 1.7 m under the drawn ground).
 const RIBBON_STEP = 2;
 
-// The polyline with points added so no piece is longer than `step`.
-function densified(line, step) {
+// The polyline with points added so no piece is longer than `step`. #1877: exported for the road bed, which samples the same way.
+export function densified(line, step) {
   const out = [line[0]];
   for (let i = 1; i < line.length; i++) {
     const [ax, az] = line[i - 1];
