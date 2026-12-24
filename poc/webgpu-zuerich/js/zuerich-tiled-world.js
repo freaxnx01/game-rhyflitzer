@@ -27,6 +27,8 @@ const WATER_CELL = 64;
  * @property {{x0: number, x1: number, z0: number, z1: number}} box
  * @property {object} data  the tile JSON
  * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1, the portals' batter (#2073) and the rail bed (#2503) written in
+ * @property {ImageBitmap|null} ground  the tile's baked ground colour map (#2445), taken over from the files before the
+ *   build starts (the tile's texture hands it to its meshes; null where the index claims no `gnd` or the map failed)
  */
 
 function grow(box, pts) {
@@ -61,7 +63,9 @@ const meets = (box, x0, z0, x1, z1) => box.x0 <= x1 && box.x1 >= x0 && box.z0 <=
 // #1551 Task 20b: a tile's indexes, one per step (the streamer may stop between them): together up to 2 ms in the browser for
 // the densest tiles, and they were one step.
 // #1900: `trees` (fetchTile's third file) is the tile's street-tree sidecar rows; they ride on record.data.streetTrees.
-function* buildTileSteps(id, { json, zth, trees }, grid, terrainAt, portals, railBed) {
+// #2445: `ground` (fetchTile's fourth) is the tile's colour map bitmap; the record takes it over here, before
+// detailJob clears layer.files -- a build that breaks later hands it back closed by the streamer.
+function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainAt, portals, railBed) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   data.streetTrees = Array.isArray(trees) ? trees : [];
   const { i, j } = parseTileId(id);
@@ -77,7 +81,7 @@ function* buildTileSteps(id, { json, zth, trees }, grid, terrainAt, portals, rai
   yield;
   const green = greenAreas(data);
   return {
-    record: { id, i, j, cell: tileCell(i, j, grid), box: tileBox(i, j, grid), data, heights },
+    record: { id, i, j, cell: tileCell(i, j, grid), box: tileBox(i, j, grid), data, heights, ground },
     reach: reachOf(data),
     roadGrid,
     roadCells,
@@ -96,7 +100,7 @@ function finish(steps) {
 }
 
 /**
- * The WorldView of the loaded tiles (see zuerich-worldview.js), plus the tile set: addTile(id, {json, zth, trees}) / removeTile(id),
+ * The WorldView of the loaded tiles (see zuerich-worldview.js), plus the tile set: addTile(id, {json, zth, trees, ground}) / removeTile(id),
  * addTileSteps(id, files) (addTile as a generator: the tile's indexes are built over a few steps and it joins the world at the end),
  * loadedIds(), tile(id), detailAt(x, z), wanted(x, z, r) (the grid's tiles within r, nearest first), ensureLoaded(x, z, r)
  * and onChange(fn) (called with {added, removed}; returns the unsubscribe). `coarse` is the coarse.zth ArrayBuffer,

@@ -92,8 +92,11 @@ async function loadOptionalJson(url) {
   }
 }
 
-/** #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse. */
-const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
+/** #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
+ *  #2445: the tile's index row rides along, so a tile the bake left a ground colour map loads it with its files. */
+function makeFetchTile(index) {
+  return (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] });
+}
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
@@ -280,7 +283,7 @@ async function initApp() {
   const layers = createTileLayers({ materials, buildingOptions, facadeSwitch });
   const distances = viewDistances(location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
   const streamer = createStreamer({
-    world, grid, distances, fetchTile, scene, coarseMeshes, farCity: farMeshes, fade, now: () => performance.now(),
+    world, grid, distances, fetchTile: makeFetchTile(index), scene, coarseMeshes, farCity: farMeshes, fade, now: () => performance.now(),
     buildTile: layers.detailSteps, buildTileBuildings: layers.buildingSteps, disposeTile: layers.dispose
   });
 

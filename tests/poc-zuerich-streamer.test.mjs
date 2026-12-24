@@ -16,16 +16,18 @@ function gridIds(grid) {
   return ids;
 }
 
-function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, deferred = false, parallel, removePerFrame, throwIn = {}, failFetch = [] } = {}) {
+function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, deferred = false, parallel, removePerFrame, throwIn = {}, failFetch = [], ground = false } = {}) {
   const clock = { t: 0 };
-  const log = { fetched: [], built: [], added: [], removed: [], disposed: [], maxInFlight: 0 };
+  const log = { fetched: [], built: [], added: [], removed: [], disposed: [], maxInFlight: 0, closed: 0 };
   const pending = new Map();
   let inFlight = 0;
+  // #2445: a fake bitmap, closed exactly once by whichever side owns it
+  const bitmap = ground ? { close() { log.closed += 1; } } : null;
   const fetchTile = (id) => {
     log.fetched.push(id);
     inFlight++;
     log.maxInFlight = Math.max(log.maxInFlight, inFlight);
-    const files = { json: { id }, zth: new ArrayBuffer(8) };
+    const files = { json: { id }, zth: new ArrayBuffer(8), ground: bitmap };
     const done = (value) => { inFlight--; return value; };
     if (failFetch.includes(id)) {
       inFlight--;
@@ -49,7 +51,7 @@ function setup({ grid = LINE(5), distances = FAR_AWAY, steps = 3, stepMs = 1, de
       yield;
       if (throwIn.addTile === id) throw new Error(`addTile ${id} broke`);
       log.added.push(id);
-      tiles.set(id, { id, files });
+      tiles.set(id, { id, ground: files.ground ?? null });   // the record takes the bitmap over
     },
     removeTile(id) { log.removed.push(id); tiles.delete(id); },
     tile: (id) => tiles.get(id) ?? null,
@@ -485,6 +487,65 @@ test('fetchTimesOut_tileFailed_streamerIdle', async () => {
     assert.equal(s.streamer.stats().queued, 0);
     assert.equal(warnings.length, 1, 'the timeout is logged');
     assert.equal(idle, true, 'a timed-out fetch does not keep the streamer busy');
+  } finally {
+    console.warn = warn;
+  }
+});
+
+// ---------------------------------------------------------------- #2445: the ground bitmap's life in the streamer
+
+// A fetched tile's ground bitmap reaches the record (the texture of #2445 Task 4 takes it over from there); the
+// streamer hands it over and never closes it on the way through.
+test('groundBitmap_aFetchedTile_handsItToTheRecordUnclosed', async () => {
+  const s = setup({ grid: LINE(2), ground: true });
+  s.streamer.update({ x: 250, z: 250 });
+  await settle(s);
+  assert.equal(s.log.closed, 0, 'a built tile\'s bitmap belongs to its texture now');
+  for (const id of ['0_0', '1_0']) assert.ok(s.world.tile(id).ground, `${id} took the bitmap over`);
+});
+
+test('groundBitmap_tileLeavesThePlanDuringItsFetch_isClosed', async () => {
+  const s = setup({ grid: LINE(3), deferred: true, ground: true,
+    distances: { load: 600, unload: 900, buildingsLoad: 600, buildingsUnload: 900 } });
+  s.streamer.update({ x: 250, z: 250 });
+  assert.deepEqual(s.log.fetched, ['0_0', '1_0'], 'the tile at 750 m is out of the load distance');
+  s.streamer.update({ x: 1e6, z: 250 });   // the tiles leave the plan while their fetches run
+  s.resolveFetch('0_0');
+  s.resolveFetch('1_0');
+  await flush();
+  s.streamer.tick(Infinity);
+  assert.equal(s.log.closed, 2, 'every cancelled fetch closes its bitmap, exactly once');
+  assert.deepEqual(s.log.added, [], 'no record was built');
+});
+
+test('groundBitmap_failedBuild_isClosedWithTheHalfBuiltRecord', async () => {
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const s = setup({ grid: LINE(2), ground: true, throwIn: { detail: '1_0' } });
+    s.streamer.update({ x: 250, z: 250 });
+    await settle(s);
+    assert.ok(s.inScene('detail', '0_0'), 'the healthy tile stands');
+    assert.ok(!s.inScene('detail', '1_0'));
+    assert.equal(s.log.closed, 1, 'the failed build\'s record owned the bitmap, and closed it');
+    assert.deepEqual(s.world.loadedIds(), ['0_0'], 'the half-built tile left the world again');
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('groundBitmap_failedAddTile_isClosedWithTheFiles', async () => {
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const s = setup({ grid: LINE(2), ground: true, throwIn: { addTile: '1_0' } });
+    s.streamer.update({ x: 250, z: 250 });
+    await settle(s);
+    assert.ok(s.inScene('detail', '0_0'));
+    assert.equal(s.log.closed, 1, 'addTileSteps broke before the record took over: the files\' bitmap is closed');
+    assert.deepEqual(s.world.loadedIds(), ['0_0']);
   } finally {
     console.warn = warn;
   }

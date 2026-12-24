@@ -146,7 +146,9 @@ export function createStreamer({
       inFlight++;
       fetchTile(layer.id).then(
         (files) => {
-          if (detail.get(layer.id) !== layer) return; // the tile left the plan while its fetch ran
+          // #2445: the tile left the plan while its fetch ran -- nothing will take the ground bitmap over, so it is
+          // closed here and now, exactly once (a built tile's bitmap belongs to its texture, disposed with the tile)
+          if (detail.get(layer.id) !== layer) return files.ground?.close?.();
           layer.files = files;
           layer.state = 'queued';
         },
@@ -247,14 +249,19 @@ export function createStreamer({
 
   // One step of a build job, or null when it threw: the layer is then failed like a failed fetch (logged, the tile stays coarse
   // or keeps its far city, no retry until it leaves the unload distance) and a half-added tile leaves the world again.
+  // #2445: the ground bitmap is closed with whatever held it -- the files (addTileSteps itself broke) or the record
+  // (the build broke before the tile's texture took it over), never both, since one hands it to the other.
   function runStep(layer, steps) {
     try {
       return steps.next();
     } catch (error) {
       console.warn(`Zürich streamer: the ${layer.kind} layer of tile ${layer.id} failed to build and stays out.`, error);
       layer.state = 'failed';
+      layer.files?.ground?.close?.();
       layer.files = null;
-      if (layer.kind === 'detail' && world.tile(layer.id)) world.removeTile(layer.id);
+      const record = layer.kind === 'detail' ? world.tile(layer.id) : null;
+      record?.ground?.close?.();
+      if (record) world.removeTile(layer.id);
       return null;
     }
   }
