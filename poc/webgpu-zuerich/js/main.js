@@ -92,9 +92,6 @@ async function loadOptionalJson(url) {
   }
 }
 
-/** #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
- * #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too. */
-const fetchTile = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null });
 
 /**
  * #2445: the frame's coarse ground colour map, decoded off the main thread like the tile maps. Its own catch: a
@@ -264,6 +261,9 @@ async function initApp() {
 
   const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, railBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse } = await loadFrame(setStatus);
   const grid = index.tile;
+  // #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
+  // #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too.
+  const fetchTile = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null });
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
   const landmarks = createLandmarks(landmarksInBox(landmarkIndex, index.frame), { yOffset: (landmarkIndex.origin?.h ?? index.base) - index.base });
