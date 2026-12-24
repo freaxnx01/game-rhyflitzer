@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-24 09:56` Mit <kbd>←</kbd>/<kbd>→</kbd> (am Handy: **Wischen** nach links/rechts auf dem freien Bild) springst Du im **Intro** eine Szene zurück oder vor; die Rundfahrt läuft danach von dort ganz normal weiter, und an beiden Enden wird gewickelt.
+  - en: With <kbd>←</kbd>/<kbd>→</kbd> (on a phone: **swiping** left/right on the free picture) you step one scene back or forward in the **Intro**; the tour then carries on from there as usual, and both ends wrap.
 - `2026-12-24 00:10` Auf dem **Rhein** liegt etwas Unerwartetes, das Du nur **im Flug** findest. Mit dem **Venom** musst Du dort mit dem **Haken** einen Fangdraht erwischen, sonst heisst es durchstarten und nochmals anfliegen; mit <kbd>K</kbd> startet der **Katapult**. Die **Cub** landet dort ganz frei.
   - en: Something unexpected lies on the **Rhine**, and you only find it **while flying**. The **Venom** has to catch an arrester wire with its **hook**, otherwise go around and try again; <kbd>K</kbd> fires the **catapult**. The **Cub** can land there freely.
 - `2026-12-23 22:36` **Rückenflug**: Lass in der Rolle <kbd>A</kbd> oder <kbd>D</kbd> los, wenn die Super Cub oder die Venom **kopfüber** liegt, und sie bleibt auf dem Rücken. Nochmals halten rollt sie weiter oder zurück.
