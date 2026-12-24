@@ -3,6 +3,9 @@
 // Kept as they were: the shared time-of-day uniforms, the noise and bump helpers, and the puddle / wetness masks
 // that make `R` (wet roads) work. New here: village plaster, industrial wall, roof, field and river materials.
 import { CROSSING_PAINT, MARKING_COLOURS } from './zuerich-marking-colours.js';
+import { TILE } from './zuerich-tile-grid.js';
+import { MAP_PX, EDGE_FADE_M } from './zuerich-ground-map.js';
+import { groundPlaceholder } from './zuerich-ground-texture.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn,
@@ -13,6 +16,7 @@ import {
   uniform,
   attribute,
   varying,
+  texture,
   positionWorld,
   positionView,
   normalLocal,
@@ -162,9 +166,11 @@ function metreGridEmissive() {
  * Swiss village asphalt: a quieter surface than Manhattan's (no utility-cut patches, tar snakes or manholes), with
  * the same puddle field so `R` turns it wet and SSR puts the sky and the street lamps back into the standing water.
  * `wetness` defaults to the live uniform (so `R` keeps working); #1983's createTunnelFloorMaterial fixes it at 0 instead, for a
- * surface that is never wet, however the HUD's wetness is set.
+ * surface that is never wet, however the HUD's wetness is set. #2445: the damped aerial colour takes the place of the
+ * asphalt pair's mean where the map has weight, the grit staying as a factor around 1 at half of today's range --
+ * `aerial = false` (the tunnel floor) keeps the surface exactly as it was.
  */
-function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness) {
+function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial = true) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.2, roughness: 0.9 });
 
   // #1577: darker and a touch warm (r >= b) instead of the old blue-grey pair. A road in the shade of a street canyon
@@ -172,6 +178,7 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness) {
   // under that light turned the carriageway blue.
   const cAsphaltDark = color(0x3a3732);
   const cAsphaltLight = color(0x5e5953);
+  const cAsphaltMean = cAsphaltDark.add(cAsphaltLight).mul(0.5);
   // The canyon bounce (see emissiveNode): the hemisphere light's warm ground colour, at the share of the road's own
   // brightness a sunlit front sends back down. It stays well under the sunlight, so a lit road hardly notices it.
   const cCanyonBounce = color(0xc88a62);
@@ -185,6 +192,8 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness) {
   const film = wet.z;
   const viewDir = normalize(cameraPosition.sub(positionWorld));
   const waterFresnel = pow(float(1.0).sub(clamp(viewDir.y, 0.0, 1.0)), 5.0).mul(0.98).add(0.02);
+  // #2445: the per-object ground colour sample, on the shared material (null on the tunnel floor)
+  const ground = aerial ? groundSample(TILE) : null;
 
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;
@@ -198,14 +207,15 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness) {
       mix(float(0.5), noise2D(vec2(wx.mul(3.2), wz.mul(3.2))), smoothstep(0.4, 0.12, px)));
     const mottle = noise2D(vec2(wx.mul(0.9), wz.mul(0.9)).add(41.0));
 
-    const asphalt = mix(
-      cAsphaltDark,
-      cAsphaltLight,
-      fineGrain.mul(0.3).add(microAggregate.mul(0.22)).add(smoothstep(0.3, 0.7, mottle).mul(0.26)).sub(0.04)
-    );
+    const grit = fineGrain.mul(0.3).add(microAggregate.mul(0.22)).add(smoothstep(0.3, 0.7, mottle).mul(0.26)).sub(0.04);
+    const asphalt = mix(cAsphaltDark, cAsphaltLight, grit);
     // Water filling the pores darkens the surface: damp stains and pools most, the overall film a little
     const wetDarkening = mix(mix(float(1.0), float(0.72), damp), float(0.6), puddle).mul(mix(float(1.0), float(0.8), film));
-    return asphalt.mul(wetDarkening);
+    if (!ground) return asphalt.mul(wetDarkening);
+    // The grit stays as a factor around 1 at half of today's range over the aerial colour, whose place is the pair's mean
+    const gritFactor = grit.sub(0.48).mul(0.5).add(1.0);
+    const aerialAsphalt = ground.colour.mul(AERIAL_GAIN).mul(gritFactor);
+    return mix(asphalt, aerialAsphalt, ground.weight).mul(wetDarkening);
   })();
 
   mat.roughnessNode = Fn(() => {
@@ -247,9 +257,10 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness) {
 }
 
 /** #1983: the floor of a road tube, sheltered from the rain -- the road surface with its wetness fixed at 0, so a tunnel never
- * shows the mirror puddles or damp stains that make a road look rained on. */
+ *  shows the mirror puddles or damp stains that make a road look rained on. #2445: no aerial colour either, the photo there
+ *  shows the ground above the tube. */
 function createTunnelFloorMaterial() {
-  return createRoadSurfaceMaterial(float(0));
+  return createRoadSurfaceMaterial(float(0), false);
 }
 
 // A painted marking: matte, pushed towards the eye by the polygon offset so the flat paint never z-fights with the ribbon
@@ -449,17 +460,52 @@ function createWaterMaterial() {
 }
 
 /**
+ * #2445: the bake's gain of the aerial ground colour. It acts on linear colour -- the sRGB texture reaches the shader
+ * decoded -- so it is the rough linear equivalent of the roof rule's sRGB `PHOTO_GAIN` 0.5. Start value, tuned from
+ * the GPU screenshots inside the PR.
+ */
+export const AERIAL_GAIN = 0.22;
+
+/**
+ * #2445: the ground colour sample of the two shared ground materials. The tile's own map (mesh.userData.groundColour,
+ * set at the end of buildTile) is swapped in per object -- TextureNode inherits the hook from UniformNode, and the
+ * binding update compares the node's value with the bound texture and rebinds -- so the materials stay one per key.
+ * The UV maps the clamped position to the bake's texel centres (the last centre is the box corner); a road that runs
+ * past its tile clamps to its own edge, never the far side, and the weight fades the colour out over EDGE_FADE_M
+ * metres outside. The placeholder's alpha is 0, so a mesh without a map gets weight 0 and looks as it does today.
+ */
+function groundSample(grid) {
+  const placeholder = groundPlaceholder();
+  const cell = attribute('tileCell', 'float');
+  const j = floor(cell.add(0.5).div(grid.cols));   // as cellToIJ (zuerich-tile-fade.js)
+  const i = cell.sub(j.mul(grid.cols));
+  const ox = float(grid.x0).add(i.mul(grid.size));
+  const oz = float(grid.z0).add(j.mul(grid.size));
+  const tileUv = (p, o) => clamp(p.sub(o).div(grid.size), 0.0, 1.0).mul(MAP_PX - 1).add(0.5).div(MAP_PX);
+  const uvNode = vec2(tileUv(positionWorld.x, ox), tileUv(positionWorld.z, oz));
+  const sample = texture(placeholder, uvNode)
+    .onObjectUpdate(({ object }) => object.userData.groundColour ?? placeholder);
+  const outside = (p, o) => max(o.sub(p), p.sub(o.add(grid.size)));
+  const dist = max(outside(positionWorld.x, ox), outside(positionWorld.z, oz));
+  const weight = sample.a.mul(clamp(float(1.0).sub(dist.div(EDGE_FADE_M)), 0.0, 1.0));
+  return { colour: sample.rgb, weight };
+}
+
+/**
  * The one ground mesh: the farmland parcels and the forest floor are painted into its vertex colours rather than
  * laid over it as separate meshes, so no decal can z-fight with the terrain or cut into a slope.
+ * #2445: the damped aerial colour replaces the vertex colour by the map's weight; the patch noise went with it, the
+ * finer furrow and the wet darkening stay.
  */
-function createTerrainMaterial() {
+function createTerrainMaterial(grid = TILE) {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0.0, vertexColors: true });
+  const ground = groundSample(grid);
   mat.colorNode = Fn(() => {
     const furrow = noise2D(positionWorld.xz.mul(1.1)).mul(0.12).add(0.94);
-    const patch = noise2D(positionWorld.xz.mul(0.021)).mul(0.16).add(0.92);
     // #1494: paved ground darkens when wet, like the road ribbons
     const wetPavement = mix(float(1.0), float(0.7), attribute('paved', 'float').mul(smoothstep(0.2, 0.8, cityUniforms.uRoadWetness)));
-    return attribute('color', 'vec3').mul(furrow).mul(patch).mul(wetPavement);
+    const vertex = attribute('color', 'vec3').mul(furrow).mul(wetPavement);
+    return mix(vertex, ground.colour.mul(AERIAL_GAIN), ground.weight);
   })();
   mat.emissiveNode = metreGridEmissive();
   return mat;

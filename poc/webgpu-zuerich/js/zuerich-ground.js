@@ -148,7 +148,8 @@ export function* groundMeshSteps(surface, colours, material, cell, name, lib = t
 
 export const groundMesh = (...args) => finish(groundMeshSteps(...args));
 
-export const createTerrainMaterial = () => city.createTerrainMaterial();
+// #2445: `grid` (which tile box the aerial map's UV spans) defaults to the Zürich frame in zuerich-materials.js.
+export const createTerrainMaterial = (grid) => city.createTerrainMaterial(grid);
 
 /**
  * The terrain of one tile (a TileRecord, zuerich-tiled-world.js): its 4 m heights over its box with skirts `data.skirt` deep,
