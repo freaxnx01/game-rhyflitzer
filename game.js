@@ -224,6 +224,7 @@ import { loadLines, loadProgress, numberLocale } from './loading.js';   // the l
 import { TIP_UP, stepTip, tipped, tipLift, lateralAccel, tipSounds } from './tipover.js';
 import { BUS, BUS_COLOURS, BUS_HORN, capsuleOffsets, capsuleCircles, wallYaw, deepestHit } from './bus.js';   // #473: capsule collision for long vehicles
 import { loadStep, buildableId, buildsOnSelect, modelUrl, lampRole, paintOnSelect, raceBlocked, spinPlan, floorPlan, floorFaces, doubleSidedMaterials } from './gltfvehicle.js';
+import { schoolYards } from './schoolyard.js';   // #2610: the Sisseln school's asphalted Pausenplatz
 import { DEPOT, depotLayout, nearestSlot, depotWants, depotStart, inDepot, depotSlabRect, depotFieldRect } from './depot.js';   // #553: the vehicle depot's pure layout rules; #807: which slots get a real model; #1301: its start spot and strip test; #1409/#2212: the slab and field-cut rects
 import { coverMesh } from './depotcover.js';   // #1045: the draped car cover a far slot waits under
 import { createKnock, soundPlan, hissPlan, playPlan } from './knock.js';
@@ -828,6 +829,7 @@ let BOUND_BAKED = null;   // #2200: the baked Gemeinde boundary heights, set in 
 const HDATA = { ...HFILE, ...await loadHochrheinTerrain({ ...HFILE, fetch: (u) => earlyFetch(u), idbGet, parseMmh: parseMMH }) };
 dropEarly();   // #2200: what was fetched early and nobody took (an uploaded terrain) is let go
 const REAL = HDATA.real, REAL_SRC = HDATA.realSrc, L = HDATA.layout;
+const LOTS = L ? [...L.parking, ...schoolYards(L.origin)] : [];   // #2610: the OSM car parks plus the Sisseln school's Pausenplatz
 /* #1813: the world every game system asks from here on (hochrhein-world.js) -- created once, where the loaded data is
    final and before any query runs, and never reassigned. The game state the world has to read -- ERA, FUTURE, the
    pontoon decks, HIDE, RAMP -- is declared further down, so it comes in as getters, read on every query; RIVER and
@@ -2309,15 +2311,15 @@ function parkingMeshes(lots) {
   for (const lot of lots) {
     const v2 = (r) => r.map(([x, z]) => new THREE.Vector2(x, z));
     const tris = THREE.ShapeUtils.triangulateShape(v2(lot.ring), (lot.holes || []).map(v2));
-    const { pts, tris: fine } = subdivideTris([lot.ring, ...(lot.holes || [])].flat(), tris, 5);
+    const { pts, tris: fine } = subdivideTris([lot.ring, ...(lot.holes || [])].flat(), tris, lot.step ?? 5);   // #2610: a yard on bumpy ground asks for a finer mesh
     const pos = [], uv = [], hAt = new Float64Array(pts.length).fill(NaN);   // #2200: one terrainH per shared point, not one per corner
     for (let [a, b, c] of fine) {
       const A = pts[a], B = pts[b], C = pts[c];
       if ((B[1] - A[1]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[1] - A[1]) < 0) { const t = b; b = c; c = t; }   // face up (+y), as in waterPolys
-      for (let n = 0; n < 3; n++) { const k = n === 0 ? a : n === 1 ? b : c, x = pts[k][0], z = pts[k][1]; let h = hAt[k]; if (h !== h) h = hAt[k] = terrainH(x, z); pos.push(x, h + 0.03, z); uv.push(x / 4, z / 4); }
+      for (let n = 0; n < 3; n++) { const k = n === 0 ? a : n === 1 ? b : c, x = pts[k][0], z = pts[k][1]; let h = hAt[k]; if (h !== h) h = hAt[k] = terrainH(x, z); pos.push(x, h + (lot.lift ?? 0.03), z); uv.push(x / 4, z / 4); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
-    ERA_COLLECT = !!lot.modern; if (ERA_COLLECT) ERA.lots++; colorize(g, col('#b8b0a0')); push('roadPlain', g);   // #530: a lot that is not there in 1952 goes into the time layer
+    ERA_COLLECT = !!lot.modern; if (ERA_COLLECT) ERA.lots++; colorize(g, col(lot.tint ?? '#b8b0a0')); push('roadPlain', g);   // #530: a lot that is not there in 1952 goes into the time layer
     if (lot.sign) parkingSign(lot.sign, lot.name, ERA_COLLECT ? ERA.group : signs); ERA_COLLECT = false;
   }
   const lines = parkingLines(lots.filter(l => !l.modern), decals) + parkingLines(lots.filter(l => l.modern), ERA.group);
@@ -3381,7 +3383,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   STAGE2_COLLECT = false;
   await loadStage('props', { robidogs: L ? L.props.filter(p => p.kind === 'robidog').length : 0, lamps: L ? L.props.filter(p => p.kind === 'lamp').length : 0 });
   if (L && (L.props.length || YARD)) propMeshes(YARD ? [...L.props, ...yardProps(YARD).map(p => ({ ...p, yard: true }))] : L.props); if (YARD) { crashSign(); yardGround(YARD); } if (DEPOT_ON) depotGround(); if (PLANE_ON) buildPlane(); if (ADVENT_ON) buildAdventTree();   // #1422: the Christmas tree, under ERA_COLLECT inside   // #415, #426; #1301: the depot's slab, built once with the world; #2183: the windsock's first reading, then every 10 min
-  if (L && L.parking.length) parkingMeshes(L.parking);
+  if (LOTS.length) parkingMeshes(LOTS);
   if (L && L.stations.length) stationMeshes(L.stations);   // #1619: a generated world's railway stations
   if (L) { // landmarks on their real positions (the Plattform Sisslerfeld, built to the builder's plans (#413))
     const lm = L.anchors.landmarks, at = (k) => lm[k];
@@ -3406,7 +3408,7 @@ const ROLE_SEAL = createRoleSeal((role, list) => { const m = roleMesh(role, list
   // trees along both banks and scattered
   // #127: only the Hochrhein world has the Sisseln forest box, so another region's trees come from the height alone
   const TREES = [], SW = L ? (L.anchors.areas.sisselnWald || null) : [1960, -520, 2500, -300]; if (!L) { const pts = RIVER.pts; for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1]; const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; for (let t = 0; t < L; t += 22) for (const s of [-1, 1]) { const o = RIVER.hw + 20 + rr(0, 14); const tx = x0 + ux * t - uz * o * s + rr(-4, 4), tz = z0 + uz * t + ux * o * s + rr(-4, 4); if (!onBridge(tx, tz) && roadDist(tx, tz) > 4 && BRIDGES.every(b => segDist(tx, tz, ...b.a, ...b.b) > 12)) TREES.push([tx, tz, rr(8, 13)]); } } }
-  const PARKING = parkingIndex(L ? L.parking : []), TREE_CROWN = 0.45;   // #72: a tree's footprint (billboards are h x 0.9 wide) stays off the car parks
+  const PARKING = parkingIndex(LOTS), TREE_CROWN = 0.45;   // #72: a tree's footprint (billboards are h x 0.9 wide) stays off the car parks
   // #13: a world file with OSM woods replaces the heuristic forests (box, height line, fbm); one without them keeps the heuristic
   const OSM_WOODS = !!(L && WOODS.length);
   const [bx0, bx1, bz0, bz1] = REGION.treeBox;   // #127: the scatter box and the forest line are the region's (Hochrhein's are today's values)

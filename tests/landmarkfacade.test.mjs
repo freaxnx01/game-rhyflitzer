@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { outerWalls, topAt, compassOf } from '../landmarkwalls.js';
-import { windowCentres, layoutWall, resolveSpec, peaksOf, buildFacade, hexToRgb, glassBands, paneCount } from '../landmarkfacade.js';
+import { windowCentres, layoutWall, resolveSpec, peaksOf, buildFacade, hexToRgb, glassBands, paneCount, LAYOUT } from '../landmarkfacade.js';
 import { drawRelief, RELIEF_SIZE } from '../landmarkfacadetex.js';
 
 // a box 10 x 6 (x east, z south) 6 m high from y 0, as the export writes it: floor, vertical wall quads, flat roof
@@ -183,4 +183,27 @@ test('buildFacade_standoff_movesTheOpeningsOutOfTheFittedLine', () => {
   const flat = buildFacade(walls, PLAIN, [1, 1, 1], ground);
   const out = buildFacade(walls, { ...PLAIN, walls: { s: { bay: 3, standoff: 0.25 } } }, [1, 1, 1], ground);
   assert.ok(Math.abs(z(out) - z(flat) - 0.25) < 1e-6);
+});
+
+test('layoutWall_doorWithCanopy_hangsAFlatSlabOverTheDoorAndPastItsSides', () => {
+  const spec = resolveSpec({ walls: { s: { bay: 3, door: { u: 0.5, w: 2, h: 2.4, canopy: { d: 1.2 } } } } }, 's');
+  const { doors } = layoutWall(SOUTH, spec, 0), c = doors[0].canopy;
+  assert.equal(c.depth, 1.2);
+  assert.ok(c.u0 < doors[0].u0 && c.u1 > doors[0].u1, 'slightly wider than the door');
+  assert.ok(c.y0 > doors[0].y1 && Math.abs(c.y1 - c.y0 - LAYOUT.canopy.thick) < 1e-9 && c.y1 <= 9, 'above the door, under the eave');
+});
+
+test('layoutWall_doorWithoutCanopy_hasNone', () => {
+  const { doors } = layoutWall(SOUTH, resolveSpec({ walls: { s: { door: { u: 0.5 } } } }, 's'), 0);
+  assert.equal(doors[0].canopy, undefined);
+});
+
+test('buildFacade_canopy_addsFiveClosedFacesStandingOutOfTheWall', () => {
+  const walls = outerWalls(box(0, 0, 10, 6, 6)), facade = { floors: 1, floorH: 3, size: [1, 1, 1], walls: { s: { bay: 0, door: { u: 0.5, w: 1.6, h: 2.2 } } } };
+  const plain = buildFacade(walls, facade, hexToRgb('#aaa392'), () => 0);
+  facade.walls.s.door.canopy = { d: 1.5 };
+  const withCanopy = buildFacade(walls, facade, hexToRgb('#aaa392'), () => 0);
+  assert.equal(withCanopy.bufs.frame.idx.length - plain.bufs.frame.idx.length, 5 * 6);
+  const outZ = withCanopy.bufs.frame.pos.filter((_, i) => i % 3 === 2);   // the south wall is z = 6, out = +z
+  assert.ok(Math.max(...outZ) > 6 + 1.4 && Math.max(...outZ) < 6 + 1.6);
 });
