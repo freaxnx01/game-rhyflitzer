@@ -67,3 +67,34 @@ def test_RoofPixels_SquareRing_EdgeShrunk():
 def test_RoofPixels_RingThinnerThanEdge_UsesRing():
     pixels = R.roof_pixels(_window(100, 100), TRANSFORM, _ring(E0 + 2.0, N1 - 2.0, 1.6, 10.0))
     assert pixels.shape == (8 * 50, 3)                         # buffer(-1.0) is empty, so the ring itself is sampled
+
+
+def test_YearOrder_LeastGreenFirst():
+    years = {"2022": _window(20, 20, (60, 120, 50)), "2019": _window(20, 20, (100, 100, 98)),
+             "2025": _window(20, 20, (110, 112, 108))}
+    assert R.year_order(years) == ["2019", "2025", "2022"]      # the leaf-on summer flight is asked last
+
+
+def test_Choose_FirstUsableYearWins():
+    # the crown of a tree hides the roof in the first year; the leaf-off year that follows gives the colour
+    assert R.choose([None, {"pc": "#784632"}, {"pc": "#101010"}], flat=False) == {"pc": "#784632"}
+
+
+def test_Choose_FlatGreenInOneYearOnly_NotGreen():
+    assert R.choose([{"pc": "#888888", "pm": "gravel"}, {"pc": "#467832", "pm": "green"}], flat=True)["pm"] == "gravel"
+    assert R.choose([{"pc": "#467832", "pm": "green"}, {"pc": "#888888", "pm": "metal"}],
+                    flat=True) == {"pc": "#888888", "pm": "metal"}
+
+
+def test_Choose_FlatGreenInTheOnlyYear_Gravel():
+    assert R.choose([{"pc": "#467832", "pm": "green"}, None], flat=True) == {"pc": "#467832", "pm": "gravel"}
+
+
+def test_Choose_FlatGreenInTwoYears_Green():
+    greens = [{"pc": "#467832", "pm": "green"}, {"pc": "#4a7a35", "pm": "green"}, None]
+    assert R.choose(greens, flat=True) == {"pc": "#467832", "pm": "green"}
+
+
+def test_Choose_PitchedGreen_None_AllNone_None():
+    assert R.choose([{"pc": "#467832"}], flat=False) is None   # moss, or a crown that never clears: the palette stays
+    assert R.choose([None, None], flat=False) is None

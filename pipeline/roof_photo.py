@@ -28,6 +28,8 @@ TILE_HUE = (0, 40)                               # degrees: clay tiles are red t
 TILE_SAT = 0.3
 GREY_SAT = 0.12                                  # under this a roof is a grey one: sheet metal or gravel
 SMOOTH_STD = 12                                  # luma spread under this is a smooth surface: sheet metal
+GREEN_HUE = (70, 170)                            # degrees: a pitched roof this green is moss or a crown, not a roof
+GREEN_SAT = 0.2
 
 
 def roof_pixels(rgb: np.ndarray, transform, ring_lv95) -> np.ndarray:
@@ -87,14 +89,50 @@ def sample_roof(pixels: np.ndarray, flat: bool) -> dict | None:
     return {"pc": _hex(median), "pm": _material(median, kept)}
 
 
+def year_order(years: dict) -> list[str]:
+    """The survey years of a tile, least green first: the leaf-off flights, which show the roofs, are asked first."""
+    return sorted(years, key=lambda year: float(aerial.exg(years[year]).mean()))
+
+
+def choose(samples: list, flat: bool) -> dict | None:
+    """One roof colour out of the years' samples (in `year_order`), or None when the photo cannot answer.
+
+    The first year that yields anything wins -- the least green one, so a crown that is bare in winter does not cost
+    the roof its colour. A flat roof is only called green when two years agree; a single green year keeps its colour
+    but counts as gravel. A pitched roof whose colour is green is moss or a crown that never clears: None, and the
+    palette keeps it.
+    """
+    usable = [sample for sample in samples if sample]
+    if not usable:
+        return None
+    if not flat:
+        return None if _is_green(usable[0]["pc"]) else usable[0]
+    first = usable[0]
+    if first.get("pm") != "green" or sum(sample.get("pm") == "green" for sample in usable) >= 2:
+        return first
+    return next((sample for sample in usable if sample.get("pm") != "green"), {**first, "pm": "gravel"})
+
+
+def _is_green(colour: str) -> bool:
+    """Whether a sampled colour is the green of vegetation rather than of a roof."""
+    hue, saturation = _hue_saturation([int(colour[at:at + 2], 16) for at in (1, 3, 5)])
+    return GREEN_HUE[0] <= hue <= GREEN_HUE[1] and saturation > GREEN_SAT
+
+
 def _material(median: np.ndarray, kept: np.ndarray) -> str:
     """What a flat roof is made of, from its colour and how smooth it is: tiles, metal or gravel."""
-    hue, saturation, _ = colorsys.rgb_to_hsv(*(median / 255.0))
-    if TILE_HUE[0] <= hue * 360.0 <= TILE_HUE[1] and saturation > TILE_SAT:
+    hue, saturation = _hue_saturation(median)
+    if TILE_HUE[0] <= hue <= TILE_HUE[1] and saturation > TILE_SAT:
         return "tiles"
     if saturation < GREY_SAT and float(aerial.luma(kept.T).std()) < SMOOTH_STD:
         return "metal"
     return "gravel"
+
+
+def _hue_saturation(rgb) -> tuple[float, float]:
+    """A colour's hue in degrees and its HSV saturation, from three channels 0-255."""
+    hue, saturation, _ = colorsys.rgb_to_hsv(*(np.asarray(rgb, float) / 255.0))
+    return hue * 360.0, saturation
 
 
 def _median(pixels: np.ndarray) -> np.ndarray:
