@@ -519,7 +519,7 @@ body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])
 #planeplate .plate .lbl{font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--steel-l);line-height:1}
 #planeplate b{font-family:Bungee,sans-serif;font-size:20px;font-weight:400;color:var(--sun);white-space:nowrap;line-height:1.1}
 #planeplate .flval{display:flex;flex-direction:column;align-items:center}
-#fl-nav{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;gap:10px;align-items:center}
+#fl-nav{position:absolute;left:50%;top:max(calc(16px + env(safe-area-inset-top,0px)),calc(var(--tc-bottom,0px) + 8px));transform:translateX(-50%);display:flex;gap:10px;align-items:center}   /* #2602: sit below whatever #tc shows at the top centre (key bar, arrow/distance, toast); --tc-bottom is set on #planeplate by stepPlanePlate while flying */
 #fl-wind{font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:var(--cream);white-space:nowrap}   /* #2183: the wind sentence, no label of its own */
 #planeplate #fl-alt,#planeplate #fl-eng{position:absolute;top:max(42%, 210px)}   /* two ids, so the .plate rule's static loses; 210px clears the small map and the pause/radio pair on short screens */
 #fl-alt{left:calc(16px + env(safe-area-inset-left,0px))}
