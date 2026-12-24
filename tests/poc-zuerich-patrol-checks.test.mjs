@@ -17,12 +17,12 @@ import {
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
   carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp,
   checkHouseInTube, checkCuttingEnd, checkTerrainOverRail, checkWallFree, checkWallGap, checkWallEndJump, endRise,
-  checkWallMissing
+  checkWallMissing, streetGap
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { buildCuttings, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
-import { ringCentre } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
+import { ringCentre, streetDatum } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 import { buildingPlan, streetPiecesOf, WALL_BUFFERS, layoutSize, pileFootprint, DECK } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { FIXTURE_GRID, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
@@ -43,13 +43,17 @@ const bridges = createBridges(slice.roads, terrain);
 const box = expandBox(SLICE, MARGIN);
 const ground = (x, z) => heightAt(terrain, x, z);
 const mesh = terrainMesh(terrain, box);
-const world3 = { ground, mesh };
+// #1576: the datum's street pieces -- every road of the slice that is neither a bridge nor on another layer -- for the
+// checks (world.streetPieces) and the plans they measure (planContext.datumPieces), as the page passes them
+const datumStreetPieces = slice.roads.filter((r) => !r.bridge && r.layer === 0).map((r) => r.pts);
+const world3 = { ground, mesh, streetPieces: datumStreetPieces };
 const building = (id) => slice.buildings.find((b) => b.id === id);
 const planContext = {
   ground,
   gwr: JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/gwr.json', import.meta.url))),
   facadeParams: parseFacadeParams(JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/facade-params.json', import.meta.url)))),
-  streetPieces: streetPiecesOf(slice)
+  streetPieces: streetPiecesOf(slice),
+  datumPieces: datumStreetPieces
 };
 // what zuerich-buildings.js reports per house (#1547): the roof's lowest point, the walls' lowest top, the wall meshes' sizes
 const drawnHouse = (plan, wallSets = { procedural: layoutSize(WALL_BUFFERS.procedural), derived: layoutSize(WALL_BUFFERS.derived) }) => ({
@@ -114,9 +118,14 @@ test('checkBuilding_125598643_rowsPerWall_isClean', () => {
 });
 
 test('checkBuilding_51445376_slopeOfAboutOneMetreAlongTheFacade_isNotFlagged', () => {
-  // the patrol review (#1535): 1 to 1.5 m of slope only cuts the foot of a shop window; that is how a street on a hill looks
+  // the patrol review (#1535): 1 to 1.5 m of slope only cuts the foot of a shop window; that is how a street on a hill looks.
+  // #1576: the rows are counted up from the street datum (1.45 m below this house's centre), so the span they must clear grew
+  // with it -- the drawn rows (raised per wall, #1543) still start above the hill and the patrol stays quiet. Rows drawn flat
+  // from the datum (the old look without the per-wall raise) would bury 2.7 m of the uphill facade, and since the buried check
+  // measures from the datum the patrol says so.
   assert.deepEqual(checked(51445376), []);
-  assert.deepEqual(checked(51445376, rowsFromTheCentre(planOf(51445376))), []);
+  const buried = checked(51445376, rowsFromTheCentre(planOf(51445376))).find((f) => f.kind === 'buried');
+  assert.ok(buried && buried.value > 2.5, JSON.stringify(buried));
 });
 
 test('checkBuilding_33854851_onFlatLimmatquai_isClean', () => {
@@ -151,6 +160,59 @@ test('checkBuilding_everyHouseInTheSlice_rowsPerWall_noWindowRowUnderTheGround',
     if (plan) buried.push(...checkBuilding(b, { ...world3, plan }).filter((f) => f.kind === 'buried'));
   }
   assert.deepEqual(buried.map((f) => `${f.id} ${f.value.toFixed(1)}`), []);
+});
+
+// ---- #1576: the storey grid origin over the street ----
+// The check measures the origin the grid is counted up from over the lowest drawn ground along the street wall: the
+// datum (what the page draws from) is clean by construction, the old centre origin hangs over the pavement.
+const centreOrigin = (id) => ground(...ringCentre(building(id).ring));
+
+test('streetGap_75732015_centreOriginHangsOverTheStreet', () => {
+  const finding = streetGap(building(75732015), world3, centreOrigin(75732015));
+  assert.ok(finding, 'the centre origin hangs over the Limmatquai pavement');
+  assert.equal(finding.kind, 'streetGap');
+  assert.equal(finding.id, 75732015);
+  assert.ok(finding.value > 1.3, JSON.stringify(finding));
+  assert.ok(Math.abs(finding.value - 1.84) < 0.3, `measured ${finding.value.toFixed(2)} m`);
+  assert.match(finding.text, /Erdgeschoss .* m über der Strasse/);
+});
+
+test('streetGap_282514039_grossmuensterplatzNearerThanTheLimmatquai_centreOriginIsCleanOverIt', () => {
+  // The plan expected the centre origin to hang over this house's street by more than 3.5 m. Measured, the datum's
+  // street pieces (every road neither a bridge nor on another layer) put the Grossmünsterplatz -- a pedestrian road of
+  // layer 0 whose polyline runs along the house's east wall -- nearer than the Limmatquai, and that wall stands ABOVE
+  // the centre, so over the street wall the check measures, the old origin is clean; the measured value is recorded here
+  // per the plan's Task 2/3 instruction. Over the Limmatquai wall itself (the issue's 4.2 m case) it still hangs --
+  // pinned in the next test. See the PR description.
+  assert.equal(streetGap(building(282514039), world3, centreOrigin(282514039)), null);
+});
+
+test('streetGap_282514039_centreOriginOverTheLimmatquaiWall_hangsAboutFourMetres', () => {
+  const finding = streetGap(building(282514039), { ...world3, streetPieces: streetPiecesOf(slice) }, centreOrigin(282514039));
+  assert.ok(finding, 'the centre origin hangs over the Limmatquai pavement');
+  assert.ok(finding.value > 3.5, JSON.stringify(finding));
+});
+
+test('streetGap_streetDatumOrigin_isClean', () => {
+  for (const id of [282514039, 75732015]) {
+    const datum = streetDatum({ ring: building(id).ring, base: centreOrigin(id), streetPieces: world3.streetPieces, ground });
+    assert.equal(streetGap(building(id), world3, datum), null, `${id}`);
+  }
+});
+
+test('streetGap_noStreetWall_isNull', () => {
+  assert.equal(streetGap(building(171055156), { mesh, streetPieces: [] }, centreOrigin(171055156)), null);
+});
+
+test('checkBuilding_75732015_drawnFromTheDatum_reportsNoStreetGap', () => {
+  assert.deepEqual(checked(75732015).filter((f) => f.kind === 'streetGap'), []);
+});
+
+test('thresholds_streetGap_namesTheIssue', () => {
+  assert.equal(THRESHOLDS.streetGap, 0.5);
+  assert.equal(KIND_LABELS.streetGap, 'Erdgeschoss über der Strasse');
+  const kinds = Object.keys(KIND_LABELS);
+  assert.deepEqual(kinds.slice(kinds.indexOf('buried'), kinds.indexOf('buried') + 2), ['buried', 'streetGap']);
 });
 
 test('checkWaterPoint_rathausbruecke_groundStandsInTheLimmat', () => {
