@@ -2,8 +2,8 @@
 // World x grows east, z grows south. A tile "i_j" has i counted west to east, j north to south.
 // A box is { x0, x1, z0, z1 } in world metres. A grid is { x0, z0, size, cols, rows }.
 
-/** The whole Zürich frame: 17 x 13 tiles of 500 m. */
-export const TILE = Object.freeze({ x0: -4376, z0: -2628, size: 500, cols: 17, rows: 13 });
+/** The whole Zürich frame: 23 x 15 tiles of 500 m (#1775: west to the city boundary at Schlieren, north over Werdhölzli). */
+export const TILE = Object.freeze({ x0: -7376, z0: -3628, size: 500, cols: 23, rows: 15 });
 
 /**
  * The grid of today's fixture slice (tests/fixtures/poc-zuerich): exactly its terrain, MMH1 581 x 581 samples at 4 m,

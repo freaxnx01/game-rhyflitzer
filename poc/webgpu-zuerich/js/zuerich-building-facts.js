@@ -3,6 +3,7 @@
 import { facadeLookup } from './zuerich-facade-rules.js';
 import { heightText } from '../../../debug.js';
 import { gwrLine } from './zuerich-gwr-names.js';
+import { hasRoofMesh } from './zuerich-roof-mesh.js';
 
 export const MIN_HEIGHT = 2.4;
 export const GABLE_PITCH = Math.tan((38 * Math.PI) / 180);   // a Swiss gable is steep
@@ -16,6 +17,9 @@ export const ridgeRise = (shortSide) => Math.min((shortSide / 2) * GABLE_PITCH, 
 
 /** A gable is drawn only where the data says gable and gives a fitted rectangle [cx, cz, long, short, angle]. */
 export const isGableDrawn = (building) => building.roof === 'gable' && Array.isArray(building.rect) && building.rect.length >= 5;
+
+/** How far the roof the page draws stands above the eaves: a baked mesh's `rr` (#1661), a drawn gable's ridge rise, else 0. */
+export const drawnRise = (building) => (hasRoofMesh(building) ? building.rr : isGableDrawn(building) ? ridgeRise(building.rect[3]) : 0);
 
 /** The mean of the ring's vertices: where the building takes its ground height. */
 export function ringCentre(ring) {
@@ -62,7 +66,7 @@ const gwrRow = (gwr, id) => (gwr?.buildings ?? gwr)?.[id] ?? null;
 export function buildingFacts(building, base, { gwr = {}, ground = () => base } = {}) {
   const height = drawnHeight(building);
   const eaves = base + height;
-  const rise = isGableDrawn(building) ? ridgeRise(building.rect[3]) : 0;
+  const rise = drawnRise(building);
   const row = gwrRow(gwr, building.id);
   const { era, category } = facadeLookup(gwr, building.id);
   return {

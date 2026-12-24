@@ -8,8 +8,8 @@ import { STEP_WORK, stepTally, resetStepTally, startStep } from '../poc/webgpu-z
 
 const ground = () => 400;
 
-test('bridgeBuffers_footbridges3_1_stepsAreBoundedByWork', () => {
-  const data = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/tiles/3_1.json', import.meta.url)));
+test('bridgeBuffers_footbridges9_3_stepsAreBoundedByWork', () => {
+  const data = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/tiles/9_3.json', import.meta.url)));
   const { pieces } = bridgesFromPieces(data.bridges, ground);
   const longest = Math.max(...pieces.filter((piece) => piece.foot).map((piece) => piece.pts.length));
   assert.ok(longest >= 100, `${longest} points: a long footbridge`);
@@ -32,7 +32,7 @@ test('bridgeBuffers_footbridges3_1_stepsAreBoundedByWork', () => {
 });
 
 test('bridgeBuffers_inSteps_sameAsInOneGo', () => {
-  const data = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/tiles/3_1.json', import.meta.url)));
+  const data = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/tiles/9_3.json', import.meta.url)));
   const { pieces } = bridgesFromPieces(data.bridges, ground);
   const steps = bridgeBufferSteps(pieces, [], ground);
   let step;

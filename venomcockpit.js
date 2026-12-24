@@ -5,17 +5,18 @@
 //
 // Seven draw calls, the same mechanism as the Cub's cabin: one vertex-coloured opaque mesh (panel with its four dials,
 // glareshield and hood, the gunsight's housing, the nose deck, the wing tops, the seat, the consoles and the floor), one
-// tinted glass mesh for every pane (the raked windscreen, the two quarter lights and the gunsight's reflector), the
-// sight's own unlit reticle, and the four needles the game turns each step (tickCockpit).
+// tinted glass mesh for all the glass (the raked windscreen and the bubble behind it in one loft, and the gunsight's
+// reflector), the sight's own unlit reticle, and the four needles the game turns each step (tickCockpit).
 //
 // A5: the repo has no photo or drawing of this cockpit and the restaurant's own photos may not be copied, so this is a
-// stylised single-seat Venom cockpit -- reflector gunsight, one raked flat windscreen, dark panel, side-hinged bubble
-// canopy -- scaled to the exterior canopy venom.js measured (x 2.3, 1.7 long, 0.75 wide, 0.5 high).
+// stylised single-seat Venom cockpit -- reflector gunsight, one raked windscreen in a slim frame, dark panel, one clear
+// bubble canopy (#2594: no bow, rails or rear arch, which read as an attack helicopter's frame from the seat) -- scaled
+// to the exterior canopy venom.js measured (x 2.3, 1.7 long, 0.75 wide, 0.5 high).
 // Spec: docs/superpowers/specs/2026-12-19-venom-cockpit-design.md
 import * as THREE from 'three';
 import { VENOM } from './venom.js';
 import { JET_EYE } from './jet.js';
-import { JET_GAUGE, cockpitAt } from './jetcockpit.js';
+import { JET_GAUGE, cockpitAt, hoopPoint } from './jetcockpit.js';
 import { box, bar, slab, deck, disc, merged, painted, gaugeFace, needle } from './planemesh.js';
 
 const RAD = Math.PI / 180;
@@ -38,6 +39,27 @@ function pane(corners, hex) {
   g.computeVertexNormals();
   return painted(g, hex);
 }
+// #2594: a surface lofted through `rows` of equally many points -- a quad, two triangles, between each point and its
+// neighbours in the next row. Indexed, so the normals average across the rows and the glass shades as one curve.
+function loft(rows, hex) {
+  const n = rows[0].length, g = new THREE.BufferGeometry(), index = [];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(rows.flat(2), 3));
+  for (let r = 0; r + 1 < rows.length; r++) for (let k = 0; k + 1 < n; k++) {
+    const a = r * n + k, b = a + n;
+    index.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return painted(g, hex);
+}
+// the windscreen and the bubble as one loft: the straight foot line on the hood, then every hoop of the canopy nose to
+// tail, each walked with the same GLASS_STEPS points so the rows pair up
+const GLASS_STEPS = 16;
+function glassRows({ screen, canopy }) {
+  const steps = Array.from({ length: GLASS_STEPS + 1 }, (_, k) => k / GLASS_STEPS);
+  const [l, r] = screen.foot, foot = steps.map(t => [l[0] + (r[0] - l[0]) * t, l[1] + (r[1] - l[1]) * t, l[2] + (r[2] - l[2]) * t]);
+  return [foot, ...canopy.map(h => steps.map(t => hoopPoint(h, t)))];
+}
 // the gunsight's reflector: a flat pane leaning back towards the pilot by `tilt` degrees about its own centre
 function reflector({ at: [x, y, z], h, w, tilt }) {
   const lean = Math.sin(tilt * RAD) * h / 2, rise = Math.cos(tilt * RAD) * h / 2;
@@ -57,10 +79,11 @@ function redline(g, hex) {
 
 // the opaque cabin, one vertex-coloured geometry: the dark panel with its four dials and the airspeed redline, the black
 // glareshield with the anti-glare hood on its front edge, the gunsight's housing, the low nose deck out to the pod's
-// nose, the two swept wing tops, the canopy's frame bars round the glass, and the seat, consoles, walls and floor a
-// look around finds
+// nose, the two swept wing tops, the windscreen's slim frame (two posts and the arch between them), and the seat,
+// consoles, walls and floor a look around finds
 function cabin(c, colours) {
-  const { panel, glare, hood, sight, noseDeck, wingTops, walls, consoles, seat, headrest, floor, gauges, bow, posts, rails, sills, arch, barR } = c;
+  const { panel, glare, hood, sight, noseDeck, wingTops, walls, consoles, seat, headrest, floor, gauges, posts, arch, barR } = c;
+  const archBars = arch.slice(1).map((p, i) => [arch[i], p]);
   const airspeed = gauges.find(g => g.k === 'airspeed');
   return merged([
     painted(box(panel.x0, panel.x1, panel.y0, panel.y1, panel.w), PAINT.panel),
@@ -72,19 +95,18 @@ function cabin(c, colours) {
     ...walls.map(w => painted(slab(w), PAINT.panel)),
     ...consoles.map(w => painted(slab(w), PAINT.console)),
     painted(box(seat.x0, seat.x1, seat.y0, seat.y1, seat.w), PAINT.seat),
-    painted(box(headrest.x0, headrest.x1, headrest.y0, headrest.y1, headrest.w), PAINT.dark),
+    painted(box(headrest.x0, headrest.x1, headrest.y0, headrest.y1, headrest.w), PAINT.seat),   // #2594: the seat's own colour, not the glareshield black
     painted(box(floor.x0, floor.x1, floor.y0, floor.y1, floor.w), PAINT.dark),
     ...gauges.flatMap(gaugeFace),
     ...redline(airspeed, colours.red),
-    ...[bow, arch, ...posts, ...rails, ...sills].map(([a, b]) => painted(bar(a, b, barR), colours.body)),
+    ...[...posts, ...archBars].map(([a, b]) => painted(bar(a, b, barR), colours.body)),
   ]);
 }
-// every pane in one mesh: the raked flat windscreen, the two quarter lights beside the pilot in the canopy tint, and the
-// gunsight's reflector in its own green. They are what the horizon is seen through, so none of them writes depth.
+// all the glass in one mesh: the raked windscreen running on into the bubble in the canopy tint, and the gunsight's
+// reflector in its own green. They are what the horizon is seen through, so none of them writes depth.
 function panes(c) {
   return merged([
-    pane(c.screen, PAINT.glass),
-    ...c.quarters.map(q => pane(q, PAINT.glass)),
+    loft(glassRows(c), PAINT.glass),
     pane(reflector(c.sight.glass), PAINT.reflector),
   ]);
 }

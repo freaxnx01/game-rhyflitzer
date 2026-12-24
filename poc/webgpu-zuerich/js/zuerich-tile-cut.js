@@ -17,7 +17,7 @@ import { viewFromSlice } from './zuerich-worldview.js';
 import { parseParks, parksInBox } from './zuerich-parks.js';
 import { GREEN_TONES, greenAreas } from './zuerich-map-green.js';
 import { clipPolyline, clipRing, ringTouches } from './zuerich-slice.js';
-import { drawnHeight, isGableDrawn, ridgeRise, ringCentre } from './zuerich-building-facts.js';
+import { drawnHeight, drawnRise, ringCentre } from './zuerich-building-facts.js';
 import { underDeckAll } from './zuerich-under-deck.js';
 import { derivedSelection, streetPiecesOf } from './zuerich-building-plan.js';
 import { parseFacadeParams } from './zuerich-facade-params.js';
@@ -168,10 +168,9 @@ function homeRail(prepared, cut, grid, tiles) {
 // ---------------------------------------------------------------- far city
 
 /** [cx, cz, w, d, angle, y0, y1]: the building's OSM rect from the ground at its centre to its drawn top (ridge included). */
-function farBox(building, groundAt) {
+export function farBox(building, groundAt) {
   const ground = groundAt(...ringCentre(building.ring));
-  const rise = isGableDrawn(building) ? ridgeRise(building.rect[3]) : 0;
-  const top = ground + drawnHeight(building) + rise;
+  const top = ground + drawnHeight(building) + drawnRise(building);
   const [cx, cz, w, d, angle] = Array.isArray(building.rect) && building.rect.length >= 5 ? building.rect : boundsRect(building.ring);
   return [tenth(cx), tenth(cz), tenth(w), tenth(d), Math.round(angle * 1000) / 1000, tenth(ground - FAR_BELOW), tenth(top)];
 }

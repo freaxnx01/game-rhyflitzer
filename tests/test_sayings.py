@@ -64,3 +64,18 @@ def test_an_in_flight_saying_comes_once_per_flight_even_after_its_cooldown(serve
     assert first is True
     assert again is False, "the same flight must not say its take-off saying twice"
     assert next_flight is True
+
+
+@needs_world
+def test_r_back_to_the_stand_lets_the_flying_sayings_come_again_at_once(server):
+    with sync_playwright() as p:
+        b, page = open_page(p, server)
+        board(page)
+        first = page.evaluate("() => window.__mm.say('cubTakeoff')")
+        page.keyboard.press("KeyR")   # back to the stand: a new flight, and no 45 s wait for its sayings
+        again = page.evaluate("() => window.__mm.say('cubTakeoff')")
+        heli = [page.evaluate("() => window.__mm.say('heliTakeoff')"), page.evaluate("() => window.__mm.say('heliTakeoff')")]
+        b.close()
+    assert first is True
+    assert again is True, "R must reset the flying sayings' cooldown, not only the flight"
+    assert heli == [True, False], "the other occasions keep their cooldown"

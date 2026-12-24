@@ -216,7 +216,7 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
    scene shows through and the title still reads as sunset over whatever sky the current style renders. */
 /* #2071: the stops are lighter than the original mockup's, so the attract tour behind the menu stays visible; the
    buttons, the slot and the tags carry their own opaque backgrounds, so they read over any scene. */
-#overlay{position:fixed;inset:0;z-index:10;display:block;padding:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:radial-gradient(ellipse at center,transparent 60%,rgba(10,8,20,.4)),linear-gradient(180deg,rgba(26,18,54,.5),rgba(90,38,71,.38) 35%,rgba(200,83,47,.26) 62%,rgba(240,147,60,.2) 80%,rgba(247,198,94,.16))}
+#overlay{position:fixed;inset:0;z-index:10;display:block;padding:0;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;touch-action:manipulation;background:radial-gradient(ellipse at center,transparent 60%,rgba(10,8,20,.4)),linear-gradient(180deg,rgba(26,18,54,.5),rgba(90,38,71,.38) 35%,rgba(200,83,47,.26) 62%,rgba(240,147,60,.2) 80%,rgba(247,198,94,.16))}   /* #2499: touch-action:manipulation -- a double-tap on the Intro must not zoom the page (the pinch zoom stays) */
 #overlay[hidden]{display:none}
 .panel{max-width:640px;width:100%;background:linear-gradient(#3a404b,#23272f);border:5px solid;border-color:var(--steel-l) var(--ink) var(--ink) var(--steel-l);box-shadow:8px 8px 0 var(--ink);padding:26px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
 .panel h1{margin:0;font-family:Bungee,sans-serif;font-weight:400;font-size:clamp(40px,8vw,72px);line-height:.9;color:var(--sun);transform:skewX(-8deg);text-shadow:4px 4px 0 #c24a00,8px 8px 0 var(--ink);text-wrap:balance}
@@ -251,7 +251,12 @@ body.view #tr{display:none}   /* #824: the viewpoint score never uses time, so n
 .edition button:hover:not(:disabled){background:linear-gradient(#4a5060,#262b34)}
 .edition button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 .edition button:disabled{cursor:default;color:#2a2e38;background:#5f6673;border-color:#737b88 #3a404b #3a404b #737b88}
-.edition button b{font-size:15px;font-weight:400;font-style:normal}
+.edition button{min-height:50px}
+.edition button{transition:opacity .45s ease}.edition button:has(#edition:empty){opacity:0;pointer-events:none}   /* #2568: the plate stays invisible (its box keeps the room, no layout jump) until game.js fills #edition, then fades in */
+/* #2562: the chevron is a sun-yellow chip as tall as the plate, its glyph the size of the label's caps, so the plate reads as a dropdown */
+.edition button b{display:inline-flex;align-items:center;justify-content:center;min-width:44px;align-self:stretch;margin:-6px -20px -6px 4px;padding:0 10px;font-size:26px;line-height:1;font-weight:800;font-style:normal;color:var(--ink);background:var(--sun);border-left:3px solid var(--charcoal)}
+.edition button:hover:not(:disabled) b{background:#ffe27a}
+.edition button:disabled b{background:#737b88;color:#2a2e38}
 .mid{flex:1;position:relative;display:flex;align-items:flex-end;padding:24px 32px}
 .slot{max-width:560px;padding:12px 16px;background:rgba(20,23,29,.78);border:3px solid;border-color:#4a515e var(--ink) var(--ink) #4a515e}
 #ovtext:empty{display:none}   /* #2492: a slot with nothing to say takes no space */
@@ -476,11 +481,12 @@ body:has(#pedia:not([hidden])) :is(#tl,#tr,#bl,#speedplate,#br,#pausebtn,#touch,
 body:has(#overlay:not([hidden])) #tc>:not(#toast),body:has(#worlds:not([hidden])) #tc>:not(#toast),body:has(#about:not([hidden])) #tc>:not(#toast),body:has(#settings:not([hidden])) #tc>:not(#toast),body:has(#pedia:not([hidden])) #tc>:not(#toast){display:none}
 @media (max-width:600px){
   .logo{padding:14px 12px 0;gap:8px}.start h1{font-size:48px;letter-spacing:-1px;text-shadow:3px 3px 0 var(--signal),6px 6px 0 var(--burnt),9px 9px 0 var(--charcoal)}
-  .edition i{width:28px}.edition button{font-size:15px;padding:4px 10px;gap:6px}.edition button b{font-size:11px}
+  .edition i{width:28px}.edition button{font-size:15px;padding:4px 10px;gap:6px}.edition button b{font-size:22px;min-width:44px;margin:-4px -10px -4px 2px}
   .mid{padding:12px 12px 10px}.slot{padding:8px 10px}.slot p{font-size:15px}#sticker{display:none}
   .bar{position:sticky;bottom:0;padding:10px 12px 4px}
   .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}   /* #2492: the four tiles form a 2x2 grid, no horizontal scroll */
-  .tiles .btn{min-width:0;height:48px;padding:0 8px;font-size:20px}
+  .tiles .btn{min-width:0;box-sizing:border-box;height:auto;min-height:64px;padding:6px 8px;font-size:clamp(14px,4.4vw,20px);letter-spacing:1px;line-height:1.1;white-space:nowrap;text-align:center}
+  #challengesbtn{font-size:clamp(11px,3.8vw,17px);letter-spacing:0;padding:6px 6px}   /* #2562: the longest label stays on one line at the height of its neighbours: it just sets smaller */
   .subrow{margin:0 0 8px;gap:8px;padding:8px 10px}.subrow .btn{padding:0 12px}   /* the open sub-row wraps above the grid */
   .links{margin-top:8px;gap:2px 12px}.links .btn{min-height:44px;font-size:15px}
   .foot{padding:8px 12px calc(16px + env(safe-area-inset-bottom,0px))}
@@ -570,6 +576,12 @@ body.planeflight :is(#gearplate,#tripplate){display:none}   /* #2278: Gear and T
 #tMenuList button:active{background:rgba(125,133,147,.22);border-color:var(--steel-l)}
 #tMenuList .t-menu-icon{flex:0 0 28px;width:28px;text-align:center;font-size:18px;line-height:1.25;user-select:none}
 #tMenuList .t-menu-label{flex:1 1 auto;min-width:0}
+/* #2562: the rows never shrink below their text (in a height-limited column they did: the long Autopilot / Navi labels ran into the rows below),
+   the list is opaque, and while it is open the Navi panel and the toast, which sat behind its translucent rows, step aside */
+#tMenuList button{flex:none}
+#tMenuList{background:#14171d}
+body.tmenu-open #navi,body.tmenu-open #toast{visibility:hidden}
+#tMenuList .t-menu-state{flex:none;margin-left:8px;font-size:13px;font-weight:700;text-transform:uppercase;color:var(--steel-l)}#tMenuList button[aria-pressed=true]{border-color:var(--sun)}#tMenuList button[aria-pressed=true] .t-menu-state{color:var(--sun)}   /* #2562 */
 #touch:not([data-ctx=car]) #tH{display:none}   /* the handbrake is the car's (#1430 hides it in the plane too) */
 #touch:not(:is([data-ctx=car],[data-ctx=plane],[data-ctx=heli],[data-ctx=train])) #tB{display:none}   /* ▼: brake in the car, throttle in the plane (#1430), sink in the heli, brake/reverse in the loco (#1091); on foot Gas is the jump */
 #touch[data-ctx=train] #tStick{display:none}   /* #1091: the loco runs on rails -- the switches are Q / E in the ☰ menu */

@@ -166,6 +166,13 @@ def test_rebase_ignores_cells_without_data():
     assert not np.isnan(out).any() and out[0, 1] == 0.0                         # the hole sits at the valley floor
 
 
+def test_rebase_pinnedBase_keepsHeightsOfALowerFrame():
+    """#1775: a frame grown over lower ground keeps base 392; the low ground goes negative instead of moving everything."""
+    heights = np.array([[388.4, 395.0], [392.0, 420.0]], dtype=np.float32)
+    hdr, out = region.rebase({"base": 0.0}, heights, base=392.0)
+    assert hdr["base"] == 392.0 and hdr["min"] == pytest.approx(-3.6) and out[1, 0] == 0.0 and out[0, 0] == pytest.approx(-3.6)
+
+
 def test_rebase_refuses_a_grid_without_any_data():
     with pytest.raises(ValueError, match="no terrain"):
         region.rebase({"base": 0.0}, np.full((2, 2), np.nan, dtype=np.float32))
@@ -282,6 +289,23 @@ def test_osm_world_cli_keeps_every_building(monkeypatch, flag):
     assert captured["house_dist"] is None
 
 
-def test_pipeline_version_is_2():
-    """#1620: the 30 m rule was dropped, so every frame gets a new world id."""
-    assert region.PIPELINE_VERSION == "2"
+def test_build_world_passes_the_flat_tagged_roofs(tmp_path, monkeypatch):
+    """#2563: the ids tagged exactly roof:shape=flat reach the height measurement. The synthetic extract has no buildings."""
+    seen, read = {}, region.osm_read.read
+    def with_blocks(*a):
+        data = read(*a)
+        data.areas += [region.osm_read.Area(900, True, {"building": "apartments", "roof:shape": "flat"}, shapely.box(0, 0, 20, 15)),
+                       region.osm_read.Area(901, True, {"building": "apartments", "roof:shape": "skillion"}, shapely.box(60, 0, 80, 15))]
+        return data
+    monkeypatch.setattr(region.osm_read, "read", with_blocks)
+    monkeypatch.setattr(region.terrain, "sample", lambda b, o, s, c, d: flat_terrain(b, o, s, 0.0, c, d))
+    monkeypatch.setattr(region.terrain, "swiss_tiles", lambda *a, **k: [])
+    no_race(monkeypatch)
+    monkeypatch.setattr(region.osm.building_heights, "apply", lambda buildings, *a, **k: seen.update(k, ids={b["id"] for b in buildings}) or {})
+    region.build_world(synth_osm.RECT, tmp_path / "out", pbf=synth_osm.write(tmp_path / "s.osm"), cache=tmp_path / "c", dsm=True)
+    assert seen["ids"] == {900, 901} and seen["flat_ids"] == {900}
+
+
+def test_pipeline_version_is_3():
+    """#2563: flat-tagged roofs and the gy/flats/farm keys change every world, so every frame gets a new id."""
+    assert region.PIPELINE_VERSION == "3"

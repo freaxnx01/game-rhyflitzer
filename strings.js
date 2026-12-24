@@ -429,6 +429,19 @@ const en = {
   hudOn: 'HUD shown',
   monoOn: 'Black and white · Ctrl+B for colour',   // #530
   monoOff: 'Colour',   // #530
+  menuMono: 'Black and white',   // #2562
+  tmAuto: 'Autopilot',   // #2562: short phone-menu labels, the desktop texts (key hints included) stay in keyAuto ...
+  tmNavi: 'Navigation',
+  tmHeli: 'Helicopter: take off · land',
+  tmPontoon: 'Pontoon bridge',
+  tmBounds: 'Municipal borders on · off',
+  tmBorders: 'National borders on · off',
+  tmPhoto: 'Save photo',
+  tmMute: 'Sound off · on',
+  tmWireframe: 'Wireframe',
+  tmRecord: 'Record: start · stop',
+  menuStateOn: 'on',
+  menuStateOff: 'off',
   keyMono: 'black and white like an old photo, and back',   // #530
   wireOn: 'Wireframe: everything is triangles · Ctrl+G for the normal view',   // #2438
   wireOff: 'Normal view',
@@ -856,7 +869,8 @@ const en = {
   pediaStuntsTitle: 'Loops and rolls',
   pediaStunts1: (hold, cub, jet) => `Loop: get fast, at least ${cub} km/h in the Super Cub or ${jet} km/h in the Venom, then pull with ↓ and keep pulling. After ${hold} seconds at full climb she goes over the top. Let go and the loop ends.`,
   pediaStunts2: (cub, jet) => `Roll: from ${cub} km/h in the Super Cub or ${jet} km/h in the Venom, hold A or D. She banks, waits a moment and rolls right through for as long as you hold the key.`,
-  pediaStunts3: 'Let go of the key and the wings level out of a roll by themselves. Leave plenty of height for both.',
+  pediaStunts3: 'Let go of the key on the way round and the wings level by themselves. Leave plenty of height for both.',
+  pediaStunts4: 'Inverted flight: let go of the key while she is upside down, and she stays on her back. There ↓ points the nose at the ground and ↑ at the sky. Hold A or D to roll upright again.',
   pediaStallTitle: 'Stall',
   pediaStall1: (cub, jet) => `A wing needs speed to carry the plane. Below about ${cub} km/h in the Super Cub or ${jet} km/h in the Venom the air no longer holds her: the nose drops and she sinks.`,
   pediaStall2: 'The way out: nose down, full throttle, wait for the speed, then pull up gently. It often happens in a long steep climb.',
@@ -1117,7 +1131,7 @@ const en = {
   modeDelivery: (r) => `Delivery · ${r}`,
   deliveryIntro: 'Five orders from the pizzeria. The Navi leads to the address, the clock runs, and every crash squashes the pizza.',
   delivOrder: (n, total, address) => `Order ${n}/${total} · ${address}`,
-  delivKind: (kind) => ({ school: 'School', kindergarten: 'Kindergarten', station: 'Station', gym: 'Gym', pool: 'Indoor pool', werkhof: 'Council depot' })[kind] ?? '',
+  delivKind: (kind) => ({ school: 'School', kindergarten: 'Kindergarten', station: 'Station', gym: 'Gym', pool: 'Indoor pool', werkhof: 'Council depot', church: 'Church', chapel: 'Chapel' })[kind] ?? '',
   delivCargo: (percent) => `Cargo ${percent} %`,
   delivScore: (points) => `Score ${points}`,
   delivBest: (points) => `Best shift ${points ?? '—'}`,
@@ -1667,6 +1681,19 @@ const de = {
   hudOn: 'HUD eingeblendet',
   monoOn: 'Schwarzweiss · Ctrl+B für Farbe',   // #530
   monoOff: 'Farbe',   // #530
+  menuMono: 'Schwarzweiss',   // #2562
+  tmAuto: 'Autopilot',   // #2562
+  tmNavi: 'Navi',
+  tmHeli: 'Helikopter: abheben · landen',
+  tmPontoon: 'Pontonbrücke',
+  tmBounds: 'Gemeindegrenzen ein · aus',
+  tmBorders: 'Landesgrenzen ein · aus',
+  tmPhoto: 'Foto speichern',
+  tmMute: 'Ton aus · an',
+  tmWireframe: 'Drahtgitter',
+  tmRecord: 'Aufnahme: starten · stoppen',
+  menuStateOn: 'an',
+  menuStateOff: 'aus',
   keyMono: 'Schwarzweiss wie ein altes Foto, und zurück',   // #530
   wireOn: 'Drahtgitter: alles besteht aus Dreiecken · Ctrl+G für die normale Ansicht',   // #2438
   wireOff: 'Normale Ansicht',
@@ -2092,7 +2119,8 @@ const de = {
   pediaStuntsTitle: 'Looping und Rolle',
   pediaStunts1: (hold, cub, jet) => `Looping: Hol Tempo, mindestens ${cub} km/h in der Super Cub oder ${jet} km/h in der Venom, zieh mit ↓ und bleib dran. Nach ${hold} Sekunden im vollen Steigflug geht sie über den Rücken. Lässt Du los, endet der Looping.`,
   pediaStunts2: (cub, jet) => `Rolle: Halte ab ${cub} km/h in der Super Cub oder ab ${jet} km/h in der Venom A oder D. Sie legt sich schräg, wartet kurz und rollt dann durch, solange Du die Taste hältst.`,
-  pediaStunts3: 'Lässt Du die Taste los, richten sich die Flügel aus der Rolle von selbst auf. Nimm für beides genug Höhe mit.',
+  pediaStunts3: 'Lässt Du die Taste unterwegs los, richten sich die Flügel von selbst auf. Nimm für beides genug Höhe mit.',
+  pediaStunts4: 'Rückenflug: Lass die Taste los, wenn sie kopfüber liegt, dann bleibt sie auf dem Rücken. Dort zeigt die Nase mit ↓ zum Boden und mit ↑ zum Himmel. Halte A oder D, um sie wieder aufzurichten.',
   pediaStallTitle: 'Strömungsabriss',
   pediaStall1: (cub, jet) => `Ein Flügel braucht Tempo, um zu tragen. Unter etwa ${cub} km/h in der Super Cub oder ${jet} km/h in der Venom hält die Luft sie nicht mehr: Die Nase fällt und sie sinkt.`,
   pediaStall2: 'So kommst Du raus: Nase runter, voller Schub, Tempo abwarten, dann sanft hochziehen. Es passiert oft in einem langen, steilen Steigflug.',
@@ -2350,7 +2378,7 @@ const de = {
   modeDelivery: (r) => `Ausliefern · ${r}`,
   deliveryIntro: 'Fünf Bestellungen ab der Pizzeria. Das Navi führt zur Adresse, die Zeit läuft, und jeder Crash drückt die Pizza platt.',
   delivOrder: (n, total, address) => `Bestellung ${n}/${total} · ${address}`,
-  delivKind: (kind) => ({ school: 'Schule', kindergarten: 'Kindergarten', station: 'Bahnhof', gym: 'Turnhalle', pool: 'Hallenbad', werkhof: 'Werkhof' })[kind] ?? '',
+  delivKind: (kind) => ({ school: 'Schule', kindergarten: 'Kindergarten', station: 'Bahnhof', gym: 'Turnhalle', pool: 'Hallenbad', werkhof: 'Werkhof', church: 'Kirche', chapel: 'Kapelle' })[kind] ?? '',
   delivCargo: (percent) => `Ladung ${percent} %`,
   delivScore: (points) => `Punkte ${points}`,
   delivBest: (points) => `Beste Schicht ${points ?? '—'}`,

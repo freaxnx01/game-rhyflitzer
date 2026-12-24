@@ -191,6 +191,25 @@ test('buildPortals_openPortal_bakesABatterAroundItsMouth', () => {
   assert.ok(beside.batter.length > 0, 'the batter around the open mouth is empty');
 });
 
+// #2502: but a rail mouth's batter never reaches the corridor in front of it. Every batter point lies behind the mouth line, yet
+// gradedHeightAt interpolates the 4 m cells that straddle it, so the points within a step of the line lift the ground the tracks
+// run on (portal 23's track ended about 5 m early on the real frame). Those points are dropped; the road mouth above keeps them.
+test('buildPortals_openRailMouth_dropsTheBatterThatStraddlesTheMouthLine', () => {
+  const lattice = { x0: 0, z0: 0, step: 4 };
+  const rise = (x, z) => 10 + Math.max(0, (z - 6) * 1.5);   // a steep rise beside the mouth line (z = 6)
+  const rail = tube(1, 0, { kind: 'rail', name: 'R', cls: 'Normalspur', w: 5 });
+  const [portal] = buildPortals([rail], rise, lattice);
+  assert.equal(portal.cls, 'open');
+  assert.ok(portal.batter.length > 0, 'the batter around the open rail mouth is empty');
+  const from = portal.openings[0][0] - 1 - lattice.step;
+  const to = portal.openings[portal.openings.length - 1][1] + 1 + lattice.step;
+  const straddling = portal.batter.filter(([x, z]) => {
+    const { d, lat } = toLocal(portal, x, z);
+    return d < lattice.step && lat >= from && lat <= to;
+  });
+  assert.deepEqual(straddling, [], 'batter points that straddle the mouth line of a rail corridor');
+});
+
 // #2123: the batter holds in front of a hill portal's front edge too (BATTER.apron), over the wings' width, so the crest a
 // cutting leaves where the ground falls towards the street grades to a slope instead of a cliff of shards.
 test('batterOf_frontApron_gradesTheFallInFrontOfTheFrontEdge', () => {

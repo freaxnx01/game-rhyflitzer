@@ -49,11 +49,12 @@ test('cuttingsJson_isTheRebuildFromTheCommittedTiles', () => {
 // rule the spec prescribes carries a started run on down to `keep` (1.5 m) and adds a sample at either end, which is half as much
 // wall again. With `keep` set to `rise` the bake gives 313 cuttings and 10.2 km, inside the estimate -- so the band here is the
 // same rule measured, not a different one.
-test('cuttingsJson_holdsFourHundredToFiveHundredFiftyCuttingsAndFifteenToTwentyTwoKilometresOfWall', () => {
+// #1775: the frame grew by 56 %: the same rule measures 688 cuttings and 28.6 km of wall over it (470 and 18.7 km before)
+test('cuttingsJson_holdsSixHundredToEightHundredCuttingsAndTwentyFiveToThirtyThreeKilometresOfWall', () => {
   const count = committed.cuttings.length;
   const metres = committed.cuttings.reduce((sum, cutting) => sum + lengthOf(cutting), 0);
-  assert.ok(count >= 400 && count <= 550, `${count} cuttings`);
-  assert.ok(metres >= 15000 && metres <= 22000, `${Math.round(metres)} m of wall`);
+  assert.ok(count >= 600 && count <= 800, `${count} cuttings`);
+  assert.ok(metres >= 25000 && metres <= 33000, `${Math.round(metres)} m of wall`);
 });
 
 test('cuttingsJson_tunnelstrasse_runsBetweenWallsOverEightyMetres', () => {
@@ -68,15 +69,15 @@ test('cuttingsJson_tunnelstrasse_runsBetweenWallsOverEightyMetres', () => {
 });
 
 // #1989: the way the issue's screenshots were taken on gets no cutting of its own -- every one of its samples lies inside the
-// cutting ring of hill portal 33 (the footpath tube beside the Ulmberg portal, whose ring #2043's faceReach 45 made 1691 m2
+// cutting ring of hill portal 36 (the footpath tube beside the Ulmberg portal, whose ring #2043's faceReach 45 made 1691 m2
 // wide), where #1940 already cuts the terrain away, grades the batter into the tile heights and lays its apron at the lane
 // floor. Without that rule the way would carry a 40 m cutting with a 7.3 m wall. Should the portal's ring ever be cut back to
 // the tube it belongs to, this test turns red: re-bake, and the cutting appears.
 test('cuttingsJson_theWayInsideTheUlmbergFootpathPortalRing_isLeftToThePortal', () => {
   assert.deepEqual(committed.cuttings.filter((cutting) => cutting.road === AT_THE_PORTAL), []);
   const portals = readJson('portals.json').portals.filter((portal) => portal.cls === 'hill');
-  const ring = portals.find((portal) => portal.id === 33)?.ring;
-  assert.ok(ring, 'hill portal 33 is gone from portals.json');
+  const ring = portals.find((portal) => portal.id === 36)?.ring;
+  assert.ok(ring, 'hill portal 36 is gone from portals.json');
   assert.equal(pointInRing(-795.8, 613.79, ring), true, 'the middle of the way no longer lies in the portal ring');
 });
 
@@ -116,12 +117,12 @@ test('cuttingsJson_noWallPointComesWithinHalfAMetreOfABuildingFootprint', () => 
 });
 
 // #1989: the cuttings are global data, so two tiles lift the grid points on their shared edge to the same height -- the seam
-// between them would otherwise show a step. Tile 7_6 holds the Tunnelstrasse cutting, 8_6 is its eastern neighbour.
+// between them would otherwise show a step. Tile 13_8 holds the Tunnelstrasse cutting, 14_8 is its eastern neighbour.
 test('cuttingsJson_neighbourTiles_liftTheSharedEdgeAlike', () => {
   const index = createCuttingIndex(committed.cuttings);
-  const west = parseZth(readFileSync(new URL('tiles/7_6.zth', DATA)));
-  const east = parseZth(readFileSync(new URL('tiles/8_6.zth', DATA)));
-  const box = tileBox(7, 6, frame.tile);
+  const west = parseZth(readFileSync(new URL('tiles/13_8.zth', DATA)));
+  const east = parseZth(readFileSync(new URL('tiles/14_8.zth', DATA)));
+  const box = tileBox(13, 8, frame.tile);
   for (let k = 0; k < 20; k++) {
     const z = box.z0 + ((box.z1 - box.z0) * k) / 19;
     const lifted = (terrain) => index.liftAt(box.x1, z, heightAt(terrain, box.x1, z));
@@ -174,12 +175,13 @@ test('cuttingsData_everyCuttingEnd_givesNoFinding', () => {
   assert.deepEqual(findings, []);
 });
 
+// (#1775: re-recorded over the re-cut frame: the terrain under it moved by up to 5 cm; the fade is the same formula.)
 // The listed Wasserwerkstrasse cutting's ends, as PR#2387 baked them (before #2404 widened the run-in): its both ends
 // are dead, the fade is the same formula with D = 12, so the widening must not move a byte of it.
 const WASSERWERKSTRASSE_ENDS = [
-  [-451.99, -1464.47, 33.19, 35.24], [-450.31, -1463.38, 34.04, 36.59], [-448.64, -1462.29, 34.75, 37.75],
-  [-446.96, -1461.2, 35.21, 38.62], [-445.28, -1460.11, 35.43, 38.71], [-443.61, -1459.02, 35.46, 38.6],
-  [-441.93, -1457.93, 35.34, 38.66], [-333.16, -1373.42, 28.86, 33.56], [-331.7, -1372.05, 28.57, 33.39],
+  [-451.99, -1464.47, 33.23, 35.27], [-450.31, -1463.38, 34.08, 36.59], [-448.64, -1462.29, 34.76, 37.76],
+  [-446.96, -1461.2, 35.21, 38.62], [-445.28, -1460.11, 35.41, 38.71], [-443.61, -1459.02, 35.44, 38.6],
+  [-441.93, -1457.93, 35.33, 38.66], [-333.16, -1373.42, 28.86, 33.56], [-331.7, -1372.05, 28.57, 33.39],
   [-330.24, -1370.69, 28.22, 33.13], [-328.77, -1369.33, 28, 32.98], [-327.31, -1367.96, 27.83, 33.04],
   [-325.85, -1366.6, 27.71, 32.36], [-324.39, -1365.23, 27.77, 32.56]
 ];
@@ -191,13 +193,13 @@ test('cuttingsData_wasserwerkstrasseCutting_keepsItsPR2387Bake', () => {
 });
 
 // #2404: a cutting whose both ends are dead stays as on main: byte-equal to a plain build, except the listed ones (the
-// frame holds 42 dead-ended cuttings, one of them the Wasserwerkstrasse cutting on CUTTING.runInCuttings, whose fade
+// frame holds 75 dead-ended cuttings (42 before #1775), one of them the Wasserwerkstrasse cutting on CUTTING.runInCuttings, whose fade
 // PR#2387 owns and the test above pins).
 test('cuttingsData_twoDeadEndedCuttings_stayPlain', () => {
   const plain = rebuildCuttings(undefined, { runInCuttings: [], runInSkip: [] }).cuttings;
   const listed = new Set(CUTTING.runInCuttings);
   const dead = committed.cuttings.filter((c) => !c.free[0] && !c.free[1] && !listed.has(c.id));
-  assert.equal(dead.length, 41, 'the frame holds 41 unlisted cuttings without a free end');
+  assert.equal(dead.length, 74, 'the frame holds 74 unlisted cuttings without a free end');   // 41 over the first frame (#1775)
   for (const cutting of dead) {
     assert.deepEqual(cutting.pts, plain.find((p) => p.id === cutting.id).pts, cutting.id);
   }

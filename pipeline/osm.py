@@ -140,10 +140,11 @@ def build_world(pbf, mmh_path, bbox, origin, house_dist, big_area, anchors_path,
     forests, forest_stats = world_forests.build(data.areas, osm_roads + game_roads, clip)
     if dsm_cache:
         tall = {a.id for a in data.areas if building_heights.tall_ok(a.tags)}
+        flat = {a.id for a in data.areas if building_heights.tagged_flat(a.tags)}   # #2563: roof:shape=flat stays flat
         hstats = building_heights.apply(buildings, frame,
                                         terrain.swiss_tiles(bbox, Path(dsm_cache) / "swisssurface3d", 0.5, "ch.swisstopo.swisssurface3d-raster"),
                                         terrain.swiss_tiles(bbox, Path(dsm_cache) / "swissalti3d", 2.0),
-                                        tall_ok_ids=tall)
+                                        tall_ok_ids=tall, flat_ids=flat)
         log(f"building heights from swissSURFACE3D: {dict(hstats)}")
     rail, rail_bridges = world_rail.build(data.ways, clip)
     # #506: the cantonal parcels first (crop per parcel), OSM landuse where they leave room; the cut runs on the
@@ -222,7 +223,7 @@ def cmd_world(a) -> int:
     try:
         files = region.build_world(rect, a.out, extract=a.extract, pbf=a.pbf, cache=Path(a.cache), dsm=not a.no_dsm,
                                    progress=lambda s: log(f"step: {s}"), house_dist=None,
-                                   origin=tuple(a.origin) if a.origin else None, max_side=a.max_side)
+                                   origin=tuple(a.origin) if a.origin else None, max_side=a.max_side, base=a.base)
     except frame_mod.FrameError as e:
         log(f"frame refused ({e.code}): {e}")
         return 2
@@ -271,6 +272,8 @@ def main(argv=None) -> int:
     w.add_argument("--origin", nargs=2, type=float, metavar=("LAT", "LON"),
                    help="#1551: game origin instead of the frame centre (tiles of one world share it)")
     w.add_argument("--max-side", type=float, default=4000.0, help="#1551: longest frame side in metres (default 4000)")
+    w.add_argument("--base", type=float, default=None,
+                   help="#1775: height a.s.l. that becomes 0 (default: the frame's lowest whole metre); a frame grown over lower ground keeps the old base")
     a = ap.parse_args(argv)
     if a.cmd == "cut":
         return cmd_cut(a)

@@ -12,17 +12,53 @@ const okFetch = (url) => Promise.resolve({
   ok: true, status: 200, json: async () => ({ url }), arrayBuffer: async () => new ArrayBuffer(4)
 });
 
+const docFetch = (doc) => Promise.resolve({
+  ok: true, status: 200, json: async () => doc, arrayBuffer: async () => new ArrayBuffer(4)
+});
+
 test('fetchTile_hangingRequest_rejectsAfterTheTimeout', async () => {
   await assert.rejects(fetchTile('./data/', '1_2', { fetchImpl: hangingFetch, timeoutMs: 20 }), { name: 'TimeoutError' });
 });
 
-test('fetchTile_passesASignalToBothRequests', async () => {
+test('fetchTile_passesASignalToEveryRequest', async () => {
   const signals = [];
   const files = await fetchTile('./data/', '1_2', { fetchImpl: (url, init) => { signals.push(init?.signal); return okFetch(url); } });
-  assert.equal(signals.length, 2);
+  assert.equal(signals.length, 3);
   assert.ok(signals.every((signal) => signal instanceof AbortSignal));
   assert.deepEqual(files.json, { url: './data/tiles/1_2.json' });
   assert.equal(files.zth.byteLength, 4);
+});
+
+// #1900: the tile's street-tree sidecar (data/trees/<id>.json, TRE1) loads with the tile; a missing
+// file means the tile has no register trees, any other failure fails the tile like the other files.
+test('fetchTile_treeSidecar_loadsItsRowsWithTheTile', async () => {
+  const rows = [[1.5, -2.5, 12.3, 7.1, 0], [2.5, -3.5, 9.1, 5.0, 1]];
+  const files = await fetchTile('./data/', '1_2', {
+    fetchImpl: (url) => (url.endsWith('trees/1_2.json') ? docFetch({ format: 'TRE1', trees: rows }) : okFetch(url))
+  });
+  assert.deepEqual(files.trees, rows);
+});
+
+test('fetchTile_noTreeSidecar_treesAreEmptyAndTheTileStillLoads', async () => {
+  const files = await fetchTile('./data/', '1_2', {
+    fetchImpl: (url) => (url.endsWith('trees/1_2.json') ? Promise.resolve({ ok: false, status: 404 }) : okFetch(url))
+  });
+  assert.deepEqual(files.trees, []);
+  assert.deepEqual(files.json, { url: './data/tiles/1_2.json' });
+  assert.equal(files.zth.byteLength, 4);
+});
+
+test('fetchTile_treeSidecarFails_theTileFails', async () => {
+  await assert.rejects(fetchTile('./data/', '1_2', {
+    fetchImpl: (url) => (url.endsWith('trees/1_2.json') ? Promise.resolve({ ok: false, status: 500 }) : okFetch(url))
+  }), /trees\/1_2\.json: 500/);
+});
+
+test('fetchTile_treeSidecarHangs_rejectsAfterTheTimeout', async () => {
+  await assert.rejects(fetchTile('./data/', '1_2', {
+    fetchImpl: (url, init) => (url.endsWith('trees/1_2.json') ? hangingFetch(url, init) : okFetch(url)),
+    timeoutMs: 20
+  }), { name: 'TimeoutError' });
 });
 
 test('fetchOk_nonOkStatus_throws', async () => {

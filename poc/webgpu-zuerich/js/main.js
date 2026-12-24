@@ -30,6 +30,7 @@ import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
 import { isGridKey, gridStrings } from './zuerich-metre-grid.js';
+import { loadGrid, saveGrid, createRoadGapPosts } from './zuerich-road-gap.js';
 import { streetViewTarget, isStreetViewKey, streetViewStrings, currentLang } from './zuerich-streetview.js';
 import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
@@ -37,6 +38,8 @@ import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
 import { createPath, createAutopilot, streetPath } from './zuerich-autopilot.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
+import { poseFromSearch, reportStem, buildReport, serviceUrl } from './zuerich-anomaly.js';
+import { sendAnomaly } from './zuerich-anomaly-save.js';
 import { createFlight } from './zuerich-flight.js';
 import { createFullscreenButton } from './zuerich-fullscreen.js';
 import { createPhotoMaterial } from './zuerich-facades.js';
@@ -340,6 +343,16 @@ async function initApp() {
   const startCameraLabel = car.cameraLabel;
   if (elCamera) elCamera.textContent = startCameraLabel;
 
+  // #2419: ?at=<x>,<z>,<th>&time=<id>&wet=1 -- the repro link every anomaly report carries -- puts the car at that pose with
+  // that look; poseFromSearch hands back null for broken values, so the page then starts as usual
+  const linked = poseFromSearch(location.search);
+  if (linked) {
+    car.setPose(linked);
+    if (linked.time) look.time = linked.time;
+    look.wet = linked.wet;
+    applyLook();
+  }
+
   // PoC Zürich: Shift+F cycles the facades Foto, Abgeleitet (#1504), Prozedural over every loaded buildings layer; a mode without
   // houses among them is skipped
   const facadeCounts = () => {
@@ -461,7 +474,7 @@ async function initApp() {
   function loadJumpIndex() {
     jumpLoading ??= fetchOk(`${DATA_URL}jump.json`).then((response) => response.json()).then((data) => {
       jumpIndex = indexFromJumpData({ entries: [], numbers: {}, ...data });
-      jumpIndex.entries.push(...tunnelEntries(tunnels, jumpIndex.districts));
+      jumpIndex.entries.push(...tunnelEntries(tunnels, jumpIndex.districts, index.frame));
       return jumpIndex;
     }).catch((error) => {
       jumpLoading = null;
@@ -539,18 +552,28 @@ async function initApp() {
     // #1783: the Kreise and Quartiere come with jump.json (fetched on the first J, or here on the first open of the window)
     districts: () => jumpIndex?.districts ?? null, loadDistricts: () => { loadJumpIndex().catch(() => {}); },
     landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base),
-    onGrid: setMetreGrid
+    onGrid: setMetreGrid,
+    // #2472: the road-edge line's numbers -- null with the grid off, so the window shows no line
+    roadGap: () => (gridOn ? posts.stats() : null)
   });
   // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
   // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
-  // switch and the note follow. Default off at every load; resetCar and __poc.reset leave it alone.
+  // switch and the note follow. #2472: the state is remembered (localStorage zh-grid) and the road-edge posts follow it.
+  // resetCar and __poc.reset leave the drawn state alone; the reset's zh- key wipe means a fresh load starts off.
   let gridOn = false;
-  function setMetreGrid(on) {
+  function setMetreGrid(on, { silent = false } = {}) {
     gridOn = Boolean(on);
     cityUniforms.uMetreGrid.value = gridOn ? 1 : 0;
     debug.setGrid(gridOn);
-    showSpotLabel(gridStrings(currentLang())[gridOn ? 'on' : 'off']);
+    // the remembered state is written only on a real toggle: the silent startup application must not create the key,
+    // or the shared page's reset (which wipes the zh- keys and holds a reset page to the fresh load's fingerprint)
+    // would flag every reset as a leak and reload (tests/poc_shared_page.py, storageKeys)
+    if (!silent) saveGrid(window.localStorage, gridOn);
+    if (!silent) showSpotLabel(gridStrings(currentLang())[gridOn ? 'on' : 'off']);
   }
+  setMetreGrid(loadGrid(window.localStorage), { silent: true });   // remembered from the last visit, no label at load
+  // #2472: the posts on the road edges -- one instanced mesh, rebuilt as the car moves, hidden while the grid is off
+  const posts = createRoadGapPosts({ scene });
   const gridHint = document.getElementById('hint-grid');
   const gridLabel = document.getElementById('debug-grid-label');
   function applyGridStrings() {
@@ -592,6 +615,63 @@ async function initApp() {
   }
   // #1537: § (the key left of 1) records the canvas as the game does (record.js); REC and the time show top left of the state panel
   const recorder = createRecorder({ canvas: renderer.domElement, indicator: document.getElementById('rec'), say: showSpotLabel });
+
+  // #2419: key X reports an anomaly (a canvas snapshot and the fact sheet of zuerich-anomaly.js) to the receiver in the
+  // homelab -- or, when it cannot be reached, as the two downloads the report set is made of. The service URL and the token
+  // live in localStorage; a `?reportservice=` query is remembered once accepted. The token is asked for once on a 401 and
+  // never written to the repo, the URL or the page source.
+  const SERVICE_STORAGE_KEY = 'zuerich-report-service';
+  const TOKEN_STORAGE_KEY = 'zuerich-report-token';
+  const storedValue = (key) => {
+    try { return window.localStorage.getItem(key); } catch { return null; }
+  };
+  let anomalyPending = false;
+  function reportService() {
+    const queried = new URLSearchParams(location.search).get('reportservice');
+    const url = serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY));
+    if (queried && url === queried) {
+      try { window.localStorage.setItem(SERVICE_STORAGE_KEY, queried); } catch { /* private mode: not remembered */ }
+    }
+    return url;
+  }
+  function fileAnomaly() {
+    const date = new Date();
+    const stem = reportStem(date);
+    const report = buildReport({
+      date,
+      origin: meta.origin ?? index.origin,
+      pose: { x: car.root.position.x, z: car.root.position.z, y: car.root.position.y, th: car.heading },
+      camera: {
+        label: car.cameraLabel,
+        position: camera.position.toArray(),
+        direction: camera.getWorldDirection(new THREE.Vector3()).toArray()
+      },
+      look: { time: look.time, wet: look.wet, facade: look.facade },
+      tile: { id: meta.id, pipelineVersion: meta.pipelineVersion, built: meta.built },
+      build: {
+        gameVersion: window.GAME_VERSION ?? null,
+        poc: 'webgpu-zuerich',
+        backend: renderer.backend?.isWebGPUBackend ? 'webgpu' : 'webgl2',
+        userAgent: navigator.userAgent
+      },
+      base: location.origin + location.pathname
+    });
+    sendAnomaly(renderer.domElement, stem, report, {
+      url: reportService(),
+      token: storedValue(TOKEN_STORAGE_KEY),
+      ask: () => {
+        const entered = window.prompt('Token für den Meldedienst:');
+        if (entered) {
+          try { window.localStorage.setItem(TOKEN_STORAGE_KEY, entered); } catch { /* private mode: not kept */ }
+        }
+        return entered;
+      }
+    }).then((how) => showSpotLabel(
+      how === 'sent'
+        ? `Anomalie gemeldet: ${stem}`
+        : `Meldedienst nicht erreichbar, als Download gespeichert: ${stem}`
+    ));
+  }
   // #1535: the patrol (P or ?patrol=1&cx=..&cz=..&r=..): the car drives loops around a centre and the checks list what is off.
   // #1551: its beams (start, Hin) go through teleport
   const patrolOptions = patrolParams(location.search, distances.load);
@@ -674,6 +754,10 @@ async function initApp() {
     else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
+    else if (event.code === 'KeyX') {   // #2419: the snapshot needs the canvas of this frame's render, taken in the loop
+      anomalyPending = true;
+      return;
+    }
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
       return;
@@ -985,9 +1069,18 @@ async function initApp() {
     },
     /** #1537: the recording -- start or stop it like the § key; `state().recording` says whether it runs. */
     record: (on) => (on ? recorder.start() : recorder.stop()),
-    /** #2418: the debug metre grid -- K or the debug window's switch; starts off at every load. */
+    /** #2418: the debug metre grid -- K or the debug window's switch; remembered across a reload, off at a fresh visit. */
     get grid() { return gridOn; },
     set grid(on) { setMetreGrid(on); },
+    /** #2472: the grid's road-edge posts -- shown, how many are drawn, their stats and the distinct colours they wear.
+     * Named roadEdgeGap: `roadGap()` (above) is how far the car is from the nearest drivable road, R's target. */
+    roadEdgeGap: {
+      get shown() { return posts.shown; },
+      get count() { return posts.count; },
+      stats: () => posts.stats(),
+      samples: () => posts.samples(),
+      colours: () => posts.colours()
+    },
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
@@ -1016,6 +1109,8 @@ async function initApp() {
         derivedCount: built.derivedCount,
         gwrMatchRate: matchRate(),
         roofKinds: roofKinds(),
+        roofShapes: roofShapes(),
+        roofMeshGap: roofMeshGap(),
         roofMeshes: [...new Set([...buildingGroups()].flatMap((group) => group.children.filter((mesh) => /Roof$/.test(mesh.name)).map((mesh) => mesh.name)))],
         time: look.time,
         wet: look.wet,
@@ -1081,6 +1176,19 @@ async function initApp() {
     }
     return kinds;
   }
+  // #1661: how many baked roof meshes (rm) each roof name drew over the loaded tiles, and the largest |roofBase - wallTop| among them
+  function roofShapes() {
+    const shapes = {};
+    for (const group of buildingGroups()) {
+      for (const [shape, n] of Object.entries(group.userData.roofShapes)) shapes[shape] = (shapes[shape] ?? 0) + n;
+    }
+    return shapes;
+  }
+  function roofMeshGap() {
+    let gap = 0;
+    for (const group of buildingGroups()) gap = Math.max(gap, group.userData.roofMeshGap ?? 0);
+    return gap;
+  }
 
   setStatus('Erstes Bild …');
   await renderer.compileAsync(scene, camera);
@@ -1126,6 +1234,8 @@ async function initApp() {
     streamer.update(focusAhead(flight.on ? flight.eye : car.root.position, focusVelocity(dt)));
     streamer.tick(buildBudget.budgetMs());
     debug.tick(now);
+    if (gridOn) posts.update(car.root.position.x, car.root.position.z, view);
+    else posts.hide();
     sound.update(dt);
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     lampLights.update(elapsed, car.root.position, lampSpots);
@@ -1133,6 +1243,10 @@ async function initApp() {
     for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
     renderPipeline.render();
     renderedFrames++;
+    if (anomalyPending) {   // #2419: X was pressed -- the canvas of this very render is the report's snapshot
+      anomalyPending = false;
+      fileAnomaly();
+    }
 
     if (!warmedUp) {
       warmedUp = true;

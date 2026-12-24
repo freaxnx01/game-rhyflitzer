@@ -25,7 +25,7 @@ import world_boundaries
 import world_buildings
 import world_stations
 
-PIPELINE_VERSION = "2"
+PIPELINE_VERSION = "3"
 PAD = 1000.0                       # m of OSM around the frame (roads and woods at the edge, Gemeinde lines)
 STEP = 4.0                         # m terrain grid
 TILE_CACHE_BYTES = 2_000_000_000   # per tile cache (TILE_CACHES), kept after a build, oldest deleted first
@@ -45,13 +45,15 @@ def game_box(rect, fr: geo.Frame) -> tuple[float, float, float, float]:
     return round(float(x0), 1), round(float(z0), 1), round(float(x1), 1), round(float(z1), 1)
 
 
-def rebase(header: dict, heights: np.ndarray):
+def rebase(header: dict, heights: np.ndarray, base: float | None = None):
     """Heights relative to the frame's lowest point (whole metres), so the valley floor sits near 0. Cells without
-    data (NaN: the grid edge reaching past the Swiss border) are left out of the lowest point and set to 0."""
+    data (NaN: the grid edge reaching past the Swiss border) are left out of the lowest point and set to 0.
+    `base` (#1775) pins that zero to a given height a.s.l. instead: a frame that grows over lower ground keeps the
+    heights of everything built for the smaller one (the landmark models stand on them); the low ground goes negative."""
     holes = np.isnan(heights)
     if holes.all():
         raise ValueError("no terrain data in the frame")
-    low = float(math.floor(float(np.nanmin(heights))))
+    low = float(math.floor(float(np.nanmin(heights)))) if base is None else float(base)
     out = heights - low
     if holes.any():
         log(f"{holes.mean():.1%} of the terrain grid has no data (outside Switzerland) -> set to the lowest point")
@@ -115,17 +117,18 @@ def meta(rect, region, world, header, src) -> dict:
             "sources": world["sources"], "license": ODBL, "lastPlayed": None}
 
 
-def _terrain(bbox, org, cache: Path, out: Path) -> dict:
-    header, heights = rebase(*terrain.sample(bbox, org, STEP, cache, None))
+def _terrain(bbox, org, cache: Path, out: Path, base: float | None = None) -> dict:
+    header, heights = rebase(*terrain.sample(bbox, org, STEP, cache, None), base=base)
     mmh.write_mmh(out, header, heights)
     return header
 
 
-def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: float | None = None, origin=None):
+def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: float | None = None, origin=None,
+           base: float | None = None):
     org = tuple(origin) if origin is not None else frame_mod.origin(rect)
     fr = geo.Frame(*org)
     box = game_box(rect, fr)
-    header = _terrain(frame_mod.lonlat_bbox(rect), org, cache, out_dir / "terrain.mmh")
+    header = _terrain(frame_mod.lonlat_bbox(rect), org, cache, out_dir / "terrain.mmh", base)
     step("world")
     data = osm_read.read(Path(pbf), fr)
     boundary_items = world_boundaries.read(Path(pbf), fr)
@@ -143,11 +146,12 @@ def _world(pbf, out_dir: Path, rect, cache: Path, dsm: bool, step, house_dist: f
 
 def build_world(rect, out_dir, *, extract=None, pbf=None, cache=Path("cache"), dsm: bool = True,
                 progress=None, tile_cache_bytes: float = TILE_CACHE_BYTES, house_dist: float | None = None,
-                origin=None, max_side: float = frame_mod.MAX_SIDE) -> dict:
+                origin=None, max_side: float = frame_mod.MAX_SIDE, base: float | None = None) -> dict:
     """Build the LV95 rectangle (snapped and checked here) into out_dir from `extract` (cut here) or `pbf` (already
     cut). progress(step): cutting, terrain, world, places, done. house_dist: None (default) keeps every building
     (#1620); a number keeps buildings within that many metres of a street (plus big and public ones). origin (lat, lon)
-    replaces the frame-centre origin (#1551: tiles share one origin); max_side lifts the 4 km frame limit. Raises
+    replaces the frame-centre origin (#1551: tiles share one origin); max_side lifts the 4 km frame limit; base pins the
+    height that becomes 0 (#1775) instead of the frame's lowest whole metre. Raises
     frame.FrameError for a refused frame."""
     if (extract is None) == (pbf is None):
         raise ValueError("give exactly one of extract= (cut it) or pbf= (already cut)")
@@ -162,7 +166,7 @@ def build_world(rect, out_dir, *, extract=None, pbf=None, cache=Path("cache"), d
             step("cutting")
             pbf = osm_cut.cut(extract, frame_mod.lonlat_bbox(rect, PAD), Path(tmp) / "cut.osm.pbf", tmp)
         step("terrain")
-        world, data, lines, clip, header = _world(pbf, out_dir, rect, cache, dsm, step, house_dist, origin)
+        world, data, lines, clip, header = _world(pbf, out_dir, rect, cache, dsm, step, house_dist, origin, base)
         step("places")
         region = generated(world, data, lines, clip, rect, wid)
         osm.write_world(out_dir / "world.json", world)

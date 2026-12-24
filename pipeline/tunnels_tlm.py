@@ -239,6 +239,37 @@ def build(doc: dict, meta: dict) -> dict:
     return {"format": FORMAT, "source": SOURCE, "tunnels": tunnels}
 
 
+def _lies_on(point, pts, tolerance: float) -> bool:
+    for a, b in zip(pts, pts[1:]):
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        span = dx * dx + dz * dz
+        t = 0.0 if span == 0 else max(0.0, min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / span))
+        if math.hypot(point[0] - (a[0] + t * dx), point[1] - (a[1] + t * dz)) <= tolerance:
+            return True
+    return False
+
+
+def keep_ids(doc: dict, previous: dict, tolerance: float = 0.5) -> dict:
+    """#1775: number the tunnels of a grown frame so that a tunnel of the previous document keeps its id (same kind, same name,
+    every point of its axis on the new axis; of several candidates the first one not yet taken) and the new ones follow from len(previous). The tests and the baked sidecars
+    name tunnels by id; with numbers in the sorted order every tunnel in a bigger frame would move. Two old pieces that a bigger frame joins into one tunnel
+    share the id of the longer; the other id is not used again. The list is ordered by id."""
+    tunnels, taken = doc["tunnels"], {}
+    for old in sorted(previous["tunnels"], key=lambda o: -len(o["pts"])):   # the longest first: a short stub lies on a long axis too
+        found = [t for t in tunnels if id(t) not in taken and t["kind"] == old["kind"] and t["name"] == old["name"]
+                 and all(_lies_on(p, t["pts"], tolerance) for p in old["pts"])]
+        if found:   # two pieces on one axis (a frame that holds both ends of a tunnel): the first in the sorted order
+            taken[id(found[0])] = old["id"]
+    following = max((old["id"] for old in previous["tunnels"]), default=-1) + 1
+    for tunnel in tunnels:
+        if id(tunnel) in taken:
+            tunnel["id"] = taken[id(tunnel)]
+        else:
+            tunnel["id"], following = following, following + 1
+    tunnels.sort(key=lambda t: t["id"])
+    return doc
+
+
 def write(doc: dict, path: Path) -> None:
     path.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
@@ -257,6 +288,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--structures", type=Path, default=tlm_structures.DEFAULT)
     ap.add_argument("--list", action="store_true", dest="listing", help="print every tunnel of the frame")
+    ap.add_argument("--keep-ids", type=Path, default=None, metavar="PREVIOUS",
+                    help="#1775: a tunnels.json of a smaller frame: its tunnels keep their ids in this one")
     a = ap.parse_args(argv)
     print(f"reading the swissTLM3D structures of {a.structures}", file=sys.stderr, flush=True)
     doc = tlm_structures.load(a.structures)
@@ -267,6 +300,8 @@ def main(argv=None) -> int:
     print(f"cutting the tunnels of {meta.get('name', a.meta)} out of {len(doc['structures'])} structures",
           file=sys.stderr, flush=True)
     out = build(doc, meta)
+    if a.keep_ids:
+        out = keep_ids(out, json.loads(a.keep_ids.read_text(encoding="utf-8")))
     write(out, a.out)
     if a.listing:
         report(out)

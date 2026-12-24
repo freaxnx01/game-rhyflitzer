@@ -120,19 +120,28 @@ export function batterOf(ring, heightAt, lattice, weightOf = weightAt) {
  * runs from the mouth line (`openings` plus PORTAL.close each side) BATTER.mouth m into the hill -- the road's own cutting runs
  * beside the mouth far past core (the Wasserwerkstrasse leaving the Milchbuck mouth 44) -- so the ground beside the wall holds to
  * the same slope the wings do. Never in front of the mouth line: there the road or the rail runs, and a batter filled from the
- * hill behind buried it under a bank (review of PR#2387: rail portal 4, 12, 19 ... up to 5.8 m).
+ * hill behind buried it under a bank (review of PR#2387: rail portal 4, 12, 19 ... up to 5.8 m). `clearCorridor` (#2502, a rail
+ * mouth) also drops the points that straddle the mouth line itself -- within a step of it, over the openings' width -- because
+ * gradedHeightAt interpolates the cells they share with the ground in front, so they lift the corridor the tracks run on.
  * `portal` is the portal's frame and openings ({ origin, out, openings }); as batterOf, over the `lattice` heights `heightAt`.
  */
-export function batterOfMouth(portal, heightAt, lattice) {
+export function batterOfMouth(portal, heightAt, lattice, clearCorridor = false) {
   const from = portal.openings[0][0] - PORTAL.close;
   const to = portal.openings[portal.openings.length - 1][1] + PORTAL.close;
   const behindTheMouth = (ring, x, z) => (toLocal(portal, x, z).d < 0 ? 0 : wingsWeightAt(ring, x, z));
-  return batterOf([
+  const points = batterOf([
     toWorld(portal, BATTER.mouth, from),
     toWorld(portal, BATTER.mouth, to),
     toWorld(portal, 0, to),
     toWorld(portal, 0, from)
   ], heightAt, lattice, behindTheMouth);
+  if (!clearCorridor) return points;
+  const corridorFrom = portal.openings[0][0] - 1 - lattice.step;
+  const corridorTo = portal.openings[portal.openings.length - 1][1] + 1 + lattice.step;
+  return points.filter(([x, z]) => {
+    const { d, lat } = toLocal(portal, x, z);
+    return !(d < lattice.step && lat >= corridorFrom && lat <= corridorTo);
+  });
 }
 
 /**
@@ -161,12 +170,14 @@ export function gradedHeightAt(heightAt, lattice, batter) {
 }
 
 // Writes the grid points `points` ([x, z, y]) into a tile's parsed heights ({ hdr, data }, zuerich-zth.js) where they fall into it.
-function writePoints({ hdr, data }, points) {
+// `raiseOnly` (a batter, #1775): a point never pulls down ground that is already higher there -- another portal's batter raised it.
+function writePoints({ hdr, data }, points, raiseOnly = false) {
   for (const [x, z, y] of points) {
     const i = Math.round((x - hdr.x0) / hdr.step);
     const j = Math.round((z - hdr.z0) / hdr.step);
     if (i < 0 || j < 0 || i >= hdr.w || j >= hdr.h || hdr.x0 + i * hdr.step !== x || hdr.z0 + j * hdr.step !== z) continue;
-    data[j * hdr.w + i] = y;
+    const at = j * hdr.w + i;
+    data[at] = raiseOnly ? Math.max(data[at], y) : y;
   }
 }
 
@@ -175,6 +186,6 @@ function writePoints({ hdr, data }, points) {
  * the points lowered beside the rail tracks (#2503, `railBed`: data/rail-bed.json's points, baked over the batter, so they win).
  */
 export function gradeTile(heights, portals, railBed = []) {
-  for (const portal of portals) writePoints(heights, portal.batter ?? []);
+  for (const portal of portals) writePoints(heights, portal.batter ?? [], true);
   writePoints(heights, railBed);
 }

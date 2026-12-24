@@ -15,7 +15,7 @@ function ringPoints(data) {
   return ['forests', 'fields', 'parks'].flatMap((kind) => data.ground[kind] ?? []).reduce((sum, item) => sum + item.ring.length, 0);
 }
 
-for (const id of ['1_0', '4_12', '2_0']) {
+for (const id of ['7_2', '10_14', '8_2']) {
   test(`groundColour_${id}_stepsAreBoundedByWork`, () => {
     const data = tile(id);
     const [i, j] = id.split('_').map(Number);

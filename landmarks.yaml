@@ -86,10 +86,18 @@ landmarks:
       shutters: 0.45
       walls:
         s: {bay: 2.5}
-        s0: {door: {u: 0.84, w: 3.0, h: 2.6, sign: GEMEINDEHAUS}}   # glass entrance at the east end of the west block, facing the paved court
+        s0: {standoff: 0.28, door: {u: 0.84, w: 3.0, h: 2.6, sign: GEMEINDEHAUS}}   # glass entrance at the east end of the west block, facing the paved court; standoff: the fitted line lies 0.25 m behind the real face (#2570)
         n: {bay: 2.5}
         e: {bay: 3.0}
         w: {bay: 3.0}
+      glassBand:        # #2570: the glazed top storey of the 2018 annex (the west block); spans in m from the wall's left end, measured on the model
+        drop: 0.45
+        h: 2.4
+        pitch: 1.5
+        frame: "#3c4044"
+        spans: {s0: [0, 17.7], w0: [0, 9.37], n0: [15.42, 33.16]}
+        back: {from: [s0, 17.7], to: [n0, 15.42], h: 1.3}   # the east face, above the old building's eave
+      relief: {wall: w0, u: 6.0, y: 4.5, d: 1.5}   # the round coat of arms: west end wall, right of centre, plain grey stone (reference photos)
     select:
       point: [2641488.89, 1267212.26]
     expect:             # Werte aus --inspect (2026-12-22): EGID 586433, measuredHeight 10.72 m
@@ -164,11 +172,18 @@ landmarks:
       size: [1.5, 1.7, 0.9]
       frame: "#8c8f93"
       walls:
-        w: {bay: 3.8}
+        w: {bay: 3.4, size: [2.2, 1.5, 0.7]}   # #2570: big windows on the west side, as in a gym
         w1: {door: {u: 0.8, w: 2.2, h: 2.4}}
         e: {bay: 5.0, size: [3.2, 1.3, 0], rows: [[5.2, 1.3]]}
         s: {bay: 4.0, size: [1.5, 1.7, 0], rows: [[3.4, 1.7]]}
         n: {bay: 4.0, size: [1.5, 1.7, 0], rows: [[3.4, 1.7]]}
+      glassBand:        # #2570: the hall's west wall above the low block (a "party wall" to the wall finder): a tall band of close panes, from the corners
+        drop: 0.3
+        h: 0
+        pitch: 1.3
+        frame: "#c9ccd0"
+        spans: {}
+        back: {from: [n1, 0.83], to: [s0, 5.9], h: 3.0}
     select:
       point: [2641468.76, 1267181.01]
     expect:             # Werte aus --inspect (2026-12-22): EGID 263012647, measuredHeight 9.39 m

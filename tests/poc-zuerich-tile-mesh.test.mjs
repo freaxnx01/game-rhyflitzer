@@ -12,6 +12,7 @@ import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.j
 import { treeSpots, treeTileSteps, buildTreesForTile, TILE_TREE_BUDGET, TREE_BATCH, forestTreeShape, TREE_WALL_GAP } from '../poc/webgpu-zuerich/js/zuerich-trees.js';
 import { TREE_KEEP_OUT_REACH } from '../poc/webgpu-zuerich/js/zuerich-tile-cut.js';
 import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { checkLamp } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { buildPortals } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { lineSamples } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
@@ -389,6 +390,26 @@ test('buildTile_userData', () => {
   const verts = meshesOf(group).reduce((sum, mesh) => sum + mesh.geometry.getAttribute('position').count, 0);
   assert.equal(stats.verts, verts);
   assert.ok(stats.draws > 3 && stats.draws < meshesOf(group).length, `${stats.draws} draws`);
+});
+
+// #2057: the roads stage places lamps against the view's roadsNear (a tile's own roads are cut at its box, so the
+// neighbour's road at an edge is only reachable through the view), so every placed spot stands clear of every
+// drivable road around it. One A3 exception, by design: a bridge road's lamp stands on the deck and may lie over a
+// ground road (the fixture's Sihlstrasse deck lamp, tile 0_1) -- not dropped.
+test('buildTile_lampSpots_standOnNoRoadRibbon', () => {
+  const findings = [];
+  let total = 0;
+  for (const id of out.tiles.keys()) {
+    const group = build(id, stubCache(), ['terrain', 'roads']);
+    for (const spot of group.userData.lampSpots) {
+      const finding = checkLamp(spot, view.roadsNear(spot.x, spot.z, 12));
+      if (finding) findings.push({ tile: id, ...finding });
+      total++;
+    }
+  }
+  assert.ok(total > 2500, `${total} spots`);
+  assert.equal(findings.length, 1, JSON.stringify(findings));
+  assert.match(findings[0].id, /^lamp:-683\.[0-9],-86\.[0-9]$/, 'the Sihlstrasse deck lamp over the service road');
 });
 
 test('buildCoarseTiles_count', () => {
@@ -798,11 +819,11 @@ test('trees_widestCrownFitsTheCutReach', () => {
 });
 
 // The tester's house in the forest (Weiherholzstrasse 201, bldg 58743743): a fir stood in its roof.
-test('trees_15_5_houseInTheForestHasNoTreeInIt', () => {
-  const tile = realTree('15_5');
+test('trees_21_7_houseInTheForestHasNoTreeInIt', () => {
+  const tile = realTree('21_7');
   const house = tile.data.buildings.find((building) => building.id === 58743743);
-  assert.ok(house, 'bldg 58743743 is homed in 15_5');
-  assertClear(treeSpots(tile), tile.data.buildings.map((building) => building.ring).concat(tile.data.treeKeepOut ?? []), '15_5');
+  assert.ok(house, 'bldg 58743743 is homed in 21_7');
+  assertClear(treeSpots(tile), tile.data.buildings.map((building) => building.ring).concat(tile.data.treeKeepOut ?? []), '21_7');
 });
 
 test('disposeTile_freesTreeInstances', () => {

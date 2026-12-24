@@ -279,3 +279,24 @@ def test_no_house_dist_keeps_every_building_however_far():
     bl, stats = B.build(areas, MAIN, CLIP, house_dist=None, exclude_ids={6})
     assert sorted(b["id"] for b in bl) == [1, 2, 3]
     assert stats["kept_all"] == 3 and "kept_near" not in stats
+
+
+@pytest.mark.parametrize("v,year", [("2007", 2007), ("2007-05-01", 2007), ("1973..1974", 1973), ("~1950", 1950),
+                                    ("1960s", 1960), ("C19", None), ("before 1900", None), ("20071", None), ("", None), (None, None)])
+def test_start_year(v, year):
+    """#2563"""
+    assert B.start_year({"start_date": v} if v is not None else {}) == year
+
+
+def test_kind_keys_only_what_osm_says():
+    assert B.kind_keys({"building": "apartments", "start_date": "2007"}) == {"gy": 2007, "flats": True}
+    assert B.kind_keys({"building": "residential"}) == {"flats": True}
+    assert B.kind_keys({"building": "barn"}) == {"farm": True}
+    assert B.kind_keys({"building": "yes"}) == {}
+
+
+def test_build_writes_the_kind_keys():
+    out, _ = B.build([house(1, 0, 10, tags={"building": "apartments", "start_date": "2007"}), house(2, 40, 10)], MAIN, CLIP)
+    a, b = sorted(out, key=lambda r: r["id"])
+    assert a["gy"] == 2007 and a["flats"] is True and "farm" not in a and "modern" not in a
+    assert not {"gy", "flats", "farm"} & set(b)
