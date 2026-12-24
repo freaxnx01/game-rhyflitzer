@@ -464,7 +464,8 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   |---|---|---|
   | Haus schwebt | wall foot (`plinthBase`) over the lowest drawn ground along the footprint | 0.5 m |
   | Dach schwebt | the roof's walls in the facade mode on screen (#1547): none, or a wall mesh over WebGPU's 8 vertex buffers (WebGPU draws none of it), or the roof's lowest point over the walls' lowest top | 0.3 m |
-  | Gelände an der Fassade | per wall, the highest drawn ground along it over where that wall's window rows start (#1543; a wall with no rows under the eaves is left out) | 1.5 m |
+  | Gelände an der Fassade | per wall, the highest drawn ground along it over where that wall's window rows start (counted up from the street datum, #1543, #1576; a wall with no rows under the eaves is left out) | 1.5 m |
+  | Erdgeschoss über der Strasse | the street datum (storey grid origin) over the lowest drawn ground along the street wall | 0.5 m |
   | Gelände im Wasser | drawn ground over the water level, 3 m or more inside the outline, not under a road or house | 0.3 m |
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
