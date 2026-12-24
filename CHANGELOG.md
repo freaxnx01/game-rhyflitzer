@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-24 00:10` Auf dem **Rhein** liegt etwas Unerwartetes, das Du nur **im Flug** findest. Mit dem **Venom** musst Du dort mit dem **Haken** einen Fangdraht erwischen, sonst heisst es durchstarten und nochmals anfliegen; mit <kbd>K</kbd> startet der **Katapult**. Die **Cub** landet dort ganz frei.
+  - en: Something unexpected lies on the **Rhine**, and you only find it **while flying**. The **Venom** has to catch an arrester wire with its **hook**, otherwise go around and try again; <kbd>K</kbd> fires the **catapult**. The **Cub** can land there freely.
 - `2026-12-23 22:36` **Rückenflug**: Lass in der Rolle <kbd>A</kbd> oder <kbd>D</kbd> los, wenn die Super Cub oder die Venom **kopfüber** liegt, und sie bleibt auf dem Rücken. Nochmals halten rollt sie weiter oder zurück.
   - en: **Inverted flight**: let go of <kbd>A</kbd> or <kbd>D</kbd> in a roll while the Super Cub or the Venom is **upside down**, and she stays on her back. Hold a key again to roll on or back.
 - `2026-12-23 21:27` Im **Lieferdienst** gehen Bestellungen jetzt auch an **Kirchen** und **Kapellen**, etwa die Kirche Bruder Klaus in Stein oder die Fridolinskapelle in Sisseln.
@@ -116,6 +118,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-24 00:10` Flugzeuge können jetzt **unter Brücken** durchfliegen, statt am Brückenboden zu **zerschellen**; von oben auf der Brücke landen geht weiterhin.
+  - en: Planes can now fly **under bridges** instead of **crashing** into the deck from below; landing on top of a bridge still works.
 - `2026-12-23 16:33` **Wohnblöcke** in selbst gebauten Welten sehen jetzt richtig aus: Ein **Flachdach** bleibt flach, auch mit Liftaufbau, Blöcke ab 1990 haben eine **moderne Fassade**, und normale Häuser tragen nicht mehr die alte Bauernhaus-Fassade aus Sisseln. Für die Dächer und Blöcke musst Du die Welt neu bauen.
   - en: **Apartment blocks** in worlds you build yourself now look right: a **flat roof** stays flat even with a lift housing on it, blocks from 1990 on have a **modern facade**, and ordinary houses no longer wear the old Sisseln farmhouse facade. For the roofs and blocks you need to build the world again.
 - `2026-12-23 06:51` An einigen Stellen lag die **Strasse** unter dem Boden, am stärksten in der **Ankengasse** (bis 49 cm). Strassen, Gleise und Markierungen liegen jetzt überall auf der richtigen Höhe.

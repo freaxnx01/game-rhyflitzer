@@ -9,7 +9,7 @@ export const PLANE = { accel: 5.5, drag: 0.11, throttleRate: 0.6, rollDrag: 0.4,
   vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, pitchDownMax: 1.22, trim: 0.03, levelRate: 0.4,   // #2340: 1.22 rad = 70°, the dive floor
   rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
   softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-  reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
+  reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, topH: 2.7, hitCooldown: 0.5,   // #1868: mass for the car's damage formula, the parapet's height over a bridge deck, s between two hits on the same obstacle
   // #1939: a pull past pitchMax from vLoop is a loop (loopRate rad/s); a bank key held rollHoldS s at full bank from vRoll rolls through (rollSpin rad/s)
   // #2373: the pull has to stay at pitchMax for loopHoldS s first, so a climb is a climb and only a held pull loops
   vLoop: 38, loopRate: 1.0, loopHoldS: 1.5, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,   // #2224: 2.2 rad/s = 126°/s, what a Super Cub rolls at
@@ -292,7 +292,8 @@ export function touchdown(s, strip, cfg = PLANE) {
 }
 
 // #1868: a bridge box is its parapet, solid from the deck (y0) up to railTop over it; any other box from the ground to its top
-const solidAt = (o, y, cfg) => o.bridge ? o.y0 !== undefined && y >= o.y0 && y <= o.y0 + cfg.railTop : y < o.h;
+// #2140: and from the deck's underside, where the plane's own top (cfg.topH over its datum) would strike it; under that it flies clear
+const solidAt = (o, y, cfg) => o.bridge ? o.y0 !== undefined && y >= o.y0 - cfg.topH && y <= o.y0 + cfg.railTop : y < o.h;
 
 // the first box the plane is inside (footprint + hitMargin, and solid at its height), else null;
 // boxes as the OBB grid's { x, z, hw, hd, c, s, h }
@@ -307,17 +308,19 @@ export function planeHitBox(boxes, x, z, y, cfg = PLANE) {
 
 // #1868: what a hit costs -- on the ground any obstacle only damages, in the air the road's own ones do
 // (buses, bridge parapets, lamps and hydrants); flying into anything else is still a crash
-export const hitOutcome = (o, ground) => (ground || o.postauto || o.bridge || o.prop ? 'damage' : 'crash');
+// #2140: the carrier's island and parked jets (o.carrier) crash it on the ground too
+export const hitOutcome = (o, ground) => (!o.carrier && (ground || o.postauto || o.bridge || o.prop) ? 'damage' : 'crash');
 // one hit, by the car's formula (wreck.js), with the plane's speed as the closing speed
 export const hitDamage = (v, cfg = PLANE) => impactDamage(impactStrength(v), cfg.mass);
 
 // car-only keys that do nothing in the plane (lights, horn, bridge, doors, ...); radio, camera path, F1, Esc, J, T, M, G, Y, X pass;
 // B looks back (#1675), C cycles the plane's own camera views (#1676), N is the plane's own nitro boost (#1867)
-export const PLANE_BLOCKED = ['KeyF', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyK', 'KeyQ', 'KeyV',
+export const PLANE_BLOCKED = ['KeyF', 'KeyH', 'KeyU', 'KeyO', 'KeyI', 'KeyL', 'KeyQ', 'KeyV',
   'Enter', 'NumpadEnter', 'Comma', 'Period', 'Digit1', 'Digit2', 'Digit3', 'ControlLeft', 'ControlRight'];
 export function planeKeyAction(code, grounded = true) {
   if (code === 'KeyE') return grounded ? 'leave' : 'block';
   if (code === 'KeyR') return 'reset';
+  if (code === 'KeyK') return 'catapult';   // #2140: on the carrier deck K is the catapult (game.js decides whether it acts)
   return PLANE_BLOCKED.includes(code) ? 'block' : 'pass';
 }
 

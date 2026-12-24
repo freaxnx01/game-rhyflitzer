@@ -371,6 +371,8 @@ const en = {
   jetIn: 'Space opens the throttle, ↓ lifts her off from 140 km/h, N lights the afterburner',
   planeGround: 'Land and stop first',
   planeLanded: 'Landed!',
+  wireCaught: (n) => `Wire ${n} caught!`,   // #2140: n is 1-based
+  bolter: 'Bolter – go around!', catReady: 'Catapult: K, then full throttle', barCatapult: 'catapult',   // #2140
   planeHard: 'Hard landing!',
   planeCrash: 'Crash landing! Back to the hangar',
   planeStall: 'Stall! Nose down, more throttle',
@@ -1621,6 +1623,8 @@ const de = {
   jetIn: 'Leertaste gibt Schub, ↓ hebt ab 140 km/h ab, N zündet den Nachbrenner',
   planeGround: 'Erst landen und anhalten',
   planeLanded: 'Gelandet!',
+  wireCaught: (n) => `Seil ${n} gefangen!`,
+  bolter: 'Bolter – durchstarten!', catReady: 'Katapult: K, dann Vollgas', barCatapult: 'Katapult',   // #2140
   planeHard: 'Harte Landung!',
   planeCrash: 'Bruchlandung! Zurück zum Hangar',
   planeStall: 'Strömungsabriss! Nase runter, mehr Gas',

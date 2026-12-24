@@ -12,7 +12,8 @@ import { VENOM, podRadius } from './venom.js';
 // #1939: a ~7 s, ~160 m loop from 80 m/s (probe: slowest 51 m/s at throttle 0); a bank key held 0.6 s at full bank rolls from 45 m/s (its vFull)
 export const JET = { ...PLANE, accel: 10.5, drag: 0.06, brake: 8, vRotate: 38, vLiftAuto: 48, vStall: 32, vFull: 45,
   groundPitch: 0, rollMax: 1.0, rollRate: 2.5, yawV: 60, stallSink: 9, softSink: 4, crashSink: 8, reachCar: 15, reachFoot: 8,
-  vLoop: 80, loopRate: 0.8, vRoll: 45 };
+  vLoop: 80, loopRate: 0.8, vRoll: 45,
+  topH: 2.3 };   // #2140: the fin's tip (VENOM.fin.y1 3.4) over the wheels' datum (JET_LIFT 1.15), rounded up
 
 // how high the display jet's main wheels stand over the grass: the flying twin's airframe is sunk by this much inside
 // its group, so the group's origin is the point the wheels roll on -- the frame every plane state (plane.js) is in

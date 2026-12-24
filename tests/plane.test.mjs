@@ -18,7 +18,7 @@ test('PLANE: the agreed flight constants (#1430 spec)', () => {
     vStall: 16, vFull: 24, groundPitch: 0.19, tailUpV: 10, pitchRate: 0.7, pitchMax: 0.35, pitchDownMax: 1.22, trim: 0.03, levelRate: 0.4,
     rollMax: 0.6, rollRate: 2, yawMax: 0.55, taxiTurn: 0.6, gravPath: 0.6, stallSink: 7, stallNose: -0.2, maxAgl: 600,
     softSink: 2.5, crashSink: 5, landRoll: 0.3, noseMin: -0.12, landHalfWidth: 20, overrun: 40, hitMargin: 3,
-    reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, hitCooldown: 0.5,
+    reachCar: 12, reachFoot: 5, mass: 1, railTop: 3, topH: 2.7, hitCooldown: 0.5,
     vLoop: 38, loopRate: 1.0, loopHoldS: 1.5, vRoll: 24, rollHoldS: 0.6, rollSpin: 2.2,
     aileronSlew: 4, rollRateMax: 1.4, rollAccel: 5, spinRampS: 1, softBand: 0.3, recoverRate: 1, bankKp: 3,
     rudderYaw: 0.35, invertedBand: 1.0 });   // #2224: rollAccel bounds the roll acceleration, rollSpin is a Cub's roll rate; #2134: rudder yaw rate; #2340: pitchDownMax, the 70° dive floor; #2580: the band around 180° that keeps a released roll on its back
@@ -529,9 +529,15 @@ test('planeHitBox: returns the box; bridge parapets are solid from y0 to y0 + ra
   assert.equal(planeHitBox([box], 0, 0, 31), null);
   const rail = { ...box, h: 2, bridge: true, y0: 20 };
   assert.equal(planeHitBox([rail], 0, 0, 21), rail);
-  assert.equal(planeHitBox([rail], 0, 0, 19), null);                        // under the deck
+  assert.equal(planeHitBox([rail], 0, 0, 20 - PLANE.topH - 1), null);       // clear under the deck (#2140: its top strikes it from topH below)
   assert.equal(planeHitBox([rail], 0, 0, 20 + PLANE.railTop + 0.1), null);  // over the rail
   assert.equal(planeHitBox([{ ...box, bridge: true }], 0, 0, 10), null);    // no y0: ignored as before
+  // #2140: the plane's top (cfg.topH) strikes the deck's underside, a clear pass underneath does not
+  const deck = { ...box, h: 2, bridge: true, y0: 12 };
+  assert.equal(planeHitBox([deck], 0, 0, 12 - PLANE.topH + 0.5), deck);     // the fin cuts the deck
+  assert.equal(planeHitBox([deck], 0, 0, 12 - PLANE.topH - 0.5), null);     // clear underneath
+  assert.equal(planeHitBox([deck], 0, 0, 12.5), deck);                      // the parapet still hits
+  assert.ok(JET.topH > 0 && PLANE.topH > 0);
 });
 
 test('hitOutcome: on the ground everything damages, in the air only the road obstacles (#1868)', () => {
@@ -810,6 +816,13 @@ test('CAM_LAG / lagClamp: clamps a value to within max of the target, otherwise 
   assert.equal(lagClamp(2, 0, 4), 2);
 });
 
+// #2140: K on the carrier deck is the catapult -- a plane action, no longer one of the car-only blocked keys
+test('planeKeyAction_kOnTheGround_isTheCatapult', () => {
+  assert.equal(planeKeyAction('KeyK', true), 'catapult');
+  assert.equal(planeKeyAction('KeyK', false), 'catapult');
+  assert.ok(!PLANE_BLOCKED.includes('KeyK'));
+});
+
 // #2580: a bank key let go upside down keeps the plane on its back
 const offBack = (s) => Math.abs(Math.PI - Math.abs(s.roll));   // rad away from exactly inverted
 const onBack = (o) => air({ v: 40, throttle: 0.8, roll: Math.PI - 0.02, inverted: true, ...o });
@@ -884,4 +897,11 @@ test('stepPlane: no turn and no rudder on its back; touching down there is a cra
   const s = run(onBack(), { ...IDLE, rudder: 1 }, 1);
   assert.equal(s.th, 0);
   assert.equal(touchdown({ ...s, vy: -1 }, true), 'crash');
+});
+
+// #2140: the carrier's boxes (island, parked jets) crash a plane even on the ground; every other box only damages there
+test('hitOutcome: a carrier box crashes on the ground too (#2140)', () => {
+  assert.equal(hitOutcome({ carrier: true }, true), 'crash');
+  assert.equal(hitOutcome({ carrier: true }, false), 'crash');
+  assert.equal(hitOutcome({}, true), 'damage');
 });
