@@ -490,6 +490,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long | peak 6 m | #2621 (Seilergraben) |
   | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
   | Mauerende springt | rise per metre at a cutting's dead end (the end the existing step check skips) | 2 m per m | #2621 |
+  | Strasse hängt quer | the drawn ground's height difference between the two carriageway edges of a ground road, per metre of width, every 2 m, over a run | 0.1 per m over 6 m | #1877 (ten hillside street cells clip the car) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
