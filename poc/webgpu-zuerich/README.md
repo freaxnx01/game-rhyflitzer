@@ -501,6 +501,18 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   `Dach schwebt · 21.4 m · x 42.0 z -158.3 · id 285612569 · Abgeleitet @42.0,-158.3 id=285612569 mode=derived kind=roof`
   (the tail after `@` is for tools). Without `navigator.clipboard` (plain http) it copies through a hidden textarea. *Liste
   leeren* empties it; *Ende* asks whether to empty it too.
+- **Auto-reporting** (#2631): with a service URL set explicitly — `?patrol=1&reportservice=<url>` or the one `X` stored
+  in `localStorage` (the same rules as `X`'s URL; without one the patrol never posts, so a normal visitor sends nothing) —
+  every new finding goes to the report service as one envelope:
+  `{game: "zuerich", kind, id, value, text, pose, repro, version, run, source: "patrol", png}`. The pose describes the
+  finding's spot (LV95/WGS84, heading from the viewpoint *Hin* would use), the repro link beams a reproducer to that
+  viewpoint, and the `png` is the canvas snapshot of the frame that detected it — taken on the next rendered frame, so it
+  shows the car's view at detection, close to but not exactly at the spot (beaming the car per finding would disturb the
+  patrol). Only a fingerprint the page has not sent before carries a PNG, and at most 40 new fingerprints go out per run —
+  the rest stay in the list and in *Funde kopieren*. A network error, a 5xx or a 401 never reaches the patrol. The shared,
+  game-agnostic reporter is `anomalyreporter.js` at the repo root (node-tested, `tests/anomalyreporter.test.mjs`); the
+  wiring is `onFinding` in `js/zuerich-patrol.js` and the queue in `js/main.js`. The receiver dedups on the fingerprint
+  `game:kind:id` and keeps one record per defect — see `tools/anomaly-receiver/`.
 - `window.__poc.patrol`: `running`, `paused`, `progress` (`s`, `total`, `ring`, `rings`, `centre`, `r`), `findings` (newest
   first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`, `mode`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`,
   `report()` (the clipboard text), `copy()`, `clear()`.
@@ -512,6 +524,22 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
 
   ```bash
   direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400
+  ```
+
+  `--loops N` (#2631) repeats the patrol, a fresh page each time — from the second loop on the pages land in
+  `--out/<mode>-<loop>/`. `--budget` stays the wall-time cap per loop, and the loop ends on arrival (`running == false`):
+  the simulation clamps `dt` (0.05 s), so a slow headless renderer makes the route advance slower than wall time, and a
+  loop cut by the budget is reported as `incomplete`, never as clean. With `--report-service <url>` the run reports its
+  findings to the anomaly service: `reportservice=<url>` joins the page URL, so the page's own reporter sends each
+  finding with its snapshot, and after each loop the runner reads `window.__poc.patrol.findings` and itself POSTs
+  whatever `GET /reports?game=zuerich` does not list yet, in the same envelope, without a PNG (`urllib`, bearer from
+  `ANOMALY_TOKEN` — which reaches the page as a `localStorage` init script, never the URL). The service must allow the
+  page's origin (`ANOMALY_ORIGINS` on the receiver). The run ends 0 after printing one summary line per loop (counts per
+  kind, new vs known fingerprints, `reached_m` of `route_m`, `complete`/`incomplete`), or 3 when the browser is refused:
+
+  ```bash
+  direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400 \
+      --modes derived --loops 2 --report-service https://anomaly.home.freaxnx01.ch
   ```
 
   `--from-list funde.txt` replays a pasted *Funde kopieren* text instead (#1547): the page reads the lines back
