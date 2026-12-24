@@ -69,7 +69,7 @@ test('buildCuttings_tallShortRunWithADeadEnd_kept', () => {
 });
 
 test('buildCuttings_tallShortPieceOfAChain_joinsBeforeTheRule', () => {
-  // the way changes at x 66: the piece before it is short and tall on its own, the joined wall is not
+  // the way changes at x 66: the 22 m piece before it is part of one long wall, so the rule sees the joined 68 m
   const roads = [ROAD(1, [[0, 0], [66, 0]]), ROAD(2, [[66, 0], [200, 0]])];
   const cuttings = buildCuttings({ roads, buildings: [], heightAt: tallBank(12, 110) });
   assert.equal(cuttings.length, 1);
