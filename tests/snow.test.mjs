@@ -20,6 +20,15 @@ test('snowFor: switch, forced season, season gate', () => {
   assert.equal(snowFor(snowy, 'green', {}), false);
 });
 
+test('snowFor_WinterChosenInSummer_SnowsOnSnowDaysOnly', () => {
+  const days = Array.from({ length: 92 }, (_, i) => new Date(2026, 5, i + 1));   // June to August
+  assert.ok(days.some(snowDay));
+  for (const d of days) {
+    assert.equal(snowFor(d, 'winter', {}), snowDay(d));
+    assert.equal(snowFor(d, 'green', {}), false);
+  }
+});
+
 test('snowMix ends and snowGround', () => {
   assert.equal(snowMix('#6f8a4a', 0), '#6f8a4a'); assert.equal(snowMix('#6f8a4a', 1), '#e9edf2');
   const c = groundColours('winter'); assert.equal(snowGround(c, false), c);
