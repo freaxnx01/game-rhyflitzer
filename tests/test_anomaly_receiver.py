@@ -13,6 +13,7 @@ import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -92,6 +93,23 @@ def post_report(base, body, content_type="application/json", authorization=None)
         headers["Authorization"] = authorization
     data = json.dumps(body).encode("utf-8")
     return request(base + "/report", method="POST", body=data, headers=headers)
+
+
+def get(base, path, authorization=None):
+    headers = {} if authorization is None else {"Authorization": authorization}
+    return request(base + path, headers=headers)
+
+
+def post_json(base, path, body, authorization=None):
+    headers = {"Content-Type": "application/json"}
+    if authorization is not None:
+        headers["Authorization"] = authorization
+    return request(base + path, method="POST", body=json.dumps(body).encode("utf-8"), headers=headers)
+
+
+def resolve(base, fp, body, authorization=None):
+    """POST /reports/<fp>/resolution, the fingerprint percent-encoded in the path."""
+    return post_json(base, f"/reports/{quote(fp)}/resolution", body, authorization)
 
 
 def test_validate_stem_rejects_bad_names():
@@ -359,3 +377,131 @@ def test_report_old_envelope_still_works_and_maps_to_a_manual_record(receiver):
     status, _, body = post_report(base, envelope())
     assert status == 409, body
     assert read_record(storage, fingerprint)["seen"] == 1
+
+
+# --- #2631 Task 2: the status machine, the GET endpoints and the resolution ---
+
+
+RESOLUTION = {"cause": "Der Kachel-Mesh liess die Ecke weg.", "fix": "Die Ecke ist Teil des Mesh.",
+              "link": "https://github.freaxnx01.ch/game-rhyflitzer/pull/1234", "status": "in-progress"}
+
+
+def test_reports_list_filters_by_status_and_game(receiver):
+    base, _ = receiver
+    post_report(base, new_envelope())                                   # zuerich:floating:42, open
+    post_report(base, new_envelope(kind="buried", id=7))                # zuerich:buried:7, open
+    post_report(base, new_envelope(game="hochrhein", kind="house", id="h1"))
+    resolve(base, "zuerich:buried:7", {**RESOLUTION, "status": "fixed"})
+    status, _, body = get(base, "/reports")
+    assert status == 200, body
+    assert sorted(r["fingerprint"] for r in json.loads(body)) == \
+        ["hochrhein:house:h1", "zuerich:buried:7", "zuerich:floating:42"]
+    status, _, body = get(base, "/reports?status=open&game=zuerich")
+    assert [r["fingerprint"] for r in json.loads(body)] == ["zuerich:floating:42"]
+    status, _, body = get(base, "/reports?status=fixed")
+    assert [r["fingerprint"] for r in json.loads(body)] == ["zuerich:buried:7"]
+    status, _, body = get(base, "/reports?game=basel")                  # an unknown game is just no records
+    assert status == 200 and json.loads(body) == []
+
+
+def test_reports_one_record_and_a_404_for_the_unknown(receiver):
+    base, _ = receiver
+    post_report(base, new_envelope())
+    status, _, body = get(base, "/reports/" + quote("zuerich:floating:42"))
+    assert status == 200, body
+    assert json.loads(body)["fingerprint"] == "zuerich:floating:42"
+    status, _, body = get(base, "/reports/" + quote("zuerich:unknown:1"))
+    assert status == 404, body
+
+
+def test_reports_png_is_the_stored_screenshot(receiver):
+    base, _ = receiver
+    png = base64.b64encode(png_bytes(64)).decode()
+    post_report(base, new_envelope(png=png))
+    status, headers, body = get(base, "/reports/" + quote("zuerich:floating:42") + "/png")
+    assert status == 200, body
+    assert headers["Content-Type"] == "image/png"
+    assert body == base64.b64decode(png)
+    post_report(base, new_envelope(kind="buried", id=7))               # a record without a png
+    status, _, body = get(base, "/reports/" + quote("zuerich:buried:7") + "/png")
+    assert status == 404, body
+
+
+def test_resolution_stores_cause_fix_link_and_status(receiver):
+    base, storage = receiver
+    post_report(base, new_envelope())
+    status, _, body = resolve(base, "zuerich:floating:42", RESOLUTION)
+    assert status == 200, body
+    record = read_record(storage, "zuerich:floating:42")
+    assert record["status"] == "in-progress"
+    assert record["resolution"]["cause"] == RESOLUTION["cause"]
+    assert record["resolution"]["fix"] == RESOLUTION["fix"]
+    assert record["resolution"]["link"] == RESOLUTION["link"]
+    assert record["resolution"]["status"] == "in-progress"
+    assert record["resolution"]["at"]                                      # stored with a timestamp
+    # a status outside the five is refused, so is a missing key and a non-string cause
+    for bad in ({**RESOLUTION, "status": "regressed"}, {**RESOLUTION, "status": "closed"},
+                {"cause": "x", "fix": "y", "link": "z"}, {**RESOLUTION, "cause": 42}):
+        status, _, body = resolve(base, "zuerich:floating:42", bad)
+        assert status == 400, body
+    assert read_record(storage, "zuerich:floating:42")["status"] == "in-progress"   # untouched by the refusals
+    status, _, body = resolve(base, "zuerich:nocturne:1", RESOLUTION)
+    assert status == 404, body
+
+
+def test_a_report_for_a_fixed_fingerprint_regresses(receiver):
+    base, storage = receiver
+    post_report(base, new_envelope())
+    resolve(base, "zuerich:floating:42", {**RESOLUTION, "status": "fixed"})
+    status, _, body = post_report(base, new_envelope(run="run-2"))
+    assert status == 200, body
+    assert json.loads(body) == {"fingerprint": "zuerich:floating:42", "new": False, "status": "regressed"}
+    record = read_record(storage, "zuerich:floating:42")
+    assert record["status"] == "regressed" and record["seen"] == 2    # and it counts as open for the fix agent
+    status, _, body = get(base, "/reports?status=regressed")
+    assert [r["fingerprint"] for r in json.loads(body)] == ["zuerich:floating:42"]
+    status, _, body = get(base, "/reports?status=open")
+    assert json.loads(body) == []
+
+
+def test_wontfix_and_duplicate_only_count_the_sighting(receiver):
+    base, storage = receiver
+    post_report(base, new_envelope(kind="lamp", id=5))
+    resolve(base, "zuerich:lamp:5", {**RESOLUTION, "status": "wontfix"})
+    status, _, body = post_report(base, new_envelope(kind="lamp", id=5, run="run-2"))
+    assert status == 200, body
+    assert json.loads(body)["status"] == "wontfix"
+    record = read_record(storage, "zuerich:lamp:5")
+    assert record["status"] == "wontfix" and record["seen"] == 2 and record["runs"] == ["run-1", "run-2"]
+
+
+def test_everything_but_health_needs_the_token(receiver, monkeypatch):
+    base, _ = receiver
+    monkeypatch.setenv("ANOMALY_TOKEN", "secret")
+    auth = "Bearer secret"
+    status, _, body = post_report(base, new_envelope())
+    assert status == 401, body
+    for path in ("/reports", "/reports/" + quote("zuerich:floating:42"),
+                 "/reports/" + quote("zuerich:floating:42") + "/png"):
+        status, _, body = get(base, path)
+        assert status == 401, (path, body)
+    status, _, body = resolve(base, "zuerich:floating:42", RESOLUTION)
+    assert status == 401, body
+    status, _, body = get(base, "/health")                             # health stays open
+    assert status == 200 and json.loads(body) == {"ok": True}
+    status, _, body = post_report(base, new_envelope(), authorization=auth)
+    assert status == 201, body
+    status, _, body = get(base, "/reports", authorization=auth)
+    assert status == 200 and len(json.loads(body)) == 1, body
+    status, _, body = resolve(base, "zuerich:floating:42", RESOLUTION, authorization=auth)
+    assert status == 200, body
+
+
+def test_options_preflight_allows_get_and_post_on_the_reports_paths(receiver):
+    base, _ = receiver
+    for path in ("/reports", "/reports/" + quote("zuerich:floating:42")):
+        status, headers, _ = request(base + path, method="OPTIONS",
+                                     headers={"Origin": "https://rhyflitzer.ch", "Access-Control-Request-Method": "GET"})
+        assert status == 204, (path, status)
+        assert headers["Access-Control-Allow-Origin"] == "https://rhyflitzer.ch"
+        assert headers["Access-Control-Allow-Methods"] == "POST, GET, OPTIONS"

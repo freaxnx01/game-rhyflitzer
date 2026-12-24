@@ -293,9 +293,88 @@ class AnomalyHandler(BaseHTTPRequestHandler):
     server_version = "anomaly-receiver/1"
 
     def do_GET(self):
-        if urlsplit(self.path).path == "/health":
+        parts = urlsplit(self.path)
+        if parts.path == "/health":
             return self._json(200, {"ok": True})
+        if parts.path == "/reports" or parts.path.startswith("/reports/"):
+            if not check_token(self.headers.get("Authorization"), token()):
+                return self._refuse(401, "unauthorized")
+            query = parse_qs(parts.query)
+            if parts.path == "/reports":
+                return self._list_reports(query)
+            tail = unquote(parts.path[len("/reports/"):])
+            if tail.endswith("/png"):
+                return self._report_png(tail[:-len("/png")])
+            return self._report_record(tail)
         self._json(404, {"error": "not found"})
+
+    def _find_record(self, fp):
+        """(record, storage) of a fingerprint, or (None, storage) -- the fingerprint's game must be a config key, so
+        a crafted path never reaches the file system."""
+        game = fp.split(":", 1)[0]
+        if game not in games():
+            return None, Path(storage_dir())
+        storage = Path(storage_dir())
+        return load_record(storage, fp), storage
+
+    def _list_reports(self, query):
+        """The records (never a PNG byte) of every game the config knows, newest-inspected order stable by
+        fingerprint, filtered by ?status= and ?game= (an unknown game is simply no records)."""
+        status = (query.get("status") or [None])[0]
+        game = (query.get("game") or [None])[0]
+        records = []
+        for name in games():
+            if game is not None and name != game:
+                continue
+            for path in sorted((Path(storage_dir()) / name).glob(f"{name}--*.json")):
+                try:
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if status is None or record.get("status") == status:
+                    records.append(record)
+        records.sort(key=lambda record: record.get("fingerprint", ""))
+        return self._json(200, records)
+
+    def _report_record(self, fp):
+        record, _ = self._find_record(fp)
+        if record is None:
+            return self._json(404, {"error": "unknown fingerprint"})
+        return self._json(200, record)
+
+    def _report_png(self, fp):
+        record, _ = self._find_record(fp)
+        if record is None:
+            return self._json(404, {"error": "unknown fingerprint"})
+        _, png_path = record_paths(Path(storage_dir()), fp)
+        if not record.get("png") or not png_path.exists():
+            return self._json(404, {"error": "no png stored"})
+        data = png_path.read_bytes()
+        self.send_response(200)
+        self._send_cors(self.headers.get("Origin"), origin_allowed(self.headers.get("Origin")))
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _resolve(self, fp, body):
+        """The fix agent's answer: cause, fix and link stored with a timestamp, the status set to one of the five."""
+        record, storage = self._find_record(fp)
+        if record is None:
+            return self._json(404, {"error": "unknown fingerprint"})
+        if not isinstance(body, dict):
+            return self._json(400, {"error": "not an object"})
+        status = body.get("status")
+        if status not in RESOLUTION_STATUSES:
+            return self._json(400, {"error": "status must be one of " + ", ".join(RESOLUTION_STATUSES)})
+        for key in ("cause", "fix", "link"):
+            if not isinstance(body.get(key), str):
+                return self._json(400, {"error": f"{key} must be a string"})
+        record["status"] = status
+        record["resolution"] = {"cause": body["cause"], "fix": body["fix"], "link": body["link"],
+                                "status": status, "at": now_iso()}
+        store_record(storage, record)
+        return self._json(200, record)
 
     def do_OPTIONS(self):
         origin = self.headers.get("Origin")
@@ -312,7 +391,8 @@ class AnomalyHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path != "/report":
+        resolution = path.startswith("/reports/") and path.endswith("/resolution")
+        if path != "/report" and not resolution:
             return self._json(404, {"error": "not found"})
         if not check_token(self.headers.get("Authorization"), token()):
             return self._refuse(401, "unauthorized")
@@ -321,6 +401,8 @@ class AnomalyHandler(BaseHTTPRequestHandler):
         envelope = self._read_json_body()
         if envelope is None:
             return None
+        if resolution:
+            return self._resolve(unquote(path[len("/reports/"):-len("/resolution")]), envelope)
         if "stem" in envelope and "report" in envelope:
             return self._store_stem_report(envelope)      # the old #2419 envelope (the X key)
         return self._store_fingerprint_report(envelope)  # the #2631 multi-game envelope
