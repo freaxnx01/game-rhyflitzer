@@ -11594,7 +11594,7 @@ $('debugschool').addEventListener('click', e => e.stopPropagation());   // the p
 $('schoolsunaz').addEventListener('input', e => { SCHOOL.az = +e.currentTarget.value; });
 $('schoolsunel').addEventListener('input', e => { SCHOOL.el = +e.currentTarget.value; });
 showSchoolSun(); refreshSchoolSwitches();
-window.__mm.school = () => ({ ...SCHOOL, sun: sunDir(), flat: FLAT_COLOURS.count });
+window.__mm.school = () => ({ ...SCHOOL, sun: sunDir(), flat: FLAT_COLOURS.count, mapped: texturedMaterials().length });
 window.__mm.tiles = () => ({ on: !!GFX.tiles, ...TILE_STATS });   // #2200
 window.__mm.frozen = () => ({ on: !!GFX.freeze, ...FREEZE_STATS, ...matrixWalk(scene) });   // #2200: objects whose matrices light composed once; how many of all one frame's matrix update visits
 window.__mm.fogCull = () => ({ on: !!GFX.fogCull, hidden: FOGCULL.hidden.size, reach: FOGCULL.reach });   // #2200
