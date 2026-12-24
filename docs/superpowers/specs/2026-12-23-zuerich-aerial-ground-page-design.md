@@ -2,11 +2,11 @@
 
 Refines section F of `2026-12-22-zuerich-aerial-ground-roofs-design.md`. Where the two differ, this file wins.
 
-**Status: blocked, no plan yet.** The maps this part draws do not exist. PR#2474 (#2444) is an unmerged draft and carries no
-baked data; the real bake is a post-merge step. The colour constants need the real maps to look at. Everything that does not
-depend on the look of the maps is settled below, so the plan can be written as soon as the maps are on `main`.
+**Status: planned (2026-12-24), dispatch waits for the baked maps.** PR#2474 (#2444) is merged and its loader test and bake code are on
+`main`, but the maps themselves are not: `index.json` has no `gnd`, no `.gc.webp` is committed. The plan
+(`docs/superpowers/plans/2026-12-24-zuerich-aerial-ground-page.md`) is written so every task but the last tuning pass runs on synthetic maps.
 
-Evidence: PoC code at ddb69443, the bake code on `feat/2444-zuerich-ground-maps`, and the three 0.187.0 source. Nothing here was
+Evidence: PoC code and bake code on `main` at 8b7be8ad (frame 23 x 15 = 345 tiles, PR#2585) and the three 0.187.0 source. Nothing here was
 run in a browser.
 
 ## Intent
@@ -14,7 +14,13 @@ run in a browser.
 Up to now the ground is a grey or green guess per 4 m vertex. It should take the real colour of the place, on the tiles near
 the camera and on the coarse ground behind them, without the photo's own light, cars or markings.
 
-Non-goals: PBR detail and the material map (#2446), roofs (#1630), any change to the bake.
+Non-goals: PBR detail and the material map (#2446), roofs (#1630), re-baking.
+
+Where the map applies: the `terrain` material (open ground, plazas, pavements and the coarse ground, all painted into vertex colours today)
+and the `roadSurface` material (road ribbons, `tunnel-apron`, `cutting-floor`). Not roofs, not water (the colour map carries a neutral dark
+`WATER_RGB` there, and the water shader draws over it), not tunnel floors, not marking meshes. A road deck over water reads that dark neutral,
+which is close to asphalt; the patrol checks the bridges. Material 255 (no data, building footprints) matters to #2446 only: the colour map is
+hole-filled there.
 
 ## Approaches
 
@@ -66,6 +72,23 @@ the tile, and it breaks the mip choice at every edge.
 - Outside the box the weight fades to 0 over 4 m, back to today's procedural colour.
 - Mip levels do not share edge texels, so the seam check needs a distant view as well as a close one.
 
+### 3b. Seams between tiles (harmonised in the data, not in the shader)
+
+The per-tile Otsu shadow threshold leaves a residual tone step of about 8 levels at a shared edge, and a building that crosses an edge exists
+in one tile's footprints only (58 % material mismatch at edges), so a neighbour treats its ground as open. Three ways:
+
+| | per-fragment cost | textures | verdict |
+|---|---|---|---|
+| Sample neighbour maps in a border band | up to 3 more samples, branches | 4 per mesh, a neighbour must be loaded | rejected: texture count and load order |
+| One frame-wide atlas | 1 sample | 11,776 x 7,680 px, 360 MB | rejected: memory |
+| **Harmonise the tile maps once, in the data** | 0 | 0 | chosen |
+
+`pipeline/ground_edges.py` runs after the bake. For each shared edge it takes the mean colour of both tiles' outer 4 texel strip, and the
+gain per channel that brings each side to the mean of the two. It applies that gain to the tile's own border band, fading to 1 over 32 texels
+(31 m), corners multiplying both. It rewrites `gc.webp` in place and reports the largest remaining edge difference. The residual from
+buildings that cross an edge (a roof colour in one tile's strip) is capped by clamping each gain to 0.8-1.25; fixing it properly means the bake
+masking neighbour footprints, a follow-up.
+
 ### 4. Colour
 
 - Terrain: the damped aerial colour replaces the vertex colour by the map's alpha. The `patch` noise goes with it, the finer
@@ -97,7 +120,10 @@ takes `ground-coarse.webp` as one ordinary texture.
 
 ### 7. Budget and credits
 
-RGBA8 512 x 512 with mips is 1.4 MB per tile: 63 MB at 45 tiles. The parent's 1.66 MB includes the material map of #2446.
+RGBA8 512 x 512 with mips is 1.4 MB per tile: 63 MB at 45 tiles, plus the coarse map (23 x 15 tiles x 64 px = 1472 x 960, 7.5 MB with mips):
+about 71 MB. The parent's 1.66 MB includes the material map of #2446. Per fragment, one filtered sample (anisotropy 4) and a few multiplies;
+the terrain's `patch` noise goes, which pays for it. No new draw call, no new mesh, no new pipeline (the shared materials keep one each).
+The texture count equals the loaded tiles plus one. The tile files grow by about 50 KB each (colour only), 17 MB for the frame.
 `CREDITS.md` and the PoC's `CHANGELOG.md` name SWISSIMAGE © swisstopo.
 
 ## Testing
@@ -107,8 +133,7 @@ RGBA8 512 x 512 with mips is 1.4 MB per tile: 63 MB at 45 tiles. The parent's 1.
 - GPU browser, WebGPU and `?webgl=1`: two neighbouring tiles show their own colour; seams close and far; load, unload, reload
   returns to the same `renderer.info.memory`; frame time at the Limmatquai against main.
 
-## To unblock
+## Before dispatch
 
-1. Merge PR#2474.
-2. Run the bake, review it and commit the maps (`index.json` with `gnd`, `tiles/*.gc.webp`, `ground-coarse.webp`).
-3. Remove `needs-human` from #2445 and run `/enrich 2445` again: it picks the constants on the real maps and writes the plan.
+1. Run the bake (`pipeline/aerial_bake.py`), then `pipeline/ground_edges.py`; review it and commit the maps (`index.json` with `gnd`, `tiles/*.gc.webp`, `ground-coarse.webp`).
+2. Say whether the start values `AERIAL_GAIN = 0.22` and the grit share may ship and be tuned from GPU screenshots in the PR.
