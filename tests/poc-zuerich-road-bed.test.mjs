@@ -11,6 +11,35 @@ const slope = (x, z) => 0.5 * z;
 const LATTICE = { x0: 0, z0: 0, step: 4 };
 const heightOf = (points, x, z) => points.find((p) => p[0] === x && p[1] === z)?.[2] ?? null;
 
+// #2656: a low road deck 8 m on the valley side of the street (ground -4 m there), along it, flat at -2.5 m: the
+// street's fade raises that ground towards its seat (0 m), which is what lifted the ground under the Urania helix
+const deck = { road: { id: 77, cls: 'service' }, foot: false, hw: 2, pts: [[-24, -8], [24, -8]], len: 48, runs: [0, 48],
+  prof: [[0, -2.5], [48, -2.5]] };
+
+test('roadBedPoints_deckProper_neverRaisesGroundIntoDeckClear', () => {
+  const points = roadBedPoints([road], slope, LATTICE, { decks: [deck] });
+  for (const [x, z, y] of points) {
+    if (Math.abs(z + 8) > deck.hw + ROAD_BED.hold || Math.abs(x) > 24 - ROAD_BED.hold) continue;
+    assert.ok(y <= Math.max(slope(x, z), -2.5 - ROAD_BED.deckClear) + 1e-9, `${x},${z} raised to ${y} under the deck`);
+  }
+});
+
+test('roadBedPoints_deckEndZone_isNotMoved', () => {
+  const points = roadBedPoints([road], slope, LATTICE, { decks: [deck] });
+  for (const [x, z] of points) {
+    const nearEnd = [[-24, -8], [24, -8]].some(([ex, ez]) => Math.hypot(x - ex, z - ez) <= LATTICE.step * Math.SQRT2);
+    // the deck's end zone reaches only as far as its own hold around the end segments: a point beyond x ±30 has no `t`
+    // on the piece at all, and the street's fade past the deck may move it as before
+    const inZone = Math.abs(z + 8) <= deck.hw + ROAD_BED.hold && Math.abs(x) >= 24 - ROAD_BED.hold
+      && Math.abs(x) <= 24 + deck.hw + ROAD_BED.hold;
+    assert.ok(!nearEnd && !inZone, `${x},${z} in the deck's end zone was moved`);
+  }
+});
+
+test('roadBedPoints_withoutDecks_isUnchanged', () => {
+  assert.deepEqual(roadBedPoints([road], slope, LATTICE, { decks: [] }), roadBedPoints([road], slope, LATTICE));
+});
+
 test('roadBedPoints_roadOnASlope_levelsEveryPointInsideHold', () => {
   const points = roadBedPoints([road], slope, LATTICE);
   // hold is half width + one grid step = 6.5 m, so the lattice rows z = -4, 0, 4 lie on the strip (within the road's run)
