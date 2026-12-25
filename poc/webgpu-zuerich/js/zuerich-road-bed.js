@@ -163,10 +163,6 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
     else if (found.length < 2 || point.distance < found[1].distance) found.push(point);
     if (found.length > 2) found.sort((a, b) => a.distance - b.distance).length = 2;
   };
-  // `${i},${j}` -> { distance, id } of the road whose carriageway (half width + ROAD_BED.ribbon) holds the point: its
-  // own terrace stands alone there, whatever a neighbour's claims would blend into it -- a street that lies level keeps
-  // its level, a treated one keeps its seat (#1877 review: the blend tilted the corridors of two ways a hillside apart)
-  const owner = new Map();
   for (const road of roads) {
     if (road.bridge || road.area || (road.layer ?? 0) !== 0 || !isDrivable(road) || cuttingRoads.has(road.id)
       || (road.pts?.length ?? 0) < 2) continue;
@@ -177,11 +173,6 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
     const mine = new Map();   // this road's nearest point per lattice point, and the most one under the carriageway moves
     let worst = 0;
     for (let k = 1; k < line.length; k++) {
-      eachPointNear({ pts: line, ys: seats }, k, half + ROAD_BED.ribbon, lattice, (i, j, distance) => {
-        const key = `${i},${j}`;
-        const found = owner.get(key);
-        if (!found || distance < found.distance) owner.set(key, { distance, id: road.id });
-      });
       if (!treated[k]) continue;
       eachPointNear({ pts: line, ys: seats }, k, ROAD_BED.reach, lattice, (i, j, distance, seat) => {
         const key = `${i},${j}`;
@@ -206,15 +197,8 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
   }
   const points = [];
   for (const [key, [near, far]] of claim.entries()) {
-    const owns = owner.get(key);
     let y;
-    if (owns) {
-      // the carriageway's own road stands alone: its claim alone, or -- it lies level, so it claims nothing -- the
-      // ground as it is, whatever the neighbour's terrace wanted here
-      const own = near.id === owns.id ? near : far?.id === owns.id ? far : null;
-      if (!own) continue;
-      y = own.y;
-    } else if (far) {
+    if (far) {
       // the nearer road's terrace, blended into the second one's over ROAD_BED.blend of distance difference
       const share = Math.max(0, Math.min(1, 0.5 + (far.distance - near.distance) / (2 * ROAD_BED.blend)));
       y = near.y * share + far.y * (1 - share);

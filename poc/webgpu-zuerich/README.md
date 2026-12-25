@@ -322,7 +322,7 @@ car's body corners even with the body rolled to the cross slope (#1864). There t
 (`isDrivable`, so the Altstadt's pedestrian ways included) are set to the road's seat -- the ground along its centre line, smoothed --
 so the ground across the carriageway is level; past the strip the ground as it is is pulled to the seat by a fade that dies out over
 18 times its own offset, so the drawn ground never steps more than a patrol threshold's worth per cell and a street crossing a
-neighbour's fade does not read banked. A road's own carriageway has the final say on its ground, where two roads' claims meet the two
+neighbour's fade does not read banked. Where two roads' claims meet the two
 nearest blend, and a move over 3 m under the carriageway skips and names the road (a retaining wall is a cutting's job). Only
 stretches that bank by more than 0.12 per m are treated; 32 roads in the frame are named as skipped by the bake. The water is left
 alone: no grid point inside a water body of `data/global.json` or within one cell's diagonal (5.7 m) of its outline moves, so no
