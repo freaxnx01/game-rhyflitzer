@@ -81,7 +81,7 @@ function waterPoints(water, lattice) {
   return wet;
 }
 
-// #PRNUM: the lattice points (as `i,j` -> the floor) within the hold of a street cutting's run (`cuttings`, data/cuttings.json:
+// #2654: the lattice points (as `i,j` -> the floor) within the hold of a street cutting's run (`cuttings`, data/cuttings.json:
 // its centre line samples [x, z, floor, top], half width and side) on the corridor's side of its wall line. Its road claims
 // none of its own, so a neighbour's fade used to claim them -- the Hirschengraben's pulled the Seilergraben's carriageway 4 m
 // up its bank, over a ribbon that lies on the cutting floor. They take the floor instead, the seat the ribbon lies on, unless
@@ -182,7 +182,7 @@ function terraceAt(seat, ground, distance, hold) {
  * ribbons and the car's ground do not jump. A point under the carriageway that would move by more than ROAD_BED.maxMove
  * skips its whole road, which `roadBedSkipped` then names. `cuttingRoads` (road ids, data/cuttings.json) keep
  * their ground; within the hold of a run of `cuttings` (data/cuttings.json) in front of its wall line the ground takes the
- * cutting's floor unless another road's own strip lies there; no fade reaches in (#PRNUM). Left alone are also points a
+ * cutting's floor unless another road's own strip lies there; no fade reaches in (#2654). Left alone are also points a
  * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]) and anything
  * undrivable, a bridge or an area.
  */
@@ -220,7 +220,7 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
         const key = `${i},${j}`;
         const found = mine.get(key);
         if ((found && found.distance <= distance) || wet.has(key)) return;
-        if (distance > hold && floors.has(key)) return;   // #PRNUM: a road's own strip yes, its fade over a cutting floor no
+        if (distance > hold && floors.has(key)) return;   // #2654: a road's own strip yes, its fade over a cutting floor no
         const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
         if (railOwned.has(`${x},${z}`)) return;
         const ground = heightAt(x, z);
@@ -238,7 +238,7 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
     }
     for (const [key, point] of mine) put(key, point);
   }
-  // #PRNUM: a cutting run's floor where no road's own strip lies (the only claims left on these points)
+  // #2654: a cutting run's floor where no road's own strip lies (the only claims left on these points)
   for (const [key, { distance, y }] of floors) {
     if (claim.has(key)) continue;
     const [i, j] = key.split(',').map(Number);

@@ -72,7 +72,7 @@ test('roadBedPoints_bridgeAreaFootwayCuttingRoad_leftAlone', () => {
 });
 
 test('roadBedPoints_neighbourFade_leavesACuttingRoadsCarriagewayAlone', () => {
-  // #PRNUM: the Seilergraben owns a cutting, so it claims no points of its own -- and the Hirschengraben 16 m up the bank
+  // #2654: the Seilergraben owns a cutting, so it claims no points of its own -- and the Hirschengraben 16 m up the bank
   // used to pull its carriageway up to its own seat with its fade: 4 m of ground under a ribbon that lies on the cutting
   // floor. A cutting road keeps the ground within its hold, whoever's fade reaches it.
   const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
@@ -87,7 +87,7 @@ test('roadBedPoints_neighbourFade_leavesACuttingRoadsCarriagewayAlone', () => {
 });
 
 test('roadBedPoints_sideStreetIntoACuttingRoad_keepsItsOwnStripLevel', () => {
-  // #PRNUM: only a neighbour's fade gives way to a cutting road's hold -- a side street that runs into it still levels its own
+  // #2654: only a neighbour's fade gives way to a cutting road's hold -- a side street that runs into it still levels its own
   // strip up to the junction, so its mouth does not bank across
   const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
   const side = { id: 2, cls: 'residential', w: 5, pts: [[0, 0], [0, 40]] };
@@ -101,7 +101,7 @@ test('roadBedPoints_sideStreetIntoACuttingRoad_keepsItsOwnStripLevel', () => {
 });
 
 test('roadBedPoints_pastACuttingsRun_theNeighboursFadeStillReaches', () => {
-  // #PRNUM: only the run of the cutting is held -- the stretch of its road beyond the run's end has no floor to lie on
+  // #2654: only the run of the cutting is held -- the stretch of its road beyond the run's end has no floor to lie on
   const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
   const upper = { id: 2, cls: 'residential', w: 5.5, pts: [[-40, 16], [40, 16]] };
   const bank = (x, z) => (z <= 6 ? 0 : 0.5 * (z - 6));
@@ -112,7 +112,7 @@ test('roadBedPoints_pastACuttingsRun_theNeighboursFadeStillReaches', () => {
 });
 
 test('roadBedPoints_cuttingRun_levelsItsFarSideToTheFloorAndLeavesTheBench', () => {
-  // #PRNUM: in a cutting run's hold the ground takes the cutting floor on the corridor's side of the wall line -- a far side
+  // #2654: in a cutting run's hold the ground takes the cutting floor on the corridor's side of the wall line -- a far side
   // bank too low for a wall of its own no longer rises at the carriageway edge -- and behind the wall line the bench is left
   // to the wall (zuerich-cuttings.js lifts the drawn ground there)
   const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
@@ -126,7 +126,7 @@ test('roadBedPoints_cuttingRun_levelsItsFarSideToTheFloorAndLeavesTheBench', () 
 });
 
 test('roadBedPoints_beyondACuttingsRunEnd_noFloorClaim', () => {
-  // #PRNUM: the floor reaches no further than the run's own samples -- just past its end the road's ground is not pulled to
+  // #2654: the floor reaches no further than the run's own samples -- just past its end the road's ground is not pulled to
   // the end floor (a ramp and a bank across the road right after the wall)
   const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
   const cutting = { road: 1, hw: 3.5, side: 1, pts: [[-40, 0, 0, 6], [0, 0, 0, 6]] };

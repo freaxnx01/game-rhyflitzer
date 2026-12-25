@@ -50,7 +50,7 @@ const halfWidth = (road) => Math.max(road.w || 4, 2.5) / 2;
 /** Whether a cutting is looked for along this road at all. */
 const isDrivable = (road) => DRIVABLE.has(road.cls) && !road.bridge && !road.area && (road.pts?.length ?? 0) >= 2;
 
-// #PRNUM: whether a wall gives way to this road as a side street: every ground way the car fits on (carFits, the patrol's
+// #2654: whether a wall gives way to this road as a side street: every ground way the car fits on (carFits, the patrol's
 // and the road bed's rule), the pedestrian ways included -- a wider set than the roads walls are looked for along.
 const isSideStreet = (road) => carFits(road) && !road.bridge && !road.area && (road.pts?.length ?? 0) >= 2;
 
