@@ -1,0 +1,116 @@
+"""#2631: the patrol runner's report additions (poc/webgpu-zuerich/tools/patrol_shots.py) on their pure parts -- no
+browser, no GPU. The envelope of one finding, the fingerprint (identical to the receiver's), new vs known against the
+service's list, the flags (--report-service never carries the token, --loops) and the summary line. The Playwright
+flow itself runs on the GPU browser (PW_CDP_ENDPOINT), as ever."""
+import importlib.util
+import threading
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+patrol_shots = load_module("patrol_shots", ROOT / "poc" / "webgpu-zuerich" / "tools" / "patrol_shots.py")
+server = load_module("anomaly_server", ROOT / "tools" / "anomaly-receiver" / "server.py")
+
+FINDING = {"kind": "floating", "id": 42, "x": 10.04, "z": -5.06, "value": 0.7, "text": "Haus schwebt",
+           "key": "floating:42", "label": "Haus schwebt", "mode": "derived",
+           "view": {"x": 33.5, "z": -30.12, "th": 1.204}}
+
+
+def test_fingerprint_equals_the_services():
+    for game, kind, identifier in [("zuerich", "floating", 42), ("zuerich", "road", "w123"),
+                                    ("hochrhein", "house", "h1")]:
+        assert patrol_shots.fingerprint(game, kind, identifier) == server.fingerprint(game, kind, identifier)
+    assert patrol_shots.fingerprint("zuerich", "floating", 42) == "zuerich:floating:42"
+
+
+def test_envelope_from_finding_is_the_services_shape():
+    envelope = patrol_shots.envelope_from_finding("zuerich", FINDING, run="run-1", version="0.2.0")
+    assert set(envelope) == {"game", "kind", "id", "value", "text", "pose", "repro", "version", "run", "source"}
+    assert envelope["game"] == "zuerich" and envelope["kind"] == "floating" and envelope["id"] == 42
+    assert envelope["value"] == 0.7 and envelope["text"] == "Haus schwebt"
+    assert envelope["run"] == "run-1" and envelope["version"] == "0.2.0"
+    assert envelope["source"] == "patrol"
+    assert envelope["pose"]["x"] == 10.04 and envelope["pose"]["z"] == -5.06
+    assert envelope["pose"]["heading"] == 1.204
+    assert "png" not in envelope                                   # the runner's fallback never sends a PNG
+    assert "?at=33.5,-30.1,1.2" in envelope["repro"], envelope["repro"]   # the view's pose, as reproLink rounds it
+    assert server.validate_envelope(envelope) is None               # the receiver takes it as it is
+
+
+def test_envelope_from_finding_without_a_view_still_validates():
+    bare = {"kind": "road", "id": "w123", "x": -5, "z": 7.25, "value": -2, "text": "Strasse vs. Gelände"}
+    envelope = patrol_shots.envelope_from_finding("zuerich", bare, run="run-1", version="")
+    assert envelope["pose"]["x"] == -5 and envelope["pose"]["z"] == 7.25
+    assert envelope["pose"]["heading"] is None
+    assert server.validate_envelope(envelope) is None
+
+
+def test_diff_known_splits_new_and_known():
+    listed = [{"fingerprint": "zuerich:floating:42"}, {"fingerprint": "zuerich:road:w123"}]
+    findings = [
+        FINDING,
+        {**FINDING, "kind": "road", "id": "w123", "key": "road:w123"},
+        {**FINDING, "kind": "buried", "id": 7, "key": "buried:7"},
+    ]
+    new, known = patrol_shots.diff_known(findings, listed, "zuerich")
+    assert [finding["id"] for finding in new] == [7]
+    assert sorted(str(finding["id"]) for finding in known) == ["42", "w123"]
+
+
+def test_summary_line_counts_kinds_new_known_route_and_completeness():
+    line = patrol_shots.summary_line({"floating": 2, "road": 1}, new=2, known=1,
+                                     reached_m=340, route_m=1200, completed=False)
+    for part in ("floating 2", "road 1", "2 new, 1 known", "340 of 1200 m", "incomplete"):
+        assert part in line, part
+    done = patrol_shots.summary_line({}, new=0, known=0, reached_m=1200, route_m=1200, completed=True)
+    assert done.endswith("complete")                              # and not a word about the budget
+
+
+def test_parse_args_takes_loops_and_report_service():
+    args = patrol_shots.parse_args(["--out", "out"])
+    assert args.loops == 1 and args.report_service is None
+    args = patrol_shots.parse_args(["--out", "out", "--loops", "3",
+                                    "--report-service", "https://anomaly.home.freaxnx01.ch"])
+    assert args.loops == 3 and args.report_service == "https://anomaly.home.freaxnx01.ch"
+
+
+def test_page_url_appends_the_report_service_but_never_a_token():
+    args = patrol_shots.parse_args(["--out", "out", "--report-service",
+                                    "https://anomaly.home.freaxnx01.ch:8443/anomaly"])
+    url = patrol_shots.page_url("http://192.168.1.5:1234", args)
+    assert "reportservice=" in url
+    assert "reportservice=https%3A%2F%2Fanomaly.home.freaxnx01.ch%3A8443%2Fanomaly" in url
+    assert "token" not in url.lower()                             # the token travels in localStorage, never the URL
+    bare = patrol_shots.page_url("http://192.168.1.5:1234", patrol_shots.parse_args(["--out", "out"]))
+    assert "reportservice" not in bare
+
+def test_report_findings_posts_the_missing_ones_to_a_real_receiver(tmp_path, monkeypatch):
+    """The fallback against the real receiver (tools/anomaly-receiver/server.py) on loopback: the envelopes pass its
+    validation, the first run posts everything, the second nothing -- the service dedups on the fingerprint."""
+    monkeypatch.setenv("ANOMALY_STORAGE", str(tmp_path))
+    monkeypatch.delenv("ANOMALY_TOKEN", raising=False)
+    monkeypatch.delenv("ANOMALY_GAMES", raising=False)
+    httpd = server.make_server("127.0.0.1", 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        service = f"http://127.0.0.1:{httpd.server_address[1]}"
+        findings = [FINDING, {**FINDING, "kind": "road", "id": "w123", "key": "road:w123"}]
+        assert patrol_shots.report_findings(service, None, findings, "zuerich", "run-1", "0.2.0", "https://x/") == (2, 0, 2)
+        listed = patrol_shots.service_get_reports(service, None, "zuerich")
+        assert sorted(record["fingerprint"] for record in listed) == ["zuerich:floating:42", "zuerich:road:w123"]
+        assert listed[0]["runs"] == ["run-1"]                       # the run id travelled along
+        assert patrol_shots.report_findings(service, None, findings, "zuerich", "run-2", "0.2.0", "https://x/") == (0, 2, 0)
+    finally:
+        httpd.shutdown()
+
+
+def test_report_findings_unreachable_service_answers_none():
+    assert patrol_shots.report_findings("http://127.0.0.1:1", None, [FINDING], "zuerich", "run-1", "0.2.0") is None

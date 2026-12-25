@@ -41,20 +41,17 @@ function findingHtml(finding) {
 }
 
 /**
- * #1551: over the loaded tiles. `view`/`world` is the tiled world (zuerich-tiled-world.js): the route is built from the roads
- * around the centre once the tiles there are loaded, every tile that joins the world gets its scanner entries (one counted step per
- * frame, zuerich-patrol-tiles.js) and loses them when it leaves, and the checks measure the drawn ground
- * (`view.heightAt`) only where `view.detailAt` has fine ground. `houses()` is what zuerich-buildings.js drew per building.
- * `load` is the tile load distance: it caps the radius (maxPatrolRadius).
- *
  * The patrol: `drive` is the autopilot for car.update (null while off or paused), `observe(dt)` runs the checks after the car
  * moved. `panel` is the overlay element, `say(text)` shows a short message, `mark(finding | null)` marks a finding in the scene.
  * `houses` is what zuerich-buildings.js drew per building and `facadeMode()` the facade mode on screen (#1547). The findings are
  * kept in `storage` (localStorage) and come back after a reload; "Funde kopieren" puts them on the clipboard with `version`.
+ * `onFinding(finding, view)` (#2631) is called for every finding as it is accepted (once per fingerprint), with the
+ * viewpoint `Hin` would beam the car to -- the shared reporter (anomalyreporter.js, wired in main.js) posts it to the
+ * anomaly service; it must never throw into the patrol.
  */
 export function createPatrol({
   view, world = view, load = 1500, grid, failedIds = () => [], budgetMs = () => 4, car, panel, houses = () => [], facadeMode = () => 'procedural', say = () => {}, mark = () => {},
-  storage = null, version = '', landmarks = () => []
+  storage = null, version = '', landmarks = () => [], onFinding = null
 }) {
   const bridges = view.bridges;
   const mesh = view.heightAt;
@@ -147,7 +144,9 @@ export function createPatrol({
   function add(finding) {
     if (!finding) return;
     const view = finding.view ?? viewpoints({ x: finding.x, z: finding.z }) ?? { x: finding.x, z: finding.z, th: car.P.th };
-    if (findings.add({ ...finding, view, at: run ? Math.round(run.pilot.s) : null, mode: facadeMode() })) save();
+    if (!findings.add({ ...finding, view, at: run ? Math.round(run.pilot.s) : null, mode: facadeMode() })) return;
+    save();
+    onFinding?.(finding, view);   // #2631: a new finding, accepted once -- the reporter takes it from here
   }
 
   function render() {

@@ -18,6 +18,7 @@ import { WEBGPU_LIMITS, fitsLimits, shownWallSet, datumPiecesOf } from './zueric
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
 import { CUTTING, DRIVABLE, tubeOwnsGround, wallPoint } from './zuerich-cuttings.js';
 import { groundOverSeat } from './zuerich-rail-bed.js';
+import { isDrivable } from './zuerich-patrol-route.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
 export const KIND_LABELS = {
@@ -47,7 +48,8 @@ export const KIND_LABELS = {
   terrainOverRoad: 'Gelände über Fahrbahn',
   wallFree: 'Mauer steht frei',
   wallGap: 'Mauer hat Lücke',
-  wallEndJump: 'Mauerende springt'
+  wallEndJump: 'Mauerende springt',
+  roadCrossfall: 'Strasse hängt quer'
 };
 
 export const THRESHOLDS = {
@@ -77,7 +79,8 @@ export const THRESHOLDS = {
   wallGap: 1.5,       // m between two cuttings' wall feet before the wall between them reads as a hole (#2621)
   wallEndJump: 2,     // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a DEAD end (#2621)
   wallMissing: 3,     // m of bank over the road, with no wall drawn on it, over a run of CUTTING.minLength m (#2621)
-  terrainOverRoad: 0.5   // m of drawn terrain standing over a road ribbon inside the carriageway (#2621)
+  terrainOverRoad: 0.5,  // m of drawn terrain standing over a road ribbon inside the carriageway (#2621)
+  crossfall: 0.1     // m of the drawn ground's rise across the carriageway per m of width, over a run of 6 m (#1877)
 };
 
 const WALL_PLATEAU = 4;            // m: the part of a wall within WALL_PLATEAU_SHARE of its peak, before it is a spike
@@ -105,6 +108,7 @@ const TUBE_WINDOW = 10;          // m of the line around a sample whose share in
 const TUBE_SHARE = 0.5;          // of that window in the tube: the line runs in it (zuerich-rail.js TUNNEL_SHARE)
 const RAIL_RUN = 2;              // samples in a row the ground must stand over a track before it is a finding (#2503)
 const CUTTING_END_WINDOW = 12;   // m from a cutting's end the patrol measures the bench's rise over (#2404)
+const CROSSFALL_RUN = 6;         // m a street must hang across the threshold before it is a finding (#1877)
 
 const m1 = (value) => Math.abs(value).toFixed(1);
 const cellId = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -651,6 +655,45 @@ export function checkTerrainOverRoad(road, { drawnAt, ribbonAt }) {
   };
 }
 
+/**
+ * #1877: a ground road the drawn ground banks across -- the height difference between its two carriageway edges over the
+ * road's width, every RIBBON_STEP m along the centre line, the edges at half the drawn ribbon's width out on the sample's
+ * normal. A finding when a run of consecutive samples over THRESHOLDS.crossfall spans CROSSFALL_RUN m or more: on such a
+ * street the terrain clips the body's corners (the ten cells of the issue, before the road bed levelled them). `value`
+ * is the crossfall at the run's worst sample; one finding per road. Bridges, areas and ways the car does not drive
+ * (isDrivable, zuerich-patrol-route.js -- the roads the road bed treats) are not measured.
+ */
+export function checkRoadCrossfall(road, ground) {
+  if (road.bridge || road.area || !isDrivable(road) || (road.pts?.length ?? 0) < 2) return null;
+  const hw = Math.max(road.w || 4, 2.5) / 2;
+  let worst = null;
+  let run = [];
+  const endRun = () => {
+    if (run.length * RIBBON_STEP >= CROSSFALL_RUN) {
+      const peak = run.reduce((a, b) => (b.value > a.value ? b : a));
+      if (!worst || peak.value > worst.value) worst = peak;
+    }
+    run = [];
+  };
+  for (const { x, z, ux, uz } of lineSamples(road.pts, RIBBON_STEP)) {
+    const left = ground(x - uz * hw, z + ux * hw);
+    const right = ground(x + uz * hw, z - ux * hw);
+    if (!Number.isFinite(left) || !Number.isFinite(right)) {
+      endRun();
+      continue;
+    }
+    const value = Math.abs(left - right) / (2 * hw);
+    if (value > THRESHOLDS.crossfall) run.push({ value, x, z });
+    else endRun();
+  }
+  endRun();
+  if (!worst) return null;
+  return {
+    kind: 'roadCrossfall', id: `roadCrossfall:${road.id}`, x: worst.x, z: worst.z, value: worst.value,
+    text: `Strasse hängt quer: ${m1(worst.value)} m pro m Breite`
+  };
+}
+
 /** #1590: the mouths of the tunnels -- the end of every tube with a real portal. An "edge" end (the frame box cut the tunnel
  * there) and a joint with the next tunnel are no mouths: a line drawn there is inside the tube.
  */
@@ -1066,11 +1109,12 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
       if (checkedRoads.has(road)) return [];
       checkedRoads.add(road);
       // #2621: the wall the generator dropped beside a banked road (Stützmauer fehlt), and the drawn terrain
-      // standing up through the carriageway (Gelände über Fahrbahn)
+      // standing up through the carriageway (Gelände über Fahrbahn); #1877: the ground banking across it
+      // (Strasse hängt quer)
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
       if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt }));
       return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths),
-        ...walls];
+        checkRoadCrossfall(road, ground), ...walls];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
     if (count()) yield flush('roads');

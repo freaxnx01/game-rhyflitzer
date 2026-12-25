@@ -38,8 +38,9 @@ import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
 import { createPath, createAutopilot, streetPath } from './zuerich-autopilot.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
-import { poseFromSearch, reportStem, buildReport, serviceUrl } from './zuerich-anomaly.js';
-import { sendAnomaly } from './zuerich-anomaly-save.js';
+import { poseFromSearch, reportStem, buildReport, serviceUrl, patrolPoseAndRepro } from './zuerich-anomaly.js';
+import { sendAnomaly, canvasBase64 } from './zuerich-anomaly-save.js';
+import { createReporter } from '../../../anomalyreporter.js';
 import { createFlight } from './zuerich-flight.js';
 import { createFullscreenButton } from './zuerich-fullscreen.js';
 import { createPhotoMaterial } from './zuerich-facades.js';
@@ -97,14 +98,14 @@ const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, railBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
     loadOptionalJson(`${DATA_URL}tunnels.json`), loadOptionalJson(`${DATA_URL}portals.json`),
     loadOptionalJson(`${DATA_URL}cuttings.json`), loadOptionalJson(`${DATA_URL}crossings.json`), loadOptionalJson(`${DATA_URL}tram.json`),
-    loadOptionalJson(`${DATA_URL}rail-bed.json`),
+    loadOptionalJson(`${DATA_URL}rail-bed.json`), loadOptionalJson(`${DATA_URL}road-bed.json`),
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`)
@@ -112,7 +113,7 @@ async function loadFrame(setStatus) {
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
     tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
-    crossings: crossings.crossings ?? [], tram: tram.ways ?? [], railBed: railBed.points ?? [],
+    crossings: crossings.crossings ?? [], tram: tram.ways ?? [], railBed: railBed.points ?? [], roadBed: roadBed.points ?? [],
     landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
   };
 }
@@ -245,7 +246,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, railBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
   const grid = index.tile;
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
@@ -263,7 +264,7 @@ async function initApp() {
   // the water cover the whole frame from the start, the streamer swaps tiles in and out around the focus.
   setStatus('Gelände, See und Limmat …');
   await breathe();
-  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings, tram, railBed });
+  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings, tram, railBed, roadBed });
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
@@ -676,6 +677,34 @@ async function initApp() {
   // #1551: its beams (start, Hin) go through teleport
   const patrolOptions = patrolParams(location.search, distances.load);
   const patrolCar = Object.create(car, { setPose: { value: (pose) => teleport(pose) } });
+  // #2631: the patrol reports each new finding through the shared reporter (anomalyreporter.js, the same service as
+  // the X key) -- but only when a service URL is set explicitly (`?reportservice=` or the stored one): the X key's
+  // default never turns a normal visitor's patrol into a sender. The finding is queued and the canvas snapshot is
+  // read in the next rendered frame, the same pending pattern as the X key (the canvas is only readable in the task
+  // that drew it). A failure never reaches the patrol: the finding stays in the panel's list and "Funde kopieren".
+  const patrolService = serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY), null);
+  const patrolReporter = patrolService ? createReporter({
+    game: 'zuerich', service: patrolService, token: storedValue(TOKEN_STORAGE_KEY),
+    version: window.GAME_VERSION ?? '', run: new Date().toISOString(), storage: window.localStorage
+  }) : null;
+  const patrolPending = [];   // { finding, view } until the next rendered frame drew the canvas
+  function patrolFinding(finding, view) {
+    patrolPending.push({ finding, view });
+  }
+  async function sendPatrolReports(queued) {
+    let png = null;
+    const snapshot = () => {
+      if (png === null) png = canvasBase64(renderer.domElement);   // starts here: this frame's drawing task
+      return png;                                                  // one snapshot per frame, only for new fingerprints
+    };
+    await Promise.all(queued.map(({ finding, view }) => {
+      const { pose, repro } = patrolPoseAndRepro(finding, view, {
+        origin: meta.origin ?? index.origin, base: location.origin + location.pathname,
+        look: { time: look.time, wet: look.wet }, y: car.root.position.y
+      });
+      return patrolReporter.report(finding, { pose, repro, source: 'patrol', snapshot });
+    }));
+  }
   // #1941: the ground a landmark model replaces (PR#1938 Rathaus re-tile), shared by the debug API (__poc.landmarks.groundUnder
   // below) and the patrol's checkLandmark.
   function groundUnderLandmark(id) {
@@ -704,7 +733,8 @@ async function initApp() {
     view, world, load: distances.load, grid, failedIds: () => streamer.stats().failed, budgetMs: () => buildBudget.budgetMs(), car: patrolCar, panel: document.getElementById('patrol'), say: showSpotLabel,
     houses: () => totals().houses, facadeMode: () => look.facade, landmarks: landmarksForPatrol,
     storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? index.built ?? '?').slice(0, 10)}`,
-    mark: createFindingMark(scene, view.heightAt)
+    mark: createFindingMark(scene, view.heightAt),
+    onFinding: patrolReporter ? patrolFinding : null
   });
   if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
@@ -1250,6 +1280,9 @@ async function initApp() {
     if (anomalyPending) {   // #2419: X was pressed -- the canvas of this very render is the report's snapshot
       anomalyPending = false;
       fileAnomaly();
+    }
+    if (patrolPending.length > 0) {   // #2631: findings of this frame -- the canvas of this very render is their snapshot
+      sendPatrolReports(patrolPending.splice(0, patrolPending.length)).catch(() => { /* never into the loop */ });
     }
 
     if (!warmedUp) {

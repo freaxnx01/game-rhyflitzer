@@ -315,6 +315,25 @@ tunnel stays high enough to be drawn. Nine places are left where a street or a h
 and after re-baking the portals. `tests/poc-zuerich-rail-bed-data.test.mjs` turns red when it is stale. Without the file the ground stays
 as it was.
 
+## The ground across the streets (#1877)
+
+The height grid carries a hillside's slope straight through a street, so where the ground banks up across the carriageway it clips the
+car's body corners even with the body rolled to the cross slope (#1864). There the grid points near every road the car drives
+(`isDrivable`, so the Altstadt's pedestrian ways included) are set to the road's seat -- the ground along its centre line, smoothed --
+so the ground across the carriageway is level; past the strip the ground as it is is pulled to the seat by a fade that dies out over
+18 times its own offset, so the drawn ground never steps more than a patrol threshold's worth per cell and a street crossing a
+neighbour's fade does not read banked. Where two roads' claims meet the two
+nearest blend, and a move over 3 m under the carriageway skips and names the road (a retaining wall is a cutting's job). Only
+stretches that bank by more than 0.12 per m are treated; 32 roads in the frame are named as skipped by the bake. The water is left
+alone: no grid point inside a water body of `data/global.json` or within one cell's diagonal (5.7 m) of its outline moves, so no
+triangle that draws a river or lake bed changes (the quays' terraces had raised the Limmat's carved bed over its surface), and roads
+on another OSM `layer` (viaducts, underpasses) are not treated, like bridges.
+
+**`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
+the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
+`tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
+`tests/poc-zuerich-road-bed.test.mjs` over a synthetic slope. Without the file the ground stays as it was.
+
 ## Zebra crossings (#1902)
 
 The OSM crossings with stripes — `highway=crossing` nodes tagged `crossing=zebra` or `marked`, or `crossing:markings=zebra|yes`
@@ -481,6 +500,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621) | peak ≥ 6 m and the plateau < 4 m |
   | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |
   | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621) | 2 m per m |
+  | Strasse hängt quer | per ground road, every 2 m: the drawn ground's height difference between the two carriageway edges over the width | 0.1 per m over 6 m (#1877) |
 
   **Planned kinds** — not checked yet. Each comes from a bug found by hand and goes into the table above once it is implemented:
 
@@ -491,7 +511,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long | peak 6 m | #2621 (Seilergraben) |
   | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
   | Mauerende springt | rise per metre at a cutting's dead end (the end the existing step check skips) | 2 m per m | #2621 |
-  | Strasse hängt quer | the drawn ground's height difference between the two carriageway edges of a ground road, per metre of width, every 2 m, over a run | 0.1 per m over 6 m | #1877 (ten hillside street cells clip the car) |
+  | Flussbett zu hoch | drawn ground under a water body's surface (`waterAt`), sampled every 4 m inside the ring and 2 m in from its outline | ground over surface − 0.2 m | PR#2641 (the road bed raised the Limmat's bed at the Rathaus and the Rudolf-Brun-Brücke) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
@@ -503,6 +523,18 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   `Dach schwebt · 21.4 m · x 42.0 z -158.3 · id 285612569 · Abgeleitet @42.0,-158.3 id=285612569 mode=derived kind=roof`
   (the tail after `@` is for tools). Without `navigator.clipboard` (plain http) it copies through a hidden textarea. *Liste
   leeren* empties it; *Ende* asks whether to empty it too.
+- **Auto-reporting** (#2631): with a service URL set explicitly — `?patrol=1&reportservice=<url>` or the one `X` stored
+  in `localStorage` (the same rules as `X`'s URL; without one the patrol never posts, so a normal visitor sends nothing) —
+  every new finding goes to the report service as one envelope:
+  `{game: "zuerich", kind, id, value, text, pose, repro, version, run, source: "patrol", png}`. The pose describes the
+  finding's spot (LV95/WGS84, heading from the viewpoint *Hin* would use), the repro link beams a reproducer to that
+  viewpoint, and the `png` is the canvas snapshot of the frame that detected it — taken on the next rendered frame, so it
+  shows the car's view at detection, close to but not exactly at the spot (beaming the car per finding would disturb the
+  patrol). Only a fingerprint the page has not sent before carries a PNG, and at most 40 new fingerprints go out per run —
+  the rest stay in the list and in *Funde kopieren*. A network error, a 5xx or a 401 never reaches the patrol. The shared,
+  game-agnostic reporter is `anomalyreporter.js` at the repo root (node-tested, `tests/anomalyreporter.test.mjs`); the
+  wiring is `onFinding` in `js/zuerich-patrol.js` and the queue in `js/main.js`. The receiver dedups on the fingerprint
+  `game:kind:id` and keeps one record per defect — see `tools/anomaly-receiver/`.
 - `window.__poc.patrol`: `running`, `paused`, `progress` (`s`, `total`, `ring`, `rings`, `centre`, `r`), `findings` (newest
   first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`, `mode`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`,
   `report()` (the clipboard text), `copy()`, `clear()`.
@@ -514,6 +546,22 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
 
   ```bash
   direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400
+  ```
+
+  `--loops N` (#2631) repeats the patrol, a fresh page each time — from the second loop on the pages land in
+  `--out/<mode>-<loop>/`. `--budget` stays the wall-time cap per loop, and the loop ends on arrival (`running == false`):
+  the simulation clamps `dt` (0.05 s), so a slow headless renderer makes the route advance slower than wall time, and a
+  loop cut by the budget is reported as `incomplete`, never as clean. With `--report-service <url>` the run reports its
+  findings to the anomaly service: `reportservice=<url>` joins the page URL, so the page's own reporter sends each
+  finding with its snapshot, and after each loop the runner reads `window.__poc.patrol.findings` and itself POSTs
+  whatever `GET /reports?game=zuerich` does not list yet, in the same envelope, without a PNG (`urllib`, bearer from
+  `ANOMALY_TOKEN` — which reaches the page as a `localStorage` init script, never the URL). The service must allow the
+  page's origin (`ANOMALY_ORIGINS` on the receiver). The run ends 0 after printing one summary line per loop (counts per
+  kind, new vs known fingerprints, `reached_m` of `route_m`, `complete`/`incomplete`), or 3 when the browser is refused:
+
+  ```bash
+  direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400 \
+      --modes derived --loops 2 --report-service https://anomaly.home.freaxnx01.ch
   ```
 
   `--from-list funde.txt` replays a pasted *Funde kopieren* text instead (#1547): the page reads the lines back
