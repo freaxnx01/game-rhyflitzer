@@ -270,7 +270,20 @@ def origin_allowed(origin):
         return True
     if parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1"):
         return True
-    return origin in extra_origins()
+    return origin in extra_origins() or _matches_port_wildcard(parts)
+
+
+def _matches_port_wildcard(parts):
+    """Whether an ANOMALY_ORIGINS entry `scheme://host:*` covers this origin on any numeric port. A bare `*` or a
+    wildcard host never matches (fail closed)."""
+    try:
+        port = parts.port
+    except ValueError:
+        return False
+    if port is None or not parts.hostname:
+        return False
+    host = parts.netloc.rsplit(":", 1)[0]
+    return f"{parts.scheme}://{host}:*" in extra_origins()
 
 
 def check_token(header, expected):
@@ -508,8 +521,13 @@ class AnomalyHandler(BaseHTTPRequestHandler):
         sys.stdout.flush()
 
 
+class AnomalyServer(ThreadingHTTPServer):
+    # A patrol reports in bursts; the default backlog of 5 resets the connections beyond it
+    request_queue_size = 64
+
+
 def make_server(host, port):
-    return ThreadingHTTPServer((host, port), AnomalyHandler)
+    return AnomalyServer((host, port), AnomalyHandler)
 
 
 def main():

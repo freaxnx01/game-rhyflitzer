@@ -266,27 +266,66 @@ function perimeterSides(columns, rows) {
  * #1551: `surface` (a columns x rows grid, as terrainSurface or coarseSurface build it) with a skirt: every perimeter vertex
  * copied `depth` metres lower (corners twice, once per side) and one quad strip per side from the edge down to the copies,
  * facing out of the box. It hides the crack between a detail tile and the coarse ground next to it. Adds 2 (columns + rows)
- * vertices and 12 (columns + rows - 2) indices.
+ * vertices and 12 (columns + rows - 2) indices on an uncut surface.
+ * The strip hangs off the edges the surface still draws: where a cut (a tube, a street cutting's corridor) dropped the ground at
+ * the box edge, no skirt stands in the hole -- it used to hang off the grid edge through a corridor, from the road vertex up to
+ * the lifted bench vertex, a vertical triangle over the carriageway at the tile seam (Weinbergstrasse). A grid edge the cut split
+ * keeps its skirt on the kept pieces, each with two copies of its own.
  */
 export function withSkirts(surface, columns, rows, depth) {
   const sides = perimeterSides(columns, rows);
   const n = surface.positions.length / 3;
-  const added = 2 * (columns + rows);
+  const pieces = sides.map((side) => drawnEdgesOn(surface, side));
+  const split = pieces.reduce((sum, side) => sum + side.filter((piece) => piece.k < 0).length, 0);
+  const added = 2 * (columns + rows) + 2 * split;
   const positions = new Float32Array((n + added) * 3);
   positions.set(surface.positions);
-  const indices = new Uint32Array(surface.indices.length + 12 * (columns + rows - 2));
+  const below = (top, at) => positions.set([surface.positions[top * 3], surface.positions[top * 3 + 1] - depth, surface.positions[top * 3 + 2]], at * 3);
+  const quads = pieces.reduce((sum, side) => sum + side.length, 0);
+  const indices = new Uint32Array(surface.indices.length + 6 * quads);
   indices.set(surface.indices);
   let vertex = n;
+  let extra = n + 2 * (columns + rows);
   let next = surface.indices.length;
-  for (const side of sides) {
-    side.forEach((top, k) => {
-      positions.set([surface.positions[top * 3], surface.positions[top * 3 + 1] - depth, surface.positions[top * 3 + 2]], (vertex + k) * 3);
-      if (k === 0) return;
-      const [p, q, sp, sq] = [side[k - 1], top, vertex + k - 1, vertex + k];
-      indices.set([p, q, sp, q, sq, sp], next);
+  sides.forEach((side, s) => {
+    side.forEach((top, k) => below(top, vertex + k));
+    for (const { a, b, k } of pieces[s]) {
+      let [sa, sb] = [vertex + k - 1, vertex + k];
+      if (k < 0) {
+        [sa, sb] = [extra, extra + 1];
+        below(a, sa);
+        below(b, sb);
+        extra += 2;
+      }
+      indices.set([a, b, sa, b, sb, sa], next);
       next += 6;
-    });
+    }
     vertex += side.length;
-  }
+  });
   return { positions, indices };
+}
+
+// The surface's triangle edges on the line of one perimeter side, each walked as the side is ({ a, b } in walk order) and sorted
+// along it; `k` is the grid segment (side[k - 1], side[k]) the edge is, or -1 for a piece of one a cut split.
+function drawnEdgesOn(surface, side) {
+  const { positions, indices } = surface;
+  const first = side[0];
+  const last = side[side.length - 1];
+  const along = [positions[last * 3] - positions[first * 3], positions[last * 3 + 2] - positions[first * 3 + 2]];
+  const axis = Math.abs(along[0]) > Math.abs(along[1]) ? 2 : 0;   // the coordinate the side's line holds fixed
+  const line = positions[first * 3 + axis];
+  const onLine = (v) => Math.abs(positions[v * 3 + axis] - line) < 1e-4;
+  const walk = (v) => (positions[v * 3] - positions[first * 3]) * along[0] + (positions[v * 3 + 2] - positions[first * 3 + 2]) * along[1];
+  const gridAt = new Map(side.map((v, k) => [v, k]));
+  const edges = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const [u, v] = [indices[t + e], indices[t + (e + 1) % 3]];
+      if (!onLine(u) || !onLine(v) || Math.abs(walk(u) - walk(v)) < 1e-9) continue;
+      const [a, b] = walk(u) < walk(v) ? [u, v] : [v, u];
+      const k = gridAt.get(b);
+      edges.push({ a, b, k: k > 0 && gridAt.get(a) === k - 1 ? k : -1, from: walk(a) });
+    }
+  }
+  return edges.sort((p, q) => p.from - q.from);
 }
