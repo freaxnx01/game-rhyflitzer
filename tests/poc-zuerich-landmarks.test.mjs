@@ -343,6 +343,17 @@ test('landmarkGeometry_OperaAndOtherLandmark_CarryColumnsInTheFreeSlots', () => 
   assert.ok([...eth.walls.dFrame.array].every((v, i) => i % 4 !== 3 || v === 0));
 });
 
+// the facade shader needs three.js/WebGPU, so its wiring is checked on the source: the landmark material passes the two free
+// attribute slots into the look, and the houses' materials draw no columns
+test('landmarkFacadeMaterial_Source_PassesColumnsAndLoggiaFromTheFreeSlots', () => {
+  const source = readFileSync(new URL('js/zuerich-facades.js', POC), 'utf8');
+  const material = source.slice(source.indexOf('export function createLandmarkFacadeMaterial'));
+  assert.match(material.slice(0, material.indexOf('\n}\n')), /columns:\s*shape\.w/);
+  assert.match(material.slice(0, material.indexOf('\n}\n')), /loggia:\s*frame\.w/);
+  const houses = source.slice(source.indexOf('export function createFacadeMaterial'), source.indexOf('export function createLandmarkFacadeMaterial'));
+  assert.doesNotMatch(houses, /columns:/, 'the houses draw no columns');
+});
+
 test('remainderBuildings_RestOfAnOutline_IsThatBuildingWithTheRestAsRing', () => {
   const buildings = [{ id: 7, h: 14, roof: 'gable', ring: [[0, 0], [9, 0], [9, 9]] }];
   const out = remainderBuildings(buildings, { museum: [{ of: 7, ring: [[0, 0], [4, 0], [4, 4]] }], gone: [{ of: 99, ring: [] }] });

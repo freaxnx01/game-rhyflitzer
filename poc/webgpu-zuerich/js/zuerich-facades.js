@@ -9,7 +9,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, color, attribute, uv, texture, floor, fract, max, min, mix, step, select, smoothstep, fwidth, clamp, abs,
-  length, sin, dot, pow, normalize, positionWorld, cameraPosition
+  length, sin, cos, sign, dot, pow, normalize, positionWorld, cameraPosition
 } from 'three/tsl';
 import { cityUniforms, noise2D } from './zuerich-materials.js';
 import { SHOP } from './zuerich-shopfront.js';
@@ -450,6 +450,35 @@ function plainGround(f, look, s, upper) {
 }
 
 /**
+ * The painted columns of a landmark's porch (#1653): `look.columns` m of shaft at every bay edge, between the wall's
+ * openings (`look.loggia` 0), or one column centred on the panel with the rest of it recessed behind it (`look.loggia` 1 --
+ * a narrow porch face laid out as one bay). Returns { colour, mask } to mix over the wall.
+ */
+function columnShaft(f, look, s, upper) {
+  const { fw } = f;
+  const columns = look.columns;
+  const half = max(columns.mul(0.5), 0.0001);
+  // the offset from the shaft's axis: from the bay edge, or from the centre of the one bay the panel is
+  const edgeSign = step(0.0, upper.fromAxis).mul(2.0).sub(1.0);
+  const edgeOffset = upper.fromAxis.sub(edgeSign.mul(f.bayWidth.mul(0.5)));
+  const offset = mix(edgeOffset, upper.fromAxis, look.loggia);
+  const dist = abs(offset);
+  const shaft = span(dist, -1.0, columns.mul(0.5), fw.x).mul(step(0.01, columns));
+  // the shaft runs over the wall's rows -- on a one-column panel from the foot to the top, always clear of the eaves band
+  const bottom = max(f.rowStart, 0.0);
+  const top = min(mix(f.rowsTop, f.wallTop, look.loggia), f.wallTop.sub(EAVES_BAND));
+  const inExtent = span(f.y, bottom, top, fw.y);
+  const on = shaft.mul(inExtent);
+  // a cylinder reads by its shade across the shaft, lifted on the side the sun strikes
+  const cylinder = mix(float(0.72), float(1.08), cos(dist.div(half).mul(Math.PI / 2)));
+  const sunSide = max(f.sunAlong.mul(sign(offset)), 0.0).mul(0.12);
+  const bands = max(span(f.y, bottom, bottom.add(0.4), fw.y), span(f.y, top.sub(0.5), top, fw.y));
+  const shaftColour = mix(s.stone.mul(cylinder.add(sunSide)), s.stone.mul(1.1), bands);
+  const colour = mix(s.stone.mul(0.35), shaftColour, on);
+  return { colour, mask: max(on, inExtent.mul(look.loggia)) };
+}
+
+/**
  * One facade from the nodes in `look` (colours and numbers of an era, or read from the wall's attributes) and its kind of
  * ground storey `look.ground` ('shop' | 'arcade' | 'plain'): { colour, roughness, emissive }.
  */
@@ -483,9 +512,16 @@ function facadeNodes(look) {
   wall = mix(wall, wall.mul(0.74), max(beltShadow, eavesShadow.mul(0.8)).mul(0.85));
   wall = mix(wall, s.stone.mul(beltLight), beltCourse);
   wall = mix(wall, s.stone.mul(eavesLight), eavesBand);
+  // #1653: the porch columns of a landmark, painted over the wall; a house passes no `columns`, so its shader is unchanged
+  let columnMask = null;
+  if (look.columns) {
+    const column = columnShaft(f, look, s, upper);
+    wall = mix(wall, column.colour, column.mask);
+    columnMask = column.mask;
+  }
   wall = mix(wall, IRON, upper.balcony);
 
-  const cover = not(max(max(beltCourse, eavesBand), upper.balcony));
+  const cover = not(max(max(max(beltCourse, eavesBand), upper.balcony), columnMask ?? float(0.0)));
   const lamp = max(upper.glass, ground.lamp.mul(groundOn)).mul(cover);
   const glass = max(lamp, ground.glass.mul(groundOn).mul(cover));
   const glow = mix(upper.glow, ground.glow, groundOn);
@@ -573,8 +609,10 @@ export function createDerivedFacadeMaterial(ground) {
 
 /**
  * The walls of the landmark models (zuerich-landmarks.js): the derived facade again, laid out per wall panel by
- * zuerich-landmark-plan.js. `dPlaster` = (stone rgb, string courses), `dFrame` = (surround rgb, -), `dShape` = (w, h, shape, -)
- * with shape 3 for a pointed head, `dExtra` = (louvre, share of the bays with a window, metres of rusticated base, curtain wall).
+ * zuerich-landmark-plan.js. `dPlaster` = (stone rgb, string courses), `dFrame` = (surround rgb, loggia), `dShape` = (w, h,
+ * shape, the column shaft's width in m) with shape 3 for a pointed head, `dExtra` = (louvre, share of the bays with a
+ * window, metres of rusticated base, curtain wall). #1653: `dShape.w` of column shafts and `dFrame.w` of the loggia recess
+ * paint the opera's porch columns; 0 on every other landmark, so no shaft shows there.
  * `ground` is 'none' (the rows start over the ground) or 'arcade' for the models with a wall on arches (Rathaus, Helmhaus).
  */
 export function createLandmarkFacadeMaterial(ground = 'none') {
@@ -605,7 +643,9 @@ export function createLandmarkFacadeMaterial(ground = 'none') {
     louvre: extra.x,
     share: extra.y,
     rustic: extra.z,
-    hall: true
+    hall: true,
+    columns: shape.w,
+    loggia: frame.w
   }));
 }
 
