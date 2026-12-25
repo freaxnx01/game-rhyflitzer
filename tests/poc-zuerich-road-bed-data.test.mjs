@@ -3,6 +3,7 @@
 // ground: bake the file again.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { assertBakeEqual } from './helpers/bake-equal.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { tileOf, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
@@ -111,7 +112,7 @@ test('roadBedJson_isTheRebuildFromTheCommittedTiles', async () => {
   const { bakeRoadBed, FORMAT } = await import('../poc/webgpu-zuerich/tools/road-bed.mjs');
   const committed = JSON.parse(readFileSync(file, 'utf8'));
   assert.equal(committed.format, FORMAT);
-  assert.deepEqual(committed, bakeRoadBed(), 'data/road-bed.json is stale: run node poc/webgpu-zuerich/tools/road-bed.mjs');
+  assertBakeEqual(committed, bakeRoadBed(), 'node poc/webgpu-zuerich/tools/road-bed.mjs', 'data/road-bed.json');
 });
 
 test('roadCrossfall_withTheRoadBed_leavesTheStatedResidue', async () => {
