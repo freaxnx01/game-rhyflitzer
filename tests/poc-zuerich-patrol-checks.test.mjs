@@ -1334,6 +1334,22 @@ test('checkWallFree_seilergrabenTriangle_flagsTheSpike', () => {
   assert.equal(finding.id, `wallFree:${finding.x.toFixed(1)},${finding.z.toFixed(1)}`);
 });
 
+// #2635: the trapezoid the quarter fade drew (peak 10.5 m over 22 m, both ends free) passes the plateau rule but stands as an arch
+const SEILERGRABEN_NOW = JSON.parse(fs.readFileSync(new URL('./fixtures/poc-zuerich/seilergraben-cutting-before.json', import.meta.url), 'utf8'));
+
+test('checkWallFree_seilergrabenTrapezoid_flagsTheRatio', () => {
+  const finding = checkWallFree(SEILERGRABEN_NOW.cuttings[0]);
+  assert.ok(finding, 'the arch stands free');
+  assert.equal(finding.kind, 'wallFree');
+  assert.match(finding.text, /beide Enden frei/);
+});
+
+test('checkWallFree_newBake_hasNoTallFreeEnded', () => {
+  const baked = JSON.parse(fs.readFileSync(new URL('../poc/webgpu-zuerich/data/cuttings.json', import.meta.url), 'utf8'));
+  const flagged = baked.cuttings.filter((cutting) => checkWallFree(cutting)?.text.includes('beide Enden frei'));
+  assert.deepEqual(flagged.map((cutting) => cutting.id), []);
+});
+
 test('checkWallFree_longPlateau_isNull', () => {
   // Weinbergstrasse north of the way change (560707572:1:0): 12 m at the peak over 100 m of wall -- a wall, not a spike
   assert.equal(checkWallFree(before('560707572:1:0')), null);

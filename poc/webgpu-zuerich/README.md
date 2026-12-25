@@ -497,7 +497,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Einschnitt endet mit Stufe | a cutting's FREE end (#2404): the steepest rise of its baked bench top over the ground at the wall foot, per m, over the first 12 m in from the end | 1 m per m |
   | Stützmauer fehlt | per drivable road side, every 2 m: the bank as the bake reads it (the ground 8 m past the carriageway edge over the road's own ground, less the slope that carries on), where no wall stands within 2 m and no tube owns the ground (#2621) | 3 m over a run of 12 m |
   | Gelände über Fahrbahn | the drawn terrain (the tile's own cut surface, `surfaceHeightAt`) standing over the road ribbon inside the carriageway (lat -hw … hw, every 2 m); a point the surface does not cover -- a tube, a corridor -- is skipped (#2621) | 0.5 m |
-  | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621) | peak ≥ 6 m and the plateau < 4 m |
+  | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621); or both ends free and the peak over 0.4 of the plan length (`CUTTING.freeRatio`, #2635) | peak ≥ 6 m and the plateau < 4 m, or peak / length > 0.4 |
   | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |
   | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621) | 2 m per m |
   | Strasse hängt quer | per ground road, every 2 m: the drawn ground's height difference between the two carriageway edges over the width | 0.1 per m over 6 m (#1877) |
@@ -508,7 +508,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   |---|---|---|---|
   | Stützmauer fehlt | drawn ground at the kerb line over the road ribbon, no cutting wall within 2 m, three or more samples in a row | 3 m over 6 m | #2621 (Weinbergstrasse over the Hirschengrabentunnel) |
   | Gelände über Fahrbahn | drawn (cut and re-seated) terrain over the ribbon inside the carriageway | 0.5 m | #2621 |
-  | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long | peak 6 m | #2621 (Seilergraben) |
+  | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long; and a both-ends-free wall whose peak is over 0.4 of its length (the trapezoid the quarter fade left, #2635) | peak 6 m | #2621 (Seilergraben), #2635 |
   | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
   | Mauerende springt | rise per metre at a cutting's dead end (the end the existing step check skips) | 2 m per m | #2621 |
   | Flussbett zu hoch | drawn ground under a water body's surface (`waterAt`), sampled every 4 m inside the ring and 2 m in from its outline | ground over surface − 0.2 m | PR#2641 (the road bed raised the Limmat's bed at the Rathaus and the Rudolf-Brun-Brücke) |
@@ -650,7 +650,7 @@ the Limmat, and without the pin every height and the landmark models (built on b
 `data/tunnels.json` over a frame that has data already: `tunnels_tlm.py --keep-ids data/tunnels.json`, so the old tunnels keep
 their ids (tests and portals pin them) and new ones follow. The tunnel jump list drops a mouth whose pose lies outside the frame
 (Weinbergtunnel's north mouth) or in no Kreis (Aeschertunnel and the Uetlibergtunnel west mouth, in Schlieren and Urdorf).
-Measured over the new frame: 667 cuttings with 29.0 km of wall (#2621: ways that meet end to end join into one wall), 76 portals, 91 tunnels.
+Measured over the new frame: 666 cuttings with 29.0 km of wall (#2621: ways that meet end to end join into one wall; #2635: a both-ends-free wall taller than 0.4 of its length is dropped, the Seilergraben arch), 76 portals, 91 tunnels.
 
 **Build commands** (tiler `tools/tile-world.mjs`; the sidecars on `agent-jobs`, every step under a memory cap; the cut box for the sidecars is osm.py's own, the frame plus 1 km: `8.430847,47.327428,8.611301,47.41454`):
 

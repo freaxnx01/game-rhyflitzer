@@ -4,7 +4,7 @@
 // Synthetic height functions here; the committed data is checked in poc-zuerich-cuttings-data.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUTTING, DRIVABLE, buildCuttings, wallPoint, createCuttingIndex, tubeOwnsGround } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { CUTTING, DRIVABLE, buildCuttings, wallPoint, createCuttingIndex, tubeOwnsGround, standsFree } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 const ROAD = (id, pts, extra = {}) => ({ id, cls: 'residential', w: 8, pts, ...extra });
@@ -163,6 +163,40 @@ test('buildCuttings_shortRun_dropped', () => {
   // a 10 m deep stretch, under minLength: a wall that short is a modelling accident, not a cutting
   const brief = (x, z) => (Math.abs(z) > 6 && x >= 40 && x <= 50 ? 7 : 0);
   assert.deepEqual(cuttingsOf({ heightAt: brief }), []);
+});
+
+// #2635: a bank `height` m tall from x 44 to `to`, on side 1 of the 200 m road
+const tallBank = (height, to) => (x, z) => (z <= 6 || x < 44 || x > to ? 0 : height);
+
+test('buildCuttings_tallShortRunWithTwoFreeEnds_dropped', () => {
+  // 12 m of wall over a 28 m run (0.429) stands free like an arch: the Seilergraben case, 10.5 m over 22 m
+  assert.deepEqual(bankOver(tallBank(12, 62)), []);
+});
+
+test('buildCuttings_lowerOrLongerRun_kept', () => {
+  assert.equal(bankOver(tallBank(9, 62)).length, 1);    // 9 m over 28 m: 0.321
+  assert.equal(bankOver(tallBank(12, 90)).length, 1);   // 12 m over 56 m: 0.214
+});
+
+test('buildCuttings_tallShortRunWithADeadEnd_kept', () => {
+  const stub = { at: (x) => (x >= 62 ? { floor: 0 } : null), portals: [] };
+  const cuttings = bankOver(tallBank(12, 60), { tunnels: stub });
+  assert.deepEqual(cuttings.map((c) => c.free), [[true, false]]);
+});
+
+test('buildCuttings_tallShortPieceOfAChain_joinsBeforeTheRule', () => {
+  // the way changes at x 66: the 22 m piece before it is part of one long wall, so the rule sees the joined 68 m
+  const roads = [ROAD(1, [[0, 0], [66, 0]]), ROAD(2, [[66, 0], [200, 0]])];
+  const cuttings = buildCuttings({ roads, buildings: [], heightAt: tallBank(12, 110) });
+  assert.equal(cuttings.length, 1);
+  assert.ok(spanOf(cuttings[0])[0] < 50 && spanOf(cuttings[0])[1] > 100, JSON.stringify(spanOf(cuttings[0])));
+});
+
+test('standsFree_withoutFreeEnds_isFalse', () => {
+  const pts = [[0, 0, 0, 12], [2, 0, 0, 12]];
+  assert.equal(standsFree({ pts, free: [true, true] }), true);
+  assert.equal(standsFree({ pts, free: [true, false] }), false);
+  assert.equal(standsFree({ pts }), false);
 });
 
 test('buildCuttings_sideStreet_splitsTheWall', () => {
