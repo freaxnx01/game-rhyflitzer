@@ -156,6 +156,23 @@ def test_origin_allowed_reads_extra_origins(monkeypatch):
     assert not server.origin_allowed("https://evil.example")
 
 
+def test_origin_allowed_port_wildcard(monkeypatch):
+    monkeypatch.setenv("ANOMALY_ORIGINS", "http://192.168.1.108:*")
+    assert server.origin_allowed("http://192.168.1.108:37497")
+    assert server.origin_allowed("http://192.168.1.108:80")
+    assert not server.origin_allowed("http://192.168.1.109:37497")
+    assert not server.origin_allowed("https://192.168.1.108:37497")      # scheme must match
+    assert not server.origin_allowed("http://192.168.1.108.evil.example:37497")
+    assert not server.origin_allowed("http://192.168.1.108:abc")
+
+
+def test_origin_allowed_wildcards_fail_closed(monkeypatch):
+    monkeypatch.setenv("ANOMALY_ORIGINS", "*, http://*:*, http://*.example:*, http://:*")
+    assert not server.origin_allowed("https://evil.example")
+    assert not server.origin_allowed("http://anything.example:8000")
+    assert not server.origin_allowed("http://10.0.0.1:8000")
+
+
 def test_check_token_open_when_unset():
     assert server.check_token(None, None) is True
     assert server.check_token("Bearer anything", None) is True
