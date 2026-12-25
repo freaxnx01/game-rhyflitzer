@@ -512,6 +512,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
   | Mauerende springt | rise per metre at a cutting's dead end (the end the existing step check skips) | 2 m per m | #2621 |
   | Flussbett zu hoch | drawn ground under a water body's surface (`waterAt`), sampled every 4 m inside the ring and 2 m in from its outline | ground over surface − 0.2 m | PR#2641 (the road bed raised the Limmat's bed at the Rathaus and the Rudolf-Brun-Brücke) |
+| Schürze über Fahrbahn | a terrain tile's skirt (`withSkirts`) top edge over the road ribbon where a drivable road or its corridor crosses the tile edge, sampled every 1 m along each tile edge inside the carriageway and kerb | 0.5 m over the ribbon | Weinbergstrasse wedge (the skirt of tiles 15_5 / 15_6 hung off the grid edge through the cutting's corridor at the tile corner (124, -628), 9.9 m over the kerb) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
