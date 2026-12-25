@@ -108,7 +108,7 @@ def _chroma(colour):
 def test_BoostChroma_MutedBrown_ChromaRisesLightnessStays():
     before, after = _chroma("#6b5a50"), _chroma(R.boost_chroma("#6b5a50"))
     assert abs(after[0] - before[0]) < 0.01
-    assert 1.3 < after[1] / before[1] < 1.5
+    assert 1.7 < after[1] / before[1] < 1.9
 
 
 def test_BoostChroma_Grey_StaysGrey():

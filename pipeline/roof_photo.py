@@ -30,7 +30,7 @@ GREY_SAT = 0.12                                  # under this a roof is a grey o
 SMOOTH_STD = 12                                  # luma spread under this is a smooth surface: sheet metal
 GREEN_HUE = (70, 170)                            # degrees: a pitched roof this green is moss or a crown, not a roof
 GREEN_SAT = 0.2
-CHROMA_BOOST = 1.4                               # the winter photo is grey-brown: the roof colour's OKLab chroma is scaled by this
+CHROMA_BOOST = 1.8                               # the winter photo is grey-brown: the roof colour's OKLab chroma is scaled by this
 
 
 def roof_pixels(rgb: np.ndarray, transform, ring_lv95) -> np.ndarray:
