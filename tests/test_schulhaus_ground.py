@@ -56,7 +56,7 @@ AXIS_OVER = """(axis) => {
 
 @needs_world
 @pytest.mark.parametrize("profile", ["full", "light"])
-def test_schulhausstrasse_edges_meet_the_ground(server, profile):
+def test_schulhausstrasse_edges_meet_the_ground(server, profile, record_property):
     with sync_playwright() as p:
         b = p.chromium.launch()
         page = b.new_context(viewport={"width": 960, "height": 540}).new_page()
@@ -77,5 +77,7 @@ def test_schulhausstrasse_edges_meet_the_ground(server, profile):
         print(f"{profile}: roadGap {[(f['id'], round(f['value'], 2)) for f in found]}")
         assert [f for f in found if f["value"] > GAP_WARN] == [], f"roadGap still reports an error on {profile}"
         wide = page.evaluate("() => window.__mm.patrolRoadGaps(1722, -442, 600).map((f) => f.value)")
-        print(f"{profile}: r 600: {sum(v > GAP_WARN for v in wide)} errors, {sum(v <= GAP_WARN for v in wide)} warnings")
+        errors, warnings = sum(v > GAP_WARN for v in wide), sum(v <= GAP_WARN for v in wide)
+        print(f"{profile}: r 600: {errors} errors, {warnings} warnings")
+        record_property("roadGap_r600", f"{errors} errors, {warnings} warnings")   # #2633: into the junit the PR quotes
         b.close()

@@ -21,13 +21,11 @@ SERVICE = "http://127.0.0.1:9"
 MANUAL_RE = re.compile(r"^anomalie-hochrhein-\d{8}-\d{6}$")
 
 
-def open_page(p, server, query="", init=None):
+def open_page(p, server, query=""):
     b = p.chromium.launch(args=ARGS)
     page = b.new_page(viewport={"width": 1280, "height": 720}, locale="en-US", accept_downloads=True)
     page.set_default_timeout(T)   # the checks read the drawn triangles: headless stepping is slow
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
-    if init:
-        page.add_init_script(init)
     page.goto(f"{server}/index.html{query}")
     page.wait_for_function(start_ready(), timeout=T)
     return b, page
@@ -120,11 +118,15 @@ def test_patrol_finding_is_posted_with_a_png_and_a_repro_link(server):
 def test_a_restored_finding_is_reported_again_once_per_run(server):
     seeded = json.dumps([{"kind": "house", "id": 4711, "x": 12.0, "z": -40.5, "value": 0.8, "key": "house:4711"}])
     with sync_playwright() as p:
-        b, page = open_page(p, server, f"?reportservice={SERVICE}",
-                            init="try { localStorage.setItem('mm.patrolFindings', %s); } catch (e) {}" % seeded)
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
         posts = []
         service_route(page, posts)
         try:
+            # seeded the way test_patrol_mode seeds its stored list: a setItem and a reload -- the game restores
+            # the stored findings at load. (A page.add_init_script never reached the page on the GPU browser.)
+            page.evaluate("(stored) => localStorage.setItem('mm.patrolFindings', stored)", seeded)
+            page.reload()
+            page.wait_for_function(start_ready(), timeout=T)
             assert page.evaluate("() => window.__mm.patrol.findings.length") == 1   # the stored list is back
             for _ in range(2):
                 page.evaluate("() => window.__mm.patrolNote({ kind: 'house', id: 4711, x: 12.0, z: -40.5, value: 0.8 })")
