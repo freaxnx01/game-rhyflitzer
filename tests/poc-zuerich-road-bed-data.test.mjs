@@ -210,13 +210,22 @@ test('roadBed_underDeckProper_raisesNothingIntoDeckClear', () => {
   const withBed = frameWith(railBed.points, readRoadBed());
   const without = frameWith(railBed.points, []);
   let checked = 0;
+  const reach = frame.step * Math.SQRT2;
   for (const piece of without.bridges.pieces.filter((p) => !p.foot)) {
     for (let t = piece.runs[0] + ROAD_BED.hold; t <= piece.runs[1] - ROAD_BED.hold; t += 2) {
       const at = pointAlong(piece, t);
       const [graded, ungraded] = [withBed.heightAt(at.x, at.z), without.heightAt(at.x, at.z)];
       checked++;
       if (graded > ungraded) {
-        assert.ok(graded <= Math.max(ungraded, profileAlong(piece, t) - ROAD_BED.deckClear) + 0.01,
+        // the rule caps the lattice points, and the drawn surface interpolates between them: a sample may read up to
+        // its cell corners' values, so its bound is the highest cap within one cell reach (a deck that slopes along its
+        // length caps the upstream corner higher) and the ungraded ground at those corners
+        const cap = Math.max(profileAlong(piece, t - reach), profileAlong(piece, t + reach)) - ROAD_BED.deckClear;
+        const i = Math.floor((at.x - frame.tile.x0) / frame.step);
+        const j = Math.floor((at.z - frame.tile.z0) / frame.step);
+        const ungradedMax = Math.max(...[[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
+          .map(([ii, jj]) => without.heightAt(frame.tile.x0 + ii * frame.step, frame.tile.z0 + jj * frame.step)));
+        assert.ok(graded <= Math.max(ungradedMax, cap) + 0.01,
           `ground under ${piece.road.id} at t ${t.toFixed(1)} raised to ${graded.toFixed(2)} m`);
       }
     }

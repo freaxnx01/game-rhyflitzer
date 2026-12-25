@@ -44,7 +44,8 @@ export function bakeRoadBed(data = DATA) {
     cuttings,
     tunnels: createTunnelIndex(tunnels, portals),
     railBed,
-    water
+    water,
+    decks: tiles.flatMap((tile) => tile.bridges?.pieces ?? [])   // #2656: the baked decks' ground stays theirs
   });
   return { format: FORMAT, points };
 }
