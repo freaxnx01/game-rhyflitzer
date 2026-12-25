@@ -1161,6 +1161,12 @@ async function initApp() {
     },
     /** #1657: the live scene fog ({ density, color }), for the presets-unchanged check. */
     fog: () => ({ density: scene.fog.density, color: '#' + scene.fog.color.getHexString() }),
+    /** Debug only (#1657): shows or hides one part of the horizon ('band-0', 'band-1', 'curtains'), like hideDetail. */
+    horizonPart: (name, shown) => {
+      const mesh = horizonState.group?.children.find((part) => part.name === `horizon-${name}`);
+      if (mesh) mesh.visible = Boolean(shown);
+      return mesh ? mesh.name : null;
+    },
     /** Debug only (#1572): holds the camera at `eye` looking at `target` ({x, y, z} each) for close-up shots; null lets it follow again. */
     lookFrom: (eye, target) => {
       heldView = eye && target ? { eye, target } : null;
