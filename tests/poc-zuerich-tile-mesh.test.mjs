@@ -15,7 +15,10 @@ import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js'
 import { checkLamp } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { buildPortals } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { lineSamples } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
-import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
+import { buildTile, buildCoarseTiles, disposeTile, DETAIL_STAGES, COARSE_SKIRT } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
+import { withSkirts, frameEdgeSkirts } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
+import { coarseSurface } from '../poc/webgpu-zuerich/js/zuerich-terrain-field.js';
+import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { buildGlobalWater } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
 import { buildTileBuildings, buildingTotals, VERTEX_BUDGET, SAMPLE_BUDGET, HOUSE_VERTEX_BUDGET, BUILDING_BATCH, DATUM_TESTS_PER_SAMPLE } from '../poc/webgpu-zuerich/js/zuerich-buildings.js';
 import { pileFootprint, DECK, streetPiecesOf, datumPiecesOf } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
@@ -1061,5 +1064,65 @@ test('buildTile_crossingAtABridgehead_liesOnTheDrawnDeckNotUnderIt', () => {
     const top = drawnTop(roads, x, z, reach);
     assert.ok(top !== null, `no ribbon drawn under the corner (${x}, ${z})`);
     assert.ok(Math.abs(y - (top + 0.04)) < 1e-4, `the corner (${x.toFixed(1)}, ${z.toFixed(1)}) lies at ${y.toFixed(3)}, the drawn ribbon at ${top.toFixed(3)}`);
+  }
+});
+
+// ---------------------------------------------------------------- #1657: the frame boundary's outer skirts
+//
+// The horizon ring meets the frame's coarse terrain at the frame edge; a grazing view along that edge must not show
+// sky between them, so the tiles standing on the boundary hang 25 m skirts on its edges. Everything else -- every
+// other skirt, the vertex counts, the fingerprint -- stays exactly as it was.
+
+// The skirt copies' vertex layout withSkirts appends: north (columns), east (rows), south (columns), west (rows);
+// side s walks its tops in its own order (perimeterSides), `below` copies each `depth` metres lower.
+const skirtAt = (positions, columns, rows, side, j) => {
+  const n = columns * rows;
+  const starts = { n, e: n + columns, s: n + columns + rows, w: n + 2 * columns + rows };
+  return positions[(starts[side] + j) * 3 + 1];
+};
+
+test('outerSkirt_frameEdge_is25m', () => {
+  const frame = out.index.frame;   // the fixture frame: x and z -1160..1160
+  assert.deepEqual(frameEdgeSkirts(tileBox(0, 0, FIXTURE_GRID), frame, COARSE_SKIRT), { n: 25, e: COARSE_SKIRT, s: COARSE_SKIRT, w: 25 });
+  assert.deepEqual(frameEdgeSkirts(tileBox(1, 1, FIXTURE_GRID), frame, COARSE_SKIRT),
+    { n: COARSE_SKIRT, e: COARSE_SKIRT, s: COARSE_SKIRT, w: COARSE_SKIRT }, 'no frame edge, no deep skirt');
+
+  const coarse = buildCoarseTiles(out.coarse, out.global, out.index, stubCache(), null, fakeLib);
+  const positions = coarse.get('0_0').geometry.getAttribute('position').array;
+  const columns = 30;
+  const at = (v) => positions[v * 3 + 1];
+  const near = (got, want, what) => assert.ok(Math.abs(got - want) < 1e-4, `${what}: ${got} vs ${want}`);
+  for (let j = 0; j < columns; j++) {
+    near(skirtAt(positions, columns, columns, 'n', j), at(j) - 25, `north skirt ${j}`);
+    near(skirtAt(positions, columns, columns, 'w', j), at((columns - 1 - j) * columns) - 25, `west skirt ${j}`);
+    near(skirtAt(positions, columns, columns, 'e', j), at(j * columns + columns - 1) - COARSE_SKIRT, `east skirt ${j}`);
+    near(skirtAt(positions, columns, columns, 's', j), at((columns - 1) * columns + columns - 1 - j) - COARSE_SKIRT, `south skirt ${j}`);
+  }
+});
+
+test('outerSkirt_innerTile_unchanged', () => {
+  const coarse = buildCoarseTiles(out.coarse, out.global, out.index, stubCache(), null, fakeLib);
+  const heights = out.coarse.hdr ? out.coarse : parseZth(out.coarse);
+  const surface = coarseSurface(heights, tileBox(1, 1, FIXTURE_GRID));
+  const plain = withSkirts(surface, surface.columns, surface.rows, COARSE_SKIRT);
+  const inner = coarse.get('1_1').geometry;
+  assert.deepEqual(Array.from(inner.getAttribute('position').array), Array.from(plain.positions), 'positions byte-equal');
+  assert.deepEqual(Array.from(inner.index.array), Array.from(plain.indices), 'indices byte-equal');
+});
+
+test('outerSkirt_detailTile_onFrameEdge_is25m', () => {
+  const group = build('0_0', stubCache(), ['terrain']);
+  const positions = meshesOf(group).find((mesh) => mesh.name === 'terrain').geometry.getAttribute('position').array;
+  const columns = 146;
+  const rows = 146;
+  const at = (v) => positions[v * 3 + 1];
+  const skirt = view.tile('0_0').data.skirt;
+  assert.ok(skirt < 25, `the fixture tile's own skirt (${skirt}) stays under the frame skirt`);
+  const near = (got, want, what) => assert.ok(Math.abs(got - want) < 1e-4, `${what}: ${got} vs ${want}`);
+  for (let j = 0; j < rows; j++) {
+    near(skirtAt(positions, columns, rows, 'w', j), at((rows - 1 - j) * columns) - 25, `west skirt ${j}`);
+    near(skirtAt(positions, columns, rows, 'n', j), at(j) - 25, `north skirt ${j}`);
+    near(skirtAt(positions, columns, rows, 'e', j), at(j * columns + columns - 1) - skirt, `east skirt ${j}`);
+    near(skirtAt(positions, columns, rows, 's', j), at((rows - 1) * columns + columns - 1 - j) - skirt, `south skirt ${j}`);
   }
 });
