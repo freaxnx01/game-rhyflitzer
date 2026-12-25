@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-25 12:52` Die **Patrouille** (`?patrol=1`) findet jetzt auch **schwebende Fahrbahnen**.
+  - en: The **patrol** (`?patrol=1`) now also finds **floating roads**.
 - `2026-12-24 14:44` Im Debug-Fenster gibt es neu einen **Schulmodus**: **Drahtgitter** und **Schwarzweiss** zum Anklicken, **Texturen** aus (dann zeigt die Welt nur noch ihre Farben), die **Koordinaten** des Autos ganz gross über dem Bild, und zwei Regler, mit denen die **Sonne** um das Auto wandert — Schatten inklusive. <kbd>Zurücksetzen</kbd> stellt die Sonne wieder hin, wo sie immer stand.
   - en: The debug panel has a new **School mode**: **wireframe** and **black and white** at the click of a button, **textures** off (the world then shows only its colours), the car's **coordinates** in big letters over the picture, and two sliders that walk the **sun** around the car — shadows and all. <kbd>Reset</kbd> puts the sun back where it always stood.
 - `2026-12-24 11:08` Beim **Schulhaus Sisseln** ist der **Pausenplatz** jetzt **asphaltiert**, die **Turnhalle** hat auf der Ostseite vier ganz grosse Fenster, und der **Kindergarten** hat seinen Eingang auf der Strassenseite. Jeder Eingang der Schulhäuser liegt unter einem Vordach.
