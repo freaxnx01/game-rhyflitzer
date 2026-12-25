@@ -214,7 +214,8 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial =
     if (!ground) return asphalt.mul(wetDarkening);
     // The grit stays as a factor around 1 at half of today's range over the aerial colour, whose place is the pair's mean
     const gritFactor = grit.sub(0.48).mul(0.5).add(1.0);
-    const aerialAsphalt = warmRoadColour(ground.colour).mul(ROAD_AERIAL_GAIN).mul(gritFactor);
+    const warmRoad = warmRoadColour(ground.colour);
+    const aerialAsphalt = vec3(warmRoad.r, warmRoad.g, warmRoad.b.mul(ROAD_BLUE_DAMP)).mul(ROAD_AERIAL_GAIN).mul(gritFactor);
     return mix(asphalt, aerialAsphalt, ground.weight).mul(wetDarkening);
   })();
 
@@ -466,6 +467,13 @@ function createWaterMaterial() {
  */
 export const ROAD_AERIAL_GAIN = 0.6;
 export const GROUND_AERIAL_GAIN = 1.0;
+
+/**
+ * #2445: the road's blue, damped once more below the asphalt's own share (warmRoadColour). At the asphalt's warmth the
+ * Niederdorfstrasse carriageway still read b/r 1.63 at midday on the CI runner (limit 1.6): the blue is the sky fill
+ * of the canyon's shade, not the albedo, so the road needs a margin under the asphalt pair, not just equality.
+ */
+const ROAD_BLUE_DAMP = 0.9;
 
 /**
  * #2445: the aerial road colour never bluer than the asphalt pair -- green and blue capped at its shares of red, as

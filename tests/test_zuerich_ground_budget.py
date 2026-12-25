@@ -155,6 +155,21 @@ def view_whole_ring(page):
                   [[cx, ground + height, cz + 1], [cx, ground, cz]])
     frames = page.evaluate("window.__poc.frames")
     page.wait_for_function("(n) => window.__poc.frames > n + 5", arg=frames, timeout=60000)
+    wait_memory_stable(page)
+
+
+def wait_memory_stable(page, quiet_samples=6, timeout_ms=90000):
+    """Waits until the renderer's geometry and texture counts have not moved for `quiet_samples` samples half a second
+    apart: the landmark models and far meshes that arrive late (one more geometry on one page than on the other) are
+    in by then, so the two pages are counted in the same state."""
+    last, quiet, waited = None, 0, 0
+    while quiet < quiet_samples and waited < timeout_ms:
+        page.wait_for_timeout(500)
+        waited += 500
+        memory = page.evaluate("window.__poc.tiles.memory()")
+        current = (memory["geometries"], memory["textures"])
+        quiet = quiet + 1 if current == last else 0
+        last = current
 
 
 def test_groundMapTextures_equalLoadedTilesPlusOne(browser_backend, server):
