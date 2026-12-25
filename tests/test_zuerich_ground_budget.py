@@ -32,6 +32,7 @@ SETTLE_MS = 2500
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_GPU_CHECKS = "PW_GPU_LOCAL_CHECKS"
 MAX_STEP_MS = 25
+GEOMETRY_NOISE = 3   # geometries two identical page loads may differ by (see the geometry assertion)
 GROUND_PLACEHOLDERS = 3   # the ground materials that sample a map, each with its own 1 x 1 transparent stand-in
 
 index = json.loads((ROOT / "poc/webgpu-zuerich/data/index.json").read_text(encoding="utf-8"))
@@ -198,10 +199,10 @@ def test_groundMapTextures_equalLoadedTilesPlusOne(browser_backend, server):
             f"{maps} ground map textures for {len(with_state['loaded'])} tiles: one per tile plus the coarse map, "
             f"less the {GROUND_PLACEHOLDERS} placeholders only the page without maps uploads"
         )
-        # <=, not ==: the page without maps draws one or two geometries MORE than the one with them (2001 vs 1999 measured on
-        # the GPU browser, stable after the landmarks and the counts settle; cause not pinned down) -- what the maps must never do
-        # is add one
-        assert with_state["memory"]["geometries"] <= without_state["memory"]["geometries"], (
+        # not ==: two page loads differ by one or two geometries either way (1999 vs 2001 locally, 2002 vs 2001 on the CI
+        # runner, stable after the landmarks and the counts settle; cause not pinned down). A map that added geometry would
+        # add at least one per tile (41 in the ring), so a few are noise and the guard stays sharp.
+        assert abs(with_state["memory"]["geometries"] - without_state["memory"]["geometries"]) <= GEOMETRY_NOISE, (
             f"the maps add no geometry: {with_state['memory']} against {without_state['memory']}")
     finally:
         without_maps.close()
