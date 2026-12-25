@@ -44,6 +44,26 @@ test('roofMeshWallTop_GableEdge_RisesToTheNode_BothDirections_LevelEdgeNull', ()
   assert.equal(top([18, 20], [18, 32]), null);
 });
 
+// Edge without a `w` entry under a raised roof boundary: today it is level at the eaves (the 284661601 pattern).
+const RAISED = { n: [0, 0, 39, 80, 0, 39, 80, 120, 39, 0, 120, 39], t: [4, 5, 6, 4, 6, 7] };   // flat roof 3.9 m over the whole ring
+test('roofMeshWallTop_EdgeWithoutWUnderRaisedRoof_RisesToTheRoof', () => {
+  const top = roofMeshWallTop(house(RAISED), 100);
+  const edge = top([18, 20], [18, 32]);
+  assert.deepEqual(edge.map((q) => q.y), [103.9, 103.9]);
+});
+test('roofMeshWallTop_ListedRingVertexAtZeroUnderRaisedRoof_IsLifted', () => {
+  const top = roofMeshWallTop(house({ ...RAISED, w: [[0, 0, 4, 5, 1]] }), 100);
+  assert.deepEqual(top([10, 20], [18, 20]).map((q) => q.y), [103.9, 103.9, 103.9, 103.9]);
+});
+test('roofMeshWallTop_HipEaves_StaysAtTheEaves', () => {
+  assert.equal(roofMeshWallTop(house(HIP), 100)([10, 20], [18, 20]), null);   // the hip's eaves edges stay level (null)
+});
+test('roofMeshWallTop_GableExisting_Unchanged', () => {
+  const top = roofMeshWallTop(house(GABLE), 100);
+  assert.deepEqual(top([10, 20], [18, 20]), [{ x: 10, z: 20, y: 100 }, { x: 14, z: 20, y: 103 }, { x: 18, z: 20, y: 100 }]);
+  assert.equal(top([18, 20], [18, 32]), null);
+});
+
 test('roofMesh_IndexOutOfRange_ThrowsWithBuildingId', () => {
   assert.throws(() => roofMeshPositions(house({ ...HIP, t: [0, 1, 9] }), 100), /7/);
 });

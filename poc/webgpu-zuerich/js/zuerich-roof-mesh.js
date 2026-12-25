@@ -3,6 +3,7 @@
 // building without it is drawn as before. Pure: no three.js, no DOM (zuerich-buildings.js builds the geometry from here).
 const DECIMETRE = 0.1;
 const SEARCH = 0.5;   // m: how far a point may lie off the mesh for the roof-surface search (rounded nodes, collapsed slivers)
+const LEVEL = 0.05;   // m: a wall whose end points rise no more than this above the eaves counts as level
 
 /** Whether `building` carries a baked roof mesh: `rm.n` and `rm.t` are arrays and `rm.t` is not empty. */
 export const hasRoofMesh = (building) => Array.isArray(building?.rm?.n) && Array.isArray(building?.rm?.t) && building.rm.t.length > 0;
@@ -92,6 +93,10 @@ export function roofHeightAt(building, x, z, eaves) {
  * The tops of the walls of a meshed roof: `(from, to) => [{ x, z, y }, ...] | null` -- the top of the wall between two
  * neighbouring ring points, in the direction asked (`rm.w` stores it along the stored ring), or null for a level wall.
  * The page's own ring may be the stored one reversed, so an edge is looked up by its end points in both directions.
+ * #2659: no top undercuts the roof over it -- a bake node rounded to a decimetre can sit off its ring vertex, so the bake
+ * may list a top at the eaves or leave an edge without a `w` entry while the roof stands metres above. Every listed point
+ * rises to the surface under it, and an edge without a list gets a two-point top at the surface over its end points
+ * (null when both are level). The mesh is decoded once per call, not per edge.
  */
 export function roofMeshWallTop(building, eaves) {
   const { ring } = building;
@@ -106,10 +111,25 @@ export function roofMeshWallTop(building, eaves) {
     const b = ring[(edge + 1) % ring.length];
     tops.set(`${a[0]},${a[1]}|${b[0]},${b[1]}`, indices.map(topAt));
   }
+  let vertices = null;
+  const surface = (x, z) => {
+    vertices ??= meshVertices(building, eaves);
+    return surfaceHeightAt(vertices, x, z);
+  };
+  const lifted = (point) => {
+    const h = surface(point.x, point.z);
+    const y = h === null ? point.y : Math.max(point.y, h);
+    return y === point.y ? point : { x: point.x, z: point.z, y };
+  };
   return (from, to) => {
     const forward = tops.get(`${from[0]},${from[1]}|${to[0]},${to[1]}`);
-    if (forward) return forward;
+    if (forward) return forward.map(lifted);
     const backward = tops.get(`${to[0]},${to[1]}|${from[0]},${from[1]}`);
-    return backward ? [...backward].reverse() : null;
+    if (backward) return [...backward].reverse().map(lifted);
+    const h0 = surface(from[0], from[1]);
+    const h1 = surface(to[0], to[1]);
+    const rise = (h) => (h === null ? 0 : h - eaves);
+    if (rise(h0) <= LEVEL && rise(h1) <= LEVEL) return null;
+    return [{ x: from[0], z: from[1], y: h0 ?? eaves }, { x: to[0], z: to[1], y: h1 ?? eaves }];
   };
 }
