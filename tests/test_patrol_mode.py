@@ -49,6 +49,10 @@ def test_patrol_url_drives_the_loops_without_input_and_a_driving_key_takes_over(
             assert second["running"] is True, second
             assert "of" in page.locator("#patrolprogress").inner_text()
 
+            # #2633: the patrol also measures every road cell it passes -- roadGap counts with the other kinds
+            assert "roadGap" in second["counts"], second
+            print("roadGap", second["counts"]["roadGap"])
+
             # the report carries the run's own header
             header = page.evaluate("() => window.__mm.patrol.report()").split("\n")[0]
             assert header.startswith("Rhyflitzer patrol "), header

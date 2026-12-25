@@ -71,4 +71,11 @@ def test_schulhausstrasse_edges_meet_the_ground(server, profile):
         buried = page.evaluate(AXIS_OVER, KIRCH_AXIS)
         print(f"{profile}: Kirchgasse axis worst ground - road {buried['worst']:.2f} at ({buried['at'][0]:.1f}, {buried['at'][1]:.1f})")
         assert buried["worst"] <= ON_ROAD, f"the Kirchgasse is buried on its axis on {profile}"
+
+        # #2633: the patrol's own roadGap check, measured through the same heights: no error cell near the Gemeindehaus
+        found = page.evaluate("() => window.__mm.patrolRoadGaps(1700, -440, 30)")
+        print(f"{profile}: roadGap {[(f['id'], round(f['value'], 2)) for f in found]}")
+        assert [f for f in found if f["value"] > GAP_WARN] == [], f"roadGap still reports an error on {profile}"
+        wide = page.evaluate("() => window.__mm.patrolRoadGaps(1722, -442, 600).map((f) => f.value)")
+        print(f"{profile}: r 600: {sum(v > GAP_WARN for v in wide)} errors, {sum(v <= GAP_WARN for v in wide)} warnings")
         b.close()

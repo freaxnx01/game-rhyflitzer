@@ -106,7 +106,7 @@ import { boostCfg, planeBoost, hudTank } from './planenitro.js';   // #1948: the
 import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS, trackRoute } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
 import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
-import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner } from './patrolchecks.js';   // #1698
+import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkRoadGap, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner, gapCells } from './patrolchecks.js';   // #1698
 import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
 import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, shelterCollider, SIGN_FACES } from './busstop.js';   // #712
@@ -5962,6 +5962,7 @@ function stepNavi(dt) {
 // pause.js owns P) -- only ?patrol=1 or window.__mm.patrol.start(). Any take-over key or the panel's End stops it.
 const PATROL = { on: false, plan: null, st: null, findings: createFindings(readFindings()), fall: null, scanners: null, surfaces: null, run: null, t: 0 };
 const PATROL_REACH = 60;        // m: a house, water sample, deck end or road probe within this of the car is checked
+const PATROL_GAP_REACH = 36;   // m: a road cell's centre within this of the car is measured whole (#2633: about 7 cells at a start, then about 3 per 24 m driven)
 const PATROL_EVERY = 0.25;      // s between two passes over the things around the car
 const PATROL_AHEAD = 10;        // m along the route the car is put down after it got stuck
 const PATROL_AIR = 0.3;         // m over the ground before the car counts as airborne (the fall watch)
@@ -5969,7 +5970,7 @@ const PATROL_WATER_STEP = 6;    // m between the water samples
 const PATROL_SHORE = 3;         // m: a sample this close to the bank sits on the shore slope, which is no defect
 const PATROL_ROWS = 50;         // findings the panel lists at most (the whole list is still copied and stored)
 const PATROL_TOASTS = { off: 'patrolOff', arrived: 'patrolDone' };
-const PATROL_LABEL_KEYS = { house: 'patrolHouse', water: 'patrolWater', deck: 'patrolDeck', road: 'patrolRoad', fall: 'patrolFall', sunk: 'patrolSunk', stuck: 'patrolStuck' };
+const PATROL_LABEL_KEYS = { house: 'patrolHouse', water: 'patrolWater', deck: 'patrolDeck', road: 'patrolRoad', roadGap: 'patrolRoadGap', fall: 'patrolFall', sunk: 'patrolSunk', stuck: 'patrolStuck' };
 const patrolLabels = () => Object.fromEntries(PATROL_KINDS.map((kind) => [kind, tr(PATROL_LABEL_KEYS[kind])]));   // in PATROL_KINDS order: the report counts in it
 const addFinding = (finding) => !!finding && PATROL.findings.add(finding);
 function readFindings() { try { return restoredFindings(localStorage.getItem(PATROL_STORE)); } catch (e) { return []; } }
@@ -6032,6 +6033,7 @@ function patrolScanners({ cx, cz }, plan) {
   return {
     houses: createScanner(houses, PATROL_REACH), water: createScanner(patrolWaterSamples(inRun), PATROL_REACH),
     decks: createScanner(decks, PATROL_REACH), probes: createScanner(probes, PATROL_REACH),
+    gaps: createScanner(gapCells({ cx, cz }, reach), PATROL_GAP_REACH),   // #2633: every PATROL_CELL square in the run's circle, measured when the car is near
   };
 }
 
@@ -6099,13 +6101,14 @@ function stepPatrol(dt) {
 
 // Every thing within PATROL_REACH of the car that has not been measured yet; the number of new findings.
 function scanAround() {
-  const { houses, water, decks, probes } = PATROL.scanners, { roadAt, greenAt } = PATROL.surfaces;
+  const { houses, water, decks, probes, gaps } = PATROL.scanners, { roadAt, greenAt } = PATROL.surfaces;
   let fresh = 0;
   const note = (finding) => { if (addFinding(finding)) fresh++; };
   houses.near(P.x, P.z, (e) => note(checkHouse(e.b, WV.heightAt)));
   water.near(P.x, P.z, (e) => note(checkWater(e.x, e.z, { terrainAt: WV.heightAt, waterAt: WV.openWaterAt, roadAt: WV.roadSurfaceAt })));
   decks.near(P.x, P.z, (e) => note(checkDeck(e)));
   probes.near(P.x, P.z, (e) => note(checkRoadProbe(e, roadAt, greenAt)));
+  if (WV.levels.isSurface()) gaps.near(P.x, P.z, (e) => note(checkRoadGap(e, GGRID_H)));   // #2633: not in a tunnel -- the cells above it keep their visit until the patrol is back on the surface
   return fresh;
 }
 
@@ -12763,6 +12766,7 @@ window.__mm.patrol = {
   report: () => patrolReportText(), copy: () => copyPatrol(), clear: () => clearPatrol(),
 };
 window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
+window.__mm.patrolRoadGaps = (x, z, r) => gapCells({ cx: x, cz: z }, r).map((cell) => checkRoadGap(cell, GGRID_H)).filter(Boolean);   // #2633: the roadGap cells within r of (x, z), measured now, nothing stored
 { const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
