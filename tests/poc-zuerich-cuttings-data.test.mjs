@@ -2,6 +2,7 @@
 // and the roads under the cuttings, so the file has to be rebuilt with it -- this test is what turns red when that is forgotten.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { assertBakeEqual } from './helpers/bake-equal.mjs';
 import { readFileSync } from 'node:fs';
 import { rebuildCuttings, bakeHeightAt, FORMAT } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
@@ -42,7 +43,7 @@ const highestWall = (cutting) => Math.max(...cutting.pts.map(([, , floor, top]) 
 
 test('cuttingsJson_isTheRebuildFromTheCommittedTiles', () => {
   assert.equal(committed.format, FORMAT);
-  assert.deepEqual(committed, baked, 'data/cuttings.json is stale: run node poc/webgpu-zuerich/tools/cuttings.mjs');
+  assertBakeEqual(committed, baked, 'node poc/webgpu-zuerich/tools/cuttings.mjs', 'data/cuttings.json');
 });
 
 // The issue's own estimate was 300 to 450 cuttings and 8 to 13 km of wall. That was measured over plain `bank >= 3` runs; the
