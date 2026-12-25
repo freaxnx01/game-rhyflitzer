@@ -214,7 +214,7 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial =
     if (!ground) return asphalt.mul(wetDarkening);
     // The grit stays as a factor around 1 at half of today's range over the aerial colour, whose place is the pair's mean
     const gritFactor = grit.sub(0.48).mul(0.5).add(1.0);
-    const aerialAsphalt = warmRoadColour(ground.colour).mul(AERIAL_GAIN).mul(gritFactor);
+    const aerialAsphalt = warmRoadColour(ground.colour).mul(ROAD_AERIAL_GAIN).mul(gritFactor);
     return mix(asphalt, aerialAsphalt, ground.weight).mul(wetDarkening);
   })();
 
@@ -460,11 +460,12 @@ function createWaterMaterial() {
 }
 
 /**
- * #2445: the bake's gain of the aerial ground colour. It acts on linear colour -- the sRGB texture reaches the shader
- * decoded -- so it is the rough linear equivalent of the roof rule's sRGB `PHOTO_GAIN` 0.5. Start value, tuned from
- * the GPU screenshots inside the PR.
+ * #2445: the gains of the aerial ground colour. They act on linear colour -- the sRGB texture reaches the shader
+ * decoded. The road takes less than the terrain: the photo's asphalt is lit by the sun, and the road ribbon is lit
+ * again by the scene (user decision on the GPU screenshots in PR#2625: roads 0.6, terrain and coarse ground 1.0).
  */
-export const AERIAL_GAIN = 0.22;
+export const ROAD_AERIAL_GAIN = 0.6;
+export const GROUND_AERIAL_GAIN = 1.0;
 
 /**
  * #2445: the aerial road colour never bluer than the asphalt pair -- green and blue capped at its shares of red, as
@@ -513,7 +514,7 @@ function createTerrainMaterial(grid = TILE) {
     // #1494: paved ground darkens when wet, like the road ribbons
     const wetPavement = mix(float(1.0), float(0.7), attribute('paved', 'float').mul(smoothstep(0.2, 0.8, cityUniforms.uRoadWetness)));
     const vertex = attribute('color', 'vec3').mul(furrow).mul(wetPavement);
-    return mix(vertex, ground.colour.mul(AERIAL_GAIN), ground.weight);
+    return mix(vertex, ground.colour.mul(GROUND_AERIAL_GAIN), ground.weight);
   })();
   mat.emissiveNode = metreGridEmissive();
   return mat;
@@ -539,7 +540,7 @@ function createCoarseMaterial(frame) {
     const furrow = noise2D(positionWorld.xz.mul(1.1)).mul(0.12).add(0.94);
     const wetPavement = mix(float(1.0), float(0.7), attribute('paved', 'float').mul(smoothstep(0.2, 0.8, cityUniforms.uRoadWetness)));
     const vertex = attribute('color', 'vec3').mul(furrow).mul(wetPavement);
-    return mix(vertex, sample.rgb.mul(AERIAL_GAIN), weight);
+    return mix(vertex, sample.rgb.mul(GROUND_AERIAL_GAIN), weight);
   })();
   mat.emissiveNode = metreGridEmissive();
   return mat;
