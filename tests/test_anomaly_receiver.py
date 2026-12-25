@@ -524,6 +524,16 @@ def test_options_preflight_allows_get_and_post_on_the_reports_paths(receiver):
         assert headers["Access-Control-Allow-Methods"] == "POST, GET, OPTIONS"
 
 
+def test_make_server_queues_a_burst_of_connections():
+    """A patrol reports in bursts: the default listen backlog of 5 resets connections beyond it (seen in CI with 24
+    concurrent posts), so the server must queue at least a burst of 64 pending connections."""
+    srv = server.make_server("127.0.0.1", 0)
+    try:
+        assert srv.request_queue_size >= 64
+    finally:
+        srv.server_close()
+
+
 def test_report_concurrent_posts_of_one_fingerprint_all_count_as_sightings(receiver):
     base, storage = receiver
     assert post_report(base, new_envelope())[0] == 201

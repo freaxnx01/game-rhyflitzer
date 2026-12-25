@@ -521,8 +521,13 @@ class AnomalyHandler(BaseHTTPRequestHandler):
         sys.stdout.flush()
 
 
+class AnomalyServer(ThreadingHTTPServer):
+    # A patrol reports in bursts; the default backlog of 5 resets the connections beyond it
+    request_queue_size = 64
+
+
 def make_server(host, port):
-    return ThreadingHTTPServer((host, port), AnomalyHandler)
+    return AnomalyServer((host, port), AnomalyHandler)
 
 
 def main():
