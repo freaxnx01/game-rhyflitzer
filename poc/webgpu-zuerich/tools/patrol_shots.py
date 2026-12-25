@@ -232,7 +232,7 @@ def service_post_report(service, token, envelope, timeout=15):
     try:
         with urlrequest.urlopen(request, timeout=timeout) as response:
             return response.status in (200, 201)
-    except (urlerror.URLError, TimeoutError):
+    except (OSError, http.client.HTTPException):
         return False
 
 
