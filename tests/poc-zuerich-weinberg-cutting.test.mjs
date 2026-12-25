@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { cutOf } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
-import { terrainSurface, surfaceHeightAt } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
+import { terrainSurface, surfaceHeightAt, withSkirts } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 import { tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
@@ -187,5 +187,29 @@ test('weinberg_theFiveKinds_areQuietOnTheNewBake', () => {
   const ribbonAt = (x, z) => index.groundAt(x, z, bakeGround) ?? bakeGround(x, z);
   for (const id of [4687956, 560707572]) {
     assert.equal(checkTerrainOverRoad(roadOf(id), { drawnAt, ribbonAt }), null, `road ${id} carries terrain over it`);
+  }
+});
+
+test('weinberg_tileSeam_hangsNoSkirtOverTheCarriageway', () => {
+  // The wedge the tester still saw after #2621: four tiles meet at (124, -628), right on the wall's corridor. Tiles 15_5
+  // and 15_6 hang their skirt off the grid edge z = -628 from the road vertex (124, 22.3) to the lifted bench vertex
+  // (128, 32): a vertical triangle ~10 m tall over the kerb and carriageway, although the corridor cut that ground away.
+  const index = createCuttingIndex(weinbergBaked().cuttings);
+  const ribbonAt = (x, z) => index.groundAt(x, z, bakeGround) ?? bakeGround(x, z);
+  for (const cell of ['15_5', '15_6']) {
+    const heights = parseZth(readFileSync(new URL(`tiles/${cell}.zth`, DATA)));
+    gradeTile(heights, readJson('portals.json').portals);
+    const [i, j] = cell.split('_').map(Number);
+    const surface = terrainSurface(heights, tileBox(i, j, frame.tile), cutOf({ tunnels: tunnelsIndex, cuttings: index }));
+    const n = surface.positions.length / 3;
+    const skirted = withSkirts(surface, surface.xs.length, surface.zs.length, readJson(`tiles/${cell}.json`).skirt);
+    const p = (v) => [skirted.positions[v * 3], skirted.positions[v * 3 + 1], skirted.positions[v * 3 + 2]];
+    for (let k = surface.indices.length; k < skirted.indices.length; k++) {
+      const v = skirted.indices[k];
+      if (v >= n) continue;   // the skirt's lower copies
+      const [x, y, z] = p(v);
+      if (Math.abs(z + 628) > 1e-3 || x < 124 || x > 128) continue;
+      assert.ok(y - ribbonAt(x, z) <= 0.5, `${cell}: a skirt hangs from (${x}, ${y.toFixed(2)}, ${z}), ${(y - ribbonAt(x, z)).toFixed(2)} m over the road`);
+    }
   }
 });
