@@ -152,3 +152,33 @@ def test_report_findings_posts_the_missing_ones_to_a_real_receiver(tmp_path, mon
 
 def test_report_findings_unreachable_service_answers_none():
     assert patrol_shots.report_findings("http://127.0.0.1:1", None, [FINDING], "zuerich", "run-1", "0.2.0") is None
+
+
+def test_contact_sheets_withoutFfmpeg_makesPaddedPillowSheets(tmp_path, monkeypatch):
+    """#2645: the Windows runners have no ffmpeg; the sheets are 4x4 tiles of 480x270, the last one padded black."""
+    from PIL import Image
+    monkeypatch.setenv("PATH", "")
+    for number in range(1, 18):
+        Image.new("RGB", (1920, 1080), (200, 30, 30)).save(tmp_path / f"finding-{number:03d}-road.png")
+    assert patrol_shots.contact_sheets(tmp_path) == ["sheet-finding-01.jpg", "sheet-finding-02.jpg"]
+    for name in ("sheet-finding-01.jpg", "sheet-finding-02.jpg"):
+        with Image.open(tmp_path / name) as sheet:
+            assert sheet.size == (1920, 1080)
+
+
+def test_service_calls_dropedConnection_answerNoneNotException():
+    """#2645: a server that dies mid-answer raises IncompleteRead (an HTTPException, no OSError)."""
+    import socket
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def drop():
+        for _ in range(2):
+            connection, _address = listener.accept()
+            connection.recv(1024)
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n[")
+            connection.close()
+    threading.Thread(target=drop, daemon=True).start()
+    service = f"http://127.0.0.1:{listener.getsockname()[1]}"
+    assert patrol_shots.service_get_reports(service, None, "zuerich") is None
+    assert patrol_shots.service_post_report(service, None, {}) in (True, False)
+    listener.close()
