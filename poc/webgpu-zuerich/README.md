@@ -532,8 +532,10 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   `{game: "zuerich", kind, id, value, text, pose, repro, version, run, source: "patrol", png}`. The pose describes the
   finding's spot (LV95/WGS84, heading from the viewpoint *Hin* would use), the repro link beams a reproducer to that
   viewpoint, and the `png` is the canvas snapshot of the frame that detected it — taken on the next rendered frame, so it
-  shows the car's view at detection, close to but not exactly at the spot (beaming the car per finding would disturb the
-  patrol). Only a fingerprint the page has not sent before carries a PNG, and at most 40 new fingerprints go out per run —
+  shows the finding: road-surface kinds in the chase view, everything off the road (a pier under a deck, a floating roof, a
+  bridge step) from a camera aimed at the finding for that one frame (#2661, `js/zuerich-finding-camera.js`; the car may be
+  out of the picture). Beaming the car per finding would disturb the patrol. Only a fingerprint the page has not sent
+  before carries a PNG, and at most 40 new fingerprints go out per run —
   the rest stay in the list and in *Funde kopieren*. A network error, a 5xx or a 401 never reaches the patrol. The shared,
   game-agnostic reporter is `anomalyreporter.js` at the repo root (node-tested, `tests/anomalyreporter.test.mjs`); the
   wiring is `onFinding` in `js/zuerich-patrol.js` and the queue in `js/main.js`. The receiver dedups on the fingerprint
