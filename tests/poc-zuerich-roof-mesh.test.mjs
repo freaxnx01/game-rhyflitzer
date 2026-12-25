@@ -1,8 +1,9 @@
 /* #1661 part 2: the baked roof mesh a Zürich building carries in its tile (`rm`, js/zuerich-roof-mesh.js) -- the pure
-   decoder's output: positions above the eaves and the tops of the walls that rise to the roof. */
+   decoder's output: positions above the eaves and the tops of the walls that rise to the roof. #2659: the roof surface
+   over a point (roofHeightAt) decides the wall tops, so no listed top or missing `w` entry undercuts the roof. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasRoofMesh, roofMeshPositions, roofMeshWallTop } from '../poc/webgpu-zuerich/js/zuerich-roof-mesh.js';
+import { hasRoofMesh, roofHeightAt, roofMeshPositions, roofMeshWallTop } from '../poc/webgpu-zuerich/js/zuerich-roof-mesh.js';
 
 const RING = [[10, 20], [18, 20], [18, 32], [10, 32]];                      // 8 x 12 m
 const HIP = { n: [40, 40, 30, 40, 80, 30], t: [0, 1, 4, 1, 2, 5, 1, 5, 4, 2, 3, 5, 3, 0, 4, 3, 4, 5] };   // ridge (14,24)-(14,28), 3 m
@@ -20,6 +21,20 @@ test('roofMeshPositions_AnyWinding_EveryTriangleFacesUp', () => {
     const p = roofMeshPositions(house({ ...HIP, t }), 100);
     for (let i = 0; i < p.length; i += 9) assert.ok((p[i + 5] - p[i + 2]) * (p[i + 6] - p[i]) - (p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]) > 0);
   }
+});
+
+test('roofHeightAt_RidgePoint_IsTheRidgeHeight', () => {
+  assert.ok(Math.abs(roofHeightAt(house(HIP), 14, 24, 0) - 3) < 1e-6);
+});
+test('roofHeightAt_EavesCorner_IsZero', () => {
+  assert.equal(roofHeightAt(house(HIP), 10, 20, 0), 0);
+});
+test('roofHeightAt_PointOnASlopeBetweenNodes_Interpolates', () => {
+  assert.ok(Math.abs(roofHeightAt(house(HIP), 12, 24, 0) - 1.5) < 0.05);
+});
+test('roofHeightAt_JustOutsideTheMesh_TakesTheNearestTriangle_FarOutsideIsNull', () => {
+  assert.ok(roofHeightAt(house(HIP), 14, 24, 0) !== null);
+  assert.equal(roofHeightAt(house(HIP), 50, 50, 0), null);
 });
 
 test('roofMeshWallTop_GableEdge_RisesToTheNode_BothDirections_LevelEdgeNull', () => {
