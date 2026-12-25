@@ -43,3 +43,33 @@ export function coarseUv(x, z, frame) {
  * bake leaves such a tile black in the coarse map, which must not recolour the far ground).
  */
 export const coarseWeight = (entry) => (entry && entry.gnd ? 1 : 0);
+
+/** The road surface's asphalt pair (createRoadSurfaceMaterial, #1577: dark and a touch warm, r >= b), as sRGB hex. */
+export const ASPHALT_DARK = 0x3a3732;
+export const ASPHALT_LIGHT = 0x5e5953;
+
+const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const linearChannels = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((c) => srgbToLinear(c / 255));
+
+function asphaltWarmth() {
+  const dark = linearChannels(ASPHALT_DARK);
+  const light = linearChannels(ASPHALT_LIGHT);
+  const [r, g, b] = dark.map((c, k) => (c + light[k]) / 2);
+  return { g: g / r, b: b / r };
+}
+
+/**
+ * The asphalt pair's warmth in linear colour: its mean's green and blue as shares of its red (about 0.90 and 0.77).
+ * The shader gets the same numbers (zuerich-materials.js).
+ */
+export const ROAD_WARMTH = asphaltWarmth();
+
+/**
+ * #2445: the aerial road colour, never bluer than the asphalt it replaces -- green and blue capped at ROAD_WARMTH's
+ * shares of red (linear colour). The photo's roads are near-neutral grey (and blue-cast in the photo's own shadows);
+ * under the blue sky fill of a canyon's shade such a grey reads blue, which the warm asphalt pair was tuned against
+ * (#1577). Red and any warmer texel stay as they are, so the photo's brightness and its warm surfaces survive.
+ */
+export function warmRoadColour({ r, g, b }, warmth = ROAD_WARMTH) {
+  return { r, g: Math.min(g, r * warmth.g), b: Math.min(b, r * warmth.b) };
+}

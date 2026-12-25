@@ -4,7 +4,7 @@
 // that make `R` (wet roads) work. New here: village plaster, industrial wall, roof, field and river materials.
 import { CROSSING_PAINT, MARKING_COLOURS } from './zuerich-marking-colours.js';
 import { TILE } from './zuerich-tile-grid.js';
-import { MAP_PX, EDGE_FADE_M } from './zuerich-ground-map.js';
+import { MAP_PX, EDGE_FADE_M, ASPHALT_DARK, ASPHALT_LIGHT, ROAD_WARMTH } from './zuerich-ground-map.js';
 import { groundPlaceholder } from './zuerich-ground-texture.js';
 import * as THREE from 'three/webgpu';
 import {
@@ -176,8 +176,8 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial =
   // #1577: darker and a touch warm (r >= b) instead of the old blue-grey pair. A road in the shade of a street canyon
   // gets no sun, only the cool sky -- the baked sky environment and the hemisphere light -- and a blue-leaning albedo
   // under that light turned the carriageway blue.
-  const cAsphaltDark = color(0x3a3732);
-  const cAsphaltLight = color(0x5e5953);
+  const cAsphaltDark = color(ASPHALT_DARK);
+  const cAsphaltLight = color(ASPHALT_LIGHT);
   const cAsphaltMean = cAsphaltDark.add(cAsphaltLight).mul(0.5);
   // The canyon bounce (see emissiveNode): the hemisphere light's warm ground colour, at the share of the road's own
   // brightness a sunlit front sends back down. It stays well under the sunlight, so a lit road hardly notices it.
@@ -214,7 +214,7 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial =
     if (!ground) return asphalt.mul(wetDarkening);
     // The grit stays as a factor around 1 at half of today's range over the aerial colour, whose place is the pair's mean
     const gritFactor = grit.sub(0.48).mul(0.5).add(1.0);
-    const aerialAsphalt = ground.colour.mul(AERIAL_GAIN).mul(gritFactor);
+    const aerialAsphalt = warmRoadColour(ground.colour).mul(AERIAL_GAIN).mul(gritFactor);
     return mix(asphalt, aerialAsphalt, ground.weight).mul(wetDarkening);
   })();
 
@@ -465,6 +465,14 @@ function createWaterMaterial() {
  * the GPU screenshots inside the PR.
  */
 export const AERIAL_GAIN = 0.22;
+
+/**
+ * #2445: the aerial road colour never bluer than the asphalt pair -- green and blue capped at its shares of red, as
+ * warmRoadColour (zuerich-ground-map.js). A near-neutral photo grey reads blue in a canyon's sky-lit shade.
+ */
+function warmRoadColour(colour) {
+  return vec3(colour.r, min(colour.g, colour.r.mul(ROAD_WARMTH.g)), min(colour.b, colour.r.mul(ROAD_WARMTH.b)));
+}
 
 /**
  * #2445: the ground colour sample of the two shared ground materials. The tile's own map (mesh.userData.groundColour,
