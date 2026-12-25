@@ -235,7 +235,7 @@ def test_report_rejects_an_oversized_body(receiver):
     base, storage = receiver
     try:
         status, _, body = post_report(base, envelope(png=png_bytes(7 * 1024 * 1024)))   # over 8 MiB as base64
-    except (BrokenPipeError, ConnectionResetError, urllib.error.URLError):
+    except (ConnectionError, urllib.error.URLError):   # BrokenPipe, Reset, and Windows' Aborted (WinError 10053)
         status = 413   # refused from the header before the body was read: the sender may see the closed connection first
     assert status == 413
     assert list(storage.iterdir()) == []
