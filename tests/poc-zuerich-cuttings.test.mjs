@@ -215,6 +215,29 @@ test('buildCuttings_sideStreet_splitsTheWall', () => {
   assert.deepEqual(spanOf(sideOf(cuttings, 1)[0]), [0, 100]);
 });
 
+test('buildCuttings_pedestrianSideStreet_splitsTheWall', () => {
+  // #PRNUM: a pedestrian way the car drives (the Schipfe, branching off the Oetenbachgasse at its floor) is a side street
+  // like any other: no wall stands across it. Walls are still only looked for along DRIVABLE roads, but the side streets
+  // they give way to are every way the car fits on (isDrivable, zuerich-patrol-route.js)
+  const roads = [ROAD(1, STRAIGHT), ROAD(2, [[50, 0], [50, -60]], { cls: 'pedestrian', w: 5 })];
+  const facing = sideOf(buildCuttings({ roads, buildings: [], heightAt: SEVEN }), -1);
+  assert.equal(facing.length, 2, JSON.stringify(facing.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of facing) {
+    for (const [x] of wallPointsOf(cutting)) {
+      assert.ok(Math.abs(x - 50) >= 2.5 + CUTTING.kerb - 1e-9, `wall point at x ${x} stands across the pedestrian way`);
+    }
+  }
+});
+
+test('buildCuttings_footpathSideStreet_wallRunsOn', () => {
+  // a footway or a lane narrower than the car is no side street for the car: the wall runs on over it
+  for (const extra of [{ cls: 'footway', w: 3 }, { cls: 'pedestrian', w: 2 }]) {
+    const roads = [ROAD(1, STRAIGHT), ROAD(2, [[50, 0], [50, -60]], extra)];
+    const facing = sideOf(buildCuttings({ roads, buildings: [], heightAt: SEVEN }), -1);
+    assert.equal(facing.length, 1, `${extra.cls} w ${extra.w}: ${JSON.stringify(facing.map((c) => [c.id, spanOf(c)]))}`);
+  }
+});
+
 test('buildCuttings_twinCarriageways_noInnerWall', () => {
   // the trench floor reaches past both carriageways: each road is walled on its outer side only
   const roads = [ROAD(1, STRAIGHT), ROAD(2, [[0, 6], [100, 6]])];

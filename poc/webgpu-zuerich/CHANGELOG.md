@@ -32,6 +32,9 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-25 18:49` Am **Seilergraben** in Zürich liegt die Strasse wieder eben neben ihrer Stützmauer: der Boden der **Hirschengraben**-Strasse oben am Hang zog die Fahrbahn bis 4 m hoch, das Auto fuhr unter einer Geländeplatte. Und an der **Schipfe** steht keine Mauer mit Erdkeilen mehr quer über der Rampe, die von der Oetenbachgasse abzweigt.
+  - en: At **Seilergraben** in Zürich the street lies level beside its retaining wall again: the ground of **Hirschengraben** up the slope pulled the carriageway up to 4 m high, and the car drove under a slab of terrain. And at the **Schipfe** no wall with earth wedges stands across the ramp branching off Oetenbachgasse any more.
+
 - `2026-12-25 14:10` In Zürich steht am **Seilergraben** beim **Central** kein grauer **Bogen** mehr in einer Grube neben der Strasse: die freistehende, 10 m hohe Stützmauer ist weg, die Ecke ist eine schlichte Böschung wie rechts und links davon. Die **Patrouille** meldet jede Mauer mit beiden freien Enden, die höher als 0,4 ihrer Länge ist, als «Mauer steht frei».
   - en: At **Seilergraben** near **Central** in Zürich, a grey **arch** no longer stands in a pit beside the road: the free-standing 10 m retaining wall is gone and the corner is a plain bank, like on both sides of it. The **patrol** reports every wall with both ends free that is taller than 0.4 of its length as "Mauer steht frei".
 

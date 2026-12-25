@@ -41,6 +41,7 @@ export function bakeRoadBed(data = DATA) {
   const heightAt = gradedHeightAt(bakeHeightAt(data), lattice, railBed);
   const points = roadBedPoints(joinedRoads(tiles), heightAt, lattice, {
     cuttingRoads: new Set(cuttings.map((cutting) => cutting.road)),
+    cuttings,
     tunnels: createTunnelIndex(tunnels, portals),
     railBed,
     water
