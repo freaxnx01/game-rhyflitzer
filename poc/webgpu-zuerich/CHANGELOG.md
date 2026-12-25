@@ -11,6 +11,11 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-25 23:25` Die **Auffahrrampe des Parkhauses Urania** sitzt nicht mehr im Boden: das Strassenbett lässt den Grund unter Brückendecks in Ruhe — die Zufahrt zur Oetenbachgasse trifft die Strasse wieder stufenlos, und ihre Pfeiler stehen voll und senkrecht. Auch andere Rampen und Decks treffen die Strasse wieder so, wie sie gebacken wurden.
+  - en: The **Urania garage ramp** no longer sits in the ground: the road bed leaves the ground under bridge decks alone — the ramp down to the Oetenbachgasse meets the street without a step again, and its pillars stand full-height and plumb. Other ramps and decks meet the street the way they were baked again, too.
+
 ### Added
 
 - `2026-12-24 22:32` Die Dächer in Zürich können jetzt ihre **echte Farbe aus dem Luftbild** zeigen (SWISSIMAGE): rote Ziegel, graue Kiesdächer und **begrünte Dächer** dort, wo sie wirklich grün sind. Gemessen wird im selben Durchgang wie der Boden; sichtbar wird es, sobald der Backlauf die Farben in die Kacheln schreibt — bis dahin bleibt die Palette.
