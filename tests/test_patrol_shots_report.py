@@ -234,7 +234,7 @@ def _get(server, path):
     import urllib.request
     port = server.server_address[1]
     with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
-        return response.status, response.headers.get("Content-Type"), response.read().decode("utf-8")
+        return response.status, response.headers.get("Content-Type"), response.read()
 
 
 def test_make_handler_servesTheResolvedVersion_andTheRestFromDisk():
@@ -245,9 +245,10 @@ def test_make_handler_servesTheResolvedVersion_andTheRestFromDisk():
     try:
         status, content_type, body = _get(server, "/poc/webgpu-zuerich/version.js")
         assert status == 200 and content_type == "text/javascript"
-        assert body == 'window.GAME_VERSION = "0.9.0";\n'
+        assert body == b'window.GAME_VERSION = "0.9.0";\n'
         _, _, index = _get(server, "/poc/webgpu-zuerich/index.html")
-        assert index == (ROOT / "poc" / "webgpu-zuerich" / "index.html").read_text(encoding="utf-8")
+        # bytes, not read_text(): Windows checks out CRLF and read_text would translate it, the server sends it raw
+        assert index == (ROOT / "poc" / "webgpu-zuerich" / "index.html").read_bytes()
     finally:
         server.shutdown()
 
@@ -259,7 +260,7 @@ def test_make_handler_withoutVersion_servesTheCheckoutPlaceholder():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         _, _, body = _get(server, "/poc/webgpu-zuerich/version.js")
-        assert body == (ROOT / "poc" / "webgpu-zuerich" / "version.js").read_text(encoding="utf-8")
-        assert "0.0.0" in body
+        assert body == (ROOT / "poc" / "webgpu-zuerich" / "version.js").read_bytes()
+        assert b"0.0.0" in body
     finally:
         server.shutdown()

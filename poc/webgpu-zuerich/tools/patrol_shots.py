@@ -191,15 +191,6 @@ def serve(endpoint):
     httpd = http.server.ThreadingHTTPServer((bind, port), make_handler(ROOT, version))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd, f"http://{host}:{port}"
-    """The repo root over http, on the LAN address when the browser is on another machine (as tests/conftest.py's server)."""
-    bind, host = gpu_browser.bind_for(endpoint)
-    probe = socket.socket()
-    probe.bind((bind, 0))
-    port = probe.getsockname()[1]
-    probe.close()
-    httpd = http.server.ThreadingHTTPServer((bind, port), partial(QuietHandler, directory=str(ROOT)))
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    return httpd, f"http://{host}:{port}"
 
 
 def backend_of(args):
