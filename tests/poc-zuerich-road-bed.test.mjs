@@ -71,6 +71,27 @@ test('roadBedPoints_bridgeAreaFootwayCuttingRoad_leftAlone', () => {
   assert.deepEqual(roadBedPoints([road], slope, LATTICE, { cuttingRoads: new Set([road.id]) }), []);
 });
 
+test('roadBedPoints_roadOnAnotherLayer_leftAlone', () => {
+  // a viaduct or an underpass (OSM layer above or below the ground) does not drive on the ground the bed would level
+  assert.deepEqual(roadBedPoints([{ ...road, layer: 1 }], slope, LATTICE), []);
+  assert.deepEqual(roadBedPoints([{ ...road, layer: -1 }], slope, LATTICE), []);
+  assert.ok(roadBedPoints([{ ...road, layer: 0 }], slope, LATTICE).length > 0, 'layer 0 is the ground');
+});
+
+test('roadBedPoints_riverBeside_leavesTheWaterAndItsBankAlone', () => {
+  // #1877 review (CI browser): the quays of the Limmat lie on its bank, and their terraces raised the carved bed over the
+  // water. A river below the road on the valley side, its shore at z = -9: no grid point in it or within one cell's
+  // diagonal of its outline moves, so no triangle that draws the water's bed changes; the far side is still levelled
+  const river = [{ level: -6, rings: [[[-120, -9], [120, -9], [120, -60], [-120, -60]]] }];
+  const points = roadBedPoints([road], slope, LATTICE, { water: river });
+  const reach = LATTICE.step * Math.SQRT2;
+  for (const [x, z] of points) assert.ok(z > -9 + reach, `${x}, ${z} lies in or next to the river`);
+  assert.equal(heightOf(points, 20, -12), null, 'the river bed keeps its ground');
+  assert.equal(heightOf(points, 20, -8), null, 'the bank point beside it too');
+  assert.equal(heightOf(points, 20, 4), 0, 'the hill side is still levelled');
+  assert.ok(heightOf(roadBedPoints([road], slope, LATTICE), 20, -12) !== null, 'without the river the point would move');
+});
+
 test('roadBedPoints_nearSurfaceTube_isLeftAlone', () => {
   // a road tube whose ceiling reaches up to within CUTTING.rise of the road's own floor owns the ground over it
   const shallow = { at: (x, z) => (Math.abs(x - 20) < 4 && Math.abs(z + 4) < 4 ? { tunnel: { kind: 'road' }, floor: -2 } : null), portals: [] };

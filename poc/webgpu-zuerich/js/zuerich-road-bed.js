@@ -13,7 +13,7 @@
 // stretches the ground actually banks
 // across are treated -- the same crossfall the patrol's roadCrossfall reads, under its threshold -- so a street that lies level
 // on its hill contributes nothing. Pure: no three.js, no DOM.
-import { densified } from './zuerich-geom.js';
+import { densified, pointInRing } from './zuerich-geom.js';
 import { isDrivable } from './zuerich-patrol-route.js';
 import { tubeOwnsGround } from './zuerich-cuttings.js';
 import { eachPointNear } from './zuerich-rail-bed.js';
@@ -50,6 +50,36 @@ export const roadBedSkipped = new Set();
 
 const round2 = (value) => Math.round(value * 100) / 100 + 0;
 const halfWidth = (road) => Math.max(road.w || 4, 2.5) / 2;
+
+function segmentGap(px, pz, [ax, az], [bx, bz]) {
+  const [dx, dz] = [bx - ax, bz - az];
+  const span = dx * dx + dz * dz;
+  const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / span));
+  return Math.hypot(px - (ax + dx * u), pz - (az + dz * u));
+}
+
+const nearRing = (ring, x, z, reach) => ring.some((point, k) => segmentGap(x, z, ring[k === 0 ? ring.length - 1 : k - 1], point) <= reach);
+
+// The lattice points (as `i,j`) the bed leaves to the water (#1877 review: the quays' terraces raised the carved bed of the
+// Limmat over its surface): inside a ring of `water` (global.json's bodies) or within one cell's diagonal of its outline --
+// every corner of a triangle that holds a point of the water, so the drawn bed under the water never changes.
+function waterPoints(water, lattice) {
+  const reach = lattice.step * Math.SQRT2;
+  const wet = new Set();
+  for (const ring of water.flatMap((body) => body.rings)) {
+    const xs = ring.map(([x]) => x);
+    const zs = ring.map(([, z]) => z);
+    const [i0, i1] = [Math.ceil((Math.min(...xs) - reach - lattice.x0) / lattice.step), Math.floor((Math.max(...xs) + reach - lattice.x0) / lattice.step)];
+    const [j0, j1] = [Math.ceil((Math.min(...zs) - reach - lattice.z0) / lattice.step), Math.floor((Math.max(...zs) + reach - lattice.z0) / lattice.step)];
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
+        if (pointInRing(x, z, ring) || nearRing(ring, x, z, reach)) wet.add(`${i},${j}`);
+      }
+    }
+  }
+  return wet;
+}
 
 // The seat of one road: the ground along its centre line, sampled every ROAD_BED.sample m and averaged over ROAD_BED.smooth
 // samples either side (the ends clipped into the window), so the strip does not follow every grid knuckle. NaN where no sample
@@ -115,9 +145,10 @@ function terraceAt(seat, ground, distance, hold) {
  * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]) and anything
  * undrivable, a bridge or an area.
  */
-export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), tunnels = null, railBed = [] } = {}) {
+export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), tunnels = null, railBed = [], water = [] } = {}) {
   roadBedSkipped.clear();
   const railOwned = new Set(railBed.map(([x, z]) => `${x},${z}`));
+  const wet = waterPoints(water, lattice);
   // `${i},${j}` -> the two nearest roads' claims: where their distances are within ROAD_BED.blend of each other (two
   // ways running side by side, their seats a hillside apart) their terraces blend over that band instead of stepping at
   // the tie line, which the 4 m triangles would fold into a wall right through both corridors' cells
@@ -137,7 +168,7 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
   // its level, a treated one keeps its seat (#1877 review: the blend tilted the corridors of two ways a hillside apart)
   const owner = new Map();
   for (const road of roads) {
-    if (road.bridge || road.area || !isDrivable(road) || cuttingRoads.has(road.id)
+    if (road.bridge || road.area || (road.layer ?? 0) !== 0 || !isDrivable(road) || cuttingRoads.has(road.id)
       || (road.pts?.length ?? 0) < 2) continue;
     const { line, seats } = seatsOf(road, heightAt);
     const treated = treatedSegments(line, heightAt, road);
@@ -155,7 +186,7 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
       eachPointNear({ pts: line, ys: seats }, k, ROAD_BED.reach, lattice, (i, j, distance, seat) => {
         const key = `${i},${j}`;
         const found = mine.get(key);
-        if (found && found.distance <= distance) return;
+        if ((found && found.distance <= distance) || wet.has(key)) return;
         const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
         if (railOwned.has(`${x},${z}`)) return;
         const ground = heightAt(x, z);

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // PoC Zürich (#1877): bakes data/road-bed.json (format RDB1) -- the grid points moved so the drawn ground lies level across
 // every street's carriageway (see js/zuerich-road-bed.js for the rule and why it is baked). Reads data/index.json,
-// data/tiles/*, data/tunnels.json, data/portals.json, data/cuttings.json and data/rail-bed.json only; it runs in seconds on
-// any machine and regenerates no tiles. The cuttings' own bake (tools/cuttings.mjs) does not read this file, so the two stay
+// data/tiles/*, data/global.json (the water), data/tunnels.json, data/portals.json, data/cuttings.json and data/rail-bed.json
+// only; it runs in about a minute on any machine and regenerates no tiles. The cuttings' own bake (tools/cuttings.mjs) does not read this file, so the two stay
 // order-independent.
 //
 //     node poc/webgpu-zuerich/tools/road-bed.mjs
@@ -35,13 +35,15 @@ export function bakeRoadBed(data = DATA) {
   const portals = JSON.parse(readFileSync(join(data, 'portals.json'), 'utf8')).portals;
   const cuttings = JSON.parse(readFileSync(join(data, 'cuttings.json'), 'utf8')).cuttings;
   const railBed = JSON.parse(readFileSync(join(data, 'rail-bed.json'), 'utf8')).points;
+  const water = JSON.parse(readFileSync(join(data, 'global.json'), 'utf8')).water ?? [];
   // the ground as the page loads it: the tiles' heights with the portals' batter and the rail bed written in, so what the
   // bake measures is what the page draws (bakeHeightAt reads no road bed, so this bake cannot depend on itself)
   const heightAt = gradedHeightAt(bakeHeightAt(data), lattice, railBed);
   const points = roadBedPoints(joinedRoads(tiles), heightAt, lattice, {
     cuttingRoads: new Set(cuttings.map((cutting) => cutting.road)),
     tunnels: createTunnelIndex(tunnels, portals),
-    railBed
+    railBed,
+    water
   });
   return { format: FORMAT, points };
 }

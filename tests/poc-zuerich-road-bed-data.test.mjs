@@ -154,3 +154,57 @@ test('roadCrossfall_withTheRoadBed_leavesTheStatedResidue', async () => {
     assert.ok(found.value < found.raw, `the bed improves its residue: ${found.value} vs ${found.raw} raw`);
   }
 });
+
+// #1877 review (CI browser): the quays' and the Altstadt lanes' terraces raised the carved bed of the Limmat over its surface
+// (13.71 m): under the Rathaus, on the Rathausbrücke square and west of the Rudolf-Brun bank. The water and every grid point
+// within one cell's diagonal of its outline keep the ground the tiles carved.
+const { water } = readJson('global.json');
+
+test('roadBedJson_movesNoGroundInOrBesideTheWater', async () => {
+  const { pointInRing } = await import('../poc/webgpu-zuerich/js/zuerich-geom.js');
+  const reach = frame.step * Math.SQRT2;
+  const gap = (ring, x, z) => Math.min(...ring.map(([bx, bz], k) => {
+    const [ax, az] = ring[k === 0 ? ring.length - 1 : k - 1];
+    const [dx, dz] = [bx - ax, bz - az];
+    const span = dx * dx + dz * dz;
+    const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / span));
+    return Math.hypot(x - (ax + dx * u), z - (az + dz * u));
+  }));
+  const rings = water.flatMap((body) => body.rings).map((ring) => {
+    const xs = ring.map(([x]) => x);
+    const zs = ring.map(([, z]) => z);
+    return { ring, x0: Math.min(...xs) - reach, x1: Math.max(...xs) + reach, z0: Math.min(...zs) - reach, z1: Math.max(...zs) + reach };
+  });
+  const { points } = JSON.parse(readFileSync(new URL('road-bed.json', DATA), 'utf8'));
+  const wet = points.filter(([x, z]) => rings.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1
+    && (pointInRing(x, z, r.ring) || gap(r.ring, x, z) <= reach)));
+  assert.equal(wet.length, 0, `${wet.length} road-bed points in or next to the water, e.g. ${JSON.stringify(wet.slice(0, 5))}`);
+});
+
+test('limmatBed_withCommittedRoadBed_staysUnderTheWater', async () => {
+  const { waterLevelAt } = await import('../poc/webgpu-zuerich/js/zuerich-water.js');
+  const view = frameWith(railBed.points, JSON.parse(readFileSync(new URL('road-bed.json', DATA), 'utf8')).points);
+  const bare = frameWith(railBed.points, []);
+  const wet = (x, z) => waterLevelAt(water, x, z) !== null;
+  const untouched = (x, z) => assert.equal(view.heightAt(x, z), bare.heightAt(x, z), `${x.toFixed(1)}, ${z.toFixed(1)}: the road bed moved the river bed`);
+  const under = (x, z, margin) => {
+    assert.ok(wet(x, z), `${x}, ${z} lies in the Limmat`);
+    untouched(x, z);
+    const [ground, level] = [view.heightAt(x, z), waterLevelAt(water, x, z)];
+    assert.ok(ground < level - margin, `${x.toFixed(1)}, ${z.toFixed(1)}: ground ${ground.toFixed(2)} not under the water ${level} - ${margin}`);
+  };
+  // west of the Rudolf-Brun bank (test_the_limmat_west_of_the_rudolf_brun_bank_lies_above_its_bed's points)
+  for (const x of [5, -5, -15, -25, -35]) if (wet(x, -191.9)) under(x, -191.9, 0.2);
+  // the Rathausbrücke square between its two bank road ends (#1545: the carved bed under the deck)
+  for (const t of [0.4, 0.5, 0.6]) under(-1.5 + (-51.6 + 1.5) * t, 22.6 + (8.5 - 22.6) * t, 0.3);
+  // the Rathaus's footprint (assets/landmarks/index.json bounds) where it stands in the river: the bed under it as the
+  // tiles carved it, its lowest point under the surface (test_landmark_stands_on_the_frame_ground)
+  const footprint = [];
+  for (let i = 0; i <= 4; i++) {
+    for (let j = 0; j <= 4; j++) footprint.push([-1.74 + 25.01 * i / 4, 26.13 + 42.01 * j / 4]);
+  }
+  const inRiver = footprint.filter(([x, z]) => wet(x, z));
+  assert.ok(inRiver.length > 0, 'the Rathaus stands in the Limmat');
+  for (const [x, z] of inRiver) untouched(x, z);
+  assert.ok(Math.min(...inRiver.map(([x, z]) => view.heightAt(x, z))) < 13.71, 'the bed under the Rathaus lies under the surface');
+});

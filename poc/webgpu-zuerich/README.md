@@ -324,7 +324,10 @@ so the ground across the carriageway is level; past the strip the ground as it i
 18 times its own offset, so the drawn ground never steps more than a patrol threshold's worth per cell and a street crossing a
 neighbour's fade does not read banked. A road's own carriageway has the final say on its ground, where two roads' claims meet the two
 nearest blend, and a move over 3 m under the carriageway skips and names the road (a retaining wall is a cutting's job). Only
-stretches that bank by more than 0.12 per m are treated; 35 roads in the frame are named as skipped by the bake.
+stretches that bank by more than 0.12 per m are treated; 32 roads in the frame are named as skipped by the bake. The water is left
+alone: no grid point inside a water body of `data/global.json` or within one cell's diagonal (5.7 m) of its outline moves, so no
+triangle that draws a river or lake bed changes (the quays' terraces had raised the Limmat's carved bed over its surface), and roads
+on another OSM `layer` (viaducts, underpasses) are not treated, like bridges.
 
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
 the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
@@ -508,6 +511,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long | peak 6 m | #2621 (Seilergraben) |
   | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
   | Mauerende springt | rise per metre at a cutting's dead end (the end the existing step check skips) | 2 m per m | #2621 |
+  | Flussbett zu hoch | drawn ground under a water body's surface (`waterAt`), sampled every 4 m inside the ring and 2 m in from its outline | ground over surface − 0.2 m | PR#2641 (the road bed raised the Limmat's bed at the Rathaus and the Rudolf-Brun-Brücke) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
