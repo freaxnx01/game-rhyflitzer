@@ -26,7 +26,7 @@ const WATER_CELL = 64;
  * @property {number} cell  tileCell(i, j)
  * @property {{x0: number, x1: number, z0: number, z1: number}} box
  * @property {object} data  the tile JSON
- * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1, the portals' batter (#2073) and the rail bed (#2503) written in
+ * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1, the portals' batter (#2073), the rail bed (#2503) and the road bed (#1877) written in
  */
 
 function grow(box, pts) {
@@ -61,12 +61,12 @@ const meets = (box, x0, z0, x1, z1) => box.x0 <= x1 && box.x1 >= x0 && box.z0 <=
 // #1551 Task 20b: a tile's indexes, one per step (the streamer may stop between them): together up to 2 ms in the browser for
 // the densest tiles, and they were one step.
 // #1900: `trees` (fetchTile's third file) is the tile's street-tree sidecar rows; they ride on record.data.streetTrees.
-function* buildTileSteps(id, { json, zth, trees }, grid, terrainAt, portals, railBed) {
+function* buildTileSteps(id, { json, zth, trees }, grid, terrainAt, portals, railBed, roadBed) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   data.streetTrees = Array.isArray(trees) ? trees : [];
   const { i, j } = parseTileId(id);
   const heights = parseZth(zth);
-  gradeTile(heights, portals, railBed);
+  gradeTile(heights, portals, railBed, roadBed);
   yield;
   const roadGrid = buildRoadGrid(data.roads);
   const roadCells = cellRange(roadGrid);
@@ -104,9 +104,10 @@ function finish(steps) {
  * (#1590, data/tunnels.json), `portals` their baked portals (#1940, data/portals.json), `cuttings` the baked street cuttings
  * (#1989, data/cuttings.json), `crossings` the baked zebra crossings (#1902, data/crossings.json) and `tram` the baked
  * tram ways (#2412, data/tram.json) -- global like the water, answered by the view's `tunnels`, `cuttings`,
- * `crossings` and `tram` indexes. `railBed` is the baked grid points lowered beside the rail tracks (#2503, data/rail-bed.json).
+ * `crossings` and `tram` indexes. `railBed` is the baked grid points lowered beside the rail tracks (#2503, data/rail-bed.json),
+ * `roadBed` the baked grid points moved onto the streets' seats (#1877, data/road-bed.json).
  */
-export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [], cuttings = [], crossings = [], tram = [], railBed = [] }) {
+export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [], cuttings = [], crossings = [], tram = [], railBed = [], roadBed = [] }) {
   const field = createTerrainField(parseZth(coarse), grid);
   const tunnelIndex = createTunnelIndex(tunnels, portals);
   const cuttingIndex = createCuttingIndex(cuttings);
@@ -135,7 +136,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
 
   function* addTileSteps(id, files) {
     if (tiles.has(id)) removeTile(id);
-    const tile = yield* buildTileSteps(id, files, grid, field.heightAt, portals, railBed);
+    const tile = yield* buildTileSteps(id, files, grid, field.heightAt, portals, railBed, roadBed);
     tiles.set(id, tile);
     field.addTile(id, tile.record.heights);
     emit({ added: [id], removed: [] });

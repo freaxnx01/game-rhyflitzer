@@ -17,7 +17,7 @@ import {
   scanEntriesForTile, scanEntriesSteps, waterSampleSteps, createTileScanner, whereDetailed, checkTunnelRoad, portalPoints,
   carChecksApply, checkPier, checkWaterOverRail, checkWaterTriangles, triangleCentroidsOutside, checkLandmark, checkLamp,
   checkHouseInTube, checkCuttingEnd, checkTerrainOverRail, checkWallFree, checkWallGap, checkWallEndJump, endRise,
-  checkWallMissing, streetGap
+  checkWallMissing, streetGap, checkRoadCrossfall
 } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { buildCuttings, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
@@ -1232,10 +1232,10 @@ test('checkCuttingEnd_handMadeCuttingWithoutFreeFlags_fallsBackToTheGroundTest',
 
 test('kindLabels_cuttingEnd_isFollowedByTheWallKinds', () => {
   assert.equal(KIND_LABELS.cuttingEnd, 'Einschnitt endet mit Stufe');
-  // #2621: the five wall kinds follow cuttingEnd, wallEndJump last
+  // #2621: the five wall kinds follow cuttingEnd, wallEndJump last; #1877: the crossfall kind after them
   const kinds = Object.keys(KIND_LABELS);
   assert.deepEqual(kinds.slice(kinds.indexOf('cuttingEnd')),
-    ['cuttingEnd', 'wallMissing', 'terrainOverRoad', 'wallFree', 'wallGap', 'wallEndJump']);
+    ['cuttingEnd', 'wallMissing', 'terrainOverRoad', 'wallFree', 'wallGap', 'wallEndJump', 'roadCrossfall']);
   assert.deepEqual(kinds.slice(kinds.indexOf('tunnelRoad'), kinds.indexOf('tunnelRoad') + 2), ['tunnelRoad', 'lamp']);
   assert.equal(THRESHOLDS.wallMissing, 3);
   assert.equal(THRESHOLDS.terrainOverRoad, 0.5);
@@ -1430,4 +1430,47 @@ test('checkWallMissing_shortBank_isNull', () => {
 test('thresholds_wallMissing_namesTheIssue', () => {
   assert.equal(THRESHOLDS.wallMissing, 3);
   assert.equal(THRESHOLDS.terrainOverRoad, 0.5);
+});
+
+// ---- #1877: the crossfall of a street ----
+// The drawn ground's height difference between the two carriageway edges, over the road's width, every 2 m along a
+// ground road the car drives: over THRESHOLDS.crossfall per m over a run of at least 6 m, the street hangs across and
+// clips the body's corners (ten cells of #1877 before the road bed levelled them).
+const CROSSFALL_ROAD = { id: 93, cls: 'residential', w: 5, pts: [[0, 0], [40, 0]] };
+
+test('checkRoadCrossfall_hillsideStreet_reports', () => {
+  assert.equal(THRESHOLDS.crossfall, 0.1);
+  assert.equal(KIND_LABELS.roadCrossfall, 'Strasse hängt quer');
+  const finding = checkRoadCrossfall(CROSSFALL_ROAD, (x, z) => 0.5 * z);
+  assert.ok(finding, 'the street hangs across');
+  assert.equal(finding.kind, 'roadCrossfall');
+  assert.equal(finding.value, 0.5);
+  assert.match(finding.id, /^roadCrossfall:93$/);
+  assert.match(finding.text, /quer/);
+  // the bridges and the undrivable ways the car does not drive are not measured
+  assert.equal(checkRoadCrossfall({ ...CROSSFALL_ROAD, bridge: true }, (x, z) => 0.5 * z), null);
+  assert.equal(checkRoadCrossfall({ ...CROSSFALL_ROAD, cls: 'footway' }, (x, z) => 0.5 * z), null);
+});
+
+test('checkRoadCrossfall_levelStreet_isNull', () => {
+  assert.equal(checkRoadCrossfall(CROSSFALL_ROAD, () => 10), null);
+  // and so is a street that only tilts gently (under the threshold per m)
+  assert.equal(checkRoadCrossfall(CROSSFALL_ROAD, (x, z) => 0.05 * z), null);
+});
+
+test('checkRoadCrossfall_shortRun_isNull', () => {
+  // a bank of 4 m in the middle of a level street: under the 6 m a run must reach, so no finding
+  const bump = (x, z) => (x >= 3 && x <= 7 ? 0.5 : 0) * z;
+  assert.equal(checkRoadCrossfall(CROSSFALL_ROAD, bump), null);
+});
+
+test('checkRoadCrossfall_scanEntries_measuresItPerRoad', () => {
+  // the roads stage lists it beside the other per-road checks
+  const view = { ...handMadeView([]), heightAt: (x, z) => 0.5 * z };
+  const tile = { box: { x0: -10, x1: 50, z0: -10, z1: 10 }, data: { buildings: [], roads: [CROSSFALL_ROAD], rail: { tracks: [] } } };
+  const entries = scanEntriesForTile(tile, view, []);
+  const roadEntries = entries.filter((e) => Math.abs(e.x) < 40 && Math.abs(e.z) < 1e-6);
+  assert.ok(roadEntries.length > 0, 'the road gives entries');
+  const findings = roadEntries[0].check().filter(Boolean);
+  assert.ok(findings.some((f) => f.kind === 'roadCrossfall'), JSON.stringify(findings.map((f) => f.kind)));
 });
