@@ -71,6 +71,70 @@ test('roadBedPoints_bridgeAreaFootwayCuttingRoad_leftAlone', () => {
   assert.deepEqual(roadBedPoints([road], slope, LATTICE, { cuttingRoads: new Set([road.id]) }), []);
 });
 
+test('roadBedPoints_neighbourFade_leavesACuttingRoadsCarriagewayAlone', () => {
+  // #2654: the Seilergraben owns a cutting, so it claims no points of its own -- and the Hirschengraben 16 m up the bank
+  // used to pull its carriageway up to its own seat with its fade: 4 m of ground under a ribbon that lies on the cutting
+  // floor. A cutting road keeps the ground within its hold, whoever's fade reaches it.
+  const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
+  const upper = { id: 2, cls: 'residential', w: 5.5, pts: [[-40, 16], [40, 16]] };
+  const bank = (x, z) => (z <= 6 ? 0 : 0.5 * (z - 6));
+  const cutting = { road: 1, hw: 3.5, side: 1, pts: [[-40, 0, 0, 6], [40, 0, 0, 6]] };
+  const points = roadBedPoints([cuttingRoad, upper], bank, LATTICE, { cuttingRoads: new Set([cuttingRoad.id]), cuttings: [cutting] });
+  assert.ok(points.some(([, z]) => z >= 12), 'the upper road is still bedded');
+  const hold = cuttingRoad.w / 2 + ROAD_BED.hold;
+  const moved = points.filter(([x, z]) => Math.abs(x) <= 40 && Math.abs(z) <= hold);
+  assert.deepEqual(moved, [], 'grid points within the cutting road\'s hold were moved');
+});
+
+test('roadBedPoints_sideStreetIntoACuttingRoad_keepsItsOwnStripLevel', () => {
+  // #2654: only a neighbour's fade gives way to a cutting road's hold -- a side street that runs into it still levels its own
+  // strip up to the junction, so its mouth does not bank across
+  const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
+  const side = { id: 2, cls: 'residential', w: 5, pts: [[0, 0], [0, 40]] };
+  const across = (x) => 0.5 * x;   // the ground climbs across the side street, so its whole length is treated
+  const cutting = { road: 1, hw: 3.5, side: -1, pts: [[-40, 0, 0, 6], [40, 0, 0, 6]] };
+  const points = roadBedPoints([cuttingRoad, side], across, LATTICE, { cuttingRoads: new Set([cuttingRoad.id]), cuttings: [cutting] });
+  for (const z of [4, 8]) {
+    assert.equal(heightOf(points, 4, z), heightOf(points, -4, z), `the side street's strip at z ${z} is level across`);
+    assert.notEqual(heightOf(points, 4, z), null, `the side street's strip at z ${z} is bedded`);
+  }
+});
+
+test('roadBedPoints_pastACuttingsRun_theNeighboursFadeStillReaches', () => {
+  // #2654: only the run of the cutting is held -- the stretch of its road beyond the run's end has no floor to lie on
+  const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
+  const upper = { id: 2, cls: 'residential', w: 5.5, pts: [[-40, 16], [40, 16]] };
+  const bank = (x, z) => (z <= 6 ? 0 : 0.5 * (z - 6));
+  const cutting = { road: 1, hw: 3.5, side: 1, pts: [[-40, 0, 0, 6], [0, 0, 0, 6]] };
+  const points = roadBedPoints([cuttingRoad, upper], bank, LATTICE, { cuttingRoads: new Set([cuttingRoad.id]), cuttings: [cutting] });
+  assert.equal(heightOf(points, -20, 0), null, 'inside the run the carriageway is held');
+  assert.ok(heightOf(points, 24, 0) > 0, 'past the run the fade reaches the carriageway as before');
+});
+
+test('roadBedPoints_cuttingRun_levelsItsFarSideToTheFloorAndLeavesTheBench', () => {
+  // #2654: in a cutting run's hold the ground takes the cutting floor on the corridor's side of the wall line -- a far side
+  // bank too low for a wall of its own no longer rises at the carriageway edge -- and behind the wall line the bench is left
+  // to the wall (zuerich-cuttings.js lifts the drawn ground there)
+  const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
+  const cutting = { road: 1, hw: 3.5, side: 1, pts: [[-40, 0, 0, 6], [40, 0, 0, 6]] };   // wall line at z = +5
+  const ground = (x, z) => (z <= -2 ? 2 : (z >= 5 ? 6 : 0));
+  const offset = { x0: 0, z0: 2, step: 4 };   // rows z = -6, -2, 2, 6
+  const points = roadBedPoints([cuttingRoad], ground, offset, { cuttingRoads: new Set([cuttingRoad.id]), cuttings: [cutting] });
+  assert.equal(heightOf(points, 20, -6), 0, 'the far side within the hold lies at the floor');
+  assert.equal(heightOf(points, 20, -2), 0, 'the far carriageway edge lies at the floor');
+  assert.equal(heightOf(points, 20, 6), null, 'behind the wall line the bench is untouched');
+});
+
+test('roadBedPoints_beyondACuttingsRunEnd_noFloorClaim', () => {
+  // #2654: the floor reaches no further than the run's own samples -- just past its end the road's ground is not pulled to
+  // the end floor (a ramp and a bank across the road right after the wall)
+  const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
+  const cutting = { road: 1, hw: 3.5, side: 1, pts: [[-40, 0, 0, 6], [0, 0, 0, 6]] };
+  const raised = (x) => (x > 0 ? 1 : 0);
+  const points = roadBedPoints([cuttingRoad], raised, LATTICE, { cuttingRoads: new Set([cuttingRoad.id]), cuttings: [cutting] });
+  assert.equal(heightOf(points, 4, 0), null, 'a point past the run end keeps its ground');
+});
+
 test('roadBedPoints_roadOnAnotherLayer_leftAlone', () => {
   // a viaduct or an underpass (OSM layer above or below the ground) does not drive on the ground the bed would level
   assert.deepEqual(roadBedPoints([{ ...road, layer: 1 }], slope, LATTICE), []);
