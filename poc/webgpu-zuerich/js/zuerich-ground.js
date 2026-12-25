@@ -137,9 +137,13 @@ export function* groundColourSteps(positions, { buildings = [], roads = [], rail
 
 export const groundColours = (positions, sources) => finish(groundColourSteps(positions, sources));
 
-/** A ground mesh of `surface` in `colours` ({ colors, paved }), named `name`, receiving shadows; a generator (its normals run in steps). */
+/** A ground mesh of `surface` in `colours` ({ colors, paved, aerial? }), named `name`, receiving shadows; a generator
+ * (its normals run in steps). #2445: `aerial` (the coarse ground's per-vertex gnd weight) becomes the aerialWeight
+ * attribute the coarse material reads. */
 export function* groundMeshSteps(surface, colours, material, cell, name, lib = threeLib) {
-  const geometry = yield* surfaceGeometrySteps(surface, cell, lib, { color: [colours.colors, 3], paved: [colours.paved, 1] });
+  const attributes = { color: [colours.colors, 3], paved: [colours.paved, 1] };
+  if (colours.aerial) attributes.aerialWeight = [colours.aerial, 1];
+  const geometry = yield* surfaceGeometrySteps(surface, cell, lib, attributes);
   const mesh = new lib.THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.name = name;
@@ -148,7 +152,8 @@ export function* groundMeshSteps(surface, colours, material, cell, name, lib = t
 
 export const groundMesh = (...args) => finish(groundMeshSteps(...args));
 
-export const createTerrainMaterial = () => city.createTerrainMaterial();
+// #2445: `grid` (which tile box the aerial map's UV spans) defaults to the Zürich frame in zuerich-materials.js.
+export const createTerrainMaterial = (grid) => city.createTerrainMaterial(grid);
 
 /**
  * The terrain of one tile (a TileRecord, zuerich-tiled-world.js): its 4 m heights over its box with skirts `data.skirt` deep,
