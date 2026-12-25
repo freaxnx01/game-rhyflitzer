@@ -63,7 +63,7 @@ test('roofMeshWallTop_EdgeWithoutWUnderRaisedRoof_RisesToTheRoof', () => {
 });
 test('roofMeshWallTop_ListedRingVertexAtZeroUnderRaisedRoof_IsLifted', () => {
   const top = roofMeshWallTop(house({ ...RAISED, w: [[0, 0, 4, 5, 1]] }), 100);
-  assert.deepEqual(top([10, 20], [18, 20]).map((q) => q.y), [103.9, 103.9, 103.9, 103.9].slice(0, 4));
+  assert.deepEqual(top([10, 20], [18, 20]).map((q) => q.y), [103.9, 103.9, 103.9, 103.9]);
 });
 test('roofMeshWallTop_HipEaves_StaysAtTheEaves', () => {
   assert.equal(roofMeshWallTop(house(HIP), 100)([10, 20], [18, 20]), null);   // the hip's eaves edges stay level (null)
@@ -75,7 +75,7 @@ test('roofMeshWallTop_GableExisting_Unchanged', () => {
 });
 ```
 
-(Adjust the second test's expected length to the real point count of the list you build; the point of it is that no listed ring vertex stays below the roof height over it.)
+(The point of the second test: no listed ring vertex stays below the roof height over it; ring vertices 0 and 1 are the list's ends.)
 
 - [ ] **Step 2:** run, expect the first two to fail.
 - [ ] **Step 3: implement.** In `roofMeshWallTop`: after building `tops`, wrap the returned lookup: take the stored list (forward, or reversed backward); for every point set `y = max(y, eaves + roofHeightAt(...))` where `roofHeightAt` is not null; when there is no stored list, compute `h0`, `h1` at `from`/`to`; return `null` if both are <= `eaves + 0.05`, else `[{x:from[0],z:from[1],y:eaves+h0},{x:to[0],z:to[1],y:eaves+h1}]`. Cache the decoded positions per building (compute once per `roofMeshWallTop` call, not per edge). Keep `roofHeightAt` taking the decoded positions through an internal helper so edges do not decode again.
@@ -87,7 +87,7 @@ test('roofMeshWallTop_GableExisting_Unchanged', () => {
 
 - [ ] **Step 1: add a test** `shippedTiles_EveryMeshedRoof_StandsWithin0_3mOfItsLowestWallTop`: over all tiles in `data/tiles/*.json`, for each building with `hasRoofMesh`, compute `roofBase` = min y of `roofMeshPositions(b, 0)`, `wallTop` = min y over `roofMeshWallTop(b, 0)(ring[i], ring[(i+1)%n]) ?? level 0` for every edge; assert `roofBase - wallTop <= 0.3` (the patrol's `THRESHOLDS.roof`), collecting offenders' ids into the message. Expected today before Task 2: 36 offenders (ids include 284661601, 64260375); after: none.
 - [ ] **Step 2:** run it with `systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 node --test tests/poc-zuerich-roof-data.test.mjs`; passes after Task 2. If a few houses stay open, widen `SEARCH` in 0.1 steps (max 0.8) rather than adding a case; stop and report if still open.
-- [ ] **Step 3:** add `roofMeshWallTop` budget test: 26,052 houses are decoded in the existing data test, so assert the whole guard above runs in under 60 s. Commit `test(zuerich): no baked roof floats over its walls (#2659)`.
+- [ ] **Step 3:** the guard over all 26,052 houses must run in under 60 s (prototype: 20 s with a naive scan). Commit `test(zuerich): no baked roof floats over its walls (#2659)`.
 
 ### Task 4: changelog and regression runs
 
