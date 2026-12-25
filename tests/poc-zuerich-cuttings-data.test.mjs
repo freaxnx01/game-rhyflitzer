@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { rebuildCuttings, bakeHeightAt, FORMAT } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
-import { CUTTING, createCuttingIndex, wallPoint } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { CUTTING, createCuttingIndex, wallPoint, standsFree } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { checkCuttingEnd } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
@@ -167,10 +167,17 @@ test('cuttingsData_weinbergWall_joinsTheWaysAndFadesItsFreeEnds', () => {
   assert.ok(joint && joint[3] - joint[2] >= 3, `the joint at the way change: ${joint}`);
 });
 
+// #2635: 22 m of Seilergraben, 10.5 m tall with both ends free, stood as an arch at Central (0.479; the next is 0.379)
+test('cuttingsData_seilergrabenArch_isGone', () => {
+  assert.deepEqual(committed.cuttings.filter((c) => c.road === 576802235), []);
+  assert.deepEqual(committed.cuttings.filter(standsFree), []);
+});
+
 // #2404: every end fades into the ground (or stays plain on purpose): the patrol check gives nothing over the bake,
 // except where #2621 (Task 6) shortened the fade of a short two-free-ended cutting to a quarter of its length -- the
-// plateau beats the gentle fade (cause C), and 22 of the frame's short walls step within this measure by design.
-// (#1775: re-recorded over the re-cut frame; #2621: re-recorded over the quarter fade.)
+// plateau beats the gentle fade (cause C), and 20 of the frame's short walls step within this measure by design.
+// (#1775: re-recorded over the re-cut frame; #2621: re-recorded over the quarter fade; #2635: the Seilergraben arch
+// and its two ends are gone.)
 test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortQuarterFades', () => {
   const ground = bakeHeightAt();
   const findings = [];
@@ -183,7 +190,7 @@ test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortQuarterFades', ()
       findings.push(`${cutting.id}/${end}`);
     }
   }
-  assert.equal(findings.length, 22, JSON.stringify(findings));
+  assert.equal(findings.length, 20, JSON.stringify(findings));
 });
 
 // (#1775: re-recorded over the re-cut frame: the terrain under it moved by up to 5 cm; the fade is the same formula.)

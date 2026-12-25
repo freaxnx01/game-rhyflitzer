@@ -155,7 +155,8 @@ test('weinberg_theFiveKinds_areQuietOnTheNewBake', () => {
   const index = createCuttingIndex(baked.cuttings);
   const walls = baked.cuttings.filter((cutting) => cutting.side === 1
     && cutting.pts.some(([x, z]) => z <= -540 && z >= -720 && x >= 120 && x <= 146));
-  assert.ok(walls.length >= 2, `the Weinbergstrasse and Seilergraben walls: ${walls.map((w) => w.id)}`);
+  // the Weinbergstrasse wall alone: #2635 dropped the free-standing Seilergraben arch beside it
+  assert.deepEqual(walls.map((w) => w.id), ['4687956:1:0']);
   for (const cutting of walls) {
     for (const end of [0, 1]) {
       assert.equal(checkWallEndJump(cutting, end, bakeGround), null, `${cutting.id}/${end} jumps`);
