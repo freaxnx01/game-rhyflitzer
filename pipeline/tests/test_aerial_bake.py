@@ -220,8 +220,8 @@ def test_SampleBuildings_SetsPcAndPm_RemovesStale():
              "pc": "#ffffff", "pm": "green"}                      # outside the window: a roof an earlier bake saw
     buildings = _tile("0_0")["buildings"] + [stale]
     counts = B.roof_photo.sample_buildings(buildings, ORIGIN, _photo(box), B.read_transform(box, ORIGIN))
-    assert buildings[0]["pc"] == "#aa503c" and "pm" not in buildings[0]        # a pitched roof gets no material
-    assert buildings[1]["pc"] == "#96989b" and buildings[1]["pm"] == "metal"
+    assert buildings[0]["pc"] == "#be3b1e" and "pm" not in buildings[0]        # a pitched roof gets no material
+    assert buildings[1]["pc"] == "#95989c" and buildings[1]["pm"] == "metal"
     assert "pc" not in buildings[2] and "pm" not in buildings[2]
     assert counts == {"sampled": 2, "green": 0, "no_pixels": 1}
 
@@ -232,8 +232,8 @@ def test_Main_OnlyRoofs_PatchesTilesAndMeta_NoMapsWritten(tmp_path, monkeypatch)
     assert _run(data, monkeypatch, read, "--only", "roofs") == 0
     assert len(read.calls) == 2
     buildings = json.loads((data / "tiles" / "0_0.json").read_text(encoding="utf-8"))["buildings"]
-    assert buildings[0]["pc"] == "#aa503c" and buildings[1] == dict(_tile("0_0")["buildings"][1],
-                                                                   pc="#96989b", pm="metal")
+    assert buildings[0]["pc"] == "#be3b1e" and buildings[1] == dict(_tile("0_0")["buildings"][1],
+                                                                   pc="#95989c", pm="metal")
     assert not (data / "tiles" / "0_0.gc.webp").exists() and not (data / "ground-coarse.webp").exists()
     index = json.loads((data / "index.json").read_text(encoding="utf-8"))
     assert index["tiles"]["0_0"]["roofs"] == 1 and "gnd" not in index["tiles"]["0_0"] and "ground" not in index
@@ -253,7 +253,7 @@ def test_Main_Default_WritesMapsAndRoofs_OneRead(tmp_path, monkeypatch):
                            2683000.0 + 100 + B.MARGIN, 1248000.0 + B.MARGIN),
                           B.lv95_box(B.tile_box(1, 0, GRID), ORIGIN)]
     assert (data / "tiles" / "0_0.gc.webp").exists() and (data / "ground-coarse.webp").exists()
-    assert json.loads((data / "tiles" / "0_0.json").read_text(encoding="utf-8"))["buildings"][0]["pc"] == "#aa503c"
+    assert json.loads((data / "tiles" / "0_0.json").read_text(encoding="utf-8"))["buildings"][0]["pc"] == "#be3b1e"
     index = json.loads((data / "index.json").read_text(encoding="utf-8"))
     assert index["tiles"]["0_0"] == {"bytes": 1, "gnd": 1, "roofs": 1}
     meta = json.loads((data / "meta.json").read_text(encoding="utf-8"))

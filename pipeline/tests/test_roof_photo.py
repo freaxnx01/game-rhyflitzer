@@ -98,3 +98,31 @@ def test_Choose_FlatGreenInTwoYears_Green():
 def test_Choose_PitchedGreen_None_AllNone_None():
     assert R.choose([{"pc": "#467832"}], flat=False) is None   # moss, or a crown that never clears: the palette stays
     assert R.choose([None, None], flat=False) is None
+
+
+def _chroma(colour):
+    lightness, a, b = R._oklab([int(colour[at:at + 2], 16) / 255.0 for at in (1, 3, 5)])
+    return lightness, float(np.hypot(a, b))
+
+
+def test_BoostChroma_MutedBrown_ChromaRisesLightnessStays():
+    before, after = _chroma("#6b5a50"), _chroma(R.boost_chroma("#6b5a50"))
+    assert abs(after[0] - before[0]) < 0.01
+    assert 1.3 < after[1] / before[1] < 1.5
+
+
+def test_BoostChroma_Grey_StaysGrey():
+    assert R.boost_chroma("#808080") == "#808080"
+
+
+def test_BoostChroma_VividRed_StaysInGamutHueKept():
+    boosted = R.boost_chroma("#c03020")
+    assert boosted != "#c03020" and R._in_gamut(*R._oklab([int(boosted[at:at + 2], 16) / 255.0 for at in (1, 3, 5)]))
+    assert int(boosted[1:3], 16) > int(boosted[3:5], 16) > int(boosted[5:7], 16)
+
+
+def test_SampleBuildings_Roof_ColourIsBoosted():
+    buildings = [{"ring": [(0, 0), (20, 0), (20, 20), (0, 20)]}]
+    window = _window(200, 200, (120, 100, 90))
+    R.sample_buildings(buildings, {"E": E0, "N": N1}, {"y": window}, TRANSFORM)
+    assert buildings[0]["pc"] == R.boost_chroma("#78645a")
