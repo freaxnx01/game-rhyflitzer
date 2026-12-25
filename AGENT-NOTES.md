@@ -183,3 +183,8 @@ Without one the page sends nothing, and <kbd>X</kbd> keeps saving just the photo
 
   The Zürich default of that script is unchanged (`--game` defaults to `zuerich`); its fallback reads
   `window.__mm.patrol.reportable`, so it never posts a `roadGap` warning either.
+
+- **Nightly (#2645):** `.github/workflows/patrol.yml` runs this command every night with `--game hochrhein` (centre Sisseln,
+  r 200, real time) next to the Zürich PoC patrol, on the Windows GPU runners; findings land in the service
+  (`GET /reports?game=hochrhein`), the run's job summary and its `patrol-hochrhein` artifact (7 days) show the counts.
+  See `docs/ci/nightly-timer.md` for the timer line, the pool and the network requirement.

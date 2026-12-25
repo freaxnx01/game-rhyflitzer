@@ -3,7 +3,7 @@
 The page's car drives its loops around a centre, once per facade mode (--modes, #1547: a house can lose its walls in one mode
 only); at every new finding the script beams the car to the finding's viewpoint
 (window.__poc.patrol.show), takes a 1920x1080 screenshot and lets the patrol go on; every --every metres of route it takes one
-more of the chase view for a visual review. Per mode it writes findings.json, the shots and ffmpeg contact sheets into
+more of the chase view for a visual review. Per mode it writes findings.json, the shots and contact sheets into
 --out/<mode>/, and --out/summary.json has the counts of every mode.
 
     direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out <dir> [--r 400] [--cx X --cz Z]
@@ -32,10 +32,11 @@ uses (patrol.showAt), marks it with the red column and takes a shot; replay.json
 PW_CDP_ENDPOINT (tests/gpu_browser.py) selects the GPU browser; without it a local Chromium under SwiftShader is far too slow
 for a whole patrol, so the script refuses a software renderer, always. The page takes the WebGL2 path
 (?webgl=1) on a LAN http origin; --webgpu (#1708) opens it on the routed https origin of tests/poc_backends.py instead and refuses a
-fallback or software WebGPU adapter, or a page that rendered through WebGL2, always. ffmpeg must be on the PATH. Run it in the foreground. --budget caps the wall time per mode (the patrol stops there
+fallback or software WebGPU adapter, or a page that rendered through WebGL2, always. Contact sheets use ffmpeg when it is on the PATH, else Pillow (#2645). Run it in the foreground. --budget caps the wall time per mode (the patrol stops there
 and findings.json says how far it got); --warp runs the car's simulation that many times faster than real time.
 """
 import argparse
+import http.client
 import http.server
 import json
 import os
@@ -219,7 +220,7 @@ def service_get_reports(service, token, game, timeout=15):
     try:
         with urlrequest.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
-    except (urlerror.URLError, TimeoutError, ValueError):
+    except (OSError, http.client.HTTPException, ValueError):
         return None
 
 
@@ -344,18 +345,38 @@ def patrol(page, out, args):
     }
 
 
+def sheets_with_ffmpeg(out, prefix):
+    """ffmpeg's tile filter over a glob of the PNGs; False when ffmpeg failed."""
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-pattern_type", "glob", "-i", str(out / f"{prefix}-*.png"),
+           "-vf", SHEET, str(out / f"sheet-{prefix}-%02d.jpg")]
+    done = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    if done.returncode != 0:
+        print(f"ffmpeg failed ({done.returncode}): {done.stderr.strip()}", flush=True)
+    return done.returncode == 0
+
+
+def sheets_with_pillow(out, prefix):
+    """#2645: the same 4x4 sheets of 480x270 tiles without ffmpeg (the Windows runners have none); the last is padded black."""
+    from PIL import Image
+    shots = sorted(out.glob(f"{prefix}-*.png"))
+    for number, start in enumerate(range(0, len(shots), 16), 1):
+        sheet = Image.new("RGB", (1920, 1080))
+        for index, shot in enumerate(shots[start:start + 16]):
+            with Image.open(shot) as image:
+                tile = image.convert("RGB").resize((480, 270))
+            sheet.paste(tile, ((index % 4) * 480, (index // 4) * 270))
+        sheet.save(out / f"sheet-{prefix}-{number:02d}.jpg", quality=85)
+    return True
+
+
 def contact_sheets(out, prefixes=("finding", "route")):
-    """4x4 contact sheets of the finding shots and of the route shots (ffmpeg's tile filter over a glob of the PNGs)."""
+    """4x4 contact sheets of the finding shots and of the route shots: ffmpeg when it is on the PATH, else Pillow."""
+    make = sheets_with_ffmpeg if shutil.which("ffmpeg") else sheets_with_pillow
     sheets = []
     for prefix in prefixes:
         if not list(out.glob(f"{prefix}-*.png")):
             continue
-        target = f"sheet-{prefix}-%02d.jpg"
-        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-pattern_type", "glob", "-i", str(out / f"{prefix}-*.png"),
-               "-vf", SHEET, str(out / target)]
-        done = subprocess.run(cmd, check=False, capture_output=True, text=True)
-        if done.returncode != 0:
-            print(f"ffmpeg failed ({done.returncode}): {done.stderr.strip()}", flush=True)
+        if not make(out, prefix):
             continue
         sheets += sorted(p.name for p in out.glob(f"sheet-{prefix}-*.jpg"))
     return sheets
@@ -477,9 +498,6 @@ def replay(browser, base, out, args):
 
 def main(argv=None):
     args = parse_args(argv)
-    if shutil.which("ffmpeg") is None:
-        print("ffmpeg is not on the PATH", file=sys.stderr)
-        return 2
     args.out.mkdir(parents=True, exist_ok=True)
     endpoint, warning = gpu_browser.resolve_endpoint(os.environ)
     if warning:

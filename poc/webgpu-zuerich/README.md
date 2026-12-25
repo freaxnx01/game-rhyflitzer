@@ -565,6 +565,15 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
       --modes derived --loops 2 --report-service https://anomaly.home.freaxnx01.ch
   ```
 
+  **Nightly (#2645):** `.github/workflows/patrol.yml` runs this script every night (05:30 Europe/Zurich, dispatched by the
+  homelab timer, see `docs/ci/nightly-timer.md`) for both games on the Windows GPU runners, `--report-service` set and the
+  repo secret `ANOMALY_TOKEN` as env. Dispatch it by hand with `game`, `radius`, `loops`, `budget` (minutes per game, split
+  over modes and loops) and `pool`. Where to look: the findings in the service (`GET /reports?game=zuerich`), and in the
+  run the job summary (findings per kind, new fingerprints against the service's state before the patrol) and the
+  `patrol-<game>` artifact (summary.json, findings.json, contact sheets, 7 days). A dead service leaves the job green with
+  a warning; a page that never gets ready or a software renderer fails it. Contact sheets use ffmpeg when it is on the
+  PATH, else Pillow (the Windows runners have no ffmpeg).
+
   `--from-list funde.txt` replays a pasted *Funde kopieren* text instead (#1547): the page reads the lines back
   (`parseFindingsReport`, the `@x,z id=… mode=… kind=…` tail), and for each finding the script sets its facade mode, beams the
   car to the viewpoint *Hin* uses (`window.__poc.patrol.showAt`), marks it with the red column and takes a shot; `replay.json`
