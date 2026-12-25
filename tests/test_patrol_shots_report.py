@@ -228,3 +228,38 @@ def test_version_js_validVersion_setsGlobal():
 def test_version_js_notSemver_isNone():
     assert patrol_shots.version_js('0.9.0"; alert(1); "') is None
     assert patrol_shots.version_js(None) is None
+
+
+def _get(server, path):
+    import urllib.request
+    port = server.server_address[1]
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+        return response.status, response.headers.get("Content-Type"), response.read().decode("utf-8")
+
+
+def test_make_handler_servesTheResolvedVersion_andTheRestFromDisk():
+    import http.server
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
+                                             patrol_shots.make_handler(directory=ROOT, version="0.9.0"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        status, content_type, body = _get(server, "/poc/webgpu-zuerich/version.js")
+        assert status == 200 and content_type == "text/javascript"
+        assert body == 'window.GAME_VERSION = "0.9.0";\n'
+        _, _, index = _get(server, "/poc/webgpu-zuerich/index.html")
+        assert index == (ROOT / "poc" / "webgpu-zuerich" / "index.html").read_text(encoding="utf-8")
+    finally:
+        server.shutdown()
+
+
+def test_make_handler_withoutVersion_servesTheCheckoutPlaceholder():
+    import http.server
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
+                                             patrol_shots.make_handler(directory=ROOT, version=None))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        _, _, body = _get(server, "/poc/webgpu-zuerich/version.js")
+        assert body == (ROOT / "poc" / "webgpu-zuerich" / "version.js").read_text(encoding="utf-8")
+        assert "0.0.0" in body
+    finally:
+        server.shutdown()
