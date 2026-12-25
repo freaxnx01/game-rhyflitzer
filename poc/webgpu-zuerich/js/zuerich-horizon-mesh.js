@@ -8,11 +8,11 @@
 // sky and the world, frustumCulled stays off (the group is the whole horizon).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, vec3, vec4, uniform, attribute, length, min, max, exp, mix, select, equal, dot, sqrt,
+  Fn, float, vec3, vec4, uniform, attribute, length, min, max, exp, mix, select, dot, sqrt, normalize, pmremTexture,
   positionGeometry, positionWorld, cameraPosition
 } from 'three/tsl';
 import { TIME_PRESETS } from './lighting.js';
-import { ringGeometry, curtainGeometry, HORIZON } from './zuerich-horizon.js';
+import { ringGeometry, curtainGeometry, hazeExpression, HORIZON } from './zuerich-horizon.js';
 import { CURVE_R } from '../../../backdrop.js';
 
 const GOLDEN_ENV = TIME_PRESETS.golden.envIntensity;   // the ambient factor's reference: golden is 1
@@ -55,20 +55,31 @@ export function createHorizon(zhr, lighting, reversedDepth = true) {
   const uSun = uniform(new THREE.Vector3().copy(TIME_PRESETS.golden.sunDir));
   const uAmbient = uniform(1.0);
 
+  // hazeExpression's ops as TSL nodes: the shader builds the very haze node --test checks (PR#2653: a hand
+  // transcription with exp(+x) went negative far out and painted the far ring and the curtains black).
+  const NODE_OPS = {
+    num: (v) => float(v), add: (a, b) => a.add(b), sub: (a, b) => a.sub(b), mul: (a, b) => a.mul(b),
+    div: (a, b) => a.div(b), exp: (a) => exp(a), min: (a, b) => min(a, b), max: (a, b) => max(a, b)
+  };
+
+  // The haze colour is what the world's aerial fog fades into (lighting.js createAerialFogNode): the baked sky just
+  // above the horizon in the view direction. The preset's flat fogColor (golden: beige 0xdcc5ae) read as a sand
+  // band against the near-white fogged frame edge (PR#2653); without the baked sky the preset colours stand in.
+  const hazeTarget = () => {
+    if (!lighting.envRenderTarget) return null;
+    const toFrag = positionWorld.sub(cameraPosition);
+    const dir = toFrag.div(max(length(toFrag), float(0.001)));
+    return pmremTexture(lighting.envRenderTarget.texture, normalize(vec3(dir.x, max(dir.y, float(0.015)), dir.z)), float(0)).rgb;
+  };
+
   material.colorNode = Fn(() => {
-    const d = trueDistance;
     const start = sqrt(float(Math.LN2)).div(lighting.uFogDensity);   // where the scene fog reaches half
-    const len = select(equal(isCurtain, float(1)), float(HORIZON.hazeLen.curtain), float(HORIZON.hazeLen.ring));
-    const risen = exp(max(d.sub(start), float(0)).div(len));         // 1 at the haze start, e-folds over len
-    const h = float(HORIZON.hazeMin).add(float(HORIZON.hazeMax - HORIZON.hazeMin).mul(float(1).sub(risen)));
-    const valley = float(HORIZON.valley.k).mul(float(1).sub(isCurtain))
-      .mul(min(max(float(1).sub(trueY.div(float(HORIZON.valley.top))), float(0)), float(1)));
-    const haze = h.add(float(1).sub(h).mul(valley));
+    const haze = hazeExpression(NODE_OPS, trueDistance, trueY, start, isCurtain);
     // the flat normal of the drawn surface, up-facing: the slopes show as lit or shaded facets
     const n = positionWorld.dFdx().cross(positionWorld.dFdy()).normalize().toVar();
     const sunward = select(n.y.lessThan(float(0)), n.negate(), n);
     const lit = float(0.38).add(float(1.25).mul(max(dot(sunward, uSun), float(0))));
-    const hazeColour = mix(uFog, uSky, haze);
+    const hazeColour = hazeTarget() ?? mix(uFog, uSky, haze);
     const colour = attribute('tint').mul(lit).mul(float(1).sub(haze)).add(hazeColour.mul(haze)).mul(uAmbient);
     return vec4(colour, 1.0);
   })();

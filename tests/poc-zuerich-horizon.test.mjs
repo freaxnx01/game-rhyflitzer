@@ -9,7 +9,7 @@ import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import {
   HORIZON, CLASS_TINTS, CURTAIN_TINTS, ringGeometry, curtainGeometry,
-  horizonScale, horizonDepth, horizonHaze, hazeStart, horizonColour
+  horizonScale, horizonDepth, horizonHaze, hazeStart, horizonColour, hazeExpression
 } from '../poc/webgpu-zuerich/js/zuerich-horizon.js';
 
 const rgbOf = (hex) => {
@@ -140,6 +140,33 @@ test('horizonHaze_curtainAt70km_below0p92', () => {
   assert.ok(haze >= HORIZON.hazeMin && haze < 0.92, `curtain haze ${haze}`);
   const low = horizonHaze(70000, 0, { fogDensity: 0.00072, kind: 'curtain' });
   assert.equal(low, haze, 'the curtains carry no valley term');
+});
+
+// PR#2653 review: the shader transcribed the haze with exp(+x), so it fell below 0 far out (35 % of band 1 at -2 to
+// -6 from the air) and painted the far ring and the curtains black. The shader now builds the very expression these
+// tests run, over TSL ops instead of numbers.
+const NUMBER_OPS = {
+  num: (v) => v, add: (a, b) => a + b, sub: (a, b) => a - b, mul: (a, b) => a * b, div: (a, b) => a / b,
+  exp: Math.exp, min: Math.min, max: Math.max
+};
+
+test('hazeExpression_numberOps_isHorizonHaze_andStaysIn0to1', () => {
+  const start = hazeStart(0.00072);
+  for (const d of [500, 1156, 6000, 25000, 38000, 70000, 130000]) {
+    for (const y of [-20, 0, 200, 900]) {
+      for (const [kind, curtain] of [['ring', 0], ['curtain', 1]]) {
+        const haze = hazeExpression(NUMBER_OPS, d, y, start, curtain);
+        assert.ok(Math.abs(haze - horizonHaze(d, y, { fogDensity: 0.00072, kind })) < 1e-12, `${kind} d ${d} y ${y}`);
+        assert.ok(haze >= HORIZON.hazeMin && haze <= 1, `${kind} haze ${haze} at d ${d} y ${y}`);
+      }
+    }
+  }
+});
+
+test('horizonMesh_hazeNode_isTheTestedExpression', () => {
+  const source = fs.readFileSync(new URL('../poc/webgpu-zuerich/js/zuerich-horizon-mesh.js', import.meta.url), 'utf8');
+  assert.match(source, /hazeExpression\(/, 'the colour node builds its haze with hazeExpression');
+  assert.doesNotMatch(source, /HORIZON\.hazeLen|HORIZON\.valley/, 'no second transcription of the haze constants');
 });
 
 test('horizonColour_nightPreset_darkerThanGolden', () => {

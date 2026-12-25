@@ -51,15 +51,31 @@ export function hazeStart(fogDensity) {
   return Math.sqrt(Math.LN2) / fogDensity;
 }
 
-/** The ring's own haze (the scene fog stays as it is): 0.5 at the scene fog's half distance, tending to 0.97 far
- * out; the ring additionally sinks its low ground into the haze like the game's backdrop valley, the curtains do
- * not (their ridges stand over the valley haze). */
+/** The ring's own haze as one expression over `m` -- plain numbers (horizonHaze) or TSL nodes (the mesh's colour
+ * node) -- so the shader cannot drift from the tested formula: 0.5 at `start` (the scene fog's half distance),
+ * tending to 0.97 far out; `curtain` (0 or 1) picks the curtains' haze length and drops the ring's valley term,
+ * which sinks low ground into the haze like the game's backdrop valley (the curtains' ridges stand over it).
+ * `m` = { num, add, sub, mul, div, exp, min, max }. */
+export function hazeExpression(m, d, y, start, curtain) {
+  const { num, add, sub, mul, div } = m;
+  const one = num(1);
+  const ring = num(HORIZON.hazeLen.ring);
+  const len = add(ring, mul(sub(num(HORIZON.hazeLen.curtain), ring), curtain));
+  const fallen = m.exp(div(m.max(sub(d, start), num(0)), mul(len, num(-1))));
+  const h = add(num(HORIZON.hazeMin), mul(num(HORIZON.hazeMax - HORIZON.hazeMin), sub(one, fallen)));
+  const low = m.min(m.max(sub(one, div(y, num(HORIZON.valley.top))), num(0)), one);
+  const valley = mul(mul(num(HORIZON.valley.k), sub(one, curtain)), low);
+  return add(h, mul(sub(one, h), valley));
+}
+
+const NUMBERS = Object.freeze({
+  num: (v) => v, add: (a, b) => a + b, sub: (a, b) => a - b, mul: (a, b) => a * b, div: (a, b) => a / b,
+  exp: Math.exp, min: Math.min, max: Math.max
+});
+
+/** The ring's own haze (the scene fog stays as it is), see hazeExpression. */
 export function horizonHaze(d, y, { fogDensity, kind }) {
-  const len = kind === 'curtain' ? HORIZON.hazeLen.curtain : HORIZON.hazeLen.ring;
-  const h = HORIZON.hazeMin + (HORIZON.hazeMax - HORIZON.hazeMin) * (1 - Math.exp(-Math.max(d - hazeStart(fogDensity), 0) / len));
-  if (kind === 'curtain') return h;
-  const valley = HORIZON.valley.k * Math.min(1, Math.max(0, 1 - y / HORIZON.valley.top));
-  return h + (1 - h) * valley;
+  return hazeExpression(NUMBERS, d, y, hazeStart(fogDensity), kind === 'curtain' ? 1 : 0);
 }
 
 /** The drawn colour: the lit tint hazed towards the preset's fog colour near and the sky's horizon colour far,
