@@ -175,7 +175,7 @@ def read_zth(path: Path):
     hdr = json.loads(data[8:8 + n])
     w, h = hdr["w"], hdr["h"]
     v = np.frombuffer(data, "<u2", w * h, 8 + n)
-    return hdr, ((round(hdr["off"] * 100) + v) / 100.0).reshape(h, w)
+    return hdr, ((round(hdr["off"] * 100) + v.astype(np.int64)) / 100.0).reshape(h, w)
 
 
 def _bilinear(hdr, heights, X, Z):
@@ -201,6 +201,11 @@ def copy_coarse_rim(band, heights, coarse_hdr, coarse_h):
     rim = rim_mask(band)
     X, Z = band_grid(band)
     heights[rim] = _bilinear(coarse_hdr, coarse_h, X[rim], Z[rim])
+
+
+def ridge_record(points, az=RIDGE_AZ, start=RIDGE_FROM, stop=RIDGE_TO) -> dict:
+    """The ridge points of ridge_layers with the layout encode_zhr writes into the ZHR1 header."""
+    return {"layers": RIDGE_LAYERS, "az": az, "from": start, "to": stop, "points": points}
 
 
 def ridge_layers(dem_at, centre, az=RIDGE_AZ, start=RIDGE_FROM, stop=RIDGE_TO, step=RIDGE_STEP) -> np.ndarray:
@@ -293,7 +298,7 @@ def classify_landuse(tags) -> int | None:
 def land_polygons(pbf: Path, frame: Frame) -> dict[int, list]:
     """The extract's land-use polygons per class, in world coordinates (shapely, x = east, z = south)."""
     import osmium
-    import shapely.transform
+    import shapely   # shapely.transform is a function in shapely 2, not a module
     import shapely.wkb
 
     def to_game(geom):
@@ -386,8 +391,8 @@ def build(index_path: Path, coarse_path: Path, extract: Path, cache: Path, out_p
     copy_coarse_rim(bands[0], bands[0]["heights"], coarse_hdr, coarse_h)
 
     log("Alps ridges")
-    ridges = ridge_layers(lambda X, Z: np.asarray(dem_at(X, Z), np.float64) - base,
-                          ((frame["x0"] + frame["x1"]) / 2, (frame["z0"] + frame["z1"]) / 2))
+    ridges = ridge_record(ridge_layers(lambda X, Z: np.asarray(dem_at(X, Z), np.float64) - base,
+                                       ((frame["x0"] + frame["x1"]) / 2, (frame["z0"] + frame["z1"]) / 2)))
 
     for band in bands:
         low = np.nanmin(band["heights"])

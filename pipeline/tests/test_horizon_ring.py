@@ -136,3 +136,30 @@ def test_missing_swiss_tile_falls_back_to_copernicus_shifted():
     assert shift == 1.0
     assert out[0, 0] == 500.0, "the gap takes Copernicus plus the median overlap shift"
     assert np.all(out[1:] == 500.0), "the measured samples stay as they were"
+
+
+def test_read_zth_negativeOffset_readsHeightsBelowZero(tmp_path):
+    # the frame's coarse.zth has off -7.18: adding it to the uint16 samples overflowed under numpy 2
+    import json, struct
+    header = json.dumps({"w": 2, "h": 1, "step": 50, "x0": 0, "z0": 0, "off": -7.18}).encode()
+    path = tmp_path / "neg.zth"
+    path.write_bytes(b"ZTH1" + struct.pack("<I", len(header)) + header + np.array([0, 1000], "<u2").tobytes())
+    hdr, heights = hr.read_zth(path)
+    assert hdr["off"] == -7.18
+    np.testing.assert_allclose(heights, [[-7.18, 2.82]])
+
+
+def test_ridge_record_fromRidgeLayers_encodes():
+    # build() handed encode_zhr the bare ridge_layers array; the encoder wants the record with its layout
+    header, bands, _ = small_fixture_input()
+    points = np.full((hr.RIDGE_LAYERS, 4, 3), np.nan, np.float32)
+    record = hr.ridge_record(points, az=4)
+    assert record["layers"] == hr.RIDGE_LAYERS and record["az"] == 4
+    out = hr.encode_zhr(header, bands, record)
+    assert out[:4] == b"ZHR1"
+
+
+def test_land_polygons_shapelyImport_resolves():
+    # `import shapely.transform` fails on shapely 2 (it is a function, not a module)
+    import inspect
+    assert "import shapely.transform" not in inspect.getsource(hr.land_polygons)
