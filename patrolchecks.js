@@ -103,7 +103,7 @@ export function checkRoadGap(cell, heights) {
 export const gapSeverity = (value) => (value > GAP_WARN ? 'error' : 'warning');
 
 /** #2633: only a `roadGap` warning stays local -- every other finding, and a `roadGap` error, reaches the service. */
-export const isReportable = (f) => f.kind !== 'roadGap' || f.value > GAP_WARN;
+export const isReportable = (f) => f.kind !== 'roadGap' || gapSeverity(f.value) === 'error';
 
 /** The centres of every PATROL_CELL square whose centre lies within `reach` of ({ cx, cz }): the roadGap cells. */
 export function gapCells({ cx, cz }, reach) {

@@ -109,7 +109,7 @@ import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolrou
 import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkRoadGap, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner, gapCells, isReportable } from './patrolchecks.js';   // #1698
 import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
 import { atFromSearch, serviceUrl, manualId, atLink, reportPose } from './anomalypose.js';   // #2633: ?at= starts the first free drive at that pose, and the reporter's pose and repro link
-import { createReporter } from './anomalyreporter.js';   // #2631: the shared, game-agnostic reporter
+import { createReporter, reportQueue } from './anomalyreporter.js';   // #2631: the shared, game-agnostic reporter
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
 import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, shelterCollider, SIGN_FACES } from './busstop.js';   // #712
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
@@ -6000,24 +6000,23 @@ function queueAnomaly(finding, source = 'patrol') {
   const text = source === 'patrol' ? findingLine(finding, tr(PATROL_LABEL_KEYS[finding.kind])) : undefined;   // the manual report has no line of its own
   ANOMALY.queue.push({ finding: { ...finding, text }, source, car: { x: P.x, z: P.z, th: P.th, y: P.y } });
 }
-// One report per queued entry, in the task that rendered the frame: one lazy snapshot shared by the whole queue (the
+// One report per queued entry, in the task that rendered the frame: one snapshot, taken before the first await so it shows the frame of detection, shared by the whole queue (the
 // PNG base64 after the data URL's comma), the pose of the finding, the repro link of the car's pose -- what the
 // picture shows. Nothing is ever thrown into the loop.
 async function flushAnomalies() {
   if (!ANOMALY.reporter || !ANOMALY.queue.length) return;
   const entries = ANOMALY.queue.splice(0, ANOMALY.queue.length);
-  let blob = null;
-  const snapshot = () => blob || (blob = new Promise((resolve) => {
+  const takeSnapshot = () => new Promise((resolve) => {
     photoCanvas().toBlob((b) => { if (!b) resolve(undefined); else blobToDataUrl(b).then((url) => resolve(url.slice(url.indexOf(',') + 1)), () => resolve(undefined)); }, 'image/png');
-  }));
-  for (const { finding, source, car } of entries) {
-    const answer = await ANOMALY.reporter.report(finding, {
-      pose: reportPose(finding, { origin: L && L.origin, y: car.y, th: car.th }),
-      repro: atLink(location.origin + location.pathname, car), source, snapshot,
-    });
+  });
+  const batch = entries.map(({ finding, source, car }) => ({ finding, source, opts: {
+    pose: reportPose(finding, { origin: L && L.origin, y: car.y, th: car.th }),
+    repro: atLink(location.origin + location.pathname, car), source,
+  } }));
+  await reportQueue(ANOMALY.reporter, batch, takeSnapshot, ({ source }, answer) => {
     ANOMALY.results[answer] = (ANOMALY.results[answer] || 0) + 1;
     if (source === 'manual') { const key = answer === 'sent' ? 'anomalySent' : 'anomalyFailed'; toast(tr(key)); }   // a manual report says whether it reached the service
-  }
+  });
 }
 
 // Starts a patrol around ({ cx, cz }, the car's own spot by default) out to `r`. The findings of earlier runs stay.
