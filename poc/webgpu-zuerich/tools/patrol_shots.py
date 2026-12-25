@@ -40,6 +40,7 @@ import http.client
 import http.server
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -119,12 +120,77 @@ GAMES = {
 }
 
 
+# --- #2660: resolve the PoC version from the release tag and serve it in version.js --
+
+SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+VERSION_PATH = "/poc/webgpu-zuerich/version.js"
+
+
+def latest_zuerich_version(run=subprocess.run):
+    """The highest `zuerich-vX.Y.Z` tag without the prefix, or None when there is no such tag or git fails. A shallow
+    CI checkout may not carry the tags: one `git fetch --tags --quiet origin` is tried before giving up."""
+    def list_tags():
+        done = run(["git", "tag", "--list", "zuerich-v*"], cwd=str(ROOT),
+                   capture_output=True, text=True, timeout=30)
+        return [tag for tag in done.stdout.split() if tag.startswith("zuerich-v")]
+    try:
+        tags = list_tags()
+        if not tags:
+            run(["git", "fetch", "--tags", "--quiet", "origin"], cwd=str(ROOT),
+                capture_output=True, text=True, timeout=60)
+            tags = list_tags()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    versions = [tag[len("zuerich-v"):] for tag in tags if SEMVER.match(tag[len("zuerich-v"):])]
+    if not versions:
+        return None
+    return max(versions, key=lambda v: tuple(int(part) for part in v.split(".")))
+
+
+def version_js(version):
+    """The `version.js` text for a semver value, or None when the value is not `X.Y.Z` (never inject a tag into the page)."""
+    if not isinstance(version, str) or not SEMVER.match(version):
+        return None
+    return f'window.GAME_VERSION = "{version}";\n'
+
+
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
 
+def make_handler(directory, version):
+    """A QuietHandler that serves the resolved `version.js` (when `version` is not None) and falls back to the checkout
+    file for every other path -- including `version.js` itself when no tag was found."""
+    served = version_js(version) if version is not None else None
+
+    class Handler(QuietHandler):
+        def do_GET(self):
+            if served is not None and urlsplit(self.path).path == VERSION_PATH:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript")
+                self.send_header("Content-Length", str(len(served.encode("utf-8"))))
+                self.end_headers()
+                self.wfile.write(served.encode("utf-8"))
+                return
+            super().do_GET()
+
+    return partial(Handler, directory=str(directory))
+
+
 def serve(endpoint):
+    """The repo root over http, on the LAN address when the browser is on another machine (as tests/conftest.py's server).
+    #2660: the resolved PoC version is served in place of the checkout's `version.js` placeholder."""
+    version = latest_zuerich_version()
+    print(f"PoC version for reports: {version if version is not None else 'checkout placeholder'}", flush=True)
+    bind, host = gpu_browser.bind_for(endpoint)
+    probe = socket.socket()
+    probe.bind((bind, 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    httpd = http.server.ThreadingHTTPServer((bind, port), make_handler(ROOT, version))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, f"http://{host}:{port}"
     """The repo root over http, on the LAN address when the browser is on another machine (as tests/conftest.py's server)."""
     bind, host = gpu_browser.bind_for(endpoint)
     probe = socket.socket()
