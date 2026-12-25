@@ -138,6 +138,8 @@ const en = {
   sirenNone: 'This vehicle has no siren (the Rhy Blaze has)',
   photoSaved: 'Photo taken',
   photoFailed: 'Photo failed',
+  anomalySent: 'Anomaly reported',
+  anomalyFailed: 'Report failed, photo saved',
   // ---- #749 video recording ----
   recStarted: 'Recording',
   recSaved: 'Video saved',
@@ -1407,6 +1409,8 @@ const de = {
   sirenNone: 'Dieses Fahrzeug hat kein Martinshorn (der Rhy Löschi schon)',
   photoSaved: 'Foto gemacht',
   photoFailed: 'Foto fehlgeschlagen',
+  anomalySent: 'Anomalie gemeldet',
+  anomalyFailed: 'Meldung fehlgeschlagen, Foto gespeichert',
   // ---- #749 Videoaufnahme ----
   recStarted: 'Aufnahme läuft',
   recSaved: 'Video gespeichert',

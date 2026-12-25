@@ -3,6 +3,7 @@ with a service configured, key X and the patrol's findings are posted to it (a P
 receiver here, CORS header included) -- without one nothing leaves the page, and a dead service never stops the patrol.
 The token never travels in a URL. Slow (Playwright): run in the foreground, on a GPU browser."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -16,13 +17,17 @@ ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-
 T = 300000
 needs_world = pytest.mark.skipif(not WORLD.exists(), reason="run pipeline/osm.py build first")
 AT_SPOT = (1722.2, -442.1)   # #2620: where the car stood at the Schulhausstrasse
+SERVICE = "http://127.0.0.1:9"
+MANUAL_RE = re.compile(r"^anomalie-hochrhein-\d{8}-\d{6}$")
 
 
-def open_page(p, server, query=""):
+def open_page(p, server, query="", init=None):
     b = p.chromium.launch(args=ARGS)
-    page = b.new_page(viewport={"width": 1280, "height": 720}, locale="en-US")
+    page = b.new_page(viewport={"width": 1280, "height": 720}, locale="en-US", accept_downloads=True)
     page.set_default_timeout(T)   # the checks read the drawn triangles: headless stepping is slow
     page.route(MMH_ROUTE, lambda r: r.fulfill(status=404, body=""))
+    if init:
+        page.add_init_script(init)
     page.goto(f"{server}/index.html{query}")
     page.wait_for_function(start_ready(), timeout=T)
     return b, page
@@ -31,6 +36,36 @@ def open_page(p, server, query=""):
 def car_pos(page):
     pos = page.evaluate("() => window.__mm.debug().pos")
     return (pos["x"], pos["z"])
+
+
+def service_route(page, posts, abort=False):
+    """The receiver's stand-in: a CORS-clean 201 for every POST (the preflight answered, too), or a dead line."""
+    def handle(route, request):
+        if request.method == "OPTIONS":
+            route.fulfill(status=204, headers={
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type, Authorization",
+            })
+            return
+        posts.append(json.loads(request.post_data) if request.post_data else None)
+        if abort:
+            route.abort()
+        else:
+            route.fulfill(status=201, headers={"Access-Control-Allow-Origin": "*"},
+                          content_type="application/json", body='{"ok": true}')
+    page.route(f"{SERVICE}/**", handle)
+
+
+def wait_flushed(page, answers=1):
+    page.wait_for_function("(n) => window.__mm.anomaly().queued === 0"
+                           " && Object.values(window.__mm.anomaly().results).reduce((a, b) => a + b, 0) >= n",
+                           arg=answers)
+
+
+def wait_next_second(page):
+    second = page.evaluate("() => new Date().getSeconds()")
+    page.wait_for_function("(s) => new Date().getSeconds() !== s", arg=second, timeout=3000)
 
 
 @needs_world
@@ -54,5 +89,136 @@ def test_a_malformed_at_is_ignored(server):
             page.click("#cruisebtn")
             after = car_pos(page)
             assert abs(after[0] - before[0]) < 1 and abs(after[1] - before[1]) < 1, (before, after)
+        finally:
+            b.close()
+
+
+@needs_world
+def test_patrol_finding_is_posted_with_a_png_and_a_repro_link(server):
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
+        posts = []
+        service_route(page, posts)
+        try:
+            page.evaluate("() => window.__mm.patrolNote({ kind: 'house', id: 4712, x: 12.0, z: -40.5, value: 0.8 })")
+            wait_flushed(page)
+            assert len(posts) == 1, posts
+            body = posts[0]
+            assert body["game"] == "hochrhein" and body["kind"] == "house" and body["source"] == "patrol", body
+            assert body["id"] == 4712 and abs(body["value"] - 0.8) < 1e-9
+            assert "House floats" in body["text"], body["text"]
+            assert str(body["png"]).startswith("iVBOR"), str(body.get("png"))[:20]
+            assert "?at=" in body["repro"], body["repro"]
+            assert body["version"] == page.evaluate("() => window.GAME_VERSION || '0.0.0'")
+            assert body["run"], body["run"]
+            assert isinstance(body["pose"]["x"], (int, float)) and isinstance(body["pose"]["z"], (int, float))
+        finally:
+            b.close()
+
+
+@needs_world
+def test_a_restored_finding_is_reported_again_once_per_run(server):
+    seeded = json.dumps([{"kind": "house", "id": 4711, "x": 12.0, "z": -40.5, "value": 0.8, "key": "house:4711"}])
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}",
+                            init="try { localStorage.setItem('mm.patrolFindings', %s); } catch (e) {}" % seeded)
+        posts = []
+        service_route(page, posts)
+        try:
+            assert page.evaluate("() => window.__mm.patrol.findings.length") == 1   # the stored list is back
+            for _ in range(2):
+                page.evaluate("() => window.__mm.patrolNote({ kind: 'house', id: 4711, x: 12.0, z: -40.5, value: 0.8 })")
+            wait_flushed(page)
+            page.wait_for_timeout(500)   # a second POST of the same kind:id would have landed by now
+            assert len(posts) == 1, posts
+            assert posts[0]["id"] == 4711 and posts[0]["game"] == "hochrhein"
+        finally:
+            b.close()
+
+
+@needs_world
+def test_a_roadgap_warning_stays_local(server):
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
+        posts = []
+        service_route(page, posts)
+        try:
+            page.evaluate("() => window.__mm.patrolNote({ kind: 'roadGap', id: '70,-19', x: 1684.0, z: -439.0, value: 0.2 })")
+            page.wait_for_timeout(700)   # a warning is never even queued
+            assert page.evaluate("() => window.__mm.patrol.findings.some((f) => f.kind === 'roadGap' && f.value === 0.2)")
+            assert page.evaluate("() => window.__mm.anomaly()")["queued"] == 0
+            assert posts == []
+            page.evaluate("() => window.__mm.patrolNote({ kind: 'roadGap', id: '71,-19', x: 1700.0, z: -439.0, value: 0.5 })")
+            wait_flushed(page)
+            assert len(posts) == 1 and posts[0]["kind"] == "roadGap" and posts[0]["value"] == 0.5, posts
+        finally:
+            b.close()
+
+
+@needs_world
+def test_x_saves_the_photo_and_reports_the_frame(server):
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
+        posts = []
+        service_route(page, posts)
+        try:
+            page.click("#cruisebtn")
+            with page.expect_download(timeout=120000):
+                page.keyboard.press("KeyX")     # the photo is still downloaded
+            wait_flushed(page)
+            assert len(posts) == 1, posts
+            body = posts[0]
+            assert body["kind"] == "manual" and body["source"] == "manual", body
+            assert MANUAL_RE.match(str(body["id"])), body["id"]
+            assert str(body["png"]).startswith("iVBOR")
+            assert "?at=" in body["repro"], body["repro"]
+            page.wait_for_function("() => (window.__mm.toast().text || '') === 'Anomaly reported'")
+
+            # the pause menu's X reports the same frame, too
+            page.keyboard.press("KeyP")
+            page.wait_for_function("() => !document.querySelector('#pause').hidden", timeout=120000)
+            wait_next_second(page)   # the manual id is per second: let it tick so this is a second report
+            with page.expect_download(timeout=120000):
+                page.keyboard.press("KeyX")
+            wait_flushed(page, 2)
+            assert len(posts) == 2 and posts[1]["kind"] == "manual", posts
+            assert MANUAL_RE.match(str(posts[1]["id"])), posts[1]["id"]
+        finally:
+            b.close()
+
+
+@needs_world
+def test_without_a_service_nothing_is_posted(server):
+    with sync_playwright() as p:
+        b, page = open_page(p, server)
+        reports = []
+        page.on("request", lambda r: reports.append(r.url) if "/report" in r.url else None)
+        try:
+            page.click("#cruisebtn")
+            with page.expect_download(timeout=120000):
+                page.keyboard.press("KeyX")   # X still saves the photo
+            page.evaluate("() => window.__mm.patrolNote({ kind: 'house', id: 4713, x: 12.0, z: -40.5, value: 0.8 })")
+            assert page.evaluate("() => window.__mm.patrol.findings.some((f) => f.kind === 'house')")
+            page.wait_for_timeout(700)
+            assert page.evaluate("() => window.__mm.anomaly()") == {"on": False, "queued": 0, "results": {}}
+            assert reports == []
+        finally:
+            b.close()
+
+
+@needs_world
+def test_a_dead_service_does_not_stop_the_patrol(server):
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
+        posts = []
+        service_route(page, posts, abort=True)
+        try:
+            assert page.evaluate("() => window.__mm.patrol.start({ r: 150 })") is True
+            page.evaluate("() => window.__mm.patrolNote({ kind: 'house', id: 4714, x: 12.0, z: -40.5, value: 0.8 })")
+            before = page.evaluate("() => window.__mm.patrol.progress")
+            sim = page.evaluate("() => window.__mm.patrolSim(5)")
+            assert sim["running"] is True and sim["progress"] > before, (sim, before)
+            assert page.evaluate("() => window.__mm.patrol.findings.some((f) => f.kind === 'house')")   # still listed
+            page.wait_for_function("() => window.__mm.anomaly().results.failed >= 1")   # the POST was tried, in vain
         finally:
             b.close()
