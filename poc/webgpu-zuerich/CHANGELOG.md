@@ -30,6 +30,11 @@ older entries written before this rule show unchanged in both languages.
 - `2026-12-22 14:31` <kbd>X</kbd> meldet eine **Anomalie**: der Schnappschuss und ein Faktenblatt (Position, LV95/WGS84, Richtung, Tageszeit, Wetter, Kachel, Versionen) gehen an den **Meldedienst** im Homelab — ausserhalb des LANs werden sie als Download gespeichert, die Meldung geht nie verloren. Jede Meldung trägt einen **Repro-Link** (`?at=…`), der Positur und Blick auf jeder Zürich-Seite wiederherstellt.
   - en: <kbd>X</kbd> reports an **anomaly**: the snapshot and a fact sheet (position, LV95/WGS84, heading, time of day, weather, tile, versions) go to the **report service** in the homelab — outside the LAN they are saved as downloads instead, the report is never lost. Every report carries a **repro link** (`?at=…`) that restores the pose and look on any Zürich page.
 
+### Changed
+
+- `2026-12-25 18:21` Das **Opernhaus** zeigt jetzt **Säulen**: zwischen den Bögen seiner Front und als Kolonnade auf seinen schmalen Wänden. Und der Stein aller Zürcher Wahrzeichen ist ein wärmerer **Sandstein**, der am Mittag nicht mehr weiss glänzt.
+  - en: The **Opernhaus** now shows **columns**: between the arches of its front and as a colonnade on its narrow faces. And the stone of every Zürich landmark is a warmer **sandstone** that no longer glares white at noon.
+
 ### Fixed
 
 - `2026-12-25 18:49` Am **Seilergraben** in Zürich liegt die Strasse wieder eben neben ihrer Stützmauer: der Boden der **Hirschengraben**-Strasse oben am Hang zog die Fahrbahn bis 4 m hoch, das Auto fuhr unter einer Geländeplatte. Und an der **Schipfe** steht keine Mauer mit Erdkeilen mehr quer über der Rampe, die von der Oetenbachgasse abzweigt.

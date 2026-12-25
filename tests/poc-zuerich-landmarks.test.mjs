@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   LANDMARK_LOOK, LANDMARK_STYLE, FACE, OPENING, splitReplaced, remainderBuildings, classifyFaces, boundsOf, withoutDuplicates, wallPanels,
-  panelOpenings, landmarkGeometry, landmarksInBox
+  panelOpenings, landmarkGeometry, landmarksInBox, warmStone, hexToLinearRgb, STONE_MAX_LUMINANCE, FRAME_MAX_LUMINANCE
 } from '../poc/webgpu-zuerich/js/zuerich-landmark-plan.js';
 import { WALL_BUFFERS } from '../poc/webgpu-zuerich/js/zuerich-building-plan.js';
 import { SLICE } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
@@ -126,6 +126,10 @@ const panelsOf = (triangles, groundAt = flatGround) => {
   return wallPanels(positions, faces.kind, faces.normal, groundAt);
 };
 const panel = (length, top, extra = {}) => ({ nx: 1, nz: 0, d: 0, from: 0, length, top, bottom: -5, peak: top, ground: 0, ...extra });
+// linear Rec. 709 luminance of an sRGB hex, the measure the warm stone caps
+const luminanceOf = (hex) => { const [r, g, b] = hexToLinearRgb(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+// the opera's style is `notched`: its panels read where 70 % of them are
+const operaPanel = (length, top, extra = {}) => panel(length, top, { usualTop: top, usualBottom: -5, ...extra });
 
 test('withoutDuplicates_TriangleTwiceAndOnceTurned_KeepsOneOfEachWinding', () => {
   const turned = [...WALL.slice(3, 6), ...WALL.slice(0, 3), ...WALL.slice(6, 9)];
@@ -266,6 +270,88 @@ test('landmarkGeometry_WallAndRoof_SplitsThemAndFillsTheWallLayout', () => {
   assert.equal(built.panels, 1);
   assert.ok(built.openings > 0);
   assert.deepEqual([...built.walls.normal.array.slice(0, 3)], [1, 0, 0]);
+});
+
+// --- #1653: the landmarks' warm sandstone tone and the opera's painted columns --------------------------------------------------
+
+test('warmStone_PaleOperaStone_IsCappedAndWarm', () => {
+  const out = warmStone(0xc2b59c, STONE_MAX_LUMINANCE);
+  assert.ok(luminanceOf(out) <= STONE_MAX_LUMINANCE + 0.005, luminanceOf(out).toFixed(3));
+  assert.ok(luminanceOf(out) >= 0.36, 'not darkened past the cap');
+  const [r, g, b] = hexToLinearRgb(out);
+  assert.ok(r > g && g > b, out.toString(16));
+  assert.ok(b / r < hexToLinearRgb(0xc2b59c)[2] / hexToLinearRgb(0xc2b59c)[0], 'warmer than before');
+});
+
+test('warmStone_DarkStoneUnderTheCap_KeepsItsLuminance', () => {
+  const out = warmStone(0x94836f, STONE_MAX_LUMINANCE);
+  assert.ok(Math.abs(luminanceOf(out) - luminanceOf(0x94836f)) < 0.01);
+});
+
+test('warmStone_Sandstone_StaysSandstone', () => {
+  const out = warmStone(0xb0957a, STONE_MAX_LUMINANCE);
+  for (const shift of [16, 8, 0]) assert.ok(Math.abs(((out >> shift) & 255) - ((0xb0957a >> shift) & 255)) <= 2);
+});
+
+test('landmarkGeometry_EveryStoneLandmark_HasWarmCappedWallsAndFrames', () => {
+  for (const id of Object.keys(LANDMARK_LOOK)) {
+    if (LANDMARK_STYLE[id]?.glass) continue;
+    const built = landmarkGeometry(new Float32Array(wallAt(0, 12, -3, 20)), id, flatGround);
+    const [r, g, b] = built.walls.dPlaster.array.slice(0, 3);
+    assert.ok(0.2126 * r + 0.7152 * g + 0.0722 * b <= STONE_MAX_LUMINANCE + 0.005, id);
+    assert.ok(r >= g && g >= b, id);
+    const [fr, fg, fb] = built.walls.dFrame.array.slice(0, 3);
+    assert.ok(0.2126 * fr + 0.7152 * fg + 0.0722 * fb <= FRAME_MAX_LUMINANCE + 0.005, id);
+  }
+});
+
+test('landmarkGeometry_GlassTower_KeepsItsSpandrelColour', () => {
+  const built = landmarkGeometry(new Float32Array(wallAt(0, 30, -3, 120)), 'prime-tower', flatGround);
+  assert.deepEqual([...built.walls.dPlaster.array.slice(0, 3)].map((v) => v.toFixed(5)), hexToLinearRgb(LANDMARK_LOOK['prime-tower'].wall).map((v) => v.toFixed(5)));
+});
+
+test('panelOpenings_OperaFront_PutsColumnsBetweenTheArches', () => {
+  const layout = panelOpenings(operaPanel(18.6, 31, { nx: -0.46, nz: -0.89 }), LANDMARK_STYLE.opernhaus, 0);
+  assert.equal(layout.columns, 0.7);
+  assert.equal(layout.loggia, 0);
+  assert.equal(layout.shape, OPENING.arch);
+  assert.ok(layout.openings > 0);
+});
+
+test('panelOpenings_OperaNarrowTallPanel_IsOneColumnInALoggia', () => {
+  const layout = panelOpenings(operaPanel(1.42, 31), LANDMARK_STYLE.opernhaus, 0);
+  assert.equal(layout.loggia, 1);
+  assert.ok(Math.abs(layout.columns - 0.62 * 1.42) < 1e-6);
+  assert.ok(Math.abs(layout.bayWidth - 1.42) < 1e-6);
+  assert.equal(layout.openings, 0);
+});
+
+test('panelOpenings_OperaSliverOrLowNarrowPanel_StaysPlain', () => {
+  for (const p of [operaPanel(0.2, 31), operaPanel(1.2, 6)]) {
+    const layout = panelOpenings(p, LANDMARK_STYLE.opernhaus, 0);
+    assert.equal(layout.columns, 0, JSON.stringify(p));
+    assert.equal(layout.loggia, 0);
+  }
+});
+
+test('landmarkGeometry_OperaAndOtherLandmark_CarryColumnsInTheFreeSlots', () => {
+  const opera = landmarkGeometry(new Float32Array(wallAt(0, 1.4, -3, 20)), 'opernhaus', flatGround);
+  assert.ok(opera.walls.dShape.array[3] > 0);
+  assert.equal(opera.walls.dFrame.array[3], 1);
+  const eth = landmarkGeometry(new Float32Array(wallAt(0, 12, -3, 20)), 'eth-hauptgebaeude', flatGround);
+  assert.ok([...eth.walls.dShape.array].every((v, i) => i % 4 !== 3 || v === 0));
+  assert.ok([...eth.walls.dFrame.array].every((v, i) => i % 4 !== 3 || v === 0));
+});
+
+// the facade shader needs three.js/WebGPU, so its wiring is checked on the source: the landmark material passes the two free
+// attribute slots into the look, and the houses' materials draw no columns
+test('landmarkFacadeMaterial_Source_PassesColumnsAndLoggiaFromTheFreeSlots', () => {
+  const source = readFileSync(new URL('js/zuerich-facades.js', POC), 'utf8');
+  const material = source.slice(source.indexOf('export function createLandmarkFacadeMaterial'));
+  assert.match(material.slice(0, material.indexOf('\n}\n')), /columns:\s*shape\.w/);
+  assert.match(material.slice(0, material.indexOf('\n}\n')), /loggia:\s*frame\.w/);
+  const houses = source.slice(source.indexOf('export function createFacadeMaterial'), source.indexOf('export function createLandmarkFacadeMaterial'));
+  assert.doesNotMatch(houses, /columns:/, 'the houses draw no columns');
 });
 
 test('remainderBuildings_RestOfAnOutline_IsThatBuildingWithTheRestAsRing', () => {
