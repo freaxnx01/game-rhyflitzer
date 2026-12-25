@@ -138,6 +138,8 @@ const en = {
   sirenNone: 'This vehicle has no siren (the Rhy Blaze has)',
   photoSaved: 'Photo taken',
   photoFailed: 'Photo failed',
+  anomalySent: 'Anomaly reported',
+  anomalyFailed: 'Report failed, photo saved',
   // ---- #749 video recording ----
   recStarted: 'Recording',
   recSaved: 'Video saved',
@@ -1109,6 +1111,7 @@ const en = {
   patrolWater: 'Ground in the water',
   patrolDeck: 'Bridge step',
   patrolRoad: 'Grass over the road',
+  patrolRoadGap: 'Road floats',
   patrolFall: 'Car falls',
   patrolSunk: 'Car sinks in',
   patrolStuck: 'Car is stuck',
@@ -1406,6 +1409,8 @@ const de = {
   sirenNone: 'Dieses Fahrzeug hat kein Martinshorn (der Rhy Löschi schon)',
   photoSaved: 'Foto gemacht',
   photoFailed: 'Foto fehlgeschlagen',
+  anomalySent: 'Anomalie gemeldet',
+  anomalyFailed: 'Meldung fehlgeschlagen, Foto gespeichert',
   // ---- #749 Videoaufnahme ----
   recStarted: 'Aufnahme läuft',
   recSaved: 'Video gespeichert',
@@ -2372,6 +2377,7 @@ const de = {
   patrolWater: 'Gelände im Wasser',
   patrolDeck: 'Brückenstufe',
   patrolRoad: 'Gras über der Strasse',
+  patrolRoadGap: 'Fahrbahn schwebt',
   patrolFall: 'Auto stürzt',
   patrolSunk: 'Auto versinkt',
   patrolStuck: 'Auto steckt fest',

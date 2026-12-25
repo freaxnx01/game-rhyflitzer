@@ -9,11 +9,19 @@ more of the chase view for a visual review. Per mode it writes findings.json, th
     direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out <dir> [--r 400] [--cx X --cz Z]
         [--modes derived,procedural,photo] [--loops N] [--report-service URL]
     direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out <dir> --from-list funde.txt
+    direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out <dir> --game hochrhein
+        [--cx X --cz Z --r 200] [--report-service URL]
+
+--game hochrhein (#2633) drives the game itself instead of the PoC: the page is the game's index.html (full graphics, green
+season), the free drive starts, then window.__mm.patrol drives its loops in real time -- no warp, and no facade modes, so the
+one mode is called "drive". Findings are photographed as plain screenshots (the game's patrol has no viewpoint to beam to),
+and the report fallback reads window.__mm.patrol.reportable, so it never posts a roadGap warning. --webgpu and --from-list
+are PoC options and are refused with this game.
 
 --report-service (#2631) makes the run report its findings to the anomaly service: `reportservice=<url>` joins the page URL, so
 the page's own reporter (anomalyreporter.js) sends each finding with a screenshot of the moment it was detected; the
 ANOMALY_TOKEN env reaches the page as a localStorage init script -- never the URL. After each loop the runner also reads
-window.__poc.patrol.findings and POSTs what the service does not list yet (GET /reports?game=zuerich) itself, in the same
+the page's patrol findings and POSTs what the service does not list yet (GET /reports?game=...) itself, in the same
 envelope, without a PNG -- the fallback for whatever the page could not send. --loops N repeats the patrol, a fresh page each
 time (the pages land in --out/<mode>-<loop>/ from the second loop on).
 
@@ -44,6 +52,7 @@ from urllib import error as urlerror
 from urllib import request as urlrequest
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))   # shots.py: the game page's READY/LOADED waits (#2633)
 sys.path.insert(0, str(ROOT / "tests"))
 import gpu_browser  # noqa: E402  (tests/gpu_browser.py: the GPU browser endpoint and the LAN address to serve on)
 import poc_backends  # noqa: E402  (tests/poc_backends.py: the routed https origin for WebGPU and the software guards)
@@ -58,6 +67,55 @@ SETTLE_MS = 700        # after a beam: the chase camera snaps on the next frame,
 SHEET = "scale=480:-1,tile=4x4"
 MODES = ("derived", "procedural", "photo")   # zuerich-buildings.js FACADE_MODES; the page starts on derived
 START = "(o) => { window.__poc.setFacadeMode(o.mode); window.__poc.patrol.start({ cx: o.cx, cz: o.cz, r: o.r }); return window.__poc.facadeMode; }"
+
+# #2633: the game's own page. The patrol plans around the given centre but does not move the car, so --cx/--cz place it
+# first; the state is mapped onto the script's shape (span and the total are lower bounds, so reached_m may exceed
+# route_m; span is 0 once the patrol has ended, and the script read the total at the start). Findings come from
+# patrol.reportable, so the fallback cannot post a roadGap warning. __hyRun carries the run's centre to the state.
+HY_START = """(o) => { if (o.cx != null) window.__mm.place(o.cx, o.cz);
+  const ok = window.__mm.patrol.start({ cx: o.cx ?? null, cz: o.cz ?? null, r: o.r });
+  window.__hyRun = { cx: o.cx ?? null, cz: o.cz ?? null };
+  return ok ? 'drive' : false; }"""
+HY_STATE = """() => { const p = window.__mm.patrol, run = window.__hyRun || {};
+  const pos = window.__mm.debug().pos;
+  return { running: p.running, paused: false, findings: p.reportable, counts: p.counts,
+           progress: { s: p.progress, total: p.span, centre: run.cx == null ? null : [run.cx, run.cz] },
+           car: { x: pos.x, z: pos.z, heading: null } }; }"""
+
+
+def _zuerich_ready(page):
+    """The PoC's own ready flag."""
+    page.wait_for_function(READY, timeout=180000)
+
+
+def _hochrhein_ready(page):
+    """The game page: shots.py's READY (the world and the start car), the free drive, then the measured terrain (LOADED)."""
+    import shots
+    page.wait_for_function(shots.READY, timeout=shots.T)
+    page.click("#cruisebtn", timeout=shots.T)
+    page.wait_for_function(shots.LOADED, arg=True, timeout=shots.T)
+
+
+# #2633: what differs per game. `beam`: the page can photograph a finding by beaming the car to a viewpoint (the PoC's
+# patrol.show); the game's patrol runs in real time and a finding shot is a plain screenshot of the chase view.
+GAMES = {
+    "zuerich": {
+        "modes": list(MODES),
+        "token_key": "zuerich-report-token",
+        "ready": _zuerich_ready,
+        "state": STATE,
+        "start": START,
+        "beam": True,
+    },
+    "hochrhein": {
+        "modes": ["drive"],
+        "token_key": "anomaly-token",
+        "ready": _hochrhein_ready,
+        "state": HY_STATE,
+        "start": HY_START,
+        "beam": False,
+    },
+}
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -81,14 +139,20 @@ def backend_of(args):
     return "webgpu" if args.webgpu else "webgl"
 
 
+def report_query(args):
+    """#2631: --report-service joins as `reportservice=<url>`; the token never does (it travels as a localStorage
+    init script, open_page)."""
+    return f"&reportservice={quote(args.report_service, safe='')}" if args.report_service else ""
+
+
 def page_url(base, args):
     """The page with the patrol's warp but not started: the facade mode is set first, then the patrol starts (START).
     #2631: --report-service joins as `reportservice=<url>`, so the page's own reporter sends what it finds; the token
-    never does (it travels as a localStorage init script, open_page)."""
-    query = f"r={args.r}&warp={args.warp}"
-    if args.report_service:
-        query += f"&reportservice={quote(args.report_service, safe='')}"
-    return poc_backends.page_url(backend_of(args), base, query)
+    never does (it travels as a localStorage init script, open_page). #2633: --game hochrhein opens the game's own
+    index.html (full graphics, green season) instead of the PoC."""
+    if args.game == "hochrhein":
+        return f"{base}/index.html?gfx=full&season=green&advent=0" + report_query(args)
+    return poc_backends.page_url(backend_of(args), base, f"r={args.r}&warp={args.warp}" + report_query(args))
 
 
 # --- #2631: the report-service fallback -- pure parts, tested without a browser (tests/test_patrol_shots_report.py) --
@@ -190,23 +254,31 @@ class Refused(Exception):
 def open_page(browser, url, args):
     """A 1920x1080 page on `url`, ready and checked by the backend's guards; raises Refused when a guard fails.
     #2631: with --report-service the ANOMALY_TOKEN env reaches the page as a localStorage init script (the page's
-    reporter and the X key read it there) -- never as part of the URL."""
-    backend = backend_of(args)
+    reporter and the X key read it there, under the game's own key) -- never as part of the URL.
+    #2633: the game's page is refused on a software renderer before the goto, as scripts/patrol.py refuses it."""
+    game = GAMES[args.game]
     context = browser.new_context(viewport={"width": 1920, "height": 1080})
     if args.report_service and os.environ.get("ANOMALY_TOKEN"):
         context.add_init_script(
-            "try { localStorage.setItem('zuerich-report-token', %s); } catch (e) {}" % json.dumps(os.environ["ANOMALY_TOKEN"]))
-    if backend == "webgpu":
+            "try { localStorage.setItem(%s, %s); } catch (e) {}" % (json.dumps(game["token_key"]), json.dumps(os.environ["ANOMALY_TOKEN"])))
+    if backend_of(args) == "webgpu":
         poc_backends.route_repo(context, ROOT)
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-    page.goto(url, timeout=60000)
-    problem = poc_backends.goto_problem(page, backend)
-    if not problem:
-        page.wait_for_function(READY, timeout=180000)
-        problem = poc_backends.ready_problem(page, backend, os.environ)
+    problem = None
+    if args.game == "hochrhein":
+        problem = poc_backends.software_gl_problem(poc_backends.gl_renderer(page), os.environ)   # the blank page: before minutes of loading
+        if not problem:
+            page.goto(url, timeout=60000)
+            game["ready"](page)
+    else:
+        page.goto(url, timeout=60000)
+        problem = poc_backends.goto_problem(page, backend_of(args))
+        if not problem:
+            page.wait_for_function(READY, timeout=180000)
+            problem = poc_backends.ready_problem(page, backend_of(args), os.environ)
     if problem:
         context.close()
         raise Refused(problem)
@@ -224,23 +296,27 @@ def shoot(page, out, name):
     return name
 
 
-def shoot_finding(page, out, finding, number):
-    """Beams the car to the finding's viewpoint, photographs it and lets the patrol drive on from where it was."""
-    page.evaluate("(key) => window.__poc.patrol.show(key)", finding["key"])
-    page.wait_for_timeout(SETTLE_MS)
+def shoot_finding(page, out, finding, number, beam=True):
+    """A shot of the finding: beamed to its viewpoint where the page can beam (the PoC), a plain chase-view
+    screenshot where it cannot (#2633: the game). The patrol goes on from where it was."""
+    if beam:
+        page.evaluate("(key) => window.__poc.patrol.show(key)", finding["key"])
+        page.wait_for_timeout(SETTLE_MS)
     name = shoot(page, out, f"finding-{number:03d}-{finding['kind']}.png")
-    page.evaluate("() => window.__poc.patrol.resume()")
+    if beam:
+        page.evaluate("() => window.__poc.patrol.resume()")
     return name
 
 
 def patrol(page, out, args):
     """Polls the patrol until it ends or the budget is spent; returns the run record for findings.json."""
+    game = GAMES[args.game]
     started = time.time()
     shots = {}            # finding key -> file
     per_kind = {}
     route_shots = []
     next_route_shot = 0.0
-    state = page.evaluate(STATE)
+    state = page.evaluate(game["state"])
     total = state["progress"]["total"] if state["progress"] else 0
     centre = state["progress"]["centre"] if state["progress"] else None
     while state["running"] and time.time() - started < args.budget:
@@ -249,16 +325,16 @@ def patrol(page, out, args):
             if finding["key"] in shots or per_kind.get(kind, 0) >= args.max_per_kind:
                 continue
             per_kind[kind] = per_kind.get(kind, 0) + 1
-            shots[finding["key"]] = shoot_finding(page, out, finding, len(shots) + 1)
+            shots[finding["key"]] = shoot_finding(page, out, finding, len(shots) + 1, beam=game["beam"])
         progress = state["progress"]
         if progress and progress["s"] >= next_route_shot:
             car = state["car"]
             name = shoot(page, out, f"route-{len(route_shots) + 1:03d}.png")
             route_shots.append({"file": name, "s": round(progress["s"]), "x": round(car["x"], 1), "z": round(car["z"], 1),
-                                "heading": round(car["heading"], 3)})
+                                "heading": None if car.get("heading") is None else round(car["heading"], 3)})
             next_route_shot = progress["s"] + args.every
         page.wait_for_timeout(POLL_MS)
-        state = page.evaluate(STATE)
+        state = page.evaluate(game["state"])
     reached = state["progress"]["s"] if state["running"] and state["progress"] else total
     findings = [{**f, "shot": shots.get(f["key"])} for f in reversed(state["findings"])]
     return {
@@ -296,10 +372,13 @@ def parse_modes(text):
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, required=True, help="output directory (shots, findings.json, contact sheets)")
+    ap.add_argument("--game", choices=sorted(GAMES), default="zuerich",
+                    help="#2633: which page to patrol -- the Zürich PoC (default) or the game itself (hochrhein,"
+                         " one 'drive' mode, real time, no beaming)")
     ap.add_argument("--cx", type=float, default=None, help="centre x (world m); default: the page's start, Limmatquai")
     ap.add_argument("--cz", type=float, default=None, help="centre z (world m)")
     ap.add_argument("--r", type=float, default=400, help="radius of the outermost loop, m (default 400)")
-    ap.add_argument("--warp", type=int, default=6, help="simulation speed-up, 1 to 8 (default 6)")
+    ap.add_argument("--warp", type=int, default=6, help="simulation speed-up, 1 to 8 (default 6); the game runs in real time")
     ap.add_argument("--every", type=float, default=150, help="metres of route between two review shots (default 150)")
     ap.add_argument("--max-per-kind", type=int, default=30, help="finding shots per kind (default 30); all stay in findings.json")
     ap.add_argument("--budget", type=float, default=540, help="wall-time budget per mode in seconds (default 540)")
@@ -319,18 +398,25 @@ def parse_args(argv):
     args = ap.parse_args(argv)
     if args.loops < 1:
         ap.error("--loops must be at least 1")
+    if args.game == "hochrhein":
+        if args.webgpu:
+            ap.error("--webgpu is the PoC's WebGPU path; the game renders WebGL2 on the GPU browser")
+        if args.from_list:
+            ap.error("--from-list replays the PoC's facade findings; the game has no facade modes")
+        args.modes = list(GAMES["hochrhein"]["modes"])
     return args
 
 
-def report_to_service(page, record, args, game="zuerich"):
+def report_to_service(page, record, args):
     """#2631: the loop's fallback -- the page's reporter has sent what it could (its URL carried `reportservice=`);
     whatever the service still does not list, the runner POSTs itself, in the same envelope, without a PNG. Answers
-    (new, known, sent) for the summary, or None when the service is unreachable (the run still ends 0)."""
+    (new, known, sent) for the summary, or None when the service is unreachable (the run still ends 0). The
+    envelopes carry the game being patrolled (#2633)."""
     version = page.evaluate("() => window.GAME_VERSION ?? ''")
     parts = urlsplit(page.url)
     base = f"{parts.scheme}://{parts.netloc}{parts.path}"
     result = report_findings(args.report_service, os.environ.get("ANOMALY_TOKEN") or None,
-                             record["findings"], game, run_id(), version, base)
+                             record["findings"], args.game, run_id(), version, base)
     if result is None:
         print(f"report service {args.report_service} unreachable; the runner posted nothing", flush=True)
     return result
@@ -338,16 +424,21 @@ def report_to_service(page, record, args, game="zuerich"):
 
 def patrol_mode(browser, base, out, args, mode):
     """One patrol in one facade mode, in a fresh page; returns its run record."""
+    game = GAMES[args.game]
     out.mkdir(parents=True, exist_ok=True)
     context, page, errors = open_page(browser, page_url(base, args), args)
-    page.evaluate("() => document.body.classList.add('clean-view')")   # H: no HUD, no panel over the scene
-    shown = page.evaluate(START, {"mode": mode, "cx": args.cx, "cz": args.cz, "r": args.r})
-    record = patrol(page, out, args)
-    record["mode"] = shown
-    record["console_errors"] = errors
-    if args.report_service:   # the page is still open: the fallback reads its version for the envelopes
-        record["reported"] = report_to_service(page, record, args)
-    context.close()
+    try:
+        page.evaluate("() => document.body.classList.add('clean-view')")   # H: no HUD, no panel over the scene
+        shown = page.evaluate(game["start"], {"mode": mode, "cx": args.cx, "cz": args.cz, "r": args.r})
+        if shown is False:   # the game's patrol says outright when it has no route from the centre
+            raise Refused(f"the {args.game} patrol found no route from ({args.cx}, {args.cz})")
+        record = patrol(page, out, args)
+        record["mode"] = shown
+        record["console_errors"] = errors
+        if args.report_service:   # the page is still open: the fallback reads its version for the envelopes
+            record["reported"] = report_to_service(page, record, args)
+    finally:
+        context.close()
     record["sheets"] = contact_sheets(out)
     (out / "findings.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{out} [{shown}]: {len(record['findings'])} findings {record['counts']}, {len(record['route_shots'])} route shots, "

@@ -106,8 +106,10 @@ import { boostCfg, planeBoost, hudTank } from './planenitro.js';   // #1948: the
 import { buildGraph, snapToGraph, findRoute, routeSignals, autoStep, streetEntries, placeChips, pointAt, isRoutable, TAKE_OVER_KEYS, trackRoute } from './route.js';
 import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from './groundscan.js';   // #1248
 import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
-import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner } from './patrolchecks.js';   // #1698
+import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkRoadGap, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner, gapCells, isReportable } from './patrolchecks.js';   // #1698
 import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
+import { atFromSearch, serviceUrl, manualId, atLink, reportPose } from './anomalypose.js';   // #2633: ?at= starts the first free drive at that pose, and the reporter's pose and repro link
+import { createReporter, reportQueue } from './anomalyreporter.js';   // #2631: the shared, game-agnostic reporter
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
 import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, shelterCollider, SIGN_FACES } from './busstop.js';   // #712
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
@@ -5962,6 +5964,7 @@ function stepNavi(dt) {
 // pause.js owns P) -- only ?patrol=1 or window.__mm.patrol.start(). Any take-over key or the panel's End stops it.
 const PATROL = { on: false, plan: null, st: null, findings: createFindings(readFindings()), fall: null, scanners: null, surfaces: null, run: null, t: 0 };
 const PATROL_REACH = 60;        // m: a house, water sample, deck end or road probe within this of the car is checked
+const PATROL_GAP_REACH = 36;   // m: a road cell's centre within this of the car is measured whole (#2633: about 7 cells at a start, then about 3 per 24 m driven)
 const PATROL_EVERY = 0.25;      // s between two passes over the things around the car
 const PATROL_AHEAD = 10;        // m along the route the car is put down after it got stuck
 const PATROL_AIR = 0.3;         // m over the ground before the car counts as airborne (the fall watch)
@@ -5969,11 +5972,52 @@ const PATROL_WATER_STEP = 6;    // m between the water samples
 const PATROL_SHORE = 3;         // m: a sample this close to the bank sits on the shore slope, which is no defect
 const PATROL_ROWS = 50;         // findings the panel lists at most (the whole list is still copied and stored)
 const PATROL_TOASTS = { off: 'patrolOff', arrived: 'patrolDone' };
-const PATROL_LABEL_KEYS = { house: 'patrolHouse', water: 'patrolWater', deck: 'patrolDeck', road: 'patrolRoad', fall: 'patrolFall', sunk: 'patrolSunk', stuck: 'patrolStuck' };
+const PATROL_LABEL_KEYS = { house: 'patrolHouse', water: 'patrolWater', deck: 'patrolDeck', road: 'patrolRoad', roadGap: 'patrolRoadGap', fall: 'patrolFall', sunk: 'patrolSunk', stuck: 'patrolStuck' };
 const patrolLabels = () => Object.fromEntries(PATROL_KINDS.map((kind) => [kind, tr(PATROL_LABEL_KEYS[kind])]));   // in PATROL_KINDS order: the report counts in it
-const addFinding = (finding) => !!finding && PATROL.findings.add(finding);
+const addFinding = (finding) => { if (finding) queueAnomaly(finding); return !!finding && PATROL.findings.add(finding); };   // #2633: the queue runs before the list, so a finding the stored list already has is reported again
 function readFindings() { try { return restoredFindings(localStorage.getItem(PATROL_STORE)); } catch (e) { return []; } }
 function writeFindings() { try { localStorage.setItem(PATROL_STORE, storedFindings(PATROL.findings.list())); } catch (e) { /* a blocked or full store costs the list, nothing else */ } }
+
+// ---------- #2633: the anomaly report -- patrol findings and key X reach a configured service ----------
+// Off unless a service is configured: ?reportservice= or the stored 'anomaly-service', both through serviceUrl's
+// allowlist (the receiver's host, or a local dev receiver) -- a visitor's page sends nothing, X stays the photo key.
+// The token sits in localStorage 'anomaly-token' and never travels in a URL. Findings queue in addFinding and drain
+// in the task that rendered the frame, where the canvas is still readable; X queues the same frame as a manual
+// report. A dead service answers 'failed' and never stops the patrol.
+const ANOMALY_SERVICE = (() => { try { return serviceUrl(location.search, localStorage.getItem('anomaly-service'), null); } catch (e) { return null; } })();
+const ANOMALY_TOKEN = (() => { try { return localStorage.getItem('anomaly-token'); } catch (e) { return null; } })();
+const ANOMALY = { reporter: null, queue: [], seen: new Set(), results: {} };
+function makeAnomalyReporter(run) {
+  if (!ANOMALY_SERVICE) return null;
+  try { return createReporter({ game: 'hochrhein', service: ANOMALY_SERVICE, token: ANOMALY_TOKEN, version: window.GAME_VERSION || '0.0.0', run, storage: localStorage }); } catch (e) { return null; }   // a blocked store never costs the patrol
+}
+ANOMALY.reporter = makeAnomalyReporter(new Date().toISOString());
+function queueAnomaly(finding, source = 'patrol') {
+  if (!ANOMALY.reporter || !isReportable(finding)) return;
+  const key = `${finding.kind}:${finding.id}`;
+  if (ANOMALY.seen.has(key)) return;
+  ANOMALY.seen.add(key);
+  const text = source === 'patrol' ? findingLine(finding, tr(PATROL_LABEL_KEYS[finding.kind])) : undefined;   // the manual report has no line of its own
+  ANOMALY.queue.push({ finding: { ...finding, text }, source, car: { x: P.x, z: P.z, th: P.th, y: P.y } });
+}
+// One report per queued entry, in the task that rendered the frame: one snapshot, taken before the first await so it shows the frame of detection, shared by the whole queue (the
+// PNG base64 after the data URL's comma), the pose of the finding, the repro link of the car's pose -- what the
+// picture shows. Nothing is ever thrown into the loop.
+async function flushAnomalies() {
+  if (!ANOMALY.reporter || !ANOMALY.queue.length) return;
+  const entries = ANOMALY.queue.splice(0, ANOMALY.queue.length);
+  const takeSnapshot = () => new Promise((resolve) => {
+    photoCanvas().toBlob((b) => { if (!b) resolve(undefined); else blobToDataUrl(b).then((url) => resolve(url.slice(url.indexOf(',') + 1)), () => resolve(undefined)); }, 'image/png');
+  });
+  const batch = entries.map(({ finding, source, car }) => ({ finding, source, opts: {
+    pose: reportPose(finding, { origin: L && L.origin, y: car.y, th: car.th }),
+    repro: atLink(location.origin + location.pathname, car), source,
+  } }));
+  await reportQueue(ANOMALY.reporter, batch, takeSnapshot, ({ source }, answer) => {
+    ANOMALY.results[answer] = (ANOMALY.results[answer] || 0) + 1;
+    if (source === 'manual') { const key = answer === 'sent' ? 'anomalySent' : 'anomalyFailed'; toast(tr(key)); }   // a manual report says whether it reached the service
+  });
+}
 
 // Starts a patrol around ({ cx, cz }, the car's own spot by default) out to `r`. The findings of earlier runs stay.
 function startPatrol({ cx = null, cz = null, r = PATROL_RADIUS } = {}) {
@@ -5984,6 +6028,7 @@ function startPatrol({ cx = null, cz = null, r = PATROL_RADIUS } = {}) {
   stopAuto('reset'); clearNavi();   // the patrol takes the wheel from both, and it re-poses the car
   PATROL.run = run; PATROL.plan = { ...plan, at: 0, driven: 0 }; PATROL.st = null;
   PATROL.scanners = patrolScanners(run, plan); PATROL.surfaces = patrolSurfaces(); PATROL.fall = createFallWatch(); PATROL.t = 0;
+  ANOMALY.reporter = makeAnomalyReporter(new Date().toISOString()); ANOMALY.seen.clear();   // #2633: a fresh run -- every kind:id is reported again, findings of earlier runs included
   PATROL.on = true;
   if (!planPatrolLeg()) { PATROL.on = false; PATROL.plan = null; toast(tr('patrolNoRoute')); return false; }
   renderPatrol(); toast(tr('patrolOn', (plan.span / 1000).toFixed(1)));
@@ -6032,6 +6077,7 @@ function patrolScanners({ cx, cz }, plan) {
   return {
     houses: createScanner(houses, PATROL_REACH), water: createScanner(patrolWaterSamples(inRun), PATROL_REACH),
     decks: createScanner(decks, PATROL_REACH), probes: createScanner(probes, PATROL_REACH),
+    gaps: createScanner(gapCells({ cx, cz }, reach), PATROL_GAP_REACH),   // #2633: every PATROL_CELL square in the run's circle, measured when the car is near
   };
 }
 
@@ -6099,13 +6145,14 @@ function stepPatrol(dt) {
 
 // Every thing within PATROL_REACH of the car that has not been measured yet; the number of new findings.
 function scanAround() {
-  const { houses, water, decks, probes } = PATROL.scanners, { roadAt, greenAt } = PATROL.surfaces;
+  const { houses, water, decks, probes, gaps } = PATROL.scanners, { roadAt, greenAt } = PATROL.surfaces;
   let fresh = 0;
   const note = (finding) => { if (addFinding(finding)) fresh++; };
   houses.near(P.x, P.z, (e) => note(checkHouse(e.b, WV.heightAt)));
   water.near(P.x, P.z, (e) => note(checkWater(e.x, e.z, { terrainAt: WV.heightAt, waterAt: WV.openWaterAt, roadAt: WV.roadSurfaceAt })));
   decks.near(P.x, P.z, (e) => note(checkDeck(e)));
   probes.near(P.x, P.z, (e) => note(checkRoadProbe(e, roadAt, greenAt)));
+  if (WV.levels.isSurface()) gaps.near(P.x, P.z, (e) => note(checkRoadGap(e, GGRID_H)));   // #2633: not in a tunnel -- the cells above it keep their visit until the patrol is back on the surface
   return fresh;
 }
 
@@ -7712,6 +7759,7 @@ const RACELESS = !!REGION.generated && !REGION.race;
 let START_MODE = startModeFrom(location.search, RACELESS, VIEWPOINTS.length > 0, !TUT_ON || tutorialDoneStored());   // #551: cruise unless ?mode= names another one; #508: the viewpoint hunt only where the world has viewpoints; #534: the tutorial on a first visit
 R.mode = START_MODE;
 const startPose = (mode) => mode === 'tutorial' && TUT_ON ? [TUT_DEF.start.x, TUT_DEF.start.z, TUT_DEF.start.th] : mode === 'future' && FUTURE_ON ? [TOUR_DEF.start.x, TOUR_DEF.start.z, TOUR_DEF.start.th] : [START.x, START.z, START.th];   // #534: the tutorial starts on the Geuerenstrasse, west of the Plattform; #582/#1750: the tour at the Smile-Kreisel
+let AT_POSE = atFromSearch(location.search);   // #2633: ?at=x,z,th starts the first free drive at that pose and makes it the reset spot, once -- races and missions ignore it, a malformed value never reaches here
 // ---------- #1117: race courses -- the region's own course plus four more on the Hochrhein, or a seeded random one
 const COURSE = { list: courseList(REGION.id, !!L, CPS, FINISH), cur: null, ref: null };
 COURSE.cur = COURSE.list[0] ?? null;
@@ -7757,7 +7805,7 @@ function courseIntro() { const next = peekCourse(); if (!next) return tr('introC
 function courseFinished() { return !COURSE.cur || COURSE.cur.id === 'classic' ? tr(REGION.strings.finished) : tr('finishedCourse', COURSE.cur.finish.n); }
 function courseNextText() { const next = peekCourse(); return next ? tr('courseNext', tr(next.key)) : tr('courseNextRandom'); }
 const courseWire = (c) => (c.id === 'random' ? { seed: c.seed } : { course: c.idx ?? 0 });   // #1117: what the host's race start names -- the rotation index, or the seed of its random draw
-function startRace(mode = 'trial', rng = Math.random, course = hasCheckpoints(mode) && COURSE.list.length ? pickCourse() : null) { stopAttract(); ATTRACT.hold = false;   /* #2071: before anything else -- the tour's vehicles go, its layer is put back and the camera is free, so the run starts exactly as it did before the tour existed */ endDelivery(); DEL.last = null;   /* #107: a race ends a running shift and clears its result */ if (RACELESS && mode !== 'cruise') mode = 'hunt'; if (mode === 'tutorial' && ERA.on) toggleEra();   /* #1149: the tutorial runs in today's layer only */ R.mode = mode; setFuture(mode === 'future' && FUTURE_ON);   /* #582: the future state lives exactly as long as the tour; before the car is placed, as it may switch 1952 off */ if (course && hasCheckpoints(mode)) applyCourse(course);   /* #1117: this race's checkpoints and finish */ trackModeStart(mode); markNewSeen('m', mode);   /* #2051: starting a mode retires its NEW label */ try { if (mode !== 'future') localStorage.setItem('mm.lastMode', mode); } catch (e) { } SHOWN.mode = mode; /* #346: the slot defaults to the mode last played, across reloads */ const hunt = mode === 'hunt'; for (const c of cpObjs) { c.done = false; c.pillar.material = cpMat; c.ring.visible = true; c.g.visible = hasCheckpoints(mode); } finishG.visible = false; R.done = 0; R.t = 0; resetFader(FADER); KEYBAR_FADE.sig = null;   /* #773: every plate holds its 4 s from the run start, the key bar its 30 s */ R.shortcut = false; R.gifted = false; R.jumped = false; R.auto = false; R.flown = false; R.planed = false; R.walked = false; R.pontoon = false; R.swapped = false; R.era = ERA.on; R.state = 'armed'; R.left = mode === 'blitz' ? BLITZ.start : 0; R.timeUp = false; P.dmg = 0; P.safe = startPose(mode); clearNavi(); if (KNOCK) KNOCK.resetCount(); /* #415 */ leaveBelow(); /* #504: a restart in a room below kept its level */ resetCar(); camPos.set(P.x + (mode === 'tutorial' ? -12 : 12), P.y + 5, P.z); SURP = { turbo: 0, moon: 0 }; NITRO_S.tank = fullTank(); NITRO_S.knocks = 0; /* #657: every race starts with a full tank */ startHuntRun(hunt, rng); startViewRun(); startTutorialRun(); startTourRun(); $('overlay').hidden = true; $('result').hidden = true; stopAttractStills();   /* #2307: a held loading still goes with the menu, in this task -- the next frame can be half a second away on a slow device, and the player would race under the picture */ renderModeLine(); updatePips(); if (course && hasCheckpoints(mode)) toastCourse();   /* #1117 */ if (hunt) toast(tr('huntStart'), TOAST_S.event); if (mode === 'view') toast(tr('viewStart'), TOAST_S.event); RADIO.tick(); }
+function startRace(mode = 'trial', rng = Math.random, course = hasCheckpoints(mode) && COURSE.list.length ? pickCourse() : null) { stopAttract(); ATTRACT.hold = false;   /* #2071: before anything else -- the tour's vehicles go, its layer is put back and the camera is free, so the run starts exactly as it did before the tour existed */ endDelivery(); DEL.last = null;   /* #107: a race ends a running shift and clears its result */ if (RACELESS && mode !== 'cruise') mode = 'hunt'; if (mode === 'tutorial' && ERA.on) toggleEra();   /* #1149: the tutorial runs in today's layer only */ R.mode = mode; setFuture(mode === 'future' && FUTURE_ON);   /* #582: the future state lives exactly as long as the tour; before the car is placed, as it may switch 1952 off */ if (course && hasCheckpoints(mode)) applyCourse(course);   /* #1117: this race's checkpoints and finish */ trackModeStart(mode); markNewSeen('m', mode);   /* #2051: starting a mode retires its NEW label */ try { if (mode !== 'future') localStorage.setItem('mm.lastMode', mode); } catch (e) { } SHOWN.mode = mode; /* #346: the slot defaults to the mode last played, across reloads */ const hunt = mode === 'hunt'; for (const c of cpObjs) { c.done = false; c.pillar.material = cpMat; c.ring.visible = true; c.g.visible = hasCheckpoints(mode); } finishG.visible = false; R.done = 0; R.t = 0; resetFader(FADER); KEYBAR_FADE.sig = null;   /* #773: every plate holds its 4 s from the run start, the key bar its 30 s */ R.shortcut = false; R.gifted = false; R.jumped = false; R.auto = false; R.flown = false; R.planed = false; R.walked = false; R.pontoon = false; R.swapped = false; R.era = ERA.on; R.state = 'armed'; R.left = mode === 'blitz' ? BLITZ.start : 0; R.timeUp = false; P.dmg = 0; P.safe = startPose(mode); if (mode === 'cruise' && AT_POSE) { P.safe = [AT_POSE.x, AT_POSE.z, AT_POSE.th]; AT_POSE = null; }   /* #2633: ?at= applies once, to the first free drive, right after its own start pose -- resetCar below places the car and the camera aims there */ clearNavi(); if (KNOCK) KNOCK.resetCount(); /* #415 */ leaveBelow(); /* #504: a restart in a room below kept its level */ resetCar(); camPos.set(P.x + (mode === 'tutorial' ? -12 : 12), P.y + 5, P.z); SURP = { turbo: 0, moon: 0 }; NITRO_S.tank = fullTank(); NITRO_S.knocks = 0; /* #657: every race starts with a full tank */ startHuntRun(hunt, rng); startViewRun(); startTutorialRun(); startTourRun(); $('overlay').hidden = true; $('result').hidden = true; stopAttractStills();   /* #2307: a held loading still goes with the menu, in this task -- the next frame can be half a second away on a slow device, and the player would race under the picture */ renderModeLine(); updatePips(); if (course && hasCheckpoints(mode)) toastCourse();   /* #1117 */ if (hunt) toast(tr('huntStart'), TOAST_S.event); if (mode === 'view') toast(tr('viewStart'), TOAST_S.event); RADIO.tick(); }
 function startHuntRun(hunt, rng, cands = PRESENT_CANDS) { const spots = hunt ? pickPresentSpots(cands, START, rng).map(s => ({ ...s, y: WV.groundAt(s.x, s.z) })) : []; HUNT_RUN = { spots, found: spots.map(() => false), bag: [], rng, endIn: 0 }; presentObjs.forEach((o, i) => { const s = spots[i]; o.g.visible = !!s; if (s) o.g.position.set(s.x, s.y, s.z); }); confetti.parts = []; confetti.pts.visible = false; }
 const modeKey = () => R.mode === 'delivery' ? 'modeDelivery' : R.mode === 'tutorial' ? 'modeTutorial' : R.mode === 'future' ? 'modeFuture' : R.mode === 'cruise' ? 'modeCruise' : R.mode === 'view' ? 'modeView' : R.mode === 'hunt' ? 'modeHunt' : R.mode === 'blitz' ? 'modeBlitz' : 'mode';   // #7: the car screen's subtitle shows the same mode; #534: the tutorial's line
 function renderModeLine() { document.body.classList.toggle('cruise', R.mode === 'cruise'); document.body.classList.toggle('delivery', R.mode === 'delivery'); document.body.classList.toggle('tutorial', R.mode === 'tutorial'); document.body.classList.toggle('future', R.mode === 'future'); document.body.classList.toggle('view', R.mode === 'view'); const hunt = R.mode === 'hunt', view = R.mode === 'view', blitz = R.mode === 'blitz', tut = R.mode === 'tutorial', tour = R.mode === 'future' && FUTURE_ON; $('tl').querySelector('.mode').textContent = tr(modeKey(), REGION.name); $('tr').querySelector('.lbl').textContent = tr(blitz ? 'timeLeft' : 'time'); $('tl').querySelector('[data-i18n="checkpointsLabel"]').textContent = tr(hunt ? 'presentsLabel' : view ? 'viewsLabel' : tut ? 'tutStepsLabel' : tour ? 'tourStationsLabel' : 'checkpointsLabel'); setPipCount(hunt ? HUNT_RUN.spots.length : view ? viewOffered() : tut ? TUT_RUN.st.steps.length - 1 : tour ? TOUR_DEF.stations.length : CPS.length); }   // #128: after applyStaticStrings, which resets the labels to the trial's; #534: the tutorial counts its steps; #824: view has no clock; #582: the tour counts its stations
@@ -11671,7 +11719,7 @@ let photoPending = false;
 let photoSink = null;   // #251: set by photoDataUrl(); the next capture goes there instead of into a download
 let photoNote = null;   // #508: the viewpoint hunt's word on this photo, shown instead of "Photo taken"
 let albumPending = -1;   // #508: the viewpoint the next capture also files in the album
-function capturePhoto() { const sink = photoSink || savePhoto; photoSink = null; photoPending = false; if (albumPending >= 0) { fileAlbumPhoto(albumPending, captureThumb()); albumPending = -1; } photoCanvas().toBlob(sink, 'image/png'); }
+function capturePhoto() { const sink = photoSink || savePhoto, hub = !!photoSink; photoSink = null; photoPending = false; if (albumPending >= 0) { fileAlbumPhoto(albumPending, captureThumb()); albumPending = -1; } if (!hub) queueAnomaly({ kind: 'manual', id: manualId('hochrhein', new Date()), x: P.x, z: P.z }, 'manual');   /* #2633: the same frame also becomes a manual report -- the Testhub's captures (photoSink) are not */ photoCanvas().toBlob(sink, 'image/png'); }
 // #530: CSS filters never reach toBlob/drawImage of the WebGL canvas, so in black and white the photo is greyed on a 2D copy (same task as the render; no grain/vignette)
 function photoCanvas() { if (!document.body.classList.contains('mono')) return canvas; const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const x = c.getContext('2d'); x.filter = 'grayscale(1)'; x.drawImage(canvas, 0, 0); return c; }
 // #508: same task as the render, so the WebGL canvas is still readable (no preserveDrawingBuffer)
@@ -12758,23 +12806,27 @@ window.__mm.patrol = {
   get span() { return PATROL.plan ? PATROL.plan.span : 0; },
   get stops() { return PATROL.plan ? PATROL.plan.stops.length : 0; },
   get findings() { return PATROL.findings.list(); },
+  get reportable() { return PATROL.findings.list().filter(isReportable); },   // #2633: what the service gets -- a roadGap warning is not in it
   get counts() { return PATROL.findings.counts(); },
   start: (opts = {}) => startPatrol(opts), stop: () => stopPatrol('off'),
   report: () => patrolReportText(), copy: () => copyPatrol(), clear: () => clearPatrol(),
 };
+window.__mm.patrolNote = (finding) => addFinding(finding);   // #2633 tests: a finding through the real path, queue and list both
+window.__mm.anomaly = () => ({ on: !!ANOMALY.reporter, queued: ANOMALY.queue.length, results: { ...ANOMALY.results } });   // #2633: never the token, never the service URL
 window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
-{ const q = patrolParams(location.search); if (q.on) startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); }
+window.__mm.patrolRoadGaps = (x, z, r) => gapCells({ cx: x, cz: z }, r).map((cell) => checkRoadGap(cell, GGRID_H)).filter(Boolean);   // #2633: the roadGap cells within r of (x, z), measured now, nothing stored
+{ const q = patrolParams(location.search); if (q.on) { if (q.cx === null && q.cz === null && AT_POSE) { P.safe = [AT_POSE.x, AT_POSE.z, AT_POSE.th]; AT_POSE = null; resetCar(); }   /* #2633: ?at= with no pcx/pcz starts the patrol there, so its loops centre on the repro spot */ startPatrol({ cx: q.cx, cz: q.cz, r: q.r }); } }
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
 function loop(now) { warmLooksDue(); fillDataCacheDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); else stepPreUpload(!$('overlay').hidden, now - last); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open || INFOPC.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open || INFOPC.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); flushAnomalies(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw; #2633: the queue drains in the task that rendered the frame
   frame(dt);
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)
 function frame(dt) {
   syncAttract();   // #2071: the tour follows the main menu -- started when it is up, stopped the moment anything else is
   drawSchoolCoords(); sweepFlatColours();   // #2618: school mode's big coordinates, and the tiles that streamed in while the textures are off
-  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); stepTourSmoke(dt);   /* #2393: stepped every frame, also after a scene ends, so puffs fade instead of freezing */ if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepWindsock(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); stepFogCull(dt); const tDraw = performance.now(), mem = renderer.info.memory, geo0 = mem.geometries, tex0 = mem.textures; renderer.render(scene, camera); countFirstSight(mem.geometries - geo0, mem.textures - tex0); splitFrame(tDraw - t0, performance.now() - tDraw); stepRallyhallVideo(); if (photoPending) capturePhoto(); drawMirror(false); maybeClearGfxFlag(); }
+  const t0 = performance.now(); if (R.state !== 'ready' && !CAMPATH.play) { studioFrame(dt);   /* #2074: the video studio steps the scene before the player it drives */ if (FOOT.on) {   /* #900: the player is frozen while the camera path flies -- world, traffic and water keep running */ if (RIDE.s.phase !== 'idle') stepRide(dt); else if (cableRiding()) stepCableRide(dt); else stepOnFoot(dt); } else if (TRAIN.on) stepTrainMode(dt); else if (PLANE.on) stepPlaneMode(dt); else if (FLY.on) stepFly(dt); else stepCar(dt); } stepWreck(dt); stepKeybar(); stepHints(dt);   /* #1093 */ stepFerris(); stepCable(); stepPostauto(dt); stepAttract(dt);   /* #2071: the tour moves its vehicles and aims the camera before stepCamera and drawShadow run */ stepSpeedDisplay(dt); stepInfoBoards(dt); stepTrainSmoke(dt); stepTourSmoke(dt);   /* #2393: stepped every frame, also after a scene ends, so puffs fade instead of freezing */ if (KNOCK) KNOCK.animate(dt); stepTyres(dt); stepRace(dt); stepDelivery(dt); stepLift(dt); stepEnterprise(dt); stepInterior(dt); stepPontoonWorld(dt); stepNavi(dt); stepPatrol(dt); stepWindsock(dt); stepCamera(dt); TREE_WIND.time.value += dt; stepTreeLod(); window.__mm.physMs = window.__mm.physMs * 0.95 + (performance.now() - t0) * 0.05; hud(dt); stepEnter(); SFX.update(engineInput(dt), dt); TEX.water.offset.y -= dt * 0.012; TEX.current.offset.y -= dt * 0.05; stepGallery(); stepDepot(); stepAdvent(dt); stepRallyhall(); stepManneken(dt); stepNetCars(); stepFlares(); stepNetRace(); stepNetFlag(); drawWheels(); drawShadow(); stepBubbles(dt); stepFish(dt); stepOstriches(dt); stepDoors(dt); drawDoors(); stepFogCull(dt); const tDraw = performance.now(), mem = renderer.info.memory, geo0 = mem.geometries, tex0 = mem.textures; renderer.render(scene, camera); countFirstSight(mem.geometries - geo0, mem.textures - tex0); splitFrame(tDraw - t0, performance.now() - tDraw); stepRallyhallVideo(); if (photoPending) capturePhoto(); flushAnomalies(); drawMirror(false); maybeClearGfxFlag(); }
 // #875: the stepped capture hooks. stepped(true) freezes the loop (only tick runs frames) and moves a wall-mode fleet
 // clock onto sim time so the buses keep rolling; stepped(false) hands both back without a jump.
 window.__mm.stepped = (on) => {

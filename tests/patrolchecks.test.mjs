@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SCAN } from '../groundscan.js';
+import { GAP_OK, GAP_WARN } from '../groundgap.js';
 import {
   PATROL_LIMITS, PATROL_KINDS, PATROL_CELL, cellId, checkHouse, checkWater, checkDeck, checkRoadProbe, checkCarBody,
-  createFallWatch, stuckFinding, createFindings, createScanner,
+  createFallWatch, stuckFinding, createFindings, createScanner, gapCells, checkRoadGap, gapSeverity, isReportable,
 } from '../patrolchecks.js';
 
 const house = { id: 7, rect: [0, 0, 10, 10, 0], ring: [[-3, -3], [3, -3], [3, 3], [-3, 3]] };
@@ -12,8 +13,9 @@ const probe = { x: 3, z: 4, n: 'Hauptstrasse', cls: 'residential', side: 'left' 
 const flat = () => 0;
 
 test('patrolLimits_coverEveryKindInPanelOrder', () => {
-  assert.deepEqual(PATROL_KINDS, ['house', 'water', 'deck', 'road', 'fall', 'sunk', 'stuck']);
+  assert.deepEqual(PATROL_KINDS, ['house', 'water', 'deck', 'road', 'roadGap', 'fall', 'sunk', 'stuck']);
   assert.equal(PATROL_LIMITS.road, SCAN.tol);
+  assert.equal(PATROL_LIMITS.roadGap, GAP_OK);
   assert.ok(PATROL_KINDS.filter((k) => k !== 'stuck').every((k) => Number.isFinite(PATROL_LIMITS[k])));
 });
 
@@ -54,6 +56,49 @@ test('checkRoadProbe_greenOverTheRoad_finding', () => {
   assert.ok(Math.abs(f.value - 0.5) < 1e-9);
   assert.equal(checkRoadProbe(probe, () => 10, () => 10), null);
   assert.equal(checkRoadProbe(probe, () => null, () => 10), null);   // no road drawn there: nothing to compare
+});
+
+// #2633: a road along x, |z| <= 2, inside the cell 0..24 x -24..0 shifted to its middle
+const strip = (top, ground) => ({ surf: (x, z) => (Math.abs(z + 12) <= 2 ? top : NaN), top: () => top, ground });
+const CELL = { x: 12, z: -12, id: cellId(12, -12) };
+
+test('checkRoadGap_schulhausstrasseBefore2628_error', () => {   // #2620: ribbon 19.59 m, drawn ground 15.71 m
+  const f = checkRoadGap(CELL, strip(19.59, () => 15.71));
+  assert.equal(f.kind, 'roadGap');
+  assert.equal(f.id, CELL.id);
+  assert.ok(Math.abs(f.value - 3.88) < 1e-9);
+  assert.equal(gapSeverity(f.value), 'error');
+});
+
+test('checkRoadGap_largestGapOfTheCell_atItsSpot', () => {
+  const f = checkRoadGap(CELL, strip(2, (x) => (Math.abs(x - 20) < 0.1 ? 1 : 1.8)));
+  assert.ok(Math.abs(f.value - 1) < 1e-9);
+  assert.equal(f.x, 20);
+});
+
+test('checkRoadGap_step_warning_flush_null_groundOverRoad_null', () => {
+  assert.equal(gapSeverity(checkRoadGap(CELL, strip(2, () => 1.8)).value), 'warning');
+  assert.equal(checkRoadGap(CELL, strip(2, () => 1.95)), null);
+  assert.equal(checkRoadGap(CELL, strip(2, () => 3)), null);
+  assert.equal(checkRoadGap(CELL, { surf: () => NaN, top: () => NaN, ground: () => 0 }), null);
+});
+
+test('checkRoadGap_edgeInTheNextCell_isNotThisCells', () => {
+  const h = { surf: (x) => (x >= 24 ? 2 : NaN), top: () => 2, ground: () => 0 };
+  assert.equal(checkRoadGap(CELL, h), null);
+});
+
+test('gapCells_coverTheCircleOnce', () => {
+  const cells = gapCells({ cx: 0, cz: 0 }, 60);
+  assert.equal(new Set(cells.map((c) => c.id)).size, cells.length);
+  assert.ok(cells.every((c) => c.id === cellId(c.x, c.z) && Math.hypot(c.x, c.z) <= 60));
+  assert.ok(cells.some((c) => c.id === cellId(1, 1)));
+});
+
+test('isReportable_onlyRoadGapWarningsStayLocal', () => {
+  assert.equal(isReportable({ kind: 'roadGap', value: 0.2 }), false);
+  assert.equal(isReportable({ kind: 'roadGap', value: 0.31 }), true);
+  assert.equal(isReportable({ kind: 'stuck', value: 0 }), true);
 });
 
 test('checkCarBody_noseInHill_sunk', () => {

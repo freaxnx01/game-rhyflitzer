@@ -156,3 +156,30 @@ The Zürich PoC's fps checks (`test_fps_limmatquai_holds`, `test_fallback_buildi
 The R1 look gate `tests/test_r1_look.py` (#1803) is hardware-bound the same way: its baselines `tests/r1_look/*.png` are the local GPU browser's frames, so it runs only with `PW_GPU_LOCAL_CHECKS=1` and the CI pool skips it. Run it by hand on the GPU browser for every Rhyflitzer 2 phase 1/2 PR; if `PW_CDP_FALLBACKS` switched to another GPU browser, a red result is a GPU difference first.
 
 `test_teleport_zoo_then_altstetten` is `xfail(strict=False)` until #1748 (GC pauses after a teleport): XFAIL or XPASS are both fine, its assertions are unchanged.
+
+## Anomaly reports from Hochrhein (#2633)
+
+The patrol (`?patrol=1`) and the maintainer's <kbd>X</kbd> report world defects to the anomaly service
+(`https://anomaly.home.freaxnx01.ch`), through the shared `anomalyreporter.js` (#2631) with the game name
+`hochrhein`. **Off unless a service is configured**: `?reportservice=<url>` or `localStorage['anomaly-service']`,
+both only on the receiver's host (`anomalypose.js` `serviceUrl`, http allowed on localhost for a dev receiver).
+Without one the page sends nothing, and <kbd>X</kbd> keeps saving just the photo.
+
+- The token sits in `localStorage['anomaly-token']` (the Zürich PoC uses `zuerich-report-token`; each game its own
+  key) and never travels in a URL. A dead service or a 401 answers 'failed' and never stops the patrol.
+- <kbd>X</kbd> does both: the photo downloads **and** the same frame is posted as a `manual` report
+  (`anomalie-hochrhein-<YYYYMMDD-HHMMSS>`) — also from the pause menu. The Testhub's captures are not reported.
+- `?at=x,z,th` starts the first free drive at that pose and makes it the reset spot; with `?patrol=1` and no
+  `pcx`/`pcz` the patrol starts there. A malformed value is ignored. The repro link (`anomalypose.js` `atLink`)
+  carries `&debug=1`.
+- The patrol's `roadGap` check (a floating carriageway, measured with the debug ground grid's own
+  `edgeGaps`/`GAP_OK`/`GAP_WARN`) is a **warning** up to 0.3 m and an **error** beyond. Only errors are posted;
+  warnings stay in the panel, the stored list and the copied report.
+- The unattended run (GPU browser, real time — no warp):
+
+  ```bash
+  python3 poc/webgpu-zuerich/tools/patrol_shots.py --game hochrhein --cx 1722 --cz -442 --r 200 --out <dir> --report-service https://anomaly.home.freaxnx01.ch
+  ```
+
+  The Zürich default of that script is unchanged (`--game` defaults to `zuerich`); its fallback reads
+  `window.__mm.patrol.reportable`, so it never posts a `roadGap` warning either.
