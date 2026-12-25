@@ -2145,8 +2145,12 @@ def test_horizon_never_blocks_the_overlay(poc_page):
 def test_horizon_fetchFails_pageRuns(poc_page):
     """A missing horizon.zhr (a 404) leaves the page running: the car drives, one console warning, no error."""
     errors = watch_console_errors(poc_page)
-    warnings = []
+    warnings, routed_404 = [], []
     poc_page.on("console", lambda m: warnings.append(m.text) if m.type == "warning" else None)
+    # Chromium itself logs "Failed to load resource ... 404" for the routed fetch, whatever the page does with it; only
+    # that one message (located at horizon.zhr) is the expected 404, any other error still fails the test
+    poc_page.on("console", lambda m: routed_404.append(m.text)
+                if m.type == "error" and (m.location or {}).get("url", "").endswith("/data/horizon.zhr") else None)
     poc_page.route("**/data/horizon.zhr", lambda route: route.fulfill(status=404, body=""))
     state = load_rendered_page(poc_page)
     start = state["position"]
@@ -2158,7 +2162,8 @@ def test_horizon_fetchFails_pageRuns(poc_page):
     assert poc_page.evaluate("() => window.__poc.horizon().loaded") is False
     horizon_warnings = [w for w in warnings if "horizon" in w.lower()]
     assert len(horizon_warnings) == 1, warnings
-    assert errors == []
+    assert len(routed_404) <= 1, routed_404
+    assert [e for e in errors if e not in routed_404] == [], errors
 
 
 def test_scene_fog_unchanged(poc_page):
