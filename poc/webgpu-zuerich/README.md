@@ -315,6 +315,25 @@ tunnel stays high enough to be drawn. Nine places are left where a street or a h
 and after re-baking the portals. `tests/poc-zuerich-rail-bed-data.test.mjs` turns red when it is stale. Without the file the ground stays
 as it was.
 
+## The ground across the streets (#1877)
+
+The height grid carries a hillside's slope straight through a street, so where the ground banks up across the carriageway it clips the
+car's body corners even with the body rolled to the cross slope (#1864). There the grid points near every road the car drives
+(`isDrivable`, so the Altstadt's pedestrian ways included) are set to the road's seat -- the ground along its centre line, smoothed --
+so the ground across the carriageway is level; past the strip the ground as it is is pulled to the seat by a fade that dies out over
+18 times its own offset, so the drawn ground never steps more than a patrol threshold's worth per cell and a street crossing a
+neighbour's fade does not read banked. Where two roads' claims meet the two
+nearest blend, and a move over 3 m under the carriageway skips and names the road (a retaining wall is a cutting's job). Only
+stretches that bank by more than 0.12 per m are treated; 32 roads in the frame are named as skipped by the bake. The water is left
+alone: no grid point inside a water body of `data/global.json` or within one cell's diagonal (5.7 m) of its outline moves, so no
+triangle that draws a river or lake bed changes (the quays' terraces had raised the Limmat's carved bed over its surface), and roads
+on another OSM `layer` (viaducts, underpasses) are not treated, like bridges.
+
+**`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
+the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
+`tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
+`tests/poc-zuerich-road-bed.test.mjs` over a synthetic slope. Without the file the ground stays as it was.
+
 ## Zebra crossings (#1902)
 
 The OSM crossings with stripes — `highway=crossing` nodes tagged `crossing=zebra` or `marked`, or `crossing:markings=zebra|yes`
@@ -464,7 +483,8 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   |---|---|---|
   | Haus schwebt | wall foot (`plinthBase`) over the lowest drawn ground along the footprint | 0.5 m |
   | Dach schwebt | the roof's walls in the facade mode on screen (#1547): none, or a wall mesh over WebGPU's 8 vertex buffers (WebGPU draws none of it), or the roof's lowest point over the walls' lowest top | 0.3 m |
-  | Gelände an der Fassade | per wall, the highest drawn ground along it over where that wall's window rows start (#1543; a wall with no rows under the eaves is left out) | 1.5 m |
+  | Gelände an der Fassade | per wall, the highest drawn ground along it over where that wall's window rows start (counted up from the street datum, #1543, #1576; a wall with no rows under the eaves is left out) | 1.5 m |
+  | Erdgeschoss über der Strasse | the street datum (storey grid origin) over the lowest drawn ground along the street wall | 0.5 m |
   | Gelände im Wasser | drawn ground over the water level, 3 m or more inside the outline, not under a road or house | 0.3 m |
   | Brückenstufe | a road deck's end against the ground road or the deck it meets | 0.4 m |
   | Strasse vs. Gelände | a ground road's ribbon edges against the drawn ground (bridges left out) | 1.5 m |
@@ -480,6 +500,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621) | peak ≥ 6 m and the plateau < 4 m |
   | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |
   | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621) | 2 m per m |
+  | Strasse hängt quer | per ground road, every 2 m: the drawn ground's height difference between the two carriageway edges over the width | 0.1 per m over 6 m (#1877) |
 
   **Planned kinds** — not checked yet. Each comes from a bug found by hand and goes into the table above once it is implemented:
 
@@ -490,6 +511,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long | peak 6 m | #2621 (Seilergraben) |
   | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
   | Mauerende springt | rise per metre at a cutting's dead end (the end the existing step check skips) | 2 m per m | #2621 |
+  | Flussbett zu hoch | drawn ground under a water body's surface (`waterAt`), sampled every 4 m inside the ring and 2 m in from its outline | ground over surface − 0.2 m | PR#2641 (the road bed raised the Limmat's bed at the Rathaus and the Rudolf-Brun-Brücke) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
@@ -501,6 +523,18 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   `Dach schwebt · 21.4 m · x 42.0 z -158.3 · id 285612569 · Abgeleitet @42.0,-158.3 id=285612569 mode=derived kind=roof`
   (the tail after `@` is for tools). Without `navigator.clipboard` (plain http) it copies through a hidden textarea. *Liste
   leeren* empties it; *Ende* asks whether to empty it too.
+- **Auto-reporting** (#2631): with a service URL set explicitly — `?patrol=1&reportservice=<url>` or the one `X` stored
+  in `localStorage` (the same rules as `X`'s URL; without one the patrol never posts, so a normal visitor sends nothing) —
+  every new finding goes to the report service as one envelope:
+  `{game: "zuerich", kind, id, value, text, pose, repro, version, run, source: "patrol", png}`. The pose describes the
+  finding's spot (LV95/WGS84, heading from the viewpoint *Hin* would use), the repro link beams a reproducer to that
+  viewpoint, and the `png` is the canvas snapshot of the frame that detected it — taken on the next rendered frame, so it
+  shows the car's view at detection, close to but not exactly at the spot (beaming the car per finding would disturb the
+  patrol). Only a fingerprint the page has not sent before carries a PNG, and at most 40 new fingerprints go out per run —
+  the rest stay in the list and in *Funde kopieren*. A network error, a 5xx or a 401 never reaches the patrol. The shared,
+  game-agnostic reporter is `anomalyreporter.js` at the repo root (node-tested, `tests/anomalyreporter.test.mjs`); the
+  wiring is `onFinding` in `js/zuerich-patrol.js` and the queue in `js/main.js`. The receiver dedups on the fingerprint
+  `game:kind:id` and keeps one record per defect — see `tools/anomaly-receiver/`.
 - `window.__poc.patrol`: `running`, `paused`, `progress` (`s`, `total`, `ring`, `rings`, `centre`, `r`), `findings` (newest
   first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`, `mode`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`,
   `report()` (the clipboard text), `copy()`, `clear()`.
@@ -512,6 +546,22 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
 
   ```bash
   direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400
+  ```
+
+  `--loops N` (#2631) repeats the patrol, a fresh page each time — from the second loop on the pages land in
+  `--out/<mode>-<loop>/`. `--budget` stays the wall-time cap per loop, and the loop ends on arrival (`running == false`):
+  the simulation clamps `dt` (0.05 s), so a slow headless renderer makes the route advance slower than wall time, and a
+  loop cut by the budget is reported as `incomplete`, never as clean. With `--report-service <url>` the run reports its
+  findings to the anomaly service: `reportservice=<url>` joins the page URL, so the page's own reporter sends each
+  finding with its snapshot, and after each loop the runner reads `window.__poc.patrol.findings` and itself POSTs
+  whatever `GET /reports?game=zuerich` does not list yet, in the same envelope, without a PNG (`urllib`, bearer from
+  `ANOMALY_TOKEN` — which reaches the page as a `localStorage` init script, never the URL). The service must allow the
+  page's origin (`ANOMALY_ORIGINS` on the receiver). The run ends 0 after printing one summary line per loop (counts per
+  kind, new vs known fingerprints, `reached_m` of `route_m`, `complete`/`incomplete`), or 3 when the browser is refused:
+
+  ```bash
+  direnv exec . pipeline/.venv/bin/python poc/webgpu-zuerich/tools/patrol_shots.py --out "$(mktemp -d)" --r 400 \
+      --modes derived --loops 2 --report-service https://anomaly.home.freaxnx01.ch
   ```
 
   `--from-list funde.txt` replays a pasted *Funde kopieren* text instead (#1547): the page reads the lines back
@@ -555,6 +605,8 @@ The page loads `data/` (`./data/`) instead of one world file: a 23 x 15 grid of 
 **Road surfaces** (#2442): a tile road record can carry `sf`, the material its OSM way is made of — `0` asphalt, `1` sett, `2` paving, `3` gravel, `4` grass, `5` soil. **Absent means asphalt**: the id is written only when it is not 0, and an untagged way counts as asphalt too. `pipeline/surface_osm.py` patches the ids onto the tiles in place by the road's `origId` and writes the closed paved areas (pedestrian squares, parking, pitches, playgrounds, landuse) to `data/surfaces.json` (format `SFC1`, the bake's OSM prior; the page does not load it). Nothing draws the materials yet (parts 4 and 5 of #2439).
 
 **Ground maps** (#2444): `pipeline/aerial_bake.py` bakes two maps per tile from the SWISSIMAGE aerial photo (© swisstopo) — `data/tiles/<i>_<j>.gc.webp`, the ground colour as the photo shows it with cars, markings, shadows and tree crowns filtered out, and `data/tiles/<i>_<j>.gm.png`, one material id per texel (`0` asphalt, `1` sett, `2` paving, `3` gravel, `4` grass, `5` soil, `255` building, the ids of the road surfaces above). Both are **512 x 512 with their texel centres on the tile box edges** (pitch 500 / 511 m), so two neighbouring tiles carry the same colour on their shared edge and nothing has to be gutter-padded. `data/ground-coarse.webp` is the whole frame at 8 m for the coarse ground. `index.json` then holds `ground: { px, materials }` and `gnd: 1` per tile with maps, and `meta.json` names SWISSIMAGE as a source. The colour comes from the per-pixel median of every survey year the photo has (2019, 2022, 2025 over this frame) that shows the pixel neither in shadow nor under green; where no year does, the brightest one is lifted by the tile's lit/shadow gain. The material comes from OSM where OSM knows it (road ribbons by `sf`, `surfaces.json` areas, park ground, forests) and from the photo elsewhere. The run writes `build/ground-report.json`: per tile the share of ground the light reaches and the confusion matrix of the photo rule against the OSM prior, which is what the thresholds get tuned on. The page does not read the maps yet (part 4 of #2439).
+
+**Roof colours from the same read** (#1630): `pipeline/roof_photo.py` samples the pixels inside every building outline of the tile — shrunk by 1 m, so the wall edge and the gutter stay out — and writes the roof's colour `pc` (`"#rrggbb"`) and, on a roof the page draws flat, the material `pm` (`gravel`, `green`, `tiles`, `metal`) onto the tile's building record. Shadow and tree pixels are dropped and the colour is the median of what is left; under 50 usable pixels (2 m²) the building keeps the palette. The years are asked **least green first** (the leaf-off flights show the roofs through bare crowns) and the first one that answers wins; a flat roof is only called green when two years agree, and a pitched roof whose colour comes out green — moss, or a crown that never clears — keeps the palette. The sampled tiles get `roofs: 1` in `index.json`, `meta.json` the second SWISSIMAGE line, and `build/ground-report.json` the counts per tile and for the frame. `--only ground` or `--only roofs` bakes one half of the run, e.g. to sample the roofs again after a roof-shape change.
 
 **Measured on the real data** (raw / gzip level 9): tiles/*.json 34.77 MB / 9.08 MB, tiles/*.zth 7.03 MB / 4.90 MB, jump.json 2.42 / 0.60 MB, far.json 1.23 / 0.45 MB, map.json 0.85 / 0.20 MB, global.json 0.62 / 0.16 MB, coarse.zth 0.28 / 0.23 MB, index.json 0.04 / 0.01 MB. Everything except `jump.json` is loaded as needed; the first frame needs only the files near the start.
 
@@ -617,8 +669,8 @@ python pipeline/aerial_bake.py tiles --tiles poc/webgpu-zuerich/data/tiles --met
 ```
 
 The aerial bake reads about 3.2 GB of ranges off `data.geo.admin.ch` and takes 40-90 minutes; it skips tiles whose
-maps are already there, so a stopped run resumes with the same command (`--force` bakes them again, `--ids 8_6 9_6`
-bakes single tiles).
+maps are already there (and whose roofs are sampled), so a stopped run resumes with the same command (`--force` bakes
+them again, `--ids 8_6 9_6` bakes single tiles, `--only ground` or `--only roofs` one half of the bake).
 
 The tiler needs about 1.2 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes about two and a half minutes (raw 64.77 MB, gzip 22.05 MB). It prints the tile count, the building count (40,489) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
 
@@ -872,7 +924,7 @@ The CLI prints ms per roof, bytes per roof and the growth of the tiles and exits
     patched once with `tools/under-deck-tiles.mjs` (the full world is not in this repo), and `far.json` keeps its old
     boxes until the next regeneration.
 - Terrain, roads with lamps, water, trees and gable or flat roofs as in Sisseln. Nineteen landmarks as 3D models (see Landmarks).
-- **Roof colours per building** (`js/zuerich-roof-colours.js`, `roofStyle(building, gwrRow)`): a palette until the aerial photo gives real colours (#1630). An OSM roof colour comes first (`rc` in `world.json`, from `roof:colour` / `roof:material`; its hue is kept, loudness and brightness capped). Otherwise the GWR year picks the mix for a pitched roof: before 1900 nearly all weathered clay (6 % slate and grey), 1900–1949 clay with 15 % slate, Eternit and sheet metal, from 1950 about half grey (Eternit, sheet metal). Red is one clay tone among several (#1785): about a quarter of the pitched roofs are an aged red-brown, the rest of the clay is brown, greyed by soot, mossy or a dark engobed tile. Churches (GWR class 1272) get copper green in a third of the cases, other public buildings from before 1950 in a tenth. A roof drawn flat is never tile-coloured (#1785): gravel in a near neutral grey, bitumen, sheet metal and green roofs in every year band (an eighth green before 1950, a sixth to 1979, a third after 1980), even though a flat roof from before 1950 is often a pitched one whose shape OSM does not name. A stable hash of the building id picks the tone and shifts it a little lighter, darker, warmer or cooler, so a house keeps its roof and neighbours differ. The colour rides on the roof vertices (`roofTint`: linear rgb, and how weathered), so all roofs are still one mesh and one draw call; the roof material adds the tile grain and slow patches of soot and moss. The palette is darker than it reads on screen: the scene's light lifts a roof by about a factor of two.
+- **Roof colours per building** (`js/zuerich-roof-colours.js`, `roofStyle(building, gwrRow)`): the colour the aerial bake measured in the photo comes first (#1630) — `pc` in the building's record, taken as it is (no id hash shifts it: the variation is real now) but times `PHOTO_GAIN` 0.5, because the scene's light lifts a roof by about a factor of two. `pm` names the family of a flat roof (`gravel` → gravel, `green` → green, `tiles` → clay, `metal` → sheet metal), otherwise the colour itself does, as for a mapped one; and a photo roof weathers only half as much as a palette roof, because the photo shows its soot and moss already. Next comes an OSM roof colour (`rc` in `world.json`, from `roof:colour` / `roof:material`; its hue is kept, loudness and brightness capped). Otherwise the GWR year picks the mix for a pitched roof: before 1900 nearly all weathered clay (6 % slate and grey), 1900–1949 clay with 15 % slate, Eternit and sheet metal, from 1950 about half grey (Eternit, sheet metal). Red is one clay tone among several (#1785): about a quarter of the pitched roofs are an aged red-brown, the rest of the clay is brown, greyed by soot, mossy or a dark engobed tile. Churches (GWR class 1272) get copper green in a third of the cases, other public buildings from before 1950 in a tenth. A roof drawn flat is never tile-coloured (#1785): gravel in a near neutral grey, bitumen, sheet metal and green roofs in every year band (an eighth green before 1950, a sixth to 1979, a third after 1980), even though a flat roof from before 1950 is often a pitched one whose shape OSM does not name. A stable hash of the building id picks the tone and shifts it a little lighter, darker, warmer or cooler, so a house keeps its roof and neighbours differ. The colour rides on the roof vertices (`roofTint`: linear rgb, and how weathered), so all roofs are still one mesh and one draw call; the roof material adds the tile grain and slow patches of soot and moss. The palette is darker than it reads on screen: the scene's light lifts a roof by about a factor of two.
 - **Gable roofs sit on the footprint** (#1494, `js/zuerich-roof.js`): the ridge runs along the long axis of the fitted rectangle, the footprint is cut there and each half is one slope (`eaves + rise · (1 − |v| / halfWidth)`, `v` across the ridge). The walls under it rise to the roof line with a vertex on the ridge, so gable ends are closed wall and nothing overhangs. Window rows stop at the eaves.
 - **Baked roof meshes** (#1661, `js/zuerich-roof-mesh.js`): a building may carry its real roof as a mesh in its tile, `rm = { n: [dx, dz, h, ...], t: [i, j, k, ...], w: [[edge, i, ...], ...] }`. `n`: the mesh's own nodes as integers in decimetres, `dx`/`dz` from `ring[0]`, `h` above the eaves. An index under `ring.length` is that ring vertex at the eaves, any other is node `index − ring.length`. `w` (optional): per wall that rises to the roof (a gable) the stored ring edge and the indices of its top from the edge's start to its end; all other walls stay level at the eaves. Every triangle is drawn facing up whatever its winding; a bad index throws with the building id. Beside it: `rr`, the roof's rise above the eaves in metres (the facts panel and `far.json`'s box top take it from there), and `rs: "sb3d"`, the source marker. The mesh joins the existing `village`/`industrial` roof batch — no UVs, no new material; a meshed roof is never named `flat`, so it takes the pitched colour palette. A building without `rm` is drawn as before; nothing changes on screen until the bake (#1661 part 3) writes the key. `__poc.state().roofShapes` counts the meshed roofs per roof name, `.roofMeshGap` the largest gap between a mesh's base and its walls' tops (0 with none drawn).
 

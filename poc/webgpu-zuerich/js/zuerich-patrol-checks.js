@@ -4,7 +4,7 @@
 // finding { kind, id, x, z, value, text } where it is off by more than its threshold. Pure: no three.js, no DOM.
 import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js';
 import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
-import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight } from './zuerich-building-facts.js';
+import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight, streetDatum, streetEdge } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
 import { CEILING, lineSamples } from './zuerich-tunnels.js';
 import { createKeepIndex, waterLevelAt } from './zuerich-water.js';
@@ -14,16 +14,18 @@ import { threeLib } from './zuerich-tile-fade.js';
 import { bridgeBuffers } from './zuerich-bridge-mesh.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
-import { WEBGPU_LIMITS, fitsLimits, shownWallSet } from './zuerich-building-plan.js';
+import { WEBGPU_LIMITS, fitsLimits, shownWallSet, datumPiecesOf } from './zuerich-building-plan.js';
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
 import { CUTTING, DRIVABLE, tubeOwnsGround, wallPoint } from './zuerich-cuttings.js';
 import { groundOverSeat } from './zuerich-rail-bed.js';
+import { isDrivable } from './zuerich-patrol-route.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
 export const KIND_LABELS = {
   floating: 'Haus schwebt',
   roof: 'Dach schwebt',
   buried: 'Gelände an der Fassade',
+  streetGap: 'Erdgeschoss über der Strasse',
   water: 'Gelände im Wasser',
   houseInWater: 'Haus im Wasser',
   bridgeStep: 'Brückenstufe',
@@ -46,12 +48,14 @@ export const KIND_LABELS = {
   terrainOverRoad: 'Gelände über Fahrbahn',
   wallFree: 'Mauer steht frei',
   wallGap: 'Mauer hat Lücke',
-  wallEndJump: 'Mauerende springt'
+  wallEndJump: 'Mauerende springt',
+  roadCrossfall: 'Strasse hängt quer'
 };
 
 export const THRESHOLDS = {
   floating: 0.5,     // m the wall foot stands over the lowest drawn ground under the footprint
-  buried: 1.5,       // m the drawn ground rises over the ground the facade is drawn from (1 to 1.5 m: a slope cutting a shop window, #1535 patrol review)
+  buried: 1.5,       // m the drawn ground rises over the street datum the facade is drawn from since #1576 (1 to 1.5 m: a slope cutting a shop window, #1535 patrol review)
+  streetGap: 0.5,    // m the storey grid's origin (the street datum, #1576) stands over the lowest drawn ground along the street wall
   water: 0.3,        // m the drawn ground stands over the water surface
   houseInWater: 0.2, // m a wall foot may stand under the water level of the body its centre is in (#1588: piles bury it a little)
   waterShore: 3,     // m inside the outline before a water sample counts (the mesh makes every shore a slope)
@@ -75,7 +79,8 @@ export const THRESHOLDS = {
   wallGap: 1.5,       // m between two cuttings' wall feet before the wall between them reads as a hole (#2621)
   wallEndJump: 2,     // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a DEAD end (#2621)
   wallMissing: 3,     // m of bank over the road, with no wall drawn on it, over a run of CUTTING.minLength m (#2621)
-  terrainOverRoad: 0.5   // m of drawn terrain standing over a road ribbon inside the carriageway (#2621)
+  terrainOverRoad: 0.5,  // m of drawn terrain standing over a road ribbon inside the carriageway (#2621)
+  crossfall: 0.1     // m of the drawn ground's rise across the carriageway per m of width, over a run of 6 m (#1877)
 };
 
 const WALL_PLATEAU = 4;            // m: the part of a wall within WALL_PLATEAU_SHARE of its peak, before it is a spike
@@ -103,6 +108,7 @@ const TUBE_WINDOW = 10;          // m of the line around a sample whose share in
 const TUBE_SHARE = 0.5;          // of that window in the tube: the line runs in it (zuerich-rail.js TUNNEL_SHARE)
 const RAIL_RUN = 2;              // samples in a row the ground must stand over a track before it is a finding (#2503)
 const CUTTING_END_WINDOW = 12;   // m from a cutting's end the patrol measures the bench's rise over (#2404)
+const CROSSFALL_RUN = 6;         // m a street must hang across the threshold before it is a finding (#1877)
 
 const m1 = (value) => Math.abs(value).toFixed(1);
 const cellId = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
@@ -121,13 +127,18 @@ export function terrainMesh(terrain) {
  * level of the body its centre stands in, if any (houseInWater: the plinth/pile margin may bury it a little, not drown it).
  * `ground` is the terrain, `mesh` the drawn one, `plan` what zuerich-buildings.js draws the house from
  * (zuerich-building-plan.js): its `base`, `eaves`, `foot` and `walls` [{ from, to, rowStart }] (#1543: the rows start per
- * wall, over the highest ground along it). A wall whose rows start at or over the eaves has no windows. `waterLevel` is
- * `waterLevelAt(view.water, cx, cz)` (zuerich-water.js), or null on land.
+ * wall, over the highest ground along it, counted up from the street datum since #1576 -- as the plan and the buried check
+ * both do here). A wall whose rows start at or over the eaves has no windows. `waterLevel` is
+ * `waterLevelAt(view.water, cx, cz)` (zuerich-water.js), or null on land. `streetPieces` (#1576) are the datum's street
+ * pieces (datumPiecesOf): the house's street datum is worked out from them, the buried rows are measured from it, and
+ * streetGap checks the storey grid's origin (that datum) against the lowest drawn ground along the street wall.
  */
-export function checkBuilding(building, { ground, mesh, plan, waterLevel = null }) {
+export function checkBuilding(building, { ground, mesh, plan, waterLevel = null, streetPieces = [] }) {
   const [cx, cz] = ringCentre(building.ring);
   const base = ground(cx, cz);
-  const foot = plinthBase({ base, ground: groundRange(building.ring, ground) });
+  const groundUnder = groundRange(building.ring, ground);
+  const foot = plinthBase({ base, ground: groundUnder });
+  const datum = streetDatum({ ring: building.ring, base, streetPieces, ground, lo: groundUnder.lo });
   const drawn = footprintSamples(building.ring, FOOT_STEP).map(([x, z]) => ({ x, z, y: mesh(x, z) }));
   const lowest = drawn.reduce((a, b) => (b.y < a.y ? b : a));
   const found = [];
@@ -136,11 +147,13 @@ export function checkBuilding(building, { ground, mesh, plan, waterLevel = null 
     const value = foot - lowest.y;
     found.push({ kind: 'floating', id: building.id, x: lowest.x, z: lowest.z, value, text: `Wandfuss ${m1(value)} m über dem Gelände` });
   }
-  const buried = worstBuriedWall(plan, mesh);
+  const buried = worstBuriedWall(plan, datum, mesh);
   if (buried && buried.value > THRESHOLDS.buried) {
     const text = `Gelände ${m1(buried.value)} m über der Fensterreihe (Traufe ${m1(drawnHeight(building))} m)`;
     found.push({ kind: 'buried', id: building.id, x: buried.x, z: buried.z, value: buried.value, text });
   }
+  const gap = streetGap(building, { mesh, streetPieces }, datum);
+  if (gap) found.push(gap);
   if (typeof waterLevel === 'number' && plan && plan.foot < waterLevel - THRESHOLDS.houseInWater) {
     const value = waterLevel - plan.foot;
     found.push({ kind: 'houseInWater', id: building.id, x: cx, z: cz, value, text: `Wandfuss ${m1(value)} m unter dem Wasserspiegel` });
@@ -148,12 +161,12 @@ export function checkBuilding(building, { ground, mesh, plan, waterLevel = null 
   return found;
 }
 
-// The wall whose drawn ground rises highest over the start of its window rows: { value, x, z } at that point, or null.
-function worstBuriedWall(plan, mesh) {
+// The wall whose drawn ground rises highest over the start of its window rows, counted up from the datum: { value, x, z } at that point, or null.
+function worstBuriedWall(plan, datum, mesh) {
   let worst = null;
   if (!plan) return worst;
   for (const wall of plan.walls) {
-    const rows = plan.base + wall.rowStart;
+    const rows = datum + wall.rowStart;
     if (rows >= plan.eaves) continue;
     const [ax, az] = wall.from;
     const [bx, bz] = wall.to;
@@ -166,6 +179,27 @@ function worstBuriedWall(plan, mesh) {
     }
   }
   return worst;
+}
+
+/**
+ * #1576: the storey grid's origin (`origin`, the street datum the page draws from) over the lowest drawn ground along the
+ * wall that faces the street -- the ground storey hanging over the pavement. With the datum as the origin the check is
+ * quiet by construction; it exists to flag the old centre origin coming back. `mesh` is the drawn terrain,
+ * `streetPieces` the datum's street pieces (datumPiecesOf). Without a usable street wall there is nothing to measure.
+ */
+export function streetGap(building, { mesh, streetPieces }, origin) {
+  const edge = streetEdge(building.ring, streetPieces);
+  if (edge < 0) return null;
+  const from = building.ring[edge];
+  const to = building.ring[(edge + 1) % building.ring.length];
+  let lowest = null;
+  for (const [x, z] of footprintSamples([from, to], FOOT_STEP)) {
+    const y = mesh(x, z);
+    if (!lowest || y < lowest.y) lowest = { x, z, y };
+  }
+  const value = origin - lowest.y;
+  if (value <= THRESHOLDS.streetGap) return null;
+  return { kind: 'streetGap', id: building.id, x: lowest.x, z: lowest.z, value, text: `Erdgeschoss ${m1(value)} m über der Strasse` };
 }
 
 /**
@@ -621,6 +655,45 @@ export function checkTerrainOverRoad(road, { drawnAt, ribbonAt }) {
   };
 }
 
+/**
+ * #1877: a ground road the drawn ground banks across -- the height difference between its two carriageway edges over the
+ * road's width, every RIBBON_STEP m along the centre line, the edges at half the drawn ribbon's width out on the sample's
+ * normal. A finding when a run of consecutive samples over THRESHOLDS.crossfall spans CROSSFALL_RUN m or more: on such a
+ * street the terrain clips the body's corners (the ten cells of the issue, before the road bed levelled them). `value`
+ * is the crossfall at the run's worst sample; one finding per road. Bridges, areas and ways the car does not drive
+ * (isDrivable, zuerich-patrol-route.js -- the roads the road bed treats) are not measured.
+ */
+export function checkRoadCrossfall(road, ground) {
+  if (road.bridge || road.area || !isDrivable(road) || (road.pts?.length ?? 0) < 2) return null;
+  const hw = Math.max(road.w || 4, 2.5) / 2;
+  let worst = null;
+  let run = [];
+  const endRun = () => {
+    if (run.length * RIBBON_STEP >= CROSSFALL_RUN) {
+      const peak = run.reduce((a, b) => (b.value > a.value ? b : a));
+      if (!worst || peak.value > worst.value) worst = peak;
+    }
+    run = [];
+  };
+  for (const { x, z, ux, uz } of lineSamples(road.pts, RIBBON_STEP)) {
+    const left = ground(x - uz * hw, z + ux * hw);
+    const right = ground(x + uz * hw, z - ux * hw);
+    if (!Number.isFinite(left) || !Number.isFinite(right)) {
+      endRun();
+      continue;
+    }
+    const value = Math.abs(left - right) / (2 * hw);
+    if (value > THRESHOLDS.crossfall) run.push({ value, x, z });
+    else endRun();
+  }
+  endRun();
+  if (!worst) return null;
+  return {
+    kind: 'roadCrossfall', id: `roadCrossfall:${road.id}`, x: worst.x, z: worst.z, value: worst.value,
+    text: `Strasse hängt quer: ${m1(worst.value)} m pro m Breite`
+  };
+}
+
 /** #1590: the mouths of the tunnels -- the end of every tube with a real portal. An "edge" end (the frame box cut the tunnel
  * there) and a joint with the next tunnel are no mouths: a line drawn there is inside the tube.
  */
@@ -985,6 +1058,8 @@ export function scanEntriesForTile(tile, view, houses = [], facadeMode = () => '
 export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'procedural', perStep = 100) {
   const { box, data } = tile;
   const ground = view.heightAt;
+  // #1576: the datum's street pieces of this tile, computed once -- the same set buildTileBuildings plans its houses with
+  const datumPieces = datumPiecesOf(data);
   const plans = new Map(houses.map((house) => [house.id, house]));
   const entries = [];
   let work = 0;
@@ -997,7 +1072,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   for (const building of data.buildings) {
     const [x, z] = ringCentre(building.ring);
     const waterLevel = waterLevelAt(view.water, x, z);
-    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id), waterLevel }) });
+    entries.push({ x, z, check: () => checkBuilding(building, { ground, mesh: ground, plan: plans.get(building.id), waterLevel, streetPieces: datumPieces }) });
     if (count()) yield flush('buildings');
   }
   entries.push(...houseEntries(houses.filter((house) => insideBox(box, house.x, house.z)), facadeMode, ground, view.tunnels));
@@ -1034,11 +1109,12 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
       if (checkedRoads.has(road)) return [];
       checkedRoads.add(road);
       // #2621: the wall the generator dropped beside a banked road (Stützmauer fehlt), and the drawn terrain
-      // standing up through the carriageway (Gelände über Fahrbahn)
+      // standing up through the carriageway (Gelände über Fahrbahn); #1877: the ground banking across it
+      // (Strasse hängt quer)
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
       if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt }));
       return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths),
-        ...walls];
+        checkRoadCrossfall(road, ground), ...walls];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
     if (count()) yield flush('roads');

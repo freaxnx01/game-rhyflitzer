@@ -56,8 +56,8 @@ function treatedSegments(track, ground) {
 }
 
 // Calls visit(i, j, distance, y) for every lattice point within `reach` of the segment (k - 1, k) of `line` (a track or a tube,
-// { pts, ys }): `y` is the line's height at its nearest point.
-function eachPointNear(line, k, reach, lattice, visit) {
+// { pts, ys }): `y` is the line's height at its nearest point. #1877: exported for the road bed.
+export function eachPointNear(line, k, reach, lattice, visit) {
   const [ax, az] = line.pts[k - 1];
   const [bx, bz] = line.pts[k];
   const [dx, dz] = [bx - ax, bz - az];

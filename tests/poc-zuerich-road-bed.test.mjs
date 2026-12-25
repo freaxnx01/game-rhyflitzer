@@ -1,0 +1,151 @@
+// PoC Zürich (#1877): the rule that levels the drawn ground across a street's carriageway (zuerich-road-bed.js), over a
+// hand-made slope.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ROAD_BED, roadBedPoints, roadBedSkipped } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
+import { gradedHeightAt, gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
+
+// a straight residential street along x at z = 0, 5 m wide, on a ground that climbs 0.5 m per m in z
+const road = { id: 4310926, cls: 'residential', w: 5, pts: [[-40, 0], [40, 0]] };
+const slope = (x, z) => 0.5 * z;
+const LATTICE = { x0: 0, z0: 0, step: 4 };
+const heightOf = (points, x, z) => points.find((p) => p[0] === x && p[1] === z)?.[2] ?? null;
+
+test('roadBedPoints_roadOnASlope_levelsEveryPointInsideHold', () => {
+  const points = roadBedPoints([road], slope, LATTICE);
+  // hold is half width + one grid step = 6.5 m, so the lattice rows z = -4, 0, 4 lie on the strip (within the road's run)
+  assert.equal(heightOf(points, 20, -4), 0);
+  assert.equal(heightOf(points, 20, 4), 0);
+  for (const [x, z, y] of points) {
+    if (Math.abs(x) <= 36 && Math.abs(z) <= 4) assert.equal(y, 0, `the strip at ${x}, ${z} lies at the seat`);
+  }
+  const graded = gradedHeightAt(slope, LATTICE, points);
+  assert.equal(graded(20, 2.5) - graded(20, -2.5), 0, 'the graded ground is level across the carriageway');
+});
+
+test('roadBedPoints_beyondHold_followsTheBankAndMovesLessThanReach', () => {
+  const points = roadBedPoints([road], slope, LATTICE);
+  // past the strip the ground is pulled to the seat by a fade that dies out with distance: the nearer a point, the more
+  // it is pulled, never past the seat, and the far ground keeps its own steps instead of walling up at a merge
+  const pulled = (x, z) => {
+    const y = heightOf(points, x, z);
+    const raw = slope(x, z);
+    if (y === null) assert.ok(Math.hypot(Math.max(0, Math.abs(x) - 40), Math.abs(z)) > ROAD_BED.reach, `${x}, ${z} is far`);
+    else {
+      assert.ok(Math.abs(y) < Math.abs(raw), `${x}, ${z}: pulled toward the seat`);
+      assert.ok(Math.sign(y) === Math.sign(raw), `${x}, ${z}: never past the seat`);
+    }
+  };
+  for (const z of [-16, -12, -8, 8, 12, 16]) pulled(20, z);
+  const near = Math.abs((heightOf(points, 20, 8) ?? 0) - slope(20, 8)) / Math.abs(slope(20, 8));
+  const far = Math.abs((heightOf(points, 20, 12) ?? 0) - slope(20, 12)) / Math.abs(slope(20, 12));
+  assert.ok(near >= far, `the pull's share dies out with distance (${near.toFixed(2)} then ${far.toFixed(2)})`);
+  assert.equal(heightOf(points, 20, 48), null, 'beyond the reach the ground keeps its own steps');
+  for (const [x, z, y] of points) {
+    assert.ok(Math.abs(y - slope(x, z)) < ROAD_BED.reach, `the move at ${x}, ${z} is ${Math.abs(y - slope(x, z))} m`);
+  }
+});
+
+test('roadBedPoints_steepHillside_keepsTheRoadDespiteTheFadeMove', () => {
+  // #1877's worst cell banks at 0.725 m per m: the strip moves a lattice point 2.8 m (within maxMove) while the fade
+  // beyond hold would move one 4.5 m -- the terrace is the point of the change, so the road is kept and drawn
+  const steep = (x, z) => 0.7 * z;
+  const points = roadBedPoints([road], steep, LATTICE);
+  assert.equal(roadBedSkipped.size, 0);
+  assert.equal(heightOf(points, 20, 4), 0, 'the strip lies at the seat');
+  assert.ok(Math.abs(heightOf(points, 20, 8)) < Math.abs(steep(20, 8)), 'the hill side is pulled down');
+  assert.ok(Math.abs(heightOf(points, 20, -8)) < Math.abs(steep(20, -8)), 'the valley side is pulled up');
+});
+
+test('roadBedPoints_centreLine_keepsItsHeight', () => {
+  const points = roadBedPoints([road], slope, LATTICE);
+  assert.equal(heightOf(points, 20, 0), null, 'a point already at the seat is not written');
+  const graded = gradedHeightAt(slope, LATTICE, points);
+  assert.ok(Math.abs(graded(20, 0) - slope(20, 0)) < 0.05, 'the centre line keeps its height');
+});
+
+test('roadBedPoints_bridgeAreaFootwayCuttingRoad_leftAlone', () => {
+  assert.deepEqual(roadBedPoints([{ ...road, bridge: true }], slope, LATTICE), []);
+  assert.deepEqual(roadBedPoints([{ ...road, area: true }], slope, LATTICE), []);
+  assert.deepEqual(roadBedPoints([{ ...road, cls: 'footway' }], slope, LATTICE), []);
+  assert.deepEqual(roadBedPoints([road], slope, LATTICE, { cuttingRoads: new Set([road.id]) }), []);
+});
+
+test('roadBedPoints_roadOnAnotherLayer_leftAlone', () => {
+  // a viaduct or an underpass (OSM layer above or below the ground) does not drive on the ground the bed would level
+  assert.deepEqual(roadBedPoints([{ ...road, layer: 1 }], slope, LATTICE), []);
+  assert.deepEqual(roadBedPoints([{ ...road, layer: -1 }], slope, LATTICE), []);
+  assert.ok(roadBedPoints([{ ...road, layer: 0 }], slope, LATTICE).length > 0, 'layer 0 is the ground');
+});
+
+test('roadBedPoints_riverBeside_leavesTheWaterAndItsBankAlone', () => {
+  // #1877 review (CI browser): the quays of the Limmat lie on its bank, and their terraces raised the carved bed over the
+  // water. A river below the road on the valley side, its shore at z = -9: no grid point in it or within one cell's
+  // diagonal of its outline moves, so no triangle that draws the water's bed changes; the far side is still levelled
+  const river = [{ level: -6, rings: [[[-120, -9], [120, -9], [120, -60], [-120, -60]]] }];
+  const points = roadBedPoints([road], slope, LATTICE, { water: river });
+  const reach = LATTICE.step * Math.SQRT2;
+  for (const [x, z] of points) assert.ok(z > -9 + reach, `${x}, ${z} lies in or next to the river`);
+  assert.equal(heightOf(points, 20, -12), null, 'the river bed keeps its ground');
+  assert.equal(heightOf(points, 20, -8), null, 'the bank point beside it too');
+  assert.equal(heightOf(points, 20, 4), 0, 'the hill side is still levelled');
+  assert.ok(heightOf(roadBedPoints([road], slope, LATTICE), 20, -12) !== null, 'without the river the point would move');
+});
+
+test('roadBedPoints_nearSurfaceTube_isLeftAlone', () => {
+  // a road tube whose ceiling reaches up to within CUTTING.rise of the road's own floor owns the ground over it
+  const shallow = { at: (x, z) => (Math.abs(x - 20) < 4 && Math.abs(z + 4) < 4 ? { tunnel: { kind: 'road' }, floor: -2 } : null), portals: [] };
+  const points = roadBedPoints([road], slope, LATTICE, { tunnels: shallow });
+  assert.equal(heightOf(points, 20, -4), null, 'the tube owns the ground at 20, -4');
+  assert.equal(heightOf(points, 20, 4), 0, 'the far side is still levelled');
+});
+
+test('roadBedPoints_onlyTheBankedStretch_isTreated', () => {
+  // a street that lies level for x < 0 and banks at 0.5 m per m for x > 0: only the banked half (and ROAD_BED.pad past it)
+  // is treated, so the level half contributes nothing
+  const halfAndHalf = (x, z) => 0.5 * z * (x > 0 ? 1 : 0);
+  const points = roadBedPoints([road], halfAndHalf, LATTICE);
+  assert.equal(heightOf(points, 36, 4), 0, 'the banked half is levelled');
+  assert.equal(heightOf(points, -36, 4), null, 'the level half keeps its ground');
+  assert.equal(heightOf(points, -36, 8), null, 'and its bank side');
+});
+
+test('roadBedPoints_pointOwnedByRailBed_isSkipped', () => {
+  const points = roadBedPoints([road], slope, LATTICE, { railBed: [[20, -4, -1]] });
+  assert.equal(heightOf(points, 20, -4), null, 'the rail bed owns the point');
+  assert.equal(heightOf(points, 20, 4), 0, 'the other side is still levelled');
+});
+
+test('roadBedPoints_moveOverMaxMove_skipsTheRoadAndNamesIt', () => {
+  // the road runs at z = 2, so the lattice row at z = 0 lies 2 m from its centre line -- inside the carriageway -- and a
+  // 3 m per m slope would move it 6 m: more than maxMove, so the road is a cutting's job, not the bed's
+  const atTwo = { ...road, id: 77, pts: [[-40, 2], [40, 2]] };
+  const cliff = (x, z) => 3 * z;
+  assert.deepEqual(roadBedPoints([atTwo], cliff, LATTICE), [], 'the whole road is left alone');
+  assert.ok(roadBedSkipped.has(atTwo.id), `the bake names the road (${[...roadBedSkipped].join(', ')})`);
+  // the list is per call: a road that fits clears it again
+  roadBedPoints([road], slope, LATTICE);
+  assert.equal(roadBedSkipped.size, 0);
+});
+
+test('roadBedPoints_sortedByZThenX_andRounded', () => {
+  const points = roadBedPoints([road], (x, z) => 0.5125 * z, LATTICE);
+  assert.deepEqual(points, [...points].sort((a, b) => a[1] - b[1] || a[0] - b[0]));
+  for (const [x, z, y] of points) assert.equal(y, Math.round(y * 100) / 100 + 0);
+});
+
+test('roadBedPoints_railBedPoint_isNeverReWritten', () => {
+  // the bake keeps the two apart: a lattice point the rail bed owns never appears in the road bed's points, so the
+  // point takes the rail bed's value at runtime -- the road-bed one is absent
+  const points = roadBedPoints([road], slope, LATTICE, { railBed: [[8, 4, 9]] });
+  assert.ok(!points.some(([x, z]) => x === 8 && z === 4), 'the rail-bed point is not re-written by the road bed');
+});
+
+test('gradeTile_roadBed_isWrittenAfterTheRailBed', () => {
+  // gradeTile writes the road bed's points after the rail bed's; in the committed files the two never name one point
+  // (roadBedPoints skips the rail bed's), so a point both name takes the rail bed's value -- here only the rail bed's
+  // point falls inside the 2x2 tile, the road bed's own lands beside it
+  const heights = { hdr: { x0: 0, z0: 0, step: 4, w: 2, h: 2 }, data: new Float32Array([1, 1, 1, 1]) };
+  gradeTile(heights, [{ batter: [[0, 0, 5], [4, 0, 6]] }], [[4, 0, 2]], [[4, 4, 3]]);
+  assert.deepEqual([...heights.data], [5, 2, 1, 3]);
+});
