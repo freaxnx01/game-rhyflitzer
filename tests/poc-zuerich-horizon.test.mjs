@@ -70,7 +70,8 @@ test('ringGeometry_band0Rim_equalsCoarseEdge', { skip: !realZhr && 'data/horizon
     }
   }
   assert.ok(checked > 500, `${checked} rim samples`);
-  assert.ok(worst <= 0.05, `the worst rim sample is ${worst} m off the coarse edge`);
+  // the heights are quantised to q (0.1 m), so a rim sample may sit q/2 off; float32 storage adds a few micrometres on top
+  assert.ok(worst <= zhr.q / 2 + 1e-4, `the worst rim sample is ${worst} m off the coarse edge`);
 });
 
 function ridgeZhr(points) {
@@ -131,8 +132,8 @@ test('horizonHaze_ringAtFogHalfDistance_isMin', () => {
   const d0 = hazeStart(0.00072);
   assert.ok(Math.abs(d0 - Math.sqrt(Math.log(2)) / 0.00072) < 1e-9, `haze starts at ${d0} m`);
   const haze = horizonHaze(d0, 400, { fogDensity: 0.00072, kind: 'ring' });
-  assert.ok(Math.abs(haze - 0.5) < 1e-9, `haze ${haze}`);
-  assert.ok(horizonHaze(d0, 0, { fogDensity: 0.00072, kind: 'ring' }) > 0.5, 'the valley term sinks low ground deeper');
+  assert.ok(Math.abs(haze - HORIZON.hazeMin) < 1e-9, `haze ${haze}`);
+  assert.equal(horizonHaze(d0, 0, { fogDensity: 0.00072, kind: 'ring' }), haze, 'no valley term: low ground is hazed like high ground');
 });
 
 test('horizonHaze_curtainAt70km_below0p92', () => {
@@ -166,7 +167,7 @@ test('hazeExpression_numberOps_isHorizonHaze_andStaysIn0to1', () => {
 test('horizonMesh_hazeNode_isTheTestedExpression', () => {
   const source = fs.readFileSync(new URL('../poc/webgpu-zuerich/js/zuerich-horizon-mesh.js', import.meta.url), 'utf8');
   assert.match(source, /hazeExpression\(/, 'the colour node builds its haze with hazeExpression');
-  assert.doesNotMatch(source, /HORIZON\.hazeLen|HORIZON\.valley/, 'no second transcription of the haze constants');
+  assert.doesNotMatch(source, /HORIZON\.hazeLen/, 'no second transcription of the haze constants');
 });
 
 test('horizonColour_nightPreset_darkerThanGolden', () => {

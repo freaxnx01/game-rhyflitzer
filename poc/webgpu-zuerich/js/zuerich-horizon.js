@@ -16,10 +16,9 @@ export const HORIZON = Object.freeze({
   scaleFar: 5700,         // 0.95 * the camera's 6000 m far plane: the farthest a ring vertex is drawn
   depthSpan: 1e-7,        // the standard-depth window behind every world fragment (see the header comment)
   depthMax: 130000,       // m of true distance that spans the window
-  hazeMin: 0.5,
+  hazeMin: 0.15,         // maintainer 2026-12-25, variant C: the hills read green (0.5 with a valley term hid them)
   hazeMax: 0.97,
   hazeLen: Object.freeze({ ring: 12000, curtain: 35000 }),
-  valley: Object.freeze({ k: 0.9, top: 350 }),
   rockAsl: 1800,          // m a.s.l.: rock blends in from here
   snowAsl: 2400,          // m a.s.l.: snow blends in from here
   rockBlend: 300          // m over which each blend runs
@@ -62,10 +61,7 @@ export function hazeExpression(m, d, y, start, curtain) {
   const ring = num(HORIZON.hazeLen.ring);
   const len = add(ring, mul(sub(num(HORIZON.hazeLen.curtain), ring), curtain));
   const fallen = m.exp(div(m.max(sub(d, start), num(0)), mul(len, num(-1))));
-  const h = add(num(HORIZON.hazeMin), mul(num(HORIZON.hazeMax - HORIZON.hazeMin), sub(one, fallen)));
-  const low = m.min(m.max(sub(one, div(y, num(HORIZON.valley.top))), num(0)), one);
-  const valley = mul(mul(num(HORIZON.valley.k), sub(one, curtain)), low);
-  return add(h, mul(sub(one, h), valley));
+  return add(num(HORIZON.hazeMin), mul(num(HORIZON.hazeMax - HORIZON.hazeMin), sub(one, fallen)));
 }
 
 const NUMBERS = Object.freeze({
