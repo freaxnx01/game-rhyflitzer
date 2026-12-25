@@ -163,3 +163,26 @@ def test_land_polygons_shapelyImport_resolves():
     # `import shapely.transform` fails on shapely 2 (it is a function, not a module)
     import inspect
     assert "import shapely.transform" not in inspect.getsource(hr.land_polygons)
+
+
+def test_mask_no_samples_holeAndBeyondDisc_areNaN():
+    # PR#2653: build() never applied sample_mask -- the real file had 0 no-sample cells, so band 1 drew its square
+    # corners out to 35 km and over band 0 (same depth, z-fighting), and band 0 over the frame
+    b0, b1 = hr.bands_for(FRAME)
+    for band in (b0, b1):
+        heights = np.full((band["h"], band["w"]), 7.0)
+        out = hr.mask_no_samples(band, heights)
+        keep = hr.sample_mask(band)
+        assert np.all(np.isnan(out[~keep])) and np.all(out[keep] == 7.0)
+    assert np.isnan(hr.mask_no_samples(b1, np.zeros((b1["h"], b1["w"]))))[0, 0], "band 1's corner is no sample"
+
+
+def test_ridge_grid_coversTheWholeAnnulus():
+    # PR#2653: the ridges read the Copernicus DEM fetched for band 1 (25 km square); map_coordinates' mode="nearest"
+    # clamped every ray beyond it to the edge, so layer 0 sat on the DEM's border at 25-28 km and the Alps were missing
+    g = hr.ridge_grid((-1626.0, 122.0))
+    x1 = g["x0"] + (g["w"] - 1) * g["step"]
+    z1 = g["z0"] + (g["h"] - 1) * g["step"]
+    assert g["x0"] <= -1626.0 - hr.RIDGE_TO and x1 >= -1626.0 + hr.RIDGE_TO
+    assert g["z0"] <= 122.0 - hr.RIDGE_TO and z1 >= 122.0 + hr.RIDGE_TO
+    assert g["step"] == hr.RIDGE_STEP

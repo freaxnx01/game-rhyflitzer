@@ -95,6 +95,14 @@ def sample_mask(band) -> np.ndarray:
     return keep
 
 
+def mask_no_samples(band, heights) -> np.ndarray:
+    """`heights` with NaN (no sample) wherever sample_mask drops the cell: inside the band's hole and, for the disc
+    band, beyond BAND1_DISC."""
+    out = np.array(heights, dtype=np.float64, copy=True)
+    out[~sample_mask(band)] = np.nan
+    return out
+
+
 def rim_mask(band) -> np.ndarray:
     """Band 0's rim: the samples on the hole rectangle's boundary lines (the frame edge), where the ring must meet
     the frame's coarse terrain."""
@@ -206,6 +214,14 @@ def copy_coarse_rim(band, heights, coarse_hdr, coarse_h):
 def ridge_record(points, az=RIDGE_AZ, start=RIDGE_FROM, stop=RIDGE_TO) -> dict:
     """The ridge points of ridge_layers with the layout encode_zhr writes into the ZHR1 header."""
     return {"layers": RIDGE_LAYERS, "az": az, "from": start, "to": stop, "points": points}
+
+
+def ridge_grid(centre, stop=RIDGE_TO, step=RIDGE_STEP) -> dict:
+    """The square grid the ridge DEM must cover: `stop` around `centre` at the ridge step, as backdrop.copernicus_dem
+    takes it (beyond its box the DEM clamps to the edge, which would plant fake ridges on the border)."""
+    cx, cz = centre
+    side = int(math.ceil(2 * stop / step)) + 1
+    return {"x0": cx - stop, "z0": cz - stop, "w": side, "h": side, "step": step}
 
 
 def ridge_layers(dem_at, centre, az=RIDGE_AZ, start=RIDGE_FROM, stop=RIDGE_TO, step=RIDGE_STEP) -> np.ndarray:
@@ -376,7 +392,7 @@ def build(index_path: Path, coarse_path: Path, extract: Path, cache: Path, out_p
     for band in bands:
         X, Z = band_grid(band)
         filled, shift = fill_missing(band["swiss"], np.asarray(dem_at(X, Z), np.float64))
-        band["heights"] = filled - base
+        band["heights"] = mask_no_samples(band, filled - base)
         log(f"  band {band['step']:.0f} m: shift {shift:+.2f} m, {int(np.isnan(band['swiss']).sum())} samples from Copernicus")
 
     log("land-use classes")
@@ -391,8 +407,9 @@ def build(index_path: Path, coarse_path: Path, extract: Path, cache: Path, out_p
     copy_coarse_rim(bands[0], bands[0]["heights"], coarse_hdr, coarse_h)
 
     log("Alps ridges")
-    ridges = ridge_record(ridge_layers(lambda X, Z: np.asarray(dem_at(X, Z), np.float64) - base,
-                                       ((frame["x0"] + frame["x1"]) / 2, (frame["z0"] + frame["z1"]) / 2)))
+    centre = ((frame["x0"] + frame["x1"]) / 2, (frame["z0"] + frame["z1"]) / 2)
+    ridge_dem_at, _ = backdrop.copernicus_dem(f, ridge_grid(centre), cache)
+    ridges = ridge_record(ridge_layers(lambda X, Z: np.asarray(ridge_dem_at(X, Z), np.float64) - base, centre))
 
     for band in bands:
         low = np.nanmin(band["heights"])
