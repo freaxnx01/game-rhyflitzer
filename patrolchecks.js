@@ -5,15 +5,17 @@
 // Pure: no DOM, no three.js, so node --test can import it. World metres, x east, z south, y up.
 import { makeGrid, gridAdd, gridQuery } from './world.js';
 import { SCAN, scanProbes } from './groundscan.js';
+import { GAP_OK, GAP_WARN, edgeGaps } from './groundgap.js';
 
 /** The kinds in the order the panel counts them. `stuck` is reported by the driver, not measured, so it has no limit. */
-export const PATROL_KINDS = ['house', 'water', 'deck', 'road', 'fall', 'sunk', 'stuck'];
+export const PATROL_KINDS = ['house', 'water', 'deck', 'road', 'roadGap', 'fall', 'sunk', 'stuck'];
 
 export const PATROL_LIMITS = {
   house: 0.5,      // m the house's base stands over the lowest terrain along the rect its walls are drawn on
   water: 0.3,      // m the terrain stands over the water surface
   deck: 0.4,       // m between a bridge deck's end and the road it meets
   road: SCAN.tol,  // m green over road (#1248: the nightly scan's own tolerance)
+  roadGap: GAP_OK, // m the road's edge stands over the ground beside it (#2633: the debug ground grid's own limit)
   fall: 1,         // m the car drops between leaving the ground and landing
   sunk: 0.25,      // m the terrain stands over a corner of the car's body
 };
@@ -80,6 +82,39 @@ export function checkDeck(end) {
 export function checkRoadProbe(p, roadAt, greenAt) {
   const [spot] = scanProbes([p], roadAt, greenAt, PATROL_LIMITS.road).spots;
   return spot ? finding('road', `${p.n || p.cls}@${cellId(p.x, p.z)}`, p.x, p.z, spot.d) : null;
+}
+
+/**
+ * #2633: the road floating over the ground, one finding per PATROL_CELL square. The cell is measured whole, once:
+ * `edgeGaps` over its centre with the ground grid's own step, the samples outside the cell dropped, and the largest
+ * positive gap (a carriageway standing over the ground; the ground over the road is `road`, not this) is the value.
+ * `heights` is groundgap.js's `{ surf, top, ground, beside? }`.
+ */
+export function checkRoadGap(cell, heights) {
+  let worst = null;
+  for (const e of edgeGaps(cell.x, cell.z, PATROL_CELL / 2, 0.5, heights)) {
+    if (cellId(e.x, e.z) !== cell.id || e.gap <= 0) continue;
+    if (!worst || e.gap > worst.gap) worst = e;
+  }
+  return worst && worst.gap > PATROL_LIMITS.roadGap ? finding('roadGap', cell.id, worst.x, worst.z, worst.gap) : null;
+}
+
+/** A `roadGap` value's severity: an error above the ground grid's warning limit, else a warning. */
+export const gapSeverity = (value) => (value > GAP_WARN ? 'error' : 'warning');
+
+/** #2633: only a `roadGap` warning stays local -- every other finding, and a `roadGap` error, reaches the service. */
+export const isReportable = (f) => f.kind !== 'roadGap' || f.value > GAP_WARN;
+
+/** The centres of every PATROL_CELL square whose centre lies within `reach` of ({ cx, cz }): the roadGap cells. */
+export function gapCells({ cx, cz }, reach) {
+  const out = [], half = PATROL_CELL / 2;
+  for (let i = Math.floor((cx - reach) / PATROL_CELL); i <= Math.ceil((cx + reach) / PATROL_CELL); i++) {
+    for (let j = Math.floor((cz - reach) / PATROL_CELL); j <= Math.ceil((cz + reach) / PATROL_CELL); j++) {
+      const x = i * PATROL_CELL + half, z = j * PATROL_CELL + half;
+      if (Math.hypot(x - cx, z - cz) <= reach) out.push({ x, z, id: cellId(x, z) });
+    }
+  }
+  return out;
 }
 
 /**
