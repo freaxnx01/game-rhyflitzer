@@ -128,6 +128,8 @@ const panelsOf = (triangles, groundAt = flatGround) => {
 const panel = (length, top, extra = {}) => ({ nx: 1, nz: 0, d: 0, from: 0, length, top, bottom: -5, peak: top, ground: 0, ...extra });
 // linear Rec. 709 luminance of an sRGB hex, the measure the warm stone caps
 const luminanceOf = (hex) => { const [r, g, b] = hexToLinearRgb(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+// the opera's style is `notched`: its panels read where 70 % of them are
+const operaPanel = (length, top, extra = {}) => panel(length, top, { usualTop: top, usualBottom: -5, ...extra });
 
 test('withoutDuplicates_TriangleTwiceAndOnceTurned_KeepsOneOfEachWinding', () => {
   const turned = [...WALL.slice(3, 6), ...WALL.slice(0, 3), ...WALL.slice(6, 9)];
@@ -306,6 +308,39 @@ test('landmarkGeometry_EveryStoneLandmark_HasWarmCappedWallsAndFrames', () => {
 test('landmarkGeometry_GlassTower_KeepsItsSpandrelColour', () => {
   const built = landmarkGeometry(new Float32Array(wallAt(0, 30, -3, 120)), 'prime-tower', flatGround);
   assert.deepEqual([...built.walls.dPlaster.array.slice(0, 3)].map((v) => v.toFixed(5)), hexToLinearRgb(LANDMARK_LOOK['prime-tower'].wall).map((v) => v.toFixed(5)));
+});
+
+test('panelOpenings_OperaFront_PutsColumnsBetweenTheArches', () => {
+  const layout = panelOpenings(operaPanel(18.6, 31, { nx: -0.46, nz: -0.89 }), LANDMARK_STYLE.opernhaus, 0);
+  assert.equal(layout.columns, 0.7);
+  assert.equal(layout.loggia, 0);
+  assert.equal(layout.shape, OPENING.arch);
+  assert.ok(layout.openings > 0);
+});
+
+test('panelOpenings_OperaNarrowTallPanel_IsOneColumnInALoggia', () => {
+  const layout = panelOpenings(operaPanel(1.42, 31), LANDMARK_STYLE.opernhaus, 0);
+  assert.equal(layout.loggia, 1);
+  assert.ok(Math.abs(layout.columns - 0.62 * 1.42) < 1e-6);
+  assert.ok(Math.abs(layout.bayWidth - 1.42) < 1e-6);
+  assert.equal(layout.openings, 0);
+});
+
+test('panelOpenings_OperaSliverOrLowNarrowPanel_StaysPlain', () => {
+  for (const p of [operaPanel(0.2, 31), operaPanel(1.2, 6)]) {
+    const layout = panelOpenings(p, LANDMARK_STYLE.opernhaus, 0);
+    assert.equal(layout.columns, 0, JSON.stringify(p));
+    assert.equal(layout.loggia, 0);
+  }
+});
+
+test('landmarkGeometry_OperaAndOtherLandmark_CarryColumnsInTheFreeSlots', () => {
+  const opera = landmarkGeometry(new Float32Array(wallAt(0, 1.4, -3, 20)), 'opernhaus', flatGround);
+  assert.ok(opera.walls.dShape.array[3] > 0);
+  assert.equal(opera.walls.dFrame.array[3], 1);
+  const eth = landmarkGeometry(new Float32Array(wallAt(0, 12, -3, 20)), 'eth-hauptgebaeude', flatGround);
+  assert.ok([...eth.walls.dShape.array].every((v, i) => i % 4 !== 3 || v === 0));
+  assert.ok([...eth.walls.dFrame.array].every((v, i) => i % 4 !== 3 || v === 0));
 });
 
 test('remainderBuildings_RestOfAnOutline_IsThatBuildingWithTheRestAsRing', () => {

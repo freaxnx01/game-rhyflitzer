@@ -244,7 +244,7 @@ export const OPENING = { rect: 0, arch: 1, pointed: 3 };   // SHAPE_CODE of zuer
 const SILL_ROOM = 0.62;        // m the facade shader leaves under a window in a storey 1 m higher than the window
 const ROWS_UNDER_EAVES = 0.6;  // m of wall kept free under the top of a panel
 const ARCADE_STEP = 0.4;       // m the ground may lie over an arcade's floor
-const NO_OPENINGS = { bayWidth: 0, storey: 3, groundTop: 0.01, rowStart: 0.01, rowsTop: 0.01, w: 0.4, h: 0.5, shape: OPENING.rect, louvre: 0, share: 1, rustic: 0, cornice: 0, glass: 0, openings: 0 };
+const NO_OPENINGS = { bayWidth: 0, storey: 3, groundTop: 0.01, rowStart: 0.01, rowsTop: 0.01, w: 0.4, h: 0.5, shape: OPENING.rect, louvre: 0, share: 1, rustic: 0, cornice: 0, glass: 0, columns: 0, loggia: 0, openings: 0 };
 
 function ruleFits(when = {}, panel, top, clear) {
   const facing = when.facing ? panel.nx * when.facing[0] + panel.nz * when.facing[1] : 1;
@@ -277,11 +277,13 @@ export function panelOpenings(panel, style, datum) {
   const origin = rule?.kind === 'storeys' ? datum : panel.ground;
   const plain = { ...NO_OPENINGS, glass: style.glass ? 1 : 0, origin, wallTop: top - origin };
   if (!rule || rule.kind === 'plain' || !(clear > 0)) return plain;
+  // #1653: a `column` rule makes the panel itself one column of `width` of its length, standing in a loggia recess
+  if (rule.kind === 'column') return { ...plain, bayWidth: panel.length, columns: rule.width * panel.length, loggia: 1, openings: 0 };
   const bayWidth = bayWidthFor(panel.length, rule.bay, rule.minBay ?? rule.bay * 0.7);
   if (bayWidth === 0) return plain;
   const look = {
     ...plain, bayWidth, shape: OPENING[rule.shape ?? 'rect'], louvre: rule.louvre ? 1 : 0, share: rule.share ?? 1, cornice: rule.cornice ? 1 : 0,
-    rustic: rule.rustic ?? 0, openings: Math.round(panel.length / bayWidth)
+    rustic: rule.rustic ?? 0, openings: Math.round(panel.length / bayWidth), columns: rule.columns ?? 0
   };
   if (rule.kind === 'storeys') {
     const last = Math.floor((top - ROWS_UNDER_EAVES - datum - rule.base) / rule.storey);
@@ -323,6 +325,9 @@ const belfry = (when, width = 1.3, bay = 3.4, shape = 'pointed') => ({ kind: 'be
  *            the first row, an arch per bay, on the walls that reach down to their floor
  *   single   { bay, width, sill, head, maxHeight, shape }: one tall opening per bay from `sill` m over the foot
  *   belfry   { bay, width, drop, height, shape, louvre }: one opening per bay ending `drop` m under the top
+ *   column   { width }: the panel becomes one column of `width` of its length, standing in a loggia recess, with no
+ *            openings -- the narrow tall faces of a porch (#1653)
+ * `columns` (m) on a `storeys` rule paints that much column shaft at every bay edge, between the rows (#1653).
  * `frame` is the stone of the surrounds (sRGB hex). `notched: true` reads a wall's top and bottom where 70 % of it are (see
  * wallPanels): for the models whose walls stand behind porches, wings and buttresses. `glass: true` makes every wall a curtain wall: a band of glass per storey
  * between thin posts, flush with the wall, and the wall itself (LANDMARK_LOOK `wall`) is the spandrel between the bands.
@@ -366,11 +371,13 @@ export const LANDMARK_STYLE = {
     ]
   },
   // neo-baroque: tall round-arched openings in a close rhythm between the columns of the front, arched windows on two tall
-  // storeys over a rusticated base around the house
+  // storeys over a rusticated base around the house. #1653: the porch's shafts are painted -- `columns` between the arches
+  // of the front, and the narrow tall faces (the chamfered corners and the facets) stand as one column in a loggia each
   opernhaus: {
     frame: 0xddd2bb, datum: true, notched: true,
     rules: [
-      { kind: 'storeys', when: { facing: SECHSELAEUTENPLATZ, minLength: 5, minHeight: 11 }, base: 0.8, storey: 8.2, bay: 3.3, minBay: 2.6, w: 0.56, h: 0.74, shape: 'arch', cornice: true },
+      { kind: 'storeys', when: { facing: SECHSELAEUTENPLATZ, minLength: 5, minHeight: 11 }, base: 0.8, storey: 8.2, bay: 3.3, minBay: 2.6, w: 0.56, h: 0.74, shape: 'arch', cornice: true, columns: 0.7 },
+      { kind: 'column', when: { minLength: 0.7, maxLength: 2.2, minHeight: 8 }, width: 0.62 },
       { kind: 'storeys', when: { minLength: 2.2 }, base: 1.0, storey: 5.6, bay: 3.6, minBay: 2.2, w: 0.44, h: 0.66, shape: 'arch', rustic: 5.2, cornice: true }
     ]
   },
@@ -495,8 +502,8 @@ export function landmarkGeometry(raw, id, groundAt) {
     wall.levels.push(layout.groundTop, layout.rowsTop);
     wall.shop.push(0, 0);
     wall.dPlaster.push(...colours[FACE.wall], layout.cornice);
-    wall.dFrame.push(...frame, 0);
-    wall.dShape.push(layout.w, layout.h, layout.shape, 0);
+    wall.dFrame.push(...frame, layout.loggia);
+    wall.dShape.push(layout.w, layout.h, layout.shape, layout.columns);
     wall.dExtra.push(layout.louvre, layout.share, layout.rustic, layout.glass);
   }
   const sizes = { position: 3, normal: 3, uv: 2, facade: 3, wallTop: 1, rowStart: 1, levels: 2, shop: 2, dPlaster: 4, dFrame: 4, dShape: 4, dExtra: 4, color: 3 };
