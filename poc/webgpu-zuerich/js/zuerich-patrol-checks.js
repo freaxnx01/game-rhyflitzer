@@ -16,7 +16,7 @@ import { SLICE, inSlice } from './zuerich-slice.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet, datumPiecesOf } from './zuerich-building-plan.js';
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
-import { CUTTING, DRIVABLE, tubeOwnsGround, wallPoint } from './zuerich-cuttings.js';
+import { CUTTING, DRIVABLE, tubeOwnsGround, wallPoint, standsFree } from './zuerich-cuttings.js';
 import { groundOverSeat } from './zuerich-rail-bed.js';
 import { isDrivable } from './zuerich-patrol-route.js';
 
@@ -526,7 +526,9 @@ export function checkWallEndJump(cutting, end, ground) {
 /**
  * #2621: a drawn cutting standing as a free triangle: its wall peaks at THRESHOLDS.wallFree while the part of it within
  * WALL_PLATEAU_SHARE of that peak spans less than WALL_PLATEAU m -- no plateau at all (the Seilergraben 22 m run, both
- * ends free, faded to 0.5 - 9.8 - 0.5 m). One finding per cutting, at its peak; `value` is the peak wall height.
+ * ends free, faded to 0.5 - 9.8 - 0.5 m). #2635: also a wall with both ends free whose peak is over CUTTING.freeRatio of its
+ * length (standsFree): the quarter fade leaves a plateau, but it still stands as an arch. One finding per cutting, at its
+ * peak; `value` is the peak wall height.
  */
 export function checkWallFree(cutting) {
   const walls = cutting.pts.map(([, , floor, top]) => top - floor);
@@ -543,12 +545,15 @@ export function checkWallFree(cutting) {
   for (let k = first; k < last; k++) {
     span += Math.hypot(cutting.pts[k + 1][0] - cutting.pts[k][0], cutting.pts[k + 1][1] - cutting.pts[k][1]);
   }
-  if (span >= WALL_PLATEAU) return null;
+  const tooTall = standsFree(cutting);
+  if (span >= WALL_PLATEAU && !tooTall) return null;
   const peakAt = walls.indexOf(peak);
   const [x, z] = cutting.pts[peakAt];
   return {
     kind: 'wallFree', id: `wallFree:${x.toFixed(1)},${z.toFixed(1)}`, x, z, value: peak,
-    text: `Mauer steht frei: ${m1(peak)} m hoch auf ${m1(span)} m Plateau`
+    text: tooTall
+      ? `Mauer steht frei: ${m1(peak)} m hoch, beide Enden frei, über ${CUTTING.freeRatio * 100} % ihrer Länge`
+      : `Mauer steht frei: ${m1(peak)} m hoch auf ${m1(span)} m Plateau`
   };
 }
 
