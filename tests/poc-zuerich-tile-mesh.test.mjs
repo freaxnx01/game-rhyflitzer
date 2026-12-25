@@ -60,7 +60,9 @@ class FakeSolid extends FakeGeometry {
   constructor() { super(); this.setAttribute('position', new FakeAttribute(new Float32Array(24 * 3), 3)); }
 }
 class FakeMesh {
-  constructor(geometry, material) { this.geometry = geometry; this.material = material; this.visible = true; this.events = []; }
+  constructor(geometry, material) {
+    this.geometry = geometry; this.material = material; this.visible = true; this.events = []; this.userData = {};
+  }
   dispatchEvent(event) { this.events.push(event.type); }
 }
 class FakeInstanced extends FakeMesh {
@@ -68,6 +70,11 @@ class FakeInstanced extends FakeMesh {
   dispose() { this.disposed += 1; }
 }
 class FakeGroup { constructor() { this.children = []; this.userData = {}; } add(...items) { this.children.push(...items); } }
+// #2445: the ground colour map's texture, as the real THREE.Texture the page makes of the decoded bitmap
+class FakeTexture {
+  constructor(image) { this.image = image; this.disposed = 0; }
+  dispose() { this.disposed++; }
+}
 class FakeMatrix { compose() { return this; } toArray() {} }
 class FakeVector { constructor(...v) { this.v = v; } set() { return this; } }
 class FakeVector2 {
@@ -103,7 +110,11 @@ const fakeLib = {
     InstancedBufferAttribute: FakeAttribute, Matrix4: FakeMatrix, Vector3: FakeVector, Vector2: FakeVector2, Quaternion: FakeQuaternion,
     Sphere: FakeVector, DoubleSide: 2, CylinderGeometry: FakeSolid, ConeGeometry: FakeSolid, PlaneGeometry: FakeSolid, BoxGeometry: FakeSolid, ShapeUtils: FakeShapeUtils,
     Color: FakeColor, Shape: FakeShape, ShapeGeometry: FakeShapeGeometry, InterleavedBuffer: FakeInterleavedBuffer,
-    InterleavedBufferAttribute: FakeInterleavedAttribute
+    InterleavedBufferAttribute: FakeInterleavedAttribute, Texture: FakeTexture,
+    DataTexture: class extends FakeTexture {
+      constructor(data, width, height) { super({ data, width, height }); }
+    },
+    SRGBColorSpace: 'srgb', LinearMipmapLinearFilter: 1008, LinearFilter: 1006
   },
   tsl: {}
 };
@@ -381,6 +392,81 @@ test('buildTile_edgeColoursMatchBuiltAlone', () => {
   assert.equal(differing, 0, `${differing} of ${checked} shared edge vertices differ`);
 });
 
+// #2445 Task 4: the tile's ground colour map becomes one texture per tile, assigned at the end of buildTile to every
+// mesh the shared ground materials draw (terrain, road ribbons, tunnel aprons, cutting floors) and to no other mesh;
+// a tile without a map assigns nothing (the meshes then sample the transparent placeholder and look as today).
+function buildGroundTile(id, bitmap, stages = DETAIL_STAGES) {
+  const steps = buildTile({ ...view.tile(id), ground: bitmap ?? null }, view, stubCache(), stages, fakeLib);
+  let step;
+  do step = steps.next(); while (!step.done);
+  return step.value;
+}
+const fakeBitmap = () => ({ closed: 0, close() { this.closed++; } });
+
+test('buildTile_groundMap_assignsTheTextureToTheGroundMeshesOnly', () => {
+  const group = buildGroundTile('1_1', fakeBitmap());
+  const textured = meshesOf(group).filter((mesh) => mesh.userData.groundColour !== undefined);
+  const names = new Set(textured.map((mesh) => mesh.name));
+  assert.deepEqual([...names], ['terrain', 'roads'], `${[...names]}: only the terrain and road meshes`);
+  const one = textured[0].userData.groundColour;
+  assert.ok(one instanceof FakeTexture);
+  for (const mesh of textured) assert.equal(mesh.userData.groundColour, one, 'one texture shared by the tile');
+  for (const mesh of meshesOf(group)) {
+    if (['terrain', 'roads'].includes(mesh.name)) continue;
+    assert.equal(mesh.userData.groundColour, undefined, `${mesh.name} is not a ground mesh`);
+  }
+  assert.equal(group.userData.groundTexture, one);
+  assert.ok(group.userData.groundBitmap.closed === 0, 'the bitmap stays open until the tile is disposed');
+});
+
+test('buildTile_groundMap_reachesTheTunnelApron', () => {
+  const tunnels = readJson('tunnels.json').tunnels;
+  const tunnelWorld = createTiledWorld({
+    index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels,
+    portals: buildPortals(tunnels, (x, z) => heightAt(fixtureTerrain, x, z))
+  });
+  tunnelWorld.addTile('0_2', out.tiles.get('0_2'));
+  const steps = buildTile({ ...tunnelWorld.tile('0_2'), ground: fakeBitmap() }, tunnelWorld, stubCache(), DETAIL_STAGES, fakeLib);
+  let step;
+  do step = steps.next(); while (!step.done);
+  const apron = meshesOf(step.value).find((mesh) => mesh.name === 'tunnel-apron');
+  const floor = meshesOf(step.value).find((mesh) => mesh.name === 'tunnel-floor');
+  assert.ok(apron?.userData.groundColour, 'the apron is on the road surface material');
+  assert.equal(floor.userData.groundColour, undefined, 'the tunnel floor is sheltered from the aerial colour');
+});
+
+test('buildTile_groundMap_reachesTheCuttingFloor', () => {
+  const road = view.tile('2_2').data.roads.find((r) => !r.bridge && r.cls === 'residential' && lineSamples(r.pts, 2).length >= 16);
+  const cutting = cuttingAlong(road);
+  const cutWorldView = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, cuttings: [cutting] });
+  cutWorldView.addTile('2_2', out.tiles.get('2_2'));
+  const steps = buildTile({ ...cutWorldView.tile('2_2'), ground: fakeBitmap() }, cutWorldView, stubCache(), ['terrain', 'roads', 'cuttings'], fakeLib);
+  let step;
+  do step = steps.next(); while (!step.done);
+  const meshes = meshesOf(step.value);
+  const floor = meshes.find((mesh) => mesh.name === 'cutting-floor');
+  const walls = meshes.find((mesh) => mesh.name === 'cutting-walls');
+  assert.ok(floor?.userData.groundColour, 'the cutting floor is on the road surface material');
+  assert.equal(walls.userData.groundColour, undefined, 'the concrete wall is not a ground mesh');
+});
+
+test('buildTile_withoutAMap_assignsNothing', () => {
+  const group = buildGroundTile('1_1', null);
+  for (const mesh of meshesOf(group)) assert.equal(mesh.userData.groundColour, undefined, mesh.name);
+  assert.equal(group.userData.groundTexture, null);
+  assert.equal(group.userData.groundBitmap, null);
+});
+
+test('disposeTile_disposesTheGroundTextureOnceAndClosesTheBitmap', () => {
+  const bitmap = fakeBitmap();
+  const group = buildGroundTile('1_1', bitmap);
+  const texture = group.userData.groundTexture;
+  disposeTile(group);
+  assert.equal(texture.disposed, 1);
+  assert.equal(bitmap.closed, 1);
+  assert.equal(group.userData.groundTexture.disposed, 1, 'disposed exactly once');
+});
+
 test('buildTile_userData', () => {
   const id = [...out.tiles.keys()].find((key) => view.tile(key).data.rail.tracks.length > 3);
   const group = builtTile(id);
@@ -415,7 +501,7 @@ test('buildTile_lampSpots_standOnNoRoadRibbon', () => {
 
 test('buildCoarseTiles_count', () => {
   const materials = stubCache();
-  const coarse = buildCoarseTiles(out.coarse, out.global, out.index, materials, fakeLib);
+  const coarse = buildCoarseTiles(out.coarse, out.global, out.index, materials, null, fakeLib);
   assert.equal(coarse.size, 16);
   for (const [id, mesh] of coarse) {
     const [i, j] = id.split('_').map(Number);

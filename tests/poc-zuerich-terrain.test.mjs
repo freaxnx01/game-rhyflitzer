@@ -267,6 +267,35 @@ test('terrainSurface_withANarrowCutting_opensNoCrack', () => {
   }
 });
 
+// Weinbergstrasse wedge: a skirt hangs off the drawn ground's edge only. A cutting that crosses the box edge cut the
+// corridor out of the surface, but the skirt still hung off the grid edge through it -- from the road vertex up to the
+// lifted bench vertex -- and stood as a vertical triangle over the carriageway at the tile seam.
+const skirtTops = (skirted, n, from) => {
+  const tops = [];
+  for (let k = from; k < skirted.indices.length; k += 3) {
+    const corners = [skirted.indices[k], skirted.indices[k + 1], skirted.indices[k + 2]];
+    const top = corners.filter((v) => v < n);
+    if (top.length === 2) tops.push(top.map((v) => [skirted.positions[v * 3], skirted.positions[v * 3 + 1], skirted.positions[v * 3 + 2]]));
+  }
+  return tops;
+};
+
+test('withSkirts_cuttingAcrossTheBoxEdge_hangsNoSkirtOverTheCorridor', () => {
+  const lifted = terrainSurface(DITCH, DITCH_BOX, ditchCut);
+  const n = lifted.positions.length / 3;
+  const skirted = withSkirts(lifted, lifted.xs.length, lifted.zs.length, 3);
+  const tops = skirtTops(skirted, n, lifted.indices.length);
+  for (const edge of tops) {
+    for (const [x, y, z] of edge) {
+      assert.ok(z <= -4 + 1e-6 || z >= 5.5 - 1e-6, `a skirt hangs from (${x}, ${y}, ${z}), inside the corridor`);
+    }
+  }
+  // and it still closes the whole drawn edge: on the east edge 40 m of box less the 9.5 m corridor
+  const east = tops.filter((edge) => edge.every(([x]) => Math.abs(x - 20) < 1e-6));
+  const length = east.reduce((sum, [a, b]) => sum + Math.abs(b[2] - a[2]), 0);
+  assert.ok(Math.abs(length - 30.5) < 1e-6, `${length} m of skirt on the east edge, expected 30.5`);
+});
+
 // ---- #2621: surfaceHeightAt ----
 // The height of the drawn surface at a point -- the patrol's measure against the road ribbons (Gelände über
 // Fahrbahn, zuerich-patrol-checks.js): the triangle that covers the point, interpolated barycentrically; null

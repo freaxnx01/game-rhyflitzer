@@ -156,6 +156,23 @@ def test_origin_allowed_reads_extra_origins(monkeypatch):
     assert not server.origin_allowed("https://evil.example")
 
 
+def test_origin_allowed_port_wildcard(monkeypatch):
+    monkeypatch.setenv("ANOMALY_ORIGINS", "http://192.168.1.108:*")
+    assert server.origin_allowed("http://192.168.1.108:37497")
+    assert server.origin_allowed("http://192.168.1.108:80")
+    assert not server.origin_allowed("http://192.168.1.109:37497")
+    assert not server.origin_allowed("https://192.168.1.108:37497")      # scheme must match
+    assert not server.origin_allowed("http://192.168.1.108.evil.example:37497")
+    assert not server.origin_allowed("http://192.168.1.108:abc")
+
+
+def test_origin_allowed_wildcards_fail_closed(monkeypatch):
+    monkeypatch.setenv("ANOMALY_ORIGINS", "*, http://*:*, http://*.example:*, http://:*")
+    assert not server.origin_allowed("https://evil.example")
+    assert not server.origin_allowed("http://anything.example:8000")
+    assert not server.origin_allowed("http://10.0.0.1:8000")
+
+
 def test_check_token_open_when_unset():
     assert server.check_token(None, None) is True
     assert server.check_token("Bearer anything", None) is True
@@ -218,7 +235,7 @@ def test_report_rejects_an_oversized_body(receiver):
     base, storage = receiver
     try:
         status, _, body = post_report(base, envelope(png=png_bytes(7 * 1024 * 1024)))   # over 8 MiB as base64
-    except (BrokenPipeError, ConnectionResetError, urllib.error.URLError):
+    except (ConnectionError, urllib.error.URLError):   # BrokenPipe, Reset, and Windows' Aborted (WinError 10053)
         status = 413   # refused from the header before the body was read: the sender may see the closed connection first
     assert status == 413
     assert list(storage.iterdir()) == []
@@ -505,6 +522,16 @@ def test_options_preflight_allows_get_and_post_on_the_reports_paths(receiver):
         assert status == 204, (path, status)
         assert headers["Access-Control-Allow-Origin"] == "https://rhyflitzer.ch"
         assert headers["Access-Control-Allow-Methods"] == "POST, GET, OPTIONS"
+
+
+def test_make_server_queues_a_burst_of_connections():
+    """A patrol reports in bursts: the default listen backlog of 5 resets connections beyond it (seen in CI with 24
+    concurrent posts), so the server must queue at least a burst of 64 pending connections."""
+    srv = server.make_server("127.0.0.1", 0)
+    try:
+        assert srv.request_queue_size >= 64
+    finally:
+        srv.server_close()
 
 
 def test_report_concurrent_posts_of_one_fingerprint_all_count_as_sightings(receiver):

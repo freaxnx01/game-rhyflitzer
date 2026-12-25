@@ -15,7 +15,7 @@
 // on its hill contributes nothing. Pure: no three.js, no DOM.
 import { densified, pointInRing } from './zuerich-geom.js';
 import { isDrivable } from './zuerich-patrol-route.js';
-import { tubeOwnsGround } from './zuerich-cuttings.js';
+import { CUTTING, tubeOwnsGround } from './zuerich-cuttings.js';
 import { eachPointNear } from './zuerich-rail-bed.js';
 
 export const ROAD_BED = Object.freeze({
@@ -81,6 +81,46 @@ function waterPoints(water, lattice) {
   return wet;
 }
 
+// #2654: the lattice points (as `i,j` -> the floor) within the hold of a street cutting's run (`cuttings`, data/cuttings.json:
+// its centre line samples [x, z, floor, top], half width and side) on the corridor's side of its wall line. Its road claims
+// none of its own, so a neighbour's fade used to claim them -- the Hirschengraben's pulled the Seilergraben's carriageway 4 m
+// up its bank, over a ribbon that lies on the cutting floor. They take the floor instead, the seat the ribbon lies on, unless
+// another road's own strip lies there (a side street's mouth, a twin); behind the wall line the bench is the wall's (the
+// cuttings lift the drawn ground there).
+function cuttingFloors(cuttings, lattice) {
+  const floors = new Map();   // key -> { distance, y }
+  for (const cutting of cuttings) {
+    const pts = cutting.pts ?? [];
+    const hold = cutting.hw + ROAD_BED.hold;
+    const wallLine = cutting.hw + CUTTING.kerb;
+    const line = { pts, ys: pts.map((p) => p[2]) };
+    for (let k = 1; k < pts.length; k++) {
+      eachPointNear(line, k, hold, lattice, (i, j, distance, floor) => {
+        const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
+        if (cutting.side * lateralOf(pts[k - 1], pts[k], x, z) > wallLine || pastTheEnds(pts, k, x, z)) return;
+        const key = `${i},${j}`;
+        const found = floors.get(key);
+        if (!found || distance < found.distance) floors.set(key, { distance, y: floor });
+      });
+    }
+  }
+  return floors;
+}
+
+// Whether (x, z) lies before the first sample of a run (k = 1) or after its last: past a run's ends the road has no floor.
+function pastTheEnds(pts, k, x, z) {
+  const along = (a, b, from) => (x - from[0]) * (b[0] - a[0]) + (z - from[1]) * (b[1] - a[1]);
+  if (k === 1 && along(pts[0], pts[1], pts[0]) < 0) return true;
+  const last = pts.length - 1;
+  return k === last && along(pts[last - 1], pts[last], pts[last]) > 0;
+}
+
+// The offset of (x, z) from the line through a and b, positive on the left of a -> b (the side +1 of a cutting).
+function lateralOf([ax, az], [bx, bz], x, z) {
+  const length = Math.hypot(bx - ax, bz - az) || 1;
+  return ((x - ax) * -(bz - az) + (z - az) * (bx - ax)) / length;
+}
+
 // The seat of one road: the ground along its centre line, sampled every ROAD_BED.sample m and averaged over ROAD_BED.smooth
 // samples either side (the ends clipped into the window), so the strip does not follow every grid knuckle. NaN where no sample
 // of the window knows the ground.
@@ -141,14 +181,16 @@ function terraceAt(seat, ground, distance, hold) {
  * ROAD_BED.reach, and where two roads' claims meet the two nearest blend. The centre line keeps its height, so the
  * ribbons and the car's ground do not jump. A point under the carriageway that would move by more than ROAD_BED.maxMove
  * skips its whole road, which `roadBedSkipped` then names. `cuttingRoads` (road ids, data/cuttings.json) keep
- * their ground, and so do points a
+ * their ground; within the hold of a run of `cuttings` (data/cuttings.json) in front of its wall line the ground takes the
+ * cutting's floor unless another road's own strip lies there; no fade reaches in (#2654). Left alone are also points a
  * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]) and anything
  * undrivable, a bridge or an area.
  */
-export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), tunnels = null, railBed = [], water = [] } = {}) {
+export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), cuttings = [], tunnels = null, railBed = [], water = [] } = {}) {
   roadBedSkipped.clear();
   const railOwned = new Set(railBed.map(([x, z]) => `${x},${z}`));
   const wet = waterPoints(water, lattice);
+  const floors = cuttingFloors(cuttings, lattice);
   // `${i},${j}` -> the two nearest roads' claims: where their distances are within ROAD_BED.blend of each other (two
   // ways running side by side, their seats a hillside apart) their terraces blend over that band instead of stepping at
   // the tie line, which the 4 m triangles would fold into a wall right through both corridors' cells
@@ -178,6 +220,7 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
         const key = `${i},${j}`;
         const found = mine.get(key);
         if ((found && found.distance <= distance) || wet.has(key)) return;
+        if (distance > hold && floors.has(key)) return;   // #2654: a road's own strip yes, its fade over a cutting floor no
         const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
         if (railOwned.has(`${x},${z}`)) return;
         const ground = heightAt(x, z);
@@ -194,6 +237,14 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
       continue;
     }
     for (const [key, point] of mine) put(key, point);
+  }
+  // #2654: a cutting run's floor where no road's own strip lies (the only claims left on these points)
+  for (const [key, { distance, y }] of floors) {
+    if (claim.has(key)) continue;
+    const [i, j] = key.split(',').map(Number);
+    const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
+    if (wet.has(key) || railOwned.has(`${x},${z}`) || !Number.isFinite(heightAt(x, z)) || tubeOwnsGround(tunnels, x, z, y)) continue;
+    claim.set(key, [{ distance, x, z, y }]);
   }
   const points = [];
   for (const [key, [near, far]] of claim.entries()) {

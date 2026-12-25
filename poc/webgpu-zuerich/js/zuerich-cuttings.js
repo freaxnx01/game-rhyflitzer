@@ -7,6 +7,7 @@
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
 import { CEILING, lineSamples } from './zuerich-tunnels.js';
+import { isDrivable as carFits } from './zuerich-patrol-route.js';
 
 export const CUTTING = Object.freeze({
   sample: 2,        // m between the samples along the centre line
@@ -22,6 +23,7 @@ export const CUTTING = Object.freeze({
   runIn: 12,        // m over which a free end's top fades in from the ground (#2123, #2404)
   runInCuttings: Object.freeze(['25956729:-1:0']), // cuttings whose dead ends fade as well (the Wasserwerkstrasse one, #2123)
   runInSkip: Object.freeze([]),   // cuttings kept plain per end where the fade looks wrong (#2404's look gate)
+  freeRatio: 0.4,   // of its length: a free-ended cutting whose peak wall is taller stands free and is dropped (#2635)
   coping: 0.35,     // m the wall stands over the ground on top
   copingDepth: 0.4, // m the coping's top face reaches behind the wall
   ring: 0.4,        // m: thickness of the collision ring behind a wall
@@ -47,6 +49,10 @@ const halfWidth = (road) => Math.max(road.w || 4, 2.5) / 2;
 
 /** Whether a cutting is looked for along this road at all. */
 const isDrivable = (road) => DRIVABLE.has(road.cls) && !road.bridge && !road.area && (road.pts?.length ?? 0) >= 2;
+
+// #2654: whether a wall gives way to this road as a side street: every ground way the car fits on (carFits, the patrol's
+// and the road bed's rule), the pedestrian ways included -- a wider set than the roads walls are looked for along.
+const isSideStreet = (road) => carFits(road) && !road.bridge && !road.area && (road.pts?.length ?? 0) >= 2;
 
 // The distance between the segments (a, b) and (c, d) in plan.
 function segmentGap(a, b, c, d) {
@@ -81,7 +87,7 @@ function buildingGrid(buildings) {
   return grid;
 }
 
-// Every drivable road's centre line as segments, each filed where its carriageway plus the kerb reaches: what a wall may not
+// Every side street's (isSideStreet) centre line as segments, each filed where its carriageway plus the kerb reaches: what a wall may not
 // stand in (the other carriageway of a twin, a side street, a junction).
 function centreGrid(lanes) {
   const grid = makeGrid(CUTTING.cell);
@@ -312,24 +318,47 @@ function joinedCutting(first, second) {
 }
 
 /**
+ * #2635: whether a cutting stands free -- both ends free and its peak wall taller than CUTTING.freeRatio of its plan
+ * length. Such a wall joins nothing at either end and is too tall for how short it is: it stands as an arch in front
+ * of the bank instead of against it (the Seilergraben at Central). A cutting with a dead end leans on something -- a
+ * house, a street, a tunnel -- and one without `free` is data from before the mark existed.
+ */
+export function standsFree(cutting) {
+  if (!cutting.free?.[0] || !cutting.free?.[1]) return false;
+  let peak = 0;
+  let length = 0;
+  for (let k = 0; k < cutting.pts.length; k++) {
+    peak = Math.max(peak, cutting.pts[k][3] - cutting.pts[k][2]);
+    if (k > 0) length += Math.hypot(cutting.pts[k][0] - cutting.pts[k - 1][0], cutting.pts[k][1] - cutting.pts[k - 1][1]);
+  }
+  return peak > CUTTING.freeRatio * length;
+}
+
+/**
  * The cuttings of the frame: one per run of a road side whose bank reaches CUTTING.rise, sorted by road, then side, then the
  * first x, and named `${road}:${side}:${k}` in that order. `roads` are the tiles' roads (joined, so a road is one polyline, and
  * a way that leaves the frame and comes back may appear as two), `buildings` their rings, `heightAt(x, z)` the 4 m terrain and
  * `tunnels` the tunnel index (#1590/#1940), whose shallow tubes and hill portals own their ground (#2621). `runInCuttings`
  * are the cuttings whose dead ends fade as well (CUTTING.runInCuttings), `runInSkip` those kept plain (#2404's look gate);
  * every FREE end fades regardless. Runs whose wall feet meet end to end on one street chain join into one cutting before
- * they are named (joinCuttings, #2621). The output keeps `free` per cutting (the patrol check reads it,
- * zuerich-patrol-checks.js); `grounds` stays out.
+ * they are named (joinCuttings, #2621). A joined cutting with both ends free whose peak wall is taller than CUTTING.freeRatio
+ * of its length is dropped (standsFree, #2635): it stands as an arch in front of the bank instead of against it. The output
+ * keeps `free` per cutting (the patrol check reads it, zuerich-patrol-checks.js); `grounds` stays out.
  */
 export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null, runInCuttings = CUTTING.runInCuttings,
   runInSkip = CUTTING.runInSkip }) {
-  const lanes = roads.filter(isDrivable).map((road) => ({
-    road: road.id, hw: halfWidth(road), pts: lineSamples(road.pts, CUTTING.sample).map((s) => [round2(s.x), round2(s.z)])
+  const ways = roads.filter(isSideStreet).map((road) => ({
+    road: road.id, hw: halfWidth(road), drivable: isDrivable(road),
+    pts: lineSamples(road.pts, CUTTING.sample).map((s) => [round2(s.x), round2(s.z)])
   })).filter((lane) => lane.pts.length >= 2);
-  const context = { centres: centreGrid(lanes), houses: buildingGrid(buildings), heightAt, tunnels };
+  const lanes = ways.filter((lane) => lane.drivable);
+  const context = { centres: centreGrid(ways), houses: buildingGrid(buildings), heightAt, tunnels };
   const out = lanes.flatMap((lane) => [-1, 1].flatMap((side) => cuttingsOnSide(lane, side, context)));
   out.sort((one, other) => one.road - other.road || one.side - other.side || one.pts[0][0] - other.pts[0][0]);
   joinCuttings(out);
+  // #2635: dropped after the join (a short piece of a longer chain is not free-standing) and before the naming, so the
+  // ids stay gapless
+  for (let k = out.length; k-- > 0;) if (standsFree(out[k])) out.splice(k, 1);
   out.sort((one, other) => one.road - other.road || one.side - other.side || one.pts[0][0] - other.pts[0][0]);
   const counts = new Map();
   for (const cutting of out) {

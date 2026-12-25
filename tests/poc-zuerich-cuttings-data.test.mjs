@@ -2,10 +2,11 @@
 // and the roads under the cuttings, so the file has to be rebuilt with it -- this test is what turns red when that is forgotten.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { assertBakeEqual } from './helpers/bake-equal.mjs';
 import { readFileSync } from 'node:fs';
 import { rebuildCuttings, bakeHeightAt, FORMAT } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
-import { CUTTING, createCuttingIndex, wallPoint } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { CUTTING, createCuttingIndex, wallPoint, standsFree } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { checkCuttingEnd } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
@@ -42,7 +43,7 @@ const highestWall = (cutting) => Math.max(...cutting.pts.map(([, , floor, top]) 
 
 test('cuttingsJson_isTheRebuildFromTheCommittedTiles', () => {
   assert.equal(committed.format, FORMAT);
-  assert.deepEqual(committed, baked, 'data/cuttings.json is stale: run node poc/webgpu-zuerich/tools/cuttings.mjs');
+  assertBakeEqual(committed, baked, 'node poc/webgpu-zuerich/tools/cuttings.mjs', 'data/cuttings.json');
 });
 
 // The issue's own estimate was 300 to 450 cuttings and 8 to 13 km of wall. That was measured over plain `bank >= 3` runs; the
@@ -167,10 +168,17 @@ test('cuttingsData_weinbergWall_joinsTheWaysAndFadesItsFreeEnds', () => {
   assert.ok(joint && joint[3] - joint[2] >= 3, `the joint at the way change: ${joint}`);
 });
 
+// #2635: 22 m of Seilergraben, 10.5 m tall with both ends free, stood as an arch at Central (0.479; the next is 0.379)
+test('cuttingsData_seilergrabenArch_isGone', () => {
+  assert.deepEqual(committed.cuttings.filter((c) => c.road === 576802235), []);
+  assert.deepEqual(committed.cuttings.filter(standsFree), []);
+});
+
 // #2404: every end fades into the ground (or stays plain on purpose): the patrol check gives nothing over the bake,
 // except where #2621 (Task 6) shortened the fade of a short two-free-ended cutting to a quarter of its length -- the
-// plateau beats the gentle fade (cause C), and 22 of the frame's short walls step within this measure by design.
-// (#1775: re-recorded over the re-cut frame; #2621: re-recorded over the quarter fade.)
+// plateau beats the gentle fade (cause C), and 20 of the frame's short walls step within this measure by design.
+// (#1775: re-recorded over the re-cut frame; #2621: re-recorded over the quarter fade; #2635: the Seilergraben arch
+// and its two ends are gone.)
 test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortQuarterFades', () => {
   const ground = bakeHeightAt();
   const findings = [];
@@ -183,7 +191,7 @@ test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortQuarterFades', ()
       findings.push(`${cutting.id}/${end}`);
     }
   }
-  assert.equal(findings.length, 22, JSON.stringify(findings));
+  assert.equal(findings.length, 20, JSON.stringify(findings));
 });
 
 // (#1775: re-recorded over the re-cut frame: the terrain under it moved by up to 5 cm; the fade is the same formula.)
@@ -211,7 +219,7 @@ test('cuttingsData_twoDeadEndedCuttings_stayPlain', () => {
   const plain = rebuildCuttings(undefined, { runInCuttings: [], runInSkip: [] }).cuttings;
   const listed = new Set(CUTTING.runInCuttings);
   const dead = committed.cuttings.filter((c) => !c.free[0] && !c.free[1] && !listed.has(c.id));
-  assert.equal(dead.length, 56, 'the frame holds 56 unlisted cuttings without a free end');   // 74 before #2621, 41 before #1775
+  assert.equal(dead.length, 55, 'the frame holds 55 unlisted cuttings without a free end');   // 56 before #2654 (the Oetenbachgasse piece across the Schipfe), 74 before #2621, 41 before #1775
   for (const cutting of dead) {
     assert.deepEqual(cutting.pts, plain.find((p) => p.id === cutting.id).pts, cutting.id);
   }

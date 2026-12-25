@@ -86,9 +86,12 @@ def test_patrol_command_runs_the_script_and_never_files():
     assert "/processing-test-feedback" in text and "files nothing" in text
 
 
-def test_no_workflow_runs_the_patrol():
+def test_only_the_nightly_workflow_runs_the_patrol_script():
+    """#2645: patrol.yml runs the screenshot patrol (patrol_shots.py, no AI); the vision patrol scripts/patrol.py stays out of CI."""
     workflows = Path(__file__).parents[1] / ".github" / "workflows"
-    assert not any("patrol" in p.read_text(encoding="utf-8") for p in workflows.glob("*.yml"))
+    texts = {p.name: p.read_text(encoding="utf-8") for p in workflows.glob("*.yml")}
+    assert not any("scripts/patrol.py" in text for text in texts.values())
+    assert [name for name, text in texts.items() if "patrol" in text.lower()] == ["patrol.yml"]
 
 
 class FakeRendererPage:

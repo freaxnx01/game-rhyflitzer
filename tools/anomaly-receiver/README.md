@@ -35,7 +35,7 @@ Python 3.12 standard library only; no dependency, no framework (`server.py`).
   `regressed`; `wontfix` and `duplicate` only count the sighting.
 - `OPTIONS` answers the CORS preflight. `Access-Control-Allow-Origin` echoes the request origin only for
   `https://rhyflitzer.ch`, `https://github.freaxnx01.ch`, `http://localhost:<port>` / `http://127.0.0.1:<port>` and
-  the entries of `ANOMALY_ORIGINS` (comma list); the preflight also sets
+  the entries of `ANOMALY_ORIGINS` (comma list; an entry ending in `:*`, e.g. `http://192.168.1.108:*`, allows that scheme and host on any port, for the patrol runner's random port; `*` alone or a wildcard host is never accepted); the preflight also sets
   `Access-Control-Allow-Private-Network: true` (a public HTTPS page calling a LAN address needs it in Chrome).
   Allowed methods: `POST, GET, OPTIONS`; allowed headers: `Authorization, Content-Type`.
 - One log line per request on stdout, never a body.
@@ -60,7 +60,7 @@ entry, never a code change.** See `games.example.json` (mounted into the contain
 |---|---|---|
 | `ANOMALY_STORAGE` | `/data` | where the records and the X-key pairs are written |
 | `ANOMALY_TOKEN` | unset = open | the bearer token; guards everything but `/health` |
-| `ANOMALY_ORIGINS` | empty | extra allowed CORS origins, comma separated |
+| `ANOMALY_ORIGINS` | empty | extra allowed CORS origins, comma separated; `scheme://host:*` = any port on that host |
 | `ANOMALY_GAMES` | built-in | path to the games config JSON |
 | `ANOMALY_PORT` | `8788` | the container port (and the published one in compose.yaml) |
 

@@ -20,9 +20,11 @@ export async function fetchOptional(url, init, fetchImpl = fetch) {
 /**
  * One tile's files for the streamer: the JSON, the raw ZTH1 heights and the TRE1 street-tree rows of the
  * tile's sidecar `trees/<id>.json` (#1900; a 404 there means the tile has no register trees, any other
- * failure fails the tile as the other files do); rejects after `timeoutMs`.
+ * failure fails the tile as the other files do) and, when `entry` (the tile's index.json entry) says `gnd`, the
+ * decoded ground colour map `tiles/<id>.gc.webp` (#2445; a map that fails to load only warns and gives
+ * `ground: null`, the tile then looks as it does today); rejects after `timeoutMs`.
  */
-export async function fetchTile(dataUrl, id, { fetchImpl = fetch, timeoutMs = TILE_FETCH_TIMEOUT_MS } = {}) {
+export async function fetchTile(dataUrl, id, { fetchImpl = fetch, timeoutMs = TILE_FETCH_TIMEOUT_MS, entry = null, decodeImage = null } = {}) {
   const init = { signal: AbortSignal.timeout(timeoutMs) };
   const [json, zth, sidecar] = await Promise.all([
     fetchOk(`${dataUrl}tiles/${id}.json`, init, fetchImpl).then((response) => response.json()),
@@ -30,5 +32,25 @@ export async function fetchTile(dataUrl, id, { fetchImpl = fetch, timeoutMs = TI
     fetchOptional(`${dataUrl}trees/${id}.json`, init, fetchImpl)
       .then((response) => (response === null ? { trees: [] } : response.json()))
   ]);
-  return { json, zth, trees: Array.isArray(sidecar.trees) ? sidecar.trees : [] };
+  // #2445: the map has its own catch, outside the Promise.all above -- there a failure would fail the whole tile.
+  const ground = entry?.gnd ? await fetchGroundMap(dataUrl, id, init, fetchImpl, decodeImage) : null;
+  return { json, zth, trees: Array.isArray(sidecar.trees) ? sidecar.trees : [], ground };
+}
+
+/**
+ * #2445: the tile's ground colour map, decoded off the main thread (`createImageBitmap`, no premultiplied alpha and
+ * no colour space conversion: the bake's WebP is read as it was written). A failure is logged and gives null -- the
+ * tile keeps today's procedural ground -- and never fails the tile. `decodeImage` is the node tests' stand-in for the
+ * browser's createImageBitmap, which does not exist under node.
+ */
+async function fetchGroundMap(dataUrl, id, init, fetchImpl, decodeImage) {
+  const decode = decodeImage ?? (typeof createImageBitmap === 'function' ? createImageBitmap : null);
+  try {
+    const response = await fetchOk(`${dataUrl}tiles/${id}.gc.webp`, init, fetchImpl);
+    const blob = await response.blob();
+    return await decode(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  } catch (error) {
+    console.warn(`Zürich: the ground colour map of tile ${id} failed to load; the tile keeps its procedural colour.`, error);
+    return null;
+  }
 }

@@ -3,7 +3,7 @@
 // fingerprint the page has not sent before, the once-per-run dedup, the 40-new throttle and the never-throw failures.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createReporter } from '../anomalyreporter.js';
+import { createReporter, reportQueue } from '../anomalyreporter.js';
 
 const SERVICE = 'https://anomaly.home.freaxnx01.ch';
 
@@ -197,4 +197,25 @@ test('report_failed_send_releases_its_slot_for_a_later_finding', async () => {
   assert.equal(await reporter.report({ ...finding, id: 1 }, options()), 'failed');
   assert.equal(await reporter.report({ ...finding, id: 2 }, options()), 'failed');   // not 'skipped': the slot was freed
   assert.equal(calls.length, 2);
+});
+
+test('reportQueue_knownFindingFirstThenNew_snapshotIsTakenBeforeTheFirstAwait', async () => {
+  const storage = memoryStorage();
+  storage.setItem('anomaly-known-g', JSON.stringify(['g:stuck:a']));
+  let frame = 'frame-of-detection';
+  const bodies = [];
+  const slowFetch = async (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    await new Promise((resolve) => setTimeout(resolve, 20));   // the network: the game advances meanwhile
+    frame = 'later-frame';
+    return { status: 200 };
+  };
+  const reporter = createReporter({ game: 'g', service: SERVICE, fetch: slowFetch, storage });
+  const entries = [
+    { finding: { kind: 'stuck', id: 'a', value: 0, text: 't' }, opts: {} },
+    { finding: { kind: 'sunk', id: 'b', value: 1, text: 't' }, opts: {} },
+  ];
+  await reportQueue(reporter, entries, async () => frame);
+  assert.equal(bodies[0].png, undefined);
+  assert.equal(bodies[1].png, 'frame-of-detection');
 });

@@ -244,7 +244,7 @@ export const OPENING = { rect: 0, arch: 1, pointed: 3 };   // SHAPE_CODE of zuer
 const SILL_ROOM = 0.62;        // m the facade shader leaves under a window in a storey 1 m higher than the window
 const ROWS_UNDER_EAVES = 0.6;  // m of wall kept free under the top of a panel
 const ARCADE_STEP = 0.4;       // m the ground may lie over an arcade's floor
-const NO_OPENINGS = { bayWidth: 0, storey: 3, groundTop: 0.01, rowStart: 0.01, rowsTop: 0.01, w: 0.4, h: 0.5, shape: OPENING.rect, louvre: 0, share: 1, rustic: 0, cornice: 0, glass: 0, openings: 0 };
+const NO_OPENINGS = { bayWidth: 0, storey: 3, groundTop: 0.01, rowStart: 0.01, rowsTop: 0.01, w: 0.4, h: 0.5, shape: OPENING.rect, louvre: 0, share: 1, rustic: 0, cornice: 0, glass: 0, columns: 0, loggia: 0, openings: 0 };
 
 function ruleFits(when = {}, panel, top, clear) {
   const facing = when.facing ? panel.nx * when.facing[0] + panel.nz * when.facing[1] : 1;
@@ -277,11 +277,13 @@ export function panelOpenings(panel, style, datum) {
   const origin = rule?.kind === 'storeys' ? datum : panel.ground;
   const plain = { ...NO_OPENINGS, glass: style.glass ? 1 : 0, origin, wallTop: top - origin };
   if (!rule || rule.kind === 'plain' || !(clear > 0)) return plain;
+  // #1653: a `column` rule makes the panel itself one column of `width` of its length, standing in a loggia recess
+  if (rule.kind === 'column') return { ...plain, bayWidth: panel.length, columns: rule.width * panel.length, loggia: 1, openings: 0 };
   const bayWidth = bayWidthFor(panel.length, rule.bay, rule.minBay ?? rule.bay * 0.7);
   if (bayWidth === 0) return plain;
   const look = {
     ...plain, bayWidth, shape: OPENING[rule.shape ?? 'rect'], louvre: rule.louvre ? 1 : 0, share: rule.share ?? 1, cornice: rule.cornice ? 1 : 0,
-    rustic: rule.rustic ?? 0, openings: Math.round(panel.length / bayWidth)
+    rustic: rule.rustic ?? 0, openings: Math.round(panel.length / bayWidth), columns: rule.columns ?? 0
   };
   if (rule.kind === 'storeys') {
     const last = Math.floor((top - ROWS_UNDER_EAVES - datum - rule.base) / rule.storey);
@@ -323,6 +325,9 @@ const belfry = (when, width = 1.3, bay = 3.4, shape = 'pointed') => ({ kind: 'be
  *            the first row, an arch per bay, on the walls that reach down to their floor
  *   single   { bay, width, sill, head, maxHeight, shape }: one tall opening per bay from `sill` m over the foot
  *   belfry   { bay, width, drop, height, shape, louvre }: one opening per bay ending `drop` m under the top
+ *   column   { width }: the panel becomes one column of `width` of its length, standing in a loggia recess, with no
+ *            openings -- the narrow tall faces of a porch (#1653)
+ * `columns` (m) on a `storeys` rule paints that much column shaft at every bay edge, between the rows (#1653).
  * `frame` is the stone of the surrounds (sRGB hex). `notched: true` reads a wall's top and bottom where 70 % of it are (see
  * wallPanels): for the models whose walls stand behind porches, wings and buttresses. `glass: true` makes every wall a curtain wall: a band of glass per storey
  * between thin posts, flush with the wall, and the wall itself (LANDMARK_LOOK `wall`) is the spandrel between the bands.
@@ -366,11 +371,13 @@ export const LANDMARK_STYLE = {
     ]
   },
   // neo-baroque: tall round-arched openings in a close rhythm between the columns of the front, arched windows on two tall
-  // storeys over a rusticated base around the house
+  // storeys over a rusticated base around the house. #1653: the porch's shafts are painted -- `columns` between the arches
+  // of the front, and the narrow tall faces (the chamfered corners and the facets) stand as one column in a loggia each
   opernhaus: {
     frame: 0xddd2bb, datum: true, notched: true,
     rules: [
-      { kind: 'storeys', when: { facing: SECHSELAEUTENPLATZ, minLength: 5, minHeight: 11 }, base: 0.8, storey: 8.2, bay: 3.3, minBay: 2.6, w: 0.56, h: 0.74, shape: 'arch', cornice: true },
+      { kind: 'storeys', when: { facing: SECHSELAEUTENPLATZ, minLength: 5, minHeight: 11 }, base: 0.8, storey: 8.2, bay: 3.3, minBay: 2.6, w: 0.56, h: 0.74, shape: 'arch', cornice: true, columns: 0.7 },
+      { kind: 'column', when: { minLength: 0.7, maxLength: 2.2, minHeight: 8 }, width: 0.62 },
       { kind: 'storeys', when: { minLength: 2.2 }, base: 1.0, storey: 5.6, bay: 3.6, minBay: 2.2, w: 0.44, h: 0.66, shape: 'arch', rustic: 5.2, cornice: true }
     ]
   },
@@ -426,6 +433,31 @@ const toLinear = (channel) => (channel <= 0.04045 ? channel / 12.92 : ((channel 
 /** An sRGB hex number as linear [r, g, b] in 0..1. */
 export const hexToLinearRgb = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((channel) => toLinear(channel / 255));
 
+// #1653: the tone of the landmark stone, one transform for every model: pulled towards SANDSTONE's chromaticity and capped in
+// luminance, so no landmark reads white at noon. The authored hex values in LANDMARK_LOOK stay as they are.
+export const STONE_MAX_LUMINANCE = 0.40;   // the walls
+export const FRAME_MAX_LUMINANCE = 0.50;   // the surrounds of the openings
+const WARM_SHARE = 0.35;                   // of SANDSTONE's chromaticity
+const LUMINANCE = [0.2126, 0.7152, 0.0722];   // linear Rec. 709
+const toSrgb = (channel) => (channel <= 0.0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - 0.055);
+
+/**
+ * `hex` as warm landmark stone: in linear RGB its chromaticity moves `WARM_SHARE` towards SANDSTONE's and its luminance is
+ * scaled down to `maxLuminance` where it was over. sRGB hex in, sRGB hex out.
+ */
+export function warmStone(hex, maxLuminance) {
+  const [r, g, b] = hexToLinearRgb(hex);
+  const luminance = LUMINANCE[0] * r + LUMINANCE[1] * g + LUMINANCE[2] * b;
+  if (luminance === 0) return hex;
+  const [sr, sg, sb] = hexToLinearRgb(SANDSTONE);
+  const sandLuminance = LUMINANCE[0] * sr + LUMINANCE[1] * sg + LUMINANCE[2] * sb;
+  const scale = Math.min(luminance, maxLuminance) / luminance;
+  const channels = [r, g, b].map((channel, i) =>
+    scale * ((1 - WARM_SHARE) * channel + WARM_SHARE * [sr, sg, sb][i] * (luminance / sandLuminance)));
+  const hexOf = (channel) => Math.round(Math.min(255, Math.max(0, toSrgb(Math.min(1, channel)) * 255)));
+  return channels.reduce((out, channel, i) => out | (hexOf(channel) << ((2 - i) * 8)), 0);
+}
+
 /**
  * Everything the page draws of one model, from the triangles of its GLB (`raw`, unindexed positions): duplicates dropped, the
  * faces told apart, the walls cut into panels and each panel given its openings.
@@ -442,8 +474,11 @@ export function landmarkGeometry(raw, id, groundAt) {
   const walls = wallPanels(positions, faces.kind, faces.normal, groundAt);
   const datum = Math.max(...walls.panels.map((panel) => panel.ground));
   const layouts = walls.panels.map((panel) => panelOpenings(panel, style, datum));
-  const colours = { [FACE.wall]: hexToLinearRgb(look.wall), [FACE.roof]: hexToLinearRgb(look.roof), [FACE.spire]: hexToLinearRgb(look.spire ?? look.roof) };
-  const frame = hexToLinearRgb(style.frame ?? look.wall);
+  // #1653: glass towers keep their spandrel and frame as authored; stone walls and frames go warm and capped
+  const frameHex = style.frame ?? look.wall;
+  const wallHex = style.glass ? look.wall : warmStone(look.wall, STONE_MAX_LUMINANCE);
+  const colours = { [FACE.wall]: hexToLinearRgb(wallHex), [FACE.roof]: hexToLinearRgb(look.roof), [FACE.spire]: hexToLinearRgb(look.spire ?? look.roof) };
+  const frame = hexToLinearRgb(style.glass ? frameHex : warmStone(frameHex, FRAME_MAX_LUMINANCE));
 
   const wall = { position: [], normal: [], uv: [], facade: [], wallTop: [], rowStart: [], levels: [], shop: [], dPlaster: [], dFrame: [], dShape: [], dExtra: [] };
   const roof = { position: [], normal: [], color: [] };
@@ -467,8 +502,8 @@ export function landmarkGeometry(raw, id, groundAt) {
     wall.levels.push(layout.groundTop, layout.rowsTop);
     wall.shop.push(0, 0);
     wall.dPlaster.push(...colours[FACE.wall], layout.cornice);
-    wall.dFrame.push(...frame, 0);
-    wall.dShape.push(layout.w, layout.h, layout.shape, 0);
+    wall.dFrame.push(...frame, layout.loggia);
+    wall.dShape.push(layout.w, layout.h, layout.shape, layout.columns);
     wall.dExtra.push(layout.louvre, layout.share, layout.rustic, layout.glass);
   }
   const sizes = { position: 3, normal: 3, uv: 2, facade: 3, wallTop: 1, rowStart: 1, levels: 2, shop: 2, dPlaster: 4, dFrame: 4, dShape: 4, dExtra: 4, color: 3 };

@@ -90,3 +90,13 @@ export function createReporter({ game, service, token = null, version = '', run 
   };
   return reporter;
 }
+/**
+ * Reports a queue of entries `{finding, opts}` in order. `takeSnapshot()` is called once, synchronously, before the
+ * first await: the canvas still shows the frame the entries were queued for, however long an earlier (known) entry
+ * waits on the network. Every entry shares that one promise. `onAnswer(entry, answer)` sees each result.
+ */
+export async function reportQueue(reporter, entries, takeSnapshot, onAnswer = () => {}) {
+  const shot = takeSnapshot();
+  const snapshot = () => shot;
+  for (const entry of entries) onAnswer(entry, await reporter.report(entry.finding, { ...entry.opts, snapshot }));
+}

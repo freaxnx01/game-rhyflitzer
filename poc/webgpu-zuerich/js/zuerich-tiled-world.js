@@ -26,7 +26,8 @@ const WATER_CELL = 64;
  * @property {number} cell  tileCell(i, j)
  * @property {{x0: number, x1: number, z0: number, z1: number}} box
  * @property {object} data  the tile JSON
- * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1, the portals' batter (#2073), the rail bed (#2503) and the road bed (#1877) written in
+ * @property {{hdr: object, data: Float32Array}} heights  the parsed ZTH1, the portals' batter (#2073) and the rail bed (#2503) and the road bed (#1877) written in
+ * @property {?ImageBitmap} ground  the tile's decoded ground colour map (#2445), or null without one
  */
 
 function grow(box, pts) {
@@ -61,7 +62,9 @@ const meets = (box, x0, z0, x1, z1) => box.x0 <= x1 && box.x1 >= x0 && box.z0 <=
 // #1551 Task 20b: a tile's indexes, one per step (the streamer may stop between them): together up to 2 ms in the browser for
 // the densest tiles, and they were one step.
 // #1900: `trees` (fetchTile's third file) is the tile's street-tree sidecar rows; they ride on record.data.streetTrees.
-function* buildTileSteps(id, { json, zth, trees }, grid, terrainAt, portals, railBed, roadBed) {
+// #2445: `ground` is the tile's decoded ground colour map bitmap; the record takes it over here, before the streamer's
+// detailJob clears layer.files -- the build reads it from the record.
+function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainAt, portals, railBed, roadBed) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   data.streetTrees = Array.isArray(trees) ? trees : [];
   const { i, j } = parseTileId(id);
@@ -77,7 +80,7 @@ function* buildTileSteps(id, { json, zth, trees }, grid, terrainAt, portals, rai
   yield;
   const green = greenAreas(data);
   return {
-    record: { id, i, j, cell: tileCell(i, j, grid), box: tileBox(i, j, grid), data, heights },
+    record: { id, i, j, cell: tileCell(i, j, grid), box: tileBox(i, j, grid), data, heights, ground },
     reach: reachOf(data),
     roadGrid,
     roadCells,

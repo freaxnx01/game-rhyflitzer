@@ -4,7 +4,7 @@
 // Synthetic height functions here; the committed data is checked in poc-zuerich-cuttings-data.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CUTTING, DRIVABLE, buildCuttings, wallPoint, createCuttingIndex, tubeOwnsGround } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
+import { CUTTING, DRIVABLE, buildCuttings, wallPoint, createCuttingIndex, tubeOwnsGround, standsFree } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 const ROAD = (id, pts, extra = {}) => ({ id, cls: 'residential', w: 8, pts, ...extra });
@@ -165,6 +165,40 @@ test('buildCuttings_shortRun_dropped', () => {
   assert.deepEqual(cuttingsOf({ heightAt: brief }), []);
 });
 
+// #2635: a bank `height` m tall from x 44 to `to`, on side 1 of the 200 m road
+const tallBank = (height, to) => (x, z) => (z <= 6 || x < 44 || x > to ? 0 : height);
+
+test('buildCuttings_tallShortRunWithTwoFreeEnds_dropped', () => {
+  // 12 m of wall over a 28 m run (0.429) stands free like an arch: the Seilergraben case, 10.5 m over 22 m
+  assert.deepEqual(bankOver(tallBank(12, 62)), []);
+});
+
+test('buildCuttings_lowerOrLongerRun_kept', () => {
+  assert.equal(bankOver(tallBank(9, 62)).length, 1);    // 9 m over 28 m: 0.321
+  assert.equal(bankOver(tallBank(12, 90)).length, 1);   // 12 m over 56 m: 0.214
+});
+
+test('buildCuttings_tallShortRunWithADeadEnd_kept', () => {
+  const stub = { at: (x) => (x >= 62 ? { floor: 0 } : null), portals: [] };
+  const cuttings = bankOver(tallBank(12, 60), { tunnels: stub });
+  assert.deepEqual(cuttings.map((c) => c.free), [[true, false]]);
+});
+
+test('buildCuttings_tallShortPieceOfAChain_joinsBeforeTheRule', () => {
+  // the way changes at x 66: the 22 m piece before it is part of one long wall, so the rule sees the joined 68 m
+  const roads = [ROAD(1, [[0, 0], [66, 0]]), ROAD(2, [[66, 0], [200, 0]])];
+  const cuttings = buildCuttings({ roads, buildings: [], heightAt: tallBank(12, 110) });
+  assert.equal(cuttings.length, 1);
+  assert.ok(spanOf(cuttings[0])[0] < 50 && spanOf(cuttings[0])[1] > 100, JSON.stringify(spanOf(cuttings[0])));
+});
+
+test('standsFree_withoutFreeEnds_isFalse', () => {
+  const pts = [[0, 0, 0, 12], [2, 0, 0, 12]];
+  assert.equal(standsFree({ pts, free: [true, true] }), true);
+  assert.equal(standsFree({ pts, free: [true, false] }), false);
+  assert.equal(standsFree({ pts }), false);
+});
+
 test('buildCuttings_sideStreet_splitsTheWall', () => {
   // the side street climbs out of the cutting towards -z: no wall may stand across it, and its ramp keeps the original ground
   const roads = [ROAD(1, STRAIGHT), ROAD(2, [[50, 0], [50, -60]])];
@@ -179,6 +213,29 @@ test('buildCuttings_sideStreet_splitsTheWall', () => {
   // the far side of the main road is nowhere near the side street, so its wall runs on whole
   assert.equal(sideOf(cuttings, 1).length, 1);
   assert.deepEqual(spanOf(sideOf(cuttings, 1)[0]), [0, 100]);
+});
+
+test('buildCuttings_pedestrianSideStreet_splitsTheWall', () => {
+  // #2654: a pedestrian way the car drives (the Schipfe, branching off the Oetenbachgasse at its floor) is a side street
+  // like any other: no wall stands across it. Walls are still only looked for along DRIVABLE roads, but the side streets
+  // they give way to are every way the car fits on (isDrivable, zuerich-patrol-route.js)
+  const roads = [ROAD(1, STRAIGHT), ROAD(2, [[50, 0], [50, -60]], { cls: 'pedestrian', w: 5 })];
+  const facing = sideOf(buildCuttings({ roads, buildings: [], heightAt: SEVEN }), -1);
+  assert.equal(facing.length, 2, JSON.stringify(facing.map((c) => [c.id, spanOf(c)])));
+  for (const cutting of facing) {
+    for (const [x] of wallPointsOf(cutting)) {
+      assert.ok(Math.abs(x - 50) >= 2.5 + CUTTING.kerb - 1e-9, `wall point at x ${x} stands across the pedestrian way`);
+    }
+  }
+});
+
+test('buildCuttings_footpathSideStreet_wallRunsOn', () => {
+  // a footway or a lane narrower than the car is no side street for the car: the wall runs on over it
+  for (const extra of [{ cls: 'footway', w: 3 }, { cls: 'pedestrian', w: 2 }]) {
+    const roads = [ROAD(1, STRAIGHT), ROAD(2, [[50, 0], [50, -60]], extra)];
+    const facing = sideOf(buildCuttings({ roads, buildings: [], heightAt: SEVEN }), -1);
+    assert.equal(facing.length, 1, `${extra.cls} w ${extra.w}: ${JSON.stringify(facing.map((c) => [c.id, spanOf(c)]))}`);
+  }
 });
 
 test('buildCuttings_twinCarriageways_noInnerWall', () => {

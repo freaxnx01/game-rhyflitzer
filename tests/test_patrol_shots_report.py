@@ -6,6 +6,8 @@ import importlib.util
 import threading
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -82,6 +84,42 @@ def test_parse_args_takes_loops_and_report_service():
     assert args.loops == 3 and args.report_service == "https://anomaly.home.freaxnx01.ch"
 
 
+# --- #2633: the per-game table -- the runner drives the game itself with --game hochrhein --
+
+
+def test_hochrhein_page_url_opens_the_game_not_the_poc():
+    args = patrol_shots.parse_args(["--out", "o", "--game", "hochrhein", "--report-service", "https://anomaly.home.freaxnx01.ch"])
+    url = patrol_shots.page_url("http://192.168.1.5:1234", args)
+    assert url.startswith("http://192.168.1.5:1234/index.html?")
+    assert "webgpu-zuerich" not in url and "reportservice=https%3A%2F%2F" in url and "token" not in url.lower()
+    assert args.modes == ["drive"]
+
+
+def test_zuerich_stays_the_default():
+    args = patrol_shots.parse_args(["--out", "o"])
+    assert args.game == "zuerich" and args.modes == list(patrol_shots.MODES)
+
+
+def test_hochrhein_token_goes_to_its_own_storage_key():
+    assert patrol_shots.GAMES["hochrhein"]["token_key"] == "anomaly-token"
+    assert patrol_shots.GAMES["zuerich"]["token_key"] == "zuerich-report-token"
+
+
+def test_hochrhein_cannot_beam_and_has_no_warp_or_webgpu():
+    assert patrol_shots.GAMES["hochrhein"]["beam"] is False and patrol_shots.GAMES["zuerich"]["beam"] is True
+    with pytest.raises(SystemExit):
+        patrol_shots.parse_args(["--out", "o", "--game", "hochrhein", "--webgpu"])
+    with pytest.raises(SystemExit):
+        patrol_shots.parse_args(["--out", "o", "--game", "hochrhein", "--from-list", "funde.txt"])
+
+
+def test_hochrhein_envelope_from_a_finding_without_a_view_is_valid():
+    finding = {"kind": "roadGap", "id": "70,-19", "x": 1684.0, "z": -439.0, "value": 3.88, "key": "roadGap:70,-19"}
+    envelope = patrol_shots.envelope_from_finding("hochrhein", finding, "run-1", "2.0.0", "https://h/")
+    assert patrol_shots.fingerprint("hochrhein", "roadGap", "70,-19") == "hochrhein:roadGap:70,-19"
+    assert server.validate_envelope(envelope) is None
+
+
 def test_page_url_appends_the_report_service_but_never_a_token():
     args = patrol_shots.parse_args(["--out", "out", "--report-service",
                                     "https://anomaly.home.freaxnx01.ch:8443/anomaly"])
@@ -114,3 +152,33 @@ def test_report_findings_posts_the_missing_ones_to_a_real_receiver(tmp_path, mon
 
 def test_report_findings_unreachable_service_answers_none():
     assert patrol_shots.report_findings("http://127.0.0.1:1", None, [FINDING], "zuerich", "run-1", "0.2.0") is None
+
+
+def test_contact_sheets_withoutFfmpeg_makesPaddedPillowSheets(tmp_path, monkeypatch):
+    """#2645: the Windows runners have no ffmpeg; the sheets are 4x4 tiles of 480x270, the last one padded black."""
+    from PIL import Image
+    monkeypatch.setenv("PATH", "")
+    for number in range(1, 18):
+        Image.new("RGB", (1920, 1080), (200, 30, 30)).save(tmp_path / f"finding-{number:03d}-road.png")
+    assert patrol_shots.contact_sheets(tmp_path) == ["sheet-finding-01.jpg", "sheet-finding-02.jpg"]
+    for name in ("sheet-finding-01.jpg", "sheet-finding-02.jpg"):
+        with Image.open(tmp_path / name) as sheet:
+            assert sheet.size == (1920, 1080)
+
+
+def test_service_calls_dropedConnection_answerNoneNotException():
+    """#2645: a server that dies mid-answer raises IncompleteRead (an HTTPException, no OSError)."""
+    import socket
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def drop():
+        for _ in range(2):
+            connection, _address = listener.accept()
+            connection.recv(1024)
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n[")
+            connection.close()
+    threading.Thread(target=drop, daemon=True).start()
+    service = f"http://127.0.0.1:{listener.getsockname()[1]}"
+    assert patrol_shots.service_get_reports(service, None, "zuerich") is None
+    assert patrol_shots.service_post_report(service, None, {}) in (True, False)
+    listener.close()

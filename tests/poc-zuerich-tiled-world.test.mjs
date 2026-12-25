@@ -357,6 +357,16 @@ test('addTileSteps_withoutTreeRows_streetTreesIsEmpty', () => {
   assert.deepEqual(tiledWith(['1_1']).tile('1_1').data.streetTrees, []);
 });
 
+// #2445: the tile's ground colour map bitmap rides with the files and the record takes it over (detailJob clears the
+// files after addTileSteps, so the build reads it from the record); without one the record's ground is null.
+test('addTileSteps_groundBitmap_reachesTheRecord', () => {
+  const bitmap = { closed: 0, close() { this.closed++; } };
+  const view = tiledWith([]);
+  view.addTile('1_1', { ...out.tiles.get('1_1'), ground: bitmap });
+  assert.equal(view.tile('1_1').ground, bitmap);
+  assert.equal(tiledWith(['1_1']).tile('1_1').ground, null);
+});
+
 // #2412: the baked tram ways -- global like the crossings, answered by view.tram; an empty index draws none
 test('tram_answeredByTheView_emptyWithoutTheParameter', () => {
   const box = { x0: -10, x1: 10, z0: -10, z1: 10 };

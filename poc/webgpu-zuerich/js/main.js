@@ -93,12 +93,25 @@ async function loadOptionalJson(url) {
   }
 }
 
-/** #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse. */
-const fetchTile = (id) => fetchTileFiles(DATA_URL, id);
+
+/**
+ * #2445: the frame's coarse ground colour map, decoded off the main thread like the tile maps. Its own catch: a
+ * failure only warns and gives null, the far ground then keeps today's colours.
+ */
+async function loadGroundCoarse() {
+  try {
+    const response = await fetchOk(`${DATA_URL}ground-coarse.webp`);
+    const blob = await response.blob();
+    return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  } catch (error) {
+    console.warn('Zürich: the coarse ground colour map failed to load; the far ground keeps its colour.', error);
+    return null;
+  }
+}
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
@@ -108,13 +121,14 @@ async function loadFrame(setStatus) {
     loadOptionalJson(`${DATA_URL}rail-bed.json`), loadOptionalJson(`${DATA_URL}road-bed.json`),
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
-    loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`)
+    loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`),
+    loadGroundCoarse()
   ]);
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
     tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
     crossings: crossings.crossings ?? [], tram: tram.ways ?? [], railBed: railBed.points ?? [], roadBed: roadBed.points ?? [],
-    landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots
+    landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse
   };
 }
 
@@ -246,8 +260,11 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse } = await loadFrame(setStatus);
   const grid = index.tile;
+  // #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
+  // #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too.
+  const fetchTile = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null });
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
   const landmarks = createLandmarks(landmarksInBox(landmarkIndex, index.frame), { yOffset: (landmarkIndex.origin?.h ?? index.base) - index.base });
@@ -268,7 +285,7 @@ async function initApp() {
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
-  const coarseMeshes = buildCoarseTiles(coarse, global, index, materials);
+  const coarseMeshes = buildCoarseTiles(coarse, global, index, materials, groundCoarse);
   for (const mesh of coarseMeshes.values()) scene.add(mesh);
   // the far boxes of the buildings a landmark model stands in for (replaces.json, as far-slots.json names them) are left out
   const missingLandmarks = new Set();
