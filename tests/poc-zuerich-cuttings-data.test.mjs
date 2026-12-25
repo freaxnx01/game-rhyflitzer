@@ -219,7 +219,7 @@ test('cuttingsData_twoDeadEndedCuttings_stayPlain', () => {
   const plain = rebuildCuttings(undefined, { runInCuttings: [], runInSkip: [] }).cuttings;
   const listed = new Set(CUTTING.runInCuttings);
   const dead = committed.cuttings.filter((c) => !c.free[0] && !c.free[1] && !listed.has(c.id));
-  assert.equal(dead.length, 56, 'the frame holds 56 unlisted cuttings without a free end');   // 74 before #2621, 41 before #1775
+  assert.equal(dead.length, 55, 'the frame holds 55 unlisted cuttings without a free end');   // 56 before #2654 (the Oetenbachgasse piece across the Schipfe), 74 before #2621, 41 before #1775
   for (const cutting of dead) {
     assert.deepEqual(cutting.pts, plain.find((p) => p.id === cutting.id).pts, cutting.id);
   }

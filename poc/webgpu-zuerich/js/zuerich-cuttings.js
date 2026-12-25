@@ -7,6 +7,7 @@
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
 import { CEILING, lineSamples } from './zuerich-tunnels.js';
+import { isDrivable as carFits } from './zuerich-patrol-route.js';
 
 export const CUTTING = Object.freeze({
   sample: 2,        // m between the samples along the centre line
@@ -49,6 +50,10 @@ const halfWidth = (road) => Math.max(road.w || 4, 2.5) / 2;
 /** Whether a cutting is looked for along this road at all. */
 const isDrivable = (road) => DRIVABLE.has(road.cls) && !road.bridge && !road.area && (road.pts?.length ?? 0) >= 2;
 
+// #2654: whether a wall gives way to this road as a side street: every ground way the car fits on (carFits, the patrol's
+// and the road bed's rule), the pedestrian ways included -- a wider set than the roads walls are looked for along.
+const isSideStreet = (road) => carFits(road) && !road.bridge && !road.area && (road.pts?.length ?? 0) >= 2;
+
 // The distance between the segments (a, b) and (c, d) in plan.
 function segmentGap(a, b, c, d) {
   const toSegment = (p, q, point) => {
@@ -82,7 +87,7 @@ function buildingGrid(buildings) {
   return grid;
 }
 
-// Every drivable road's centre line as segments, each filed where its carriageway plus the kerb reaches: what a wall may not
+// Every side street's (isSideStreet) centre line as segments, each filed where its carriageway plus the kerb reaches: what a wall may not
 // stand in (the other carriageway of a twin, a side street, a junction).
 function centreGrid(lanes) {
   const grid = makeGrid(CUTTING.cell);
@@ -342,10 +347,12 @@ export function standsFree(cutting) {
  */
 export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null, runInCuttings = CUTTING.runInCuttings,
   runInSkip = CUTTING.runInSkip }) {
-  const lanes = roads.filter(isDrivable).map((road) => ({
-    road: road.id, hw: halfWidth(road), pts: lineSamples(road.pts, CUTTING.sample).map((s) => [round2(s.x), round2(s.z)])
+  const ways = roads.filter(isSideStreet).map((road) => ({
+    road: road.id, hw: halfWidth(road), drivable: isDrivable(road),
+    pts: lineSamples(road.pts, CUTTING.sample).map((s) => [round2(s.x), round2(s.z)])
   })).filter((lane) => lane.pts.length >= 2);
-  const context = { centres: centreGrid(lanes), houses: buildingGrid(buildings), heightAt, tunnels };
+  const lanes = ways.filter((lane) => lane.drivable);
+  const context = { centres: centreGrid(ways), houses: buildingGrid(buildings), heightAt, tunnels };
   const out = lanes.flatMap((lane) => [-1, 1].flatMap((side) => cuttingsOnSide(lane, side, context)));
   out.sort((one, other) => one.road - other.road || one.side - other.side || one.pts[0][0] - other.pts[0][0]);
   joinCuttings(out);
