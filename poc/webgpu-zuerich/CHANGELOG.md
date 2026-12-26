@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-26 16:57` Die untere **Oetenbachgasse** unter der Rampe des Parkhauses Urania verschluckt die Räder des Autos nicht mehr: Strassen mit einer **Stützmauer** bekommen ihr eigenes Strassenbett auch jenseits der Mauer, wo ihr Einschnitt nicht mehr läuft -- vorher nahmen dort die Nachbarn mit ihren Bett-Flächen die Fahrbahn weg und kippten sie quer, und das Auto versank bis 0.6 m im Boden (an der Helix-Fußstelle gemessen; ohne das Bett 0.00 m).
+  - en: The lower **Oetenbachgasse** below the Urania garage ramp no longer swallows the car's wheels: streets with a **retaining wall** get their own road bed past the wall too, where their cutting no longer runs -- before, the neighbours' bed strips and fades took the carriageway there and banked it across, and the car sank up to 0.6 m into the ground (measured at the helix foot; 0.00 m without the bed).
 - `2026-12-26 12:20` Die schmalen **Gassen im Niederdorf** kippen nicht mehr seitlich gegen eine Hauswand: das Auto bleibt **aufrecht** und sinkt dort nicht mehr in den Boden ein. Auch in anderen Altstadtgassen hängt die Fahrbahn seltener schief.
   - en: The narrow **Niederdorf lanes** no longer tilt sideways towards a house wall: the car stays **upright** and no longer sinks into the ground there. Lanes elsewhere in the old town hang crooked less often, too.
 - `2026-12-25 23:25` Die **Auffahrrampe des Parkhauses Urania** sitzt nicht mehr im Boden: das Strassenbett lässt den Grund unter Brückendecks in Ruhe — die Zufahrt zur Oetenbachgasse trifft die Strasse wieder stufenlos, und ihre Pfeiler stehen voll und senkrecht. Auch andere Rampen und Decks treffen die Strasse wieder so, wie sie gebacken wurden.

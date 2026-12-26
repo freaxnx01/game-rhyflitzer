@@ -9,8 +9,8 @@
 // answers to the roads of both tiles, and the neighbour may not be loaded. Only roads the car itself drives are treated
 // (isDrivable, zuerich-patrol-route.js: the pedestrian ways of the Altstadt and the ETH terraces included, footways and steps
 // not); bridges, areas and those narrower than the car keep the ground they stand on, streets that own a cutting keep theirs
-// (the walls handle those, #1989), and so does any point the rail bed already owns or a near-surface tube's corridor. Only
-// stretches the ground actually banks
+// along the cutting's runs (the walls handle those, #1989; past every run the road is bedded like any other, #2684), and so
+// does any point the rail bed already owns or a near-surface tube's corridor. Only stretches the ground actually banks
 // across are treated -- the same crossfall the patrol's roadCrossfall reads, under its threshold -- so a street that lies level
 // on its hill contributes nothing. #2656: a baked bridge deck casts a shadow the bed respects -- the deck and its
 // piers were baked from the ungraded ground, so no road's strip or fade moves a point in a deck's end zone, and under
@@ -62,7 +62,10 @@ export const ROAD_BED = Object.freeze({
                     // bank at one sample is a junction's corner, no finding (the patrol's CROSSFALL_RUN is 6 m), and
                     // restoring the raw ground for it brought the hill back at #1877 cell 6,-17 (the car sank 0.35 m
                     // beside service road 292550778). At 6 m one more road was left banked (64 against 61 made by the bed)
-  guardPad: 6       // m along the road before and after a sample the bed banked that the protection runs on (#2657)
+  guardPad: 6,      // m along the road before and after a sample the bed banked that the protection runs on (#2657)
+  cutHold: 3        // m from a sample of the road's own cutting run within which a segment of its line stays held (#2684):
+                    // the run samples are the road's own centre line, 2 m apart like `sample`, so 3 m holds exactly the
+                    // run -- measured, all frame gates pass with it, and the cutting's walls and floor keep their ground
 });
 
 /** The road ids the last roadBedPoints call left alone because a point would have moved more than ROAD_BED.maxMove. */
@@ -236,6 +239,23 @@ function treatedSegments(line, heightAt, road) {
   return segmentsNear(arcs, arcs.filter((_, i) => crossfallAt(line, i, half, heightAt) > ROAD_BED.hot), ROAD_BED.pad);
 }
 
+// #2684: per segment (i - 1, i) of a road's sampled line, whether it lies within ROAD_BED.cutHold of one of its own
+// cutting runs (`runs`, the cuttings of cutting.road === road.id): the stretch its run's walls and floor own, where the
+// road claims nothing of its own (cuttingFloors keeps the ground there, #2654). A run is its samples' polyline, the same
+// segments the floors walk -- and the runs are the road's own centre line samples, 2 m apart like `sample`, so 3 m holds
+// exactly the run. Past every run the road is an ordinary bed road -- its neighbours' strips and fades used to take its
+// open stretch over (the Urania helix foot).
+function heldByOwnRuns(line, runs) {
+  return line.map((_, k) => k > 0 && runs.some((run) => {
+    const pts = run.pts ?? [];
+    for (let s = 1; s < pts.length; s++) {
+      if (segmentGap(line[k - 1][0], line[k - 1][1], pts[s - 1], pts[s]) <= ROAD_BED.cutHold) return true;
+      if (segmentGap(line[k][0], line[k][1], pts[s - 1], pts[s]) <= ROAD_BED.cutHold) return true;
+    }
+    return false;
+  }));
+}
+
 // Whether flag i lies in a run of at least `least` consecutive set flags.
 function inRun(flags, i, least) {
   if (!flags[i]) return false;
@@ -273,9 +293,11 @@ function terraceAt(seat, ground, distance, hold) {
 }
 
 
-// Whether a road is one the bed considers at all: a drivable ground road with a line, not a bridge, an area or a cutting's.
-const bedRoad = (cuttingRoads) => (road) => !road.bridge && !road.area && (road.layer ?? 0) === 0 && isDrivable(road)
-  && !cuttingRoads.has(road.id) && (road.pts?.length ?? 0) >= 2;
+// Whether a road is one the bed considers at all: a drivable ground road with a line, not a bridge or an area. #2684: a road
+// in `cuttingRoads` is considered only when its runs are passed -- along them heldByOwnRuns holds its stretch, past them it is
+// an ordinary bed road; without its runs it keeps today's whole-road hold (the walls handle those, #1989).
+const bedRoad = (cuttingRoads, runsOf) => (road) => !road.bridge && !road.area && (road.layer ?? 0) === 0 && isDrivable(road)
+  && (!cuttingRoads.has(road.id) || runsOf.has(road.id)) && (road.pts?.length ?? 0) >= 2;
 
 // Keeps the two nearest claims per point in `claim` (`${i},${j}` -> [nearest, second]).
 function putClaim(claim, key, point) {
@@ -292,9 +314,11 @@ function putClaim(claim, key, point) {
 // One road's claims on its treated stretches: its nearest point per lattice point (`mine`), and the most a point under its
 // carriageway moves (`worst`).
 function roadClaims(road, context) {
-  const { heightAt, lattice, wet, floors, railOwned, tunnels, shadow } = context;
+  const { heightAt, lattice, wet, floors, railOwned, tunnels, shadow, runsOf } = context;
   const { line, seats } = seatsOf(road, heightAt);
-  const treated = treatedSegments(line, heightAt, road);
+  // #2684: the road's own cutting runs hold their stretch -- the claims stop where the run's walls and floor begin
+  const held = heldByOwnRuns(line, runsOf.get(road.id) ?? []);
+  const treated = treatedSegments(line, heightAt, road).map((treated, k) => treated && !held[k]);
   const half = halfWidth(road);
   const hold = half + ROAD_BED.hold;
   const mine = new Map();
@@ -427,9 +451,12 @@ function protectedRoads(roads, heightAt, gradedAt) {
  * ground as it is is pulled to the seat by a fade that dies out over ROAD_BED.fadePer times its own offset, within
  * ROAD_BED.reach, and where two roads' claims meet the two nearest blend. The centre line keeps its height, so the
  * ribbons and the car's ground do not jump. A point under the carriageway that would move by more than ROAD_BED.maxMove
- * skips its whole road, which `roadBedSkipped` then names. `cuttingRoads` (road ids, data/cuttings.json) keep
- * their ground; within the hold of a run of `cuttings` (data/cuttings.json) in front of its wall line the ground takes the
- * cutting's floor unless another road's own strip lies there; no fade reaches in (#2654). Left alone are also points a
+ * skips its whole road, which `roadBedSkipped` then names. `cuttingRoads` (road ids, data/cuttings.json) keep their ground
+ * along the runs of their cuttings (#2684: past every run -- farther than ROAD_BED.cutHold from each run's polyline -- such
+ * a road is bedded like any other, for its neighbours' strips and fades used to take its open stretch over); a road in
+ * `cuttingRoads` whose runs are not passed keeps its ground as a whole; within the hold of a run of `cuttings`
+ * (data/cuttings.json) in front of its wall line the ground takes the cutting's floor unless another road's own strip lies
+ * there; no fade reaches in (#2654). Left alone are also points a
  * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]) and anything
  * undrivable, a bridge or an area. #2656: `decks` (tile.bridges.pieces, footbridges included) shadow their ground -- no
  * claim moves a point in a deck's end zone, and under the deck proper no claim rises above the deck less ROAD_BED.deckClear.
@@ -437,14 +464,23 @@ function protectedRoads(roads, heightAt, gradedAt) {
  * there in the second (bedBankedSegments, keepShare).
  */
 export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), cuttings = [], tunnels = null, railBed = [], water = [], decks = [] } = {}) {
+  // #2684: each cutting road's own runs (cutting.road -> its cuttings of the frame), the runs whose walls and floor hold
+  // the road's stretch -- a road with runs is bedded past them, a road without any keeps its whole ground
+  const runsOf = new Map();
+  for (const cutting of cuttings) {
+    const runs = runsOf.get(cutting.road) ?? [];
+    runs.push(cutting);
+    runsOf.set(cutting.road, runs);
+  }
   const context = {
     heightAt, lattice, tunnels,
     railOwned: new Set(railBed.map(([x, z]) => `${x},${z}`)),
     wet: waterPoints(water, lattice),
     floors: cuttingFloors(cuttings, lattice),
-    shadow: deckShadow(decks, lattice)
+    shadow: deckShadow(decks, lattice),
+    runsOf
   };
-  const considered = roads.filter(bedRoad(cuttingRoads));
+  const considered = roads.filter(bedRoad(cuttingRoads, runsOf));
   const first = pointsOf(claimsOf(considered, context, new Map()), heightAt);
   const protect = protectedRoads(considered, heightAt, gradedHeightAt(heightAt, lattice, first));
   if (protect.size === 0) return first;
