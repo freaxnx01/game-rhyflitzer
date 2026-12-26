@@ -37,11 +37,13 @@ function liftRibbon(ribbon, piece, groundAt) {
  * The road surface of `roads` as one plain surface ({ positions, uvs, indices }, zuerich-surface.js): a ribbon per road on
  * `groundAt` or on its bridge deck (`bridges.pieceFor`); #1545: a square over the water (the Rathausbrücke, `bridges.areaFor`)
  * is paved all over at its deck height, not drawn as a ribbon on its outline. A generator: it yields between roads once a step
- * is full (zuerich-step-work.js: a road's vertices count as ground samples).
+ * is full (zuerich-step-work.js: a road's vertices count as ground samples). #1719: a road whose `origId` is in
+ * `hidden` is left out entirely -- the outline ribbon of a square, or a path drawn as its paving instead.
  */
-export function* roadSurfaceSteps(roads, groundAt, bridges, lib = threeLib) {
+export function* roadSurfaceSteps(roads, groundAt, bridges, lib = threeLib, hidden = new Set()) {
   const surface = emptySurface();
   for (const road of roads) {
+    if (hidden.has(road.origId)) continue;
     const before = surface.positions.length;
     addRoad(surface, road, groundAt, bridges, lib);
     if (spend('sample', (surface.positions.length - before) / 3)) yield;
@@ -62,7 +64,8 @@ function addRoad(surface, road, groundAt, bridges, lib) {
   appendSurface(surface, ribbon);
 }
 
-export const roadSurface = (roads, groundAt, bridges, lib = threeLib) => finish(roadSurfaceSteps(roads, groundAt, bridges, lib));
+export const roadSurface = (roads, groundAt, bridges, lib = threeLib, hidden = new Set()) =>
+  finish(roadSurfaceSteps(roads, groundAt, bridges, lib, hidden));
 
 function* roadMeshSteps(surface, material, cell, lib) {
   const geometry = yield* surfaceGeometrySteps(surface, cell, lib);
@@ -119,15 +122,18 @@ function buildLampPosts(spots, groundAt, materials, cell, lib) {
  * `lamp/post` and `lamp/globe` (layer detail) come from `materials`; `cell` stamps every geometry (null: none). #2057:
  * `nearRoads(x, z)` gives the roads lampSpots drops spots on a ribbon against (the roads stage passes the view's
  * roadsNear: a tile's own roads are cut at its box, so the neighbour's road at an edge is only reachable through the
- * view). A generator that yields between bounded steps (roadTileSteps); buildRoadTile runs it to the end.
+ * view). #1719: `hidden` (a Set of `origId`s, the squares stage's `tile.data.squareRoads`) leaves out a square's
+ * outline ribbon and the lamps that would have stood along it. A generator that yields between bounded steps
+ * (roadTileSteps); buildRoadTile runs it to the end.
  */
-export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = threeLib, nearRoads) {
+export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = threeLib, nearRoads, hidden = new Set()) {
   startStep();
   const material = materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial());
-  const ribbon = yield* roadSurfaceSteps(roads, groundAt, bridges, lib);
+  const ribbon = yield* roadSurfaceSteps(roads, groundAt, bridges, lib, hidden);
   const surface = yield* roadMeshSteps(ribbon, material, cell, lib);
   yield;
-  const spots = lampSpots(lampRoads(roads, bridges), LAMP_SPACING, nearRoads).slice(0, LAMP_CAP);
+  const visible = roads.filter((road) => !hidden.has(road.origId));
+  const spots = lampSpots(lampRoads(visible, bridges), LAMP_SPACING, nearRoads).slice(0, LAMP_CAP);
   const lampGround = (x, z) => bridges.surfaceAt(x, z) ?? groundAt(x, z);
   const lamps = buildLampPosts(spots, lampGround, materials, cell, lib);
   return { surface, lamps, spots, ribbon };

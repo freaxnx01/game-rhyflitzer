@@ -274,6 +274,29 @@ function createWalkSurfaceMaterial() {
   return mat;
 }
 
+/**
+ * #1719: the paving and kerb-stone band of a square or pedestrian area -- the mesh's own vertex colour (tone, kerb
+ * stone), 0.6 m joint lines scored a touch darker into it (the finer sett joint spacing the design left to the
+ * builder is not drawn: the mesh carries no per-vertex tone signal beyond colour), the same wet darkening as the
+ * road, pushed behind the road ribbon by a small polygon offset so a street crossing a square never z-fights with
+ * its own paving.
+ */
+function createSquareSurfaceMaterial() {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0.0, vertexColors: true });
+  mat.colorNode = Fn(() => {
+    const vertex = attribute('color', 'vec3');
+    const wetDarkening = mix(float(1.0), float(0.75), smoothstep(0.2, 0.8, cityUniforms.uRoadWetness));
+    const fw = fwidth(positionWorld.xz.div(0.6)).toVar();
+    const joint = gridLine(positionWorld.xz.div(0.6), fw).mul(0.1);
+    return vertex.mul(wetDarkening).sub(joint);
+  })();
+  // a positive offset pushes away from the eye (the repo's paint, trees and facades use -2 to come forward)
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = 1;
+  mat.polygonOffsetUnits = 1;
+  return mat;
+}
+
 /** #1983: the floor of a road tube, sheltered from the rain -- the road surface with its wetness fixed at 0, so a tunnel never
  *  shows the mirror puddles or damp stains that make a road look rained on. #2445: no aerial colour either, the photo there
  *  shows the ground above the tube. */
@@ -644,6 +667,7 @@ export {
   roadWetMasks,
   createRoadSurfaceMaterial,
   createWalkSurfaceMaterial,
+  createSquareSurfaceMaterial,
   createTunnelFloorMaterial,
   createRoadMarkingMaterial,
   createCrossingMaterial,
