@@ -247,7 +247,13 @@ export function kerbBand(square, groundAt, nearDrivable) {
         uvs.push(x, -z);
         colors.push(KERB_STONE.r, KERB_STONE.g, KERB_STONE.b);
       }
-      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      for (const [a, b, c] of [
+        [0, 1, 2],
+        [0, 2, 3],
+      ]) {
+        const up = upness(positions, base + a, base + b, base + c) > 0;
+        indices.push(...(up ? [base + a, base + b, base + c] : [base + a, base + c, base + b]));
+      }
     }
   }
   return { positions, indices, uvs, colors };
