@@ -44,7 +44,7 @@ export function pediaEntries({ offered, regionStrings, num }) {
 
 // where the dialog opens: the flown aircraft's own entry, else the one read last, else the first
 export function pediaStart({ kind, last, ids }) {
-  if (kind === 'venom') return 'venomhud';
+  if (kind === 'venom' || kind === 'hunter') return 'venomhud';   // #2691: the Hunter reads the Venom's HUD entry
   if (kind === 'cub') return 'takeoff';
   return ids.includes(last) ? last : ids[0];
 }

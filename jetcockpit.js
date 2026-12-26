@@ -42,7 +42,10 @@ const POST_Z = 0.30, ARCH_BARS = 12;
 // Boxes are { x0, x1, y0, y1, w } (w across the centre line) or { x0, x1, y0, y1, z0, z1 }; bars are [from, to] point
 // pairs; the canopy is a row of hoops { x, sill, top, hw } (hoopPoint), the windscreen the loft from its foot line up to
 // the first of them. The deck is a box whose top and width differ at its two ends (planemesh.js deck()).
-export function cockpitAt(eye) {
+// #2691: `wing` places the wing tops for another airframe: dx0/dx1 the trailing and leading edge, dy0/dy1 the slab's floor and
+// top, all from the eye, and the sweep that carries the outboard end back; the default is the Venom's
+export const VENOM_WING = { dx0: -3.00, dx1: -0.50, dy0: -0.80, dy1: -0.74, sweep: 0.68 };
+export function cockpitAt(eye, wing = VENOM_WING) {
   const X = (dx) => eye.x + dx, Y = (dy) => eye.y + dy;
   const box = (dx0, dx1, dy0, dy1, w) => ({ x0: X(dx0), x1: X(dx1), y0: Y(dy0), y1: Y(dy1), w });
   const side = (dx0, dx1, dy0, dy1, z0, z1) => ({ x0: X(dx0), x1: X(dx1), y0: Y(dy0), y1: Y(dy1), z0: eye.z + z0, z1: eye.z + z1 });
@@ -84,7 +87,7 @@ export function cockpitAt(eye) {
     noseDeck: { x0: X(1.12), x1: X(2.75), y0: Y(-0.70), top: [Y(-0.28), Y(-0.46)], w: [0.66, 0.22] },
     // one wing top per side, its outboard end carried back by the real wing's sweep (venom.js: the leading edge goes
     // back 1.5 m over the 5.85 m half span, so 0.68 m over these 2.65 m), so a look sideways sees a wing
-    wingTops: sides(s => ({ ...side(-3.00, -0.50, -0.80, -0.74, s * 0.35, s * 3.00), sweep: 0.68 })),
+    wingTops: sides(s => ({ ...side(wing.dx0, wing.dx1, wing.dy0, wing.dy1, s * 0.35, s * 3.00), sweep: wing.sweep })),
     gauges: DIALS.map(([k, z]) => ({ k, x: X(0.95), y: Y(-0.42), z: eye.z + z, r: DIAL_R })),
     barR: 0.0125,   // #2594: half of #2132's 0.025 -- and the arch sits 0.84 m from the eye where the bow sat at 0.64
     // what __mm.cockpitNdc() projects (game.js), as [x, y] on the centre line of the jet's frame: the panel's top edge,

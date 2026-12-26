@@ -119,6 +119,8 @@ test('FLYERS: the Cub row is the Cub\'s own constants, the Venom row is boarded 
   assert.equal(FLYERS.venom.side, JET_SIDE);
   assert.equal(FLYERS.venom.eye, JET_EYE);
   assert.deepEqual(FLYERS.venom.board, { x: VENOM.at[0], z: VENOM.at[1] });
+  assert.equal(FLYERS.venom.jet, true);   // #2691: what both jets share is asked of this flag
+  assert.equal(FLYERS.cub.jet, undefined);
 });
 
 // #2132: each row also carries the dial table its needles are read off and the cabin points cockpitNdc projects
