@@ -41,6 +41,9 @@ from pyproj import Transformer
 from shapely.geometry import Point, Polygon as ShpPolygon, box
 from shapely.ops import unary_union
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from landmark_index import index_entry, objektart_ok, unique_triangle_count  # noqa: E402
+
 STAC_ROOT = "https://data.geo.admin.ch/api/stac/v0.9"
 COLLECTION = "ch.swisstopo.swissbuildings3d_3_0"
 GML_ZIP_TYPE = "application/x.gml+zip"
@@ -406,7 +409,8 @@ def export_glb(hits: list[CityObject], origin: dict, out: Path) -> dict:
     scene.export(out)
     lo, hi = scene.bounds
     return {"min": [round(float(x), 2) for x in lo], "max": [round(float(x), 2) for x in hi],
-            "triangles": int(sum(len(g.faces) for g in scene.geometry.values()))}
+            "triangles": unique_triangle_count(
+                tri for g in scene.geometry.values() for tri in g.vertices[g.faces].round(3).tolist())}
 
 
 def draco(path: Path) -> None:
@@ -430,6 +434,10 @@ def main() -> None:
     ap.add_argument("--draco", action="store_true")
     ap.add_argument("--cache", type=Path, default=Path(".cache/geodata"))
     ap.add_argument("--out", type=Path, default=Path("assets/landmarks"))
+    ap.add_argument("--require-objektart-prefix", metavar="PREFIX",
+                    help="Landmark ohne Treffer mit OBJEKTART ab PREFIX (z. B. Sakral) nach skipped.json statt exportieren")
+    ap.add_argument("--max-triangles", type=int, metavar="N",
+                    help="Modell über N Dreiecken nach skipped.json statt in den Index")
     ap.add_argument("--ref-out", type=Path, default=Path("blender/ref"))
     args = ap.parse_args()
 
@@ -444,6 +452,7 @@ def main() -> None:
     index = json.loads(index_path.read_text()) if index_path.exists() else {"landmarks": {}}
     lock = json.loads(lock_path.read_text()) if lock_path.exists() else {}
     parsed: dict[str, list[CityObject]] = {}
+    skipped: dict[str, dict] = {}
     failed = False
 
     for lm in lms:
@@ -489,19 +498,30 @@ def main() -> None:
             print("  → übersprungen, nichts geschrieben")
             continue
 
+        if args.require_objektart_prefix and not objektart_ok([o.attrs for o in hits], args.require_objektart_prefix):
+            print(f"  → übersprungen: kein OBJEKTART mit Präfix '{args.require_objektart_prefix}'")
+            skipped[lm["id"]] = {"reason": "objektart", "prefix": args.require_objektart_prefix,
+                                 "hits": [{"gml_id": o.gml_id, **o.attrs} for o in hits]}
+            continue
+
         mode = lm.get("mode", "block")
         out = (args.ref_out / f"{lm['id']}.ref.glb") if mode == "hero" else (args.out / f"{lm['id']}.glb")
         info = export_glb(hits, origin, out)
         if args.draco and mode == "block":
             draco(out)
+        if args.max_triangles and info["triangles"] > args.max_triangles:
+            out.unlink(missing_ok=True)
+            print(f"  → übersprungen: {info['triangles']} Dreiecke > {args.max_triangles}")
+            skipped[lm["id"]] = {"reason": "max-triangles", "triangles": info["triangles"],
+                                 "max": args.max_triangles,
+                                 "hits": [{"gml_id": o.gml_id, **o.attrs} for o in hits]}
+            continue
         print(f"  ✓ {out}  ({info['triangles']} Dreiecke)")
 
         if mode == "block":
             index["landmarks"][lm["id"]] = {
-                "name": lm.get("name", lm["id"]),
-                "file": out.relative_to(args.out).as_posix(),
-                "bounds": {"min": info["min"], "max": info["max"]},
-                "attribution": "© swisstopo",
+                **index_entry(lm.get("name", lm["id"]), out.relative_to(args.out).as_posix(),
+                              {"min": info["min"], "max": info["max"]}, info["triangles"], lm.get("meta")),
                 **colors_of(lm),
                 **facade_of(lm),
             }
@@ -522,6 +542,9 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     index_path.write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     lock_path.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if skipped:
+        (args.out / "skipped.json").write_text(json.dumps(skipped, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"\n{len(skipped)} Landmarks übersprungen, siehe {args.out / 'skipped.json'}")
 
     credits = Path("CREDITS.md")
     text = credits.read_text(encoding="utf-8") if credits.exists() else "# Credits\n"

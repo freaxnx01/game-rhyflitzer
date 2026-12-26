@@ -311,9 +311,9 @@ export function panelOpenings(panel, style, datum) {
 
 const BAHNHOFPLATZ = [-0.36, 0.93];   // the way the station's front faces
 const SECHSELAEUTENPLATZ = [-0.46, -0.89];   // the way the opera's front faces
-const GOTHIC_NAVE = { kind: 'single', when: { minLength: 7, minHeight: 7, maxTop: 24 }, bay: 6, minBay: 3.6, width: 1.5, sill: 2.6, head: 1.4, maxHeight: 9, shape: 'pointed' };
-const ROUND_NAVE = { ...GOTHIC_NAVE, shape: 'arch', width: 1.4, maxHeight: 6 };
-const belfry = (when, width = 1.3, bay = 3.4, shape = 'pointed') => ({ kind: 'belfry', when, bay, minBay: 2.6, width, drop: 1.6, height: 4.2, shape, louvre: true });
+export const GOTHIC_NAVE = { kind: 'single', when: { minLength: 7, minHeight: 7, maxTop: 24 }, bay: 6, minBay: 3.6, width: 1.5, sill: 2.6, head: 1.4, maxHeight: 9, shape: 'pointed' };
+export const ROUND_NAVE = { ...GOTHIC_NAVE, shape: 'arch', width: 1.4, maxHeight: 6 };
+export const belfry = (when, width = 1.3, bay = 3.4, shape = 'pointed') => ({ kind: 'belfry', when, bay, minBay: 2.6, width, drop: 1.6, height: 4.2, shape, louvre: true });
 
 /**
  * Per landmark the openings of its walls: `rules`, the first whose `when` fits a panel lays it out. `when` reads the panel's
@@ -465,10 +465,12 @@ export function warmStone(hex, maxLuminance) {
  *   roofs  { position, normal, color }: roofs, helmets and the faces that point down
  *   ground 'arcade' when a wall of the model can stand on arches, else 'none': which facade material draws the walls
  *   panels, openings, bounds: for the tests and the README
+ * `override` ({ look, style }), when given, replaces the id lookup below: #1717's churches share one look/style rule
+ * instead of one hand-written LANDMARK_LOOK/LANDMARK_STYLE entry per model.
  */
-export function landmarkGeometry(raw, id, groundAt) {
-  const look = LANDMARK_LOOK[id] ?? DEFAULT_LOOK;
-  const style = LANDMARK_STYLE[id] ?? {};
+export function landmarkGeometry(raw, id, groundAt, override = null) {
+  const look = override?.look ?? LANDMARK_LOOK[id] ?? DEFAULT_LOOK;
+  const style = override?.style ?? LANDMARK_STYLE[id] ?? {};
   const positions = withoutDuplicates(raw);
   const faces = classifyFaces(positions, look);
   const walls = wallPanels(positions, faces.kind, faces.normal, groundAt);

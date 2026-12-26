@@ -545,6 +545,73 @@ has ground there. In the far city a replaced building's box is left out (see Til
 - `window.__poc.landmarks`: `state()` (status, bounds, triangles, panels, openings, wallSet per model), `replaced`,
   `drawnBuildings()`, `wings()`, `groundUnder(id)`.
 
+## Churches (#1717)
+
+Every church in the frame can stand as a real swissBUILDINGS3D model, not only the 6 hand-picked ones among the 19
+landmarks above (Grossmünster, Fraumünster, St. Peter, Wasserkirche, Kirche Enge and Liebfrauenkirche). A church is
+a separate set,
+`assets/landmarks/churches/` (its own `index.json` and `replaces.json`), so it does not touch the 19 hand landmarks'
+files, and it is loaded with its 500 m tile instead of all at once, like the roof shapes (#1661).
+
+- **Selection.** `pipeline/churches_osm.py` turns an OSM cut into `landmarks-churches.yaml`: a candidate is
+  `building=church|cathedral|chapel`, or any `building=*` with `amenity=place_of_worship` and `religion=christian`,
+  with a footprint of 120 m² or more and its centre inside the frame. A bell tower within 3 m of the nave is joined
+  into the selection polygon (buffered 2 m); the hand-landmark churches above, and anything under 120 m² or outside
+  the frame, are skipped with a reason instead of exported. No coordinate is typed, guessed or remembered -- every
+  selection polygon comes from OSM node positions. The `ch-landmarks` skill's `fetch_landmarks.py` then exports the
+  set like any other landmarks.yaml-style config, checking each hit's `OBJEKTART` starts with `Sakral`
+  (`--require-objektart-prefix`) and dropping anything over 12 000 triangles (`--max-triangles`) into `skipped.json`
+  instead of forcing `expect` to fit.
+- **Look.** One shared facade rule instead of one hand-written rule per building (`js/zuerich-church-look.js`):
+  walls by `osm % 3`, a clay-tile roof, and above 60 % of the model's height (on a model 25 m or taller) a helmet or
+  spire, copper for a GWR year of 1850 or later or unknown, dark slate before. Openings: pointed windows for a GWR
+  year under 1530 or 1840-1914 (Gothic, neo-Gothic), slits from 1950, round arches otherwise or unknown; a belfry
+  rule of louvred sound openings near the top of a tower, a nave rule below it. `landmarkGeometry` (plan.js) takes an
+  optional `{ look, style }` override for this -- the 19 hand landmarks render exactly as before, from their own
+  `LANDMARK_LOOK`/`LANDMARK_STYLE` entry.
+- **Tile homing.** `js/zuerich-church-plan.js`: a church's index entry carries the id of the 500 m tile it homes to
+  (or, failing that, is homed by its model bounds' centre); `churchTileFetch` wraps a tile's own fetch so its
+  churches' GLBs load alongside it (a church whose GLB fails stays `missing`, the tile fetch itself still
+  resolves), and the buildings layer adds each loaded church's model into that tile's own group -- it fades and
+  unloads with the tile, like every other building. A church replaces its OSM outline (and leaves it standing
+  again if its GLB does not load) through the very same `replaces`/`missing` mechanism as a hand landmark
+  (`assets/landmarks/churches/replaces.json` merges into the same lookup `js/main.js` passes to
+  `buildTileBuildings`).
+- **Budget.** 12 000 triangles per church, 300 000 for the whole set, 60 000 in any 3 x 3 block of tiles
+  (`BUDGET` in `zuerich-church-plan.js`; checked by a `node --test` that skips itself until the set exists). An
+  over-budget church is skipped at export, never simplified.
+- **Known gaps.** Collision stays on the OSM outline, so a church tower that swissBUILDINGS3D draws outside it can
+  be driven through. A church's far box (the far city's grey placeholder) is not hidden the way a hand landmark's
+  is, so it shows until the church's own tile loads.
+- `window.__poc.churches.state()`: id -> `{ tile, status: 'idle' | 'loading' | 'loaded' | 'missing', triangles }`.
+
+**Placeholder.** `assets/landmarks/churches/index.json` (`{"landmarks": {}}`) and `replaces.json` (`{}`) are checked in empty so
+the page's optional fetches find a file instead of a 404 (Chrome logs every 404 as a console error, which fails the clean-console
+tests) before the set exists. The operator run below overwrites both; with the placeholders no church is loaded.
+
+### Operator export run (agent-jobs)
+
+The heavy swissBUILDINGS3D export is an operator step, not part of the implementing PR (as #1661's roof shapes).
+**`fetch_landmarks.py`'s `--require-objektart-prefix` and `--max-triangles` flags (step 3) are not implemented yet**
+(`.claude/skills/ch-landmarks/scripts/fetch_landmarks.py` was read-only in the sandbox this PR was built in); add
+them there before the first real run, following churches_osm.py's `objektart_ok`-style check.
+
+1. `osmium extract -b "<frame bbox WGS84 + 1 km>" -s simple switzerland-latest.osm.pbf -o zuerich-churches.osm.pbf`
+   from a current Geofabrik Switzerland extract.
+2. `python pipeline/churches_osm.py --pbf zuerich-churches.osm.pbf --meta poc/webgpu-zuerich/data/meta.json
+   --frame poc/webgpu-zuerich/data/index.json --replaces poc/webgpu-zuerich/assets/landmarks/replaces.json
+   --tiles poc/webgpu-zuerich/data/tiles --out poc/webgpu-zuerich/landmarks-churches.yaml`.
+3. `fetch_landmarks.py --config poc/webgpu-zuerich/landmarks-churches.yaml --inspect` first, then the real export:
+   `--draco --require-objektart-prefix Sakral --max-triangles 12000 --out poc/webgpu-zuerich/assets/landmarks/churches`,
+   as a transient user service so a run that dies keeps its finished tiles (`systemd-run --user --collect
+   --unit=churches -p MemoryMax=8G -p MemorySwapMax=0 …`, see the `ch-landmarks` skill's "Hintergrundlauf"), one
+   swissBUILDINGS3D tile group per run.
+4. `node tools/landmark-replaces.mjs` against `assets/landmarks/churches` for the church set's own `replaces.json`.
+5. Check: the OSM church beside Neptunstrasse 70, 8032 Zürich (Röm.-kath. Pfarrei St. Anton -- the address is the
+   parish office, the church is the building next to it; GWR building 61412467, Neptunstrasse 68) is in the
+   written `index.json`.
+6. `node --test tests/poc-zuerich-churches.test.mjs` (the budget test is active once the set exists); commit.
+
 ## Patrol
 
 `?patrol=1` (or `P`) lets the car drive the tiled frame on its own and lists what looks wrong (#1535), for watching in a normal tab.

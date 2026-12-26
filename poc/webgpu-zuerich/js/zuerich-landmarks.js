@@ -34,8 +34,28 @@ function meshOf(name, attributes, material, layout = null) {
   return mesh;
 }
 
-/** One model as a group of two meshes: its walls with their openings (the facade material) and its roofs. */
-function landmarkGroup(id, gltf, materials, groundAt, yOffset) {
+let sharedMaterials = null;
+/** The landmark facade and roof materials, created once and shared by every model (hand landmarks and churches alike). */
+function landmarkMaterials() {
+  if (!sharedMaterials) {
+    sharedMaterials = { none: createLandmarkFacadeMaterial('none'), arcade: createLandmarkFacadeMaterial('arcade'), roof: createLandmarkRoofMaterial() };
+  }
+  return sharedMaterials;
+}
+
+/**
+ * A GLTFLoader + DRACOLoader pair for the models under `urlPrefix`: `load(file)` resolves the parsed GLTF or rejects (the
+ * caller decides what a failed model means), `dispose()` frees the decoder once every load has settled.
+ */
+export function createGlbLoader(urlPrefix) {
+  // the decoder comes from the same three release as the loader (the importmap), as in the game
+  const draco = new DRACOLoader().setDecoderPath(import.meta.resolve('three/addons/libs/draco/gltf/'));
+  const loader = new GLTFLoader().setDRACOLoader(draco);
+  return { load: (file) => loader.loadAsync(urlPrefix + file), dispose: () => draco.dispose() };
+}
+
+/** One model as a group of two meshes: its walls with their openings (the facade material) and its roofs. `override` as landmarkGeometry's. */
+function landmarkGroup(id, gltf, materials, groundAt, yOffset, override = null) {
   const parts = [];
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((node) => {
@@ -47,13 +67,18 @@ function landmarkGroup(id, gltf, materials, groundAt, yOffset) {
   parts.reduce((offset, part) => (raw.set(part, offset), offset + part.length), 0);
   if (yOffset !== 0) for (let k = 1; k < raw.length; k += 3) raw[k] += yOffset;
 
-  const built = landmarkGeometry(raw, id, groundAt);
+  const built = landmarkGeometry(raw, id, groundAt, override);
   const group = new THREE.Group();
   group.name = id;
   const walls = meshOf(`${id} walls`, built.walls, materials[built.ground], WALL_BUFFERS.landmark);
   group.add(walls, meshOf(`${id} roofs`, built.roofs, materials.roof));
   group.userData = { bounds: built.bounds, triangles: built.triangles, panels: built.panels, openings: built.openings, wallSet: vertexBufferSize(walls.geometry) };
   return group;
+}
+
+/** #1717: a church model (or any model built outside createLandmarks), sharing the same materials as the hand landmarks. */
+export function buildLandmarkGroup(id, gltf, groundAt, yOffset, override = null) {
+  return landmarkGroup(id, gltf, landmarkMaterials(), groundAt, yOffset, override);
 }
 
 /**
@@ -71,13 +96,11 @@ export function createLandmarks(index = {}, { yOffset = 0 } = {}) {
   const status = new Map(entries.map(([id]) => [id, 'loading']));
   let loads = [];
   if (entries.length > 0) {
-    // the decoder comes from the same three release as the loader (the importmap), as in the game
-    const draco = new DRACOLoader().setDecoderPath(import.meta.resolve('three/addons/libs/draco/gltf/'));
-    const loader = new GLTFLoader().setDRACOLoader(draco);
-    loads = entries.map(([, landmark]) => loader.loadAsync(LANDMARKS_URL + landmark.file).catch(() => null));
-    Promise.all(loads).then(() => draco.dispose());
+    const glb = createGlbLoader(LANDMARKS_URL);
+    loads = entries.map(([, landmark]) => glb.load(landmark.file).catch(() => null));
+    Promise.all(loads).then(glb.dispose);
   }
-  const materials = { none: createLandmarkFacadeMaterial('none'), arcade: createLandmarkFacadeMaterial('arcade'), roof: createLandmarkRoofMaterial() };
+  const materials = landmarkMaterials();
   return {
     group,
     addTo(scene, groundAt, onMissing) {

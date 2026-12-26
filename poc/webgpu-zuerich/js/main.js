@@ -12,8 +12,10 @@ import { buildGlobalWater } from './zuerich-ground.js';
 import { createLampLights } from './zuerich-roads.js';
 import { waterLevelAt } from './zuerich-water.js';
 import { buildTileBuildings, buildingTotals } from './zuerich-buildings.js';
-import { createLandmarks, LANDMARKS_URL } from './zuerich-landmarks.js';
+import { createLandmarks, LANDMARKS_URL, buildLandmarkGroup, createGlbLoader } from './zuerich-landmarks.js';
 import { landmarksInBox } from './zuerich-landmark-plan.js';
+import { churchLook, churchStyle } from './zuerich-church-look.js';
+import { churchesOfTile, churchTileFetch, homeTile, settleChurchTile, failChurchTile } from './zuerich-church-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { createFacadeSwitch } from './zuerich-facade-switch.js';
 import { createCar, createDriveInput } from './zuerich-car.js';
@@ -114,7 +116,7 @@ async function loadGroundCoarse() {
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
@@ -125,13 +127,15 @@ async function loadFrame(setStatus) {
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`),
-    loadGroundCoarse()
+    loadGroundCoarse(),
+    // #1717: the churches selected from OSM, a separate set beside the 19 hand landmarks (own index.json/replaces.json)
+    loadOptionalJson(`${LANDMARKS_URL}churches/index.json`), loadOptionalJson(`${LANDMARKS_URL}churches/replaces.json`)
   ]);
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
     tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
     crossings: crossings.crossings ?? [], tram: tram.ways ?? [], railBed: railBed.points ?? [], roadBed: roadBed.points ?? [],
-    landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse
+    landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces
   };
 }
 
@@ -204,7 +208,7 @@ function createPipeline(renderer, scene, camera) {
  * and the groups of every loaded tile by id (`detail`, `buildings`). A finished buildings layer is registered with the facade
  * switch, a removed one let go (Task 17 ruling).
  */
-function createTileLayers({ materials, buildingOptions, facadeSwitch }) {
+function createTileLayers({ materials, buildingOptions, facadeSwitch, churches = null }) {
   const detail = new Map();
   const buildings = new Map();
   return {
@@ -217,6 +221,20 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch }) {
     },
     *buildingSteps(record, view) {
       const group = yield* buildTileBuildings(record, view, buildingOptions, materials);
+      // #1717: the churches homed on this tile, loaded alongside its own fetch -- a church whose GLB failed is not here
+      // (missingLandmarks already made drawnBuildings() give its OSM outline back, above in buildTileBuildings).
+      for (const [id, entry] of churches ? churchesOfTile(churches.index, record.id) : []) {
+        const gltf = churches.gltfs.get(record.id)?.get(id);
+        if (!gltf) continue;
+        const centreX = (entry.bounds.min[0] + entry.bounds.max[0]) / 2;
+        const centreZ = (entry.bounds.min[2] + entry.bounds.max[2]) / 2;
+        const groundY = view.heightAt(centreX, centreZ) + churches.yOffset;
+        const top = entry.bounds.max[1] + churches.yOffset;
+        const override = { look: churchLook(entry, top, groundY), style: churchStyle(entry, top - groundY) };
+        const churchGroup = buildLandmarkGroup(id, gltf, view.heightAt, churches.yOffset, override);
+        group.add(churchGroup);
+        churches.triangles.set(id, churchGroup.userData.triangles);
+      }
       buildings.set(record.id, group);
       facadeSwitch.register(group);
       return group;
@@ -228,6 +246,13 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch }) {
         facadeSwitch.unregister(id);
       }
       if (detail.get(id) === group) detail.delete(id);
+      if (churches) {
+        churches.gltfs.delete(id);
+        for (const [churchId] of churchesOfTile(churches.index, id)) {
+          churches.status.set(churchId, 'idle');
+          churches.triangles.delete(churchId);
+        }
+      }
       disposeTile(group);
     }
   };
@@ -263,14 +288,38 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
   const grid = index.tile;
   // #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
   // #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too.
-  const fetchTile = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null });
+  const fetchTileBase = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null });
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
   const landmarks = createLandmarks(landmarksInBox(landmarkIndex, index.frame), { yOffset: (landmarkIndex.origin?.h ?? index.base) - index.base });
+  // #1717: the churches load with their 500 m tile instead of all at once; a model that fails to load joins missingLandmarks
+  // below like a hand landmark does, so the tile's buildings layer draws its OSM outline instead.
+  const churchYOffset = (churchIndex.origin?.h ?? index.base) - index.base;
+  const churchGltfs = new Map();   // tile id -> Map<church id, gltf | null>
+  const churchStatus = new Map(Object.keys(churchIndex.landmarks ?? {}).map((id) => [id, 'idle']));
+  const churchTriangles = new Map();
+  const churchGlb = Object.keys(churchIndex.landmarks ?? {}).length > 0 ? createGlbLoader(`${LANDMARKS_URL}churches/`) : null;
+  const fetchTileWithChurches = churchTileFetch(fetchTileBase, (file) => churchGlb.load(file), churchIndex);
+  // missingLandmarks is declared below (with the hand landmarks' far-city boxes); a church's GLB failing joins the very
+  // same set, so drawnBuildings() (zuerich-buildings.js) shows its OSM outline exactly as it does for a hand landmark.
+  const fetchTile = async (id) => {
+    for (const [churchId] of churchesOfTile(churchIndex, id)) churchStatus.set(churchId, 'loading');
+    try {
+      const files = await fetchTileWithChurches(id);
+      churchGltfs.set(id, files.churches);
+      settleChurchTile(churchStatus, missingLandmarks, files.churches);
+      return files;
+    } catch (error) {
+      // the tile's own fetch (or build) failed: dispose() never runs for it (no group was ever built), so
+      // reset here instead -- otherwise a church stays 'loading' forever (#1717 status contract).
+      failChurchTile(churchStatus, churchIndex, id);
+      throw error;
+    }
+  };
 
   const renderer = createRenderer(container);
   await renderer.init();
@@ -297,8 +346,8 @@ async function initApp() {
   scene.add(buildGlobalWater(global, materials, view.heightAt));
 
   const facadeSwitch = createFacadeSwitch('derived');
-  const buildingOptions = { photos, facadeParams, landmarks: { replaces: landmarkReplaces, remainders: landmarkRemainders, missing: missingLandmarks } };
-  const layers = createTileLayers({ materials, buildingOptions, facadeSwitch });
+  const buildingOptions = { photos, facadeParams, landmarks: { replaces: { ...landmarkReplaces, ...churchReplaces }, remainders: landmarkRemainders, missing: missingLandmarks } };
+  const layers = createTileLayers({ materials, buildingOptions, facadeSwitch, churches: { index: churchIndex, gltfs: churchGltfs, yOffset: churchYOffset, triangles: churchTriangles, status: churchStatus } });
   const distances = viewDistances(location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
   const streamer = createStreamer({
     world, grid, distances, fetchTile, scene, coarseMeshes, farCity: farMeshes, fade, now: () => performance.now(),
@@ -1086,6 +1135,14 @@ async function initApp() {
           .filter(([, ids]) => ids.length > 0));
       },
       groundUnder: groundUnderLandmark
+    },
+    /** #1717: the churches selected from OSM: id -> { tile, status: 'idle' | 'loading' | 'loaded' | 'missing', triangles }. */
+    churches: {
+      state: () => Object.fromEntries(Object.entries(churchIndex.landmarks ?? {}).map(([id, entry]) => [id, {
+        tile: entry.tile ?? homeTile(entry.bounds),
+        status: churchStatus.get(id) ?? 'idle',
+        triangles: churchTriangles.get(id) ?? 0
+      }]))
     },
     /** #1572: the wall meshes and photo walls drawn in the current facade mode, by name. */
     shownWalls: () => [...buildingGroups()].flatMap(meshesIn).filter((mesh) => {

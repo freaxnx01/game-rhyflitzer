@@ -78,6 +78,19 @@ steht in `landmarks.lock.json`.
 
 Exit-Code ≠ 0 heisst: mindestens ein Landmark wurde nicht geschrieben. Nicht ignorieren.
 
+## Viele Landmarks aus generierter Config
+
+Für generierte Sets (z. B. `landmarks-churches.yaml` aus `pipeline/churches_osm.py`, #1717):
+
+- Ein `meta:`-Block am Config-Eintrag (`osm`, `year`, `tile`, `religion`, `denomination`) wird in den
+  `index.json`-Eintrag übernommen (auf oberster Ebene); jeder Eintrag trägt ausserdem `triangles`
+  (Zahl nach Entfernen exakter Doppel-Dreiecke).
+- `--require-objektart-prefix Sakral`: Landmarks, deren Treffer kein `OBJEKTART` mit diesem Präfix haben,
+  werden nicht exportiert, sondern mit den Treffer-Attributen in `skipped.json` neben `index.json` geschrieben.
+- `--max-triangles 12000`: ein Modell über dem Budget wird verworfen (GLB gelöscht) und ebenfalls in `skipped.json` vermerkt.
+- Kirchenlauf: `python .claude/skills/ch-landmarks/scripts/fetch_landmarks.py --config poc/webgpu-zuerich/landmarks-churches.yaml --out poc/webgpu-zuerich/assets/landmarks/churches --require-objektart-prefix Sakral --max-triangles 12000 --draco`.
+  `skipped.json` danach durchsehen.
+
 ## Datenquelle (STAC)
 
 - Collection `ch.swisstopo.swissbuildings3d_3_0` auf `https://data.geo.admin.ch/api/stac/v0.9`

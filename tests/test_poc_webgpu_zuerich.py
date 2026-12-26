@@ -589,6 +589,69 @@ def test_landmark_model_that_does_not_load_leaves_its_osm_building_standing(poc_
     assert set(replaces["landesmuseum"]) <= drawn and "landesmuseum" not in poc_page.evaluate(f"{LANDMARKS}.wings()")
 
 
+# --- churches (#1717): a separate set beside the 19 hand landmarks, loaded with their 500 m tile --------------------------------
+
+CHURCHES = "window.__poc.churches"
+
+
+def route_church_set(page, source="liebfrauenkirche", tile=None, missing=False, replaces=None, hide_hand=None):
+    """Routes a one-church `assets/landmarks/churches/` set: its model is the bytes of a real hand landmark's GLB
+    (`source`), so it is a real swissBUILDINGS3D model with real triangles; its declared bounds are that landmark's own
+    (`index.json`), so `tile` defaults to wherever that model actually stands (`missing`: the GLB 404s instead).
+    `hide_hand` also 404s a hand landmark's own GLB, for a test that must not have it shadow the church's result."""
+    hand_index = json.loads((LANDMARK_DIR / "index.json").read_text(encoding="utf-8"))
+    bounds = hand_index["landmarks"][source]["bounds"]
+    centre = ((bounds["min"][0] + bounds["max"][0]) / 2, (bounds["min"][2] + bounds["max"][2]) / 2)
+    home = tile or tile_of(tile_index(), *centre)
+    church_index = {
+        "origin": hand_index["origin"],
+        "landmarks": {"church-test": {"file": "church-test.glb", "bounds": bounds, "tile": home, "osm": 5937142, "year": 1850, "triangles": 1000}}
+    }
+    page.route("**/assets/landmarks/churches/index.json", lambda route: route.fulfill(json=church_index))
+    page.route("**/assets/landmarks/churches/replaces.json", lambda route: route.fulfill(json=replaces or {}))
+    if missing:
+        page.route("**/assets/landmarks/churches/church-test.glb", lambda route: route.fulfill(status=404, body=""))
+    else:
+        glb = (LANDMARK_DIR / f"{source}.glb").read_bytes()
+        page.route("**/assets/landmarks/churches/church-test.glb", lambda route: route.fulfill(status=200, body=glb, content_type="model/gltf-binary"))
+    if hide_hand:
+        page.route(f"**/assets/landmarks/{hide_hand}.glb", lambda route: route.fulfill(status=404, body=""))
+
+
+@fresh_page
+def test_church_model_loads_with_its_tile_and_not_before(poc_page):
+    route_church_set(poc_page)   # Liebfrauenkirche's tile is within 1000 m of the car's start at Limmatquai
+    open_rendered_page(poc_page)
+    poc_page.wait_for_function(f"() => {CHURCHES}.state()['church-test'].status === 'loaded'", timeout=READY_TIMEOUT)
+    assert poc_page.evaluate(f"{CHURCHES}.state()['church-test'].triangles") > 0
+
+
+@fresh_page
+def test_church_far_away_stays_idle(poc_page):
+    route_church_set(poc_page, tile="0_0")
+    open_rendered_page(poc_page)
+    assert poc_page.evaluate(f"{CHURCHES}.state()['church-test'].status") == "idle"
+
+
+@fresh_page
+def test_church_glb_404_leaves_its_osm_building_standing(poc_page):
+    replaced = json.loads((LANDMARK_DIR / "replaces.json").read_text(encoding="utf-8"))["liebfrauenkirche"]
+    # the hand Liebfrauenkirche is hidden too, so only the church's own `missing` handling is under test here
+    route_church_set(poc_page, missing=True, replaces={"church-test": replaced}, hide_hand="liebfrauenkirche")
+    open_rendered_page(poc_page)
+    poc_page.wait_for_function(f"() => {CHURCHES}.state()['church-test'].status === 'missing'", timeout=READY_TIMEOUT)
+    assert set(replaced) <= set(poc_page.evaluate(f"{LANDMARKS}.drawnBuildings()"))
+
+
+@fresh_page
+def test_no_church_set_page_loads_clean(poc_page):
+    errors = watch_console_errors(poc_page)
+    # the checked-in placeholder index.json/replaces.json (no church yet, before the operator export) must load without a 404
+    open_rendered_page(poc_page)
+    assert poc_page.evaluate(f"{CHURCHES}.state()") == {}
+    assert errors == []
+
+
 def test_parks_and_their_trees_are_drawn(poc_page):
     """#1555: the OSM parks and squares (data/parks.json) and their trees, the Lindenhof's limes among them."""
     state = open_rendered_page(poc_page)
