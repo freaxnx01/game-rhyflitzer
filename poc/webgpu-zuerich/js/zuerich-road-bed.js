@@ -12,11 +12,14 @@
 // (the walls handle those, #1989), and so does any point the rail bed already owns or a near-surface tube's corridor. Only
 // stretches the ground actually banks
 // across are treated -- the same crossfall the patrol's roadCrossfall reads, under its threshold -- so a street that lies level
-// on its hill contributes nothing. Pure: no three.js, no DOM.
+// on its hill contributes nothing. #2656: a baked bridge deck casts a shadow the bed respects -- the deck and its
+// piers were baked from the ungraded ground, so no road's strip or fade moves a point in a deck's end zone, and under
+// the deck proper no claim rises to within ROAD_BED.deckClear of the deck. Pure: no three.js, no DOM.
 import { densified, pointInRing } from './zuerich-geom.js';
 import { isDrivable } from './zuerich-patrol-route.js';
 import { CUTTING, tubeOwnsGround } from './zuerich-cuttings.js';
 import { eachPointNear } from './zuerich-rail-bed.js';
+import { arcLengths, profileAlong } from './zuerich-bridges.js';
 
 export const ROAD_BED = Object.freeze({
   hold: 4,          // m beyond half the carriageway's width the strip runs (one grid step, so every triangle under the
@@ -41,8 +44,11 @@ export const ROAD_BED = Object.freeze({
   maxMove: 3,       // m one point under the carriageway (within half its width of the centre line) may move by; more and
                     // the road is left alone and named (a retaining wall is a cutting's job, #1989). The overhang out to
                     // `hold` and the fade beyond are not bound: they are the terrace itself, and #1877's streets need them
-  least: 0.1        // m: a point moved by less is left out: the drawn surface then stays within this of the terrace, well
-                    // under the patrol thresholds that read it (#1877 needs the file small more than exact)
+  least: 0.1,       // m: a point moved by less is left out: the drawn surface then stays within this of the terrace, well
+                     // under the patrol thresholds that read it (#1877 needs the file small more than exact)
+  deckClear: 2.0    // m under a bridge deck's surface the bed may raise the ground to at most (#2656): SLAB.road 1.0 +
+                    // PIER.bedSink 0.6 leaves a pier column 1.58 m tall where the cap binds, over PIER_COLUMN.side 1.4
+                    // (zuerich-bridge-mesh.js), so checkPier keeps reading it as a column
 });
 
 /** The road ids the last roadBedPoints call left alone because a point would have moved more than ROAD_BED.maxMove. */
@@ -105,6 +111,47 @@ function cuttingFloors(cuttings, lattice) {
     }
   }
   return floors;
+}
+
+// #2656: the shadow a baked bridge deck (`decks`, tile.bridges.pieces) casts on the bed: Map `${i},${j}` -> { cap, end }.
+// The deck heights and its piers were baked from the ungraded ground, so within the piece's hold (`hw` + ROAD_BED.hold) of
+// its centre line no road may move the ground in the deck's end zone (`end`: t within ROAD_BED.hold of the deck proper's
+// `runs` edges or on the run-on stretches past them, plus every grid point within one cell diagonal of an end point, so all
+// four corners of the cell heightAt reads at the joint stay put); under the deck proper a claim is capped at `cap` =
+// profileAlong(t) - ROAD_BED.deckClear -- the bed may lower the ground there, or raise it while it stays that far under the
+// deck. Where pieces overlap the lowest cap wins, and any end zone wins.
+function deckShadow(decks, lattice) {
+  const shadow = new Map();
+  const markEnd = (key) => {
+    const found = shadow.get(key);
+    if (found) found.end = true;
+    else shadow.set(key, { cap: -Infinity, end: true });
+  };
+  for (const piece of decks) {
+    const ys = arcLengths(piece.pts);
+    for (let k = 1; k < piece.pts.length; k++) {
+      eachPointNear({ pts: piece.pts, ys }, k, piece.hw + ROAD_BED.hold, lattice, (i, j, _, t) => {
+        const key = `${i},${j}`;
+        if (t < piece.runs[0] + ROAD_BED.hold || t > piece.runs[1] - ROAD_BED.hold) {
+          markEnd(key);
+          return;
+        }
+        const cap = profileAlong(piece, t) - ROAD_BED.deckClear;
+        const found = shadow.get(key);
+        if (!found) shadow.set(key, { cap, end: false });
+        else if (!found.end) found.cap = Math.min(found.cap, cap);
+      });
+    }
+    const near = lattice.step * Math.SQRT2;
+    for (const end of [piece.pts[0], piece.pts[piece.pts.length - 1]]) {
+      for (let j = Math.ceil((end[1] - near - lattice.z0) / lattice.step); j <= Math.floor((end[1] + near - lattice.z0) / lattice.step); j++) {
+        for (let i = Math.ceil((end[0] - near - lattice.x0) / lattice.step); i <= Math.floor((end[0] + near - lattice.x0) / lattice.step); i++) {
+          if (Math.hypot(lattice.x0 + i * lattice.step - end[0], lattice.z0 + j * lattice.step - end[1]) <= near) markEnd(`${i},${j}`);
+        }
+      }
+    }
+  }
+  return shadow;
 }
 
 // Whether (x, z) lies before the first sample of a run (k = 1) or after its last: past a run's ends the road has no floor.
@@ -184,13 +231,15 @@ function terraceAt(seat, ground, distance, hold) {
  * their ground; within the hold of a run of `cuttings` (data/cuttings.json) in front of its wall line the ground takes the
  * cutting's floor unless another road's own strip lies there; no fade reaches in (#2654). Left alone are also points a
  * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]) and anything
- * undrivable, a bridge or an area.
+ * undrivable, a bridge or an area. #2656: `decks` (tile.bridges.pieces, footbridges included) shadow their ground -- no
+ * claim moves a point in a deck's end zone, and under the deck proper no claim rises above the deck less ROAD_BED.deckClear.
  */
-export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), cuttings = [], tunnels = null, railBed = [], water = [] } = {}) {
+export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), cuttings = [], tunnels = null, railBed = [], water = [], decks = [] } = {}) {
   roadBedSkipped.clear();
   const railOwned = new Set(railBed.map(([x, z]) => `${x},${z}`));
   const wet = waterPoints(water, lattice);
   const floors = cuttingFloors(cuttings, lattice);
+  const shadow = deckShadow(decks, lattice);
   // `${i},${j}` -> the two nearest roads' claims: where their distances are within ROAD_BED.blend of each other (two
   // ways running side by side, their seats a hillside apart) their terraces blend over that band instead of stepping at
   // the tie line, which the 4 m triangles would fold into a wall right through both corridors' cells
@@ -226,7 +275,10 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
         const ground = heightAt(x, z);
         if (!Number.isFinite(ground) || !Number.isFinite(seat)) return;
         if (tubeOwnsGround(tunnels, x, z, seat)) return;
-        const y = terraceAt(seat, ground, distance, hold);
+        const shade = shadow.get(key);   // #2656: a deck's end zone is not moved at all, and under the deck proper no
+        if (shade?.end) return;           // claim rises above the deck less deckClear
+        const y = shade ? Math.min(terraceAt(seat, ground, distance, hold), Math.max(ground, shade.cap))
+          : terraceAt(seat, ground, distance, hold);
         const move = Math.abs(y - ground);
         mine.set(key, { distance, x, z, y, move, id: road.id });
         if (distance <= half) worst = Math.max(worst, move);
@@ -243,8 +295,11 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
     if (claim.has(key)) continue;
     const [i, j] = key.split(',').map(Number);
     const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
-    if (wet.has(key) || railOwned.has(`${x},${z}`) || !Number.isFinite(heightAt(x, z)) || tubeOwnsGround(tunnels, x, z, y)) continue;
-    claim.set(key, [{ distance, x, z, y }]);
+    const ground = heightAt(x, z);
+    const shade = shadow.get(key);   // #2656: the same deck shadow as the roads' claims
+    if (wet.has(key) || railOwned.has(`${x},${z}`) || !Number.isFinite(ground) || tubeOwnsGround(tunnels, x, z, y)) continue;
+    if (shade?.end) continue;
+    claim.set(key, [{ distance, x, z, y: shade ? Math.min(y, Math.max(ground, shade.cap)) : y }]);
   }
   const points = [];
   for (const [key, [near, far]] of claim.entries()) {
