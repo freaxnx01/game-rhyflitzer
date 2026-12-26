@@ -3,6 +3,7 @@
 // simple shapes (trough, column, figure). Pure: no three.js, no DOM, so node --test can load it.
 import { pointInRing } from './zuerich-geom.js';
 import { linearColour } from './zuerich-ground.js';
+import { tileId, parseTileId } from './zuerich-tile-grid.js';
 
 // A4: three generic shapes, since the data carries no size or orientation -- figure beats column beats trough.
 export const FOUNTAIN_COLOURS = [0x8d8f91, 0xbfae90, 0xa3a29c, 0x5d4a30, 0x7b5a3c];
@@ -270,4 +271,66 @@ export function fountainShape([x, z, a, kind, mat, water]) {
     stone: { positions: new Float32Array(stone.positions), colours: new Float32Array(stone.colours) },
     water: { positions: new Float32Array(waterShape.positions) }
   };
+}
+
+function tileOfPoint(x, z, grid) {
+  return { i: Math.floor((x - grid.x0) / grid.size), j: Math.floor((z - grid.z0) / grid.size) };
+}
+
+function inGrid({ i, j }, grid) {
+  return i >= 0 && j >= 0 && i < grid.cols && j < grid.rows;
+}
+
+/** The roads and buildings of the tile `(i, j)` itself and its eight neighbours, from `tilesById` (a missing
+ * neighbour contributes nothing). */
+function neighbourhood(i, j, tilesById, grid) {
+  const roads = [];
+  const buildings = [];
+  for (let dj = -1; dj <= 1; dj++) {
+    for (let di = -1; di <= 1; di++) {
+      const spot = { i: i + di, j: j + dj };
+      if (!inGrid(spot, grid)) continue;
+      const tile = tilesById.get(tileId(spot.i, spot.j));
+      if (!tile) continue;
+      roads.push(...(tile.roads ?? []));
+      buildings.push(...(tile.buildings ?? []));
+    }
+  }
+  return { roads, buildings };
+}
+
+/**
+ * `list` (Task 1 rows) placed against the tile grid: `{ byTile: Map<id, rows>, dropped }`. Each fountain is placed
+ * (Task 2's `placeFountains`) against the roads and buildings of the 3 x 3 neighbourhood of the tile its own (x, z)
+ * falls in, then filed under the tile its **placed** point lands in (a fountain pushed across an edge still lands in
+ * exactly one tile, against the neighbour's roads). A placed point that falls outside the grid is dropped silently
+ * (never happens for a frame-cut list; the tests cut a grid smaller than the frame). Deterministic: `placeFountains`
+ * sorts its own output, so the input order of `list` never changes a tile's rows.
+ */
+export function fountainsForTiles(list, tilesById, grid) {
+  const byOrigin = new Map();
+  for (const row of list) {
+    const { i, j } = tileOfPoint(row[0], row[1], grid);
+    const id = tileId(i, j);
+    if (!byOrigin.has(id)) byOrigin.set(id, []);
+    byOrigin.get(id).push(row);
+  }
+
+  const byTile = new Map();
+  const dropped = { inBuilding: 0 };
+  for (const [id, rows] of byOrigin) {
+    const { i, j } = parseTileId(id);
+    const { roads, buildings } = neighbourhood(i, j, tilesById, grid);
+    const { placed, dropped: localDropped } = placeFountains(rows, roads, buildings);
+    dropped.inBuilding += localDropped.inBuilding;
+    for (const row of placed) {
+      const spot = tileOfPoint(row[0], row[1], grid);
+      if (!inGrid(spot, grid)) continue;
+      const targetId = tileId(spot.i, spot.j);
+      if (!byTile.has(targetId)) byTile.set(targetId, []);
+      byTile.get(targetId).push(row);
+    }
+  }
+  for (const rows of byTile.values()) rows.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return { byTile, dropped };
 }

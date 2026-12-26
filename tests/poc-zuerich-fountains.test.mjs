@@ -73,3 +73,26 @@ test('fountainShape_vertexCountsPerKindAndNoWaterWhenOff', () => {
   const { water } = fountainShape([5, 7, 0, 0, 0, 1]);
   assert.ok(Math.abs(water.positions[1] - 0.82) < 1e-6);
 });
+
+import { fountainsForTiles } from '../poc/webgpu-zuerich/js/zuerich-fountains.js';
+
+const grid = { x0: 0, z0: 0, size: 500, cols: 2, rows: 1 };
+test('fountainsForTiles_edgeFountainUsesTheNeighboursRoadAndLandsOnce', () => {
+  const tiles = new Map([
+    ['0_0', { roads: [], buildings: [] }],
+    ['1_0', { roads: [{ ...street, pts: [[501, 0], [501, 400]] }], buildings: [] }]
+  ]);
+  const { byTile } = fountainsForTiles([[499.95, 100, 0, 0, 1, 'a']], tiles, grid);
+  const all = [...byTile.values()].flat();
+  assert.equal(all.length, 1);
+  assert.equal(all[0][0], 496.8);                                // pushed to 501 − (3 + 1.2): tile 0_0
+  assert.ok(byTile.get('0_0'));
+});
+
+test('fountainsForTiles_isDeterministic', () => {
+  const tiles = new Map([['0_0', { roads: [street], buildings: [] }]]);
+  const rows = [[20, 4, 0, 0, 1, 'a'], [40, 9, 1, 3, 0, 'b']];
+  const a = JSON.stringify([...fountainsForTiles(rows, tiles, grid).byTile]);
+  const b = JSON.stringify([...fountainsForTiles([...rows].reverse(), tiles, grid).byTile]);
+  assert.equal(a, b);
+});
