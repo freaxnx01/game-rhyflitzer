@@ -1,7 +1,7 @@
 // #1903: the Stadt Zürich street-light points (CC0, ewz_brennstelle_p) turned into frame coordinates and classified
 // against the committed tile roads and buildings -- a post beside the carriageway, or a luminaire hung on a span
 // wire over it. Pure: no three.js, no DOM, no fetch (tools/street-lamps.mjs does the network and file I/O).
-import { pointInRing } from './zuerich-geom.js';
+import { pointInRing, lampDepth, LAMP_ON_ROAD } from './zuerich-geom.js';
 import { tileOf, tileId } from './zuerich-tile-grid.js';
 
 // Classes no car drives on, so a lamp over one is never drawn hanging (A6: `pedestrian` is not in this set --
@@ -70,7 +70,18 @@ function nearestRoadPoint(x, z, roads) {
 // One point classified against `roads`/`buildings`: `{ dropped: true }` inside a building, else `{ dropped: false,
 // row: [x, z, kind, a, half] }`.
 function placeOne(x, z, roads, buildings) {
-  if (buildings.some((building) => pointInRing(x, z, building.ring))) return { dropped: true };
+  const result = classifyOne(x, z, roads, buildings);
+  if (result.dropped || result.row[2] === 1) return result;
+  // PR#2677: a post is classified against its nearest road only, so at a junction it can still stand on another
+  // road's carriageway; drop it by the procedural grid's own rule (LAMP_ON_ROAD). A hanging lamp is over the road
+  // on purpose.
+  const [px, pz] = result.row;
+  const groundRoads = roads.filter((road) => (road.layer ?? 0) >= 0);   // a tunnel tube is no carriageway up here
+  return (lampDepth({ x: px, z: pz }, groundRoads)?.depth ?? -Infinity) > LAMP_ON_ROAD ? { dropped: 'onRoad' } : result;
+}
+
+function classifyOne(x, z, roads, buildings) {
+  if (buildings.some((building) => pointInRing(x, z, building.ring))) return { dropped: 'inBuilding' };
   const nearest = nearestRoadPoint(x, z, roads);
   if (!nearest) return { dropped: false, row: [round1(x), round1(z), 0, 0, 0] };
   const { distance: d, fx, fz, dx, dz, road } = nearest;
@@ -93,20 +104,20 @@ function placeOne(x, z, roads, buildings) {
 
 /**
  * `points` ([x, z] pairs) classified against `roads` and `buildings`: `{ placed: [[x, z, kind, a, half], ...]
- * (sorted by x then z), dropped: { inBuilding } }`. `kind` 1 is hanging (on a span wire, `half` its half-length, a
+ * (sorted by x then z), dropped: { inBuilding, onRoad } }`. `kind` 1 is hanging (on a span wire, `half` its half-length, a
  * sixth field `off` the lamp's offset from the road's centre line along the wire),
  * 0 a post (`half` always 0).
  */
 export function placeLamps(points, roads, buildings) {
   const placed = [];
-  let inBuilding = 0;
+  const dropped = { inBuilding: 0, onRoad: 0 };
   for (const [x, z] of points) {
     const result = placeOne(x, z, roads, buildings);
-    if (result.dropped) inBuilding++;
+    if (result.dropped) dropped[result.dropped]++;
     else placed.push(result.row);
   }
   placed.sort(byXThenZ);
-  return { placed, dropped: { inBuilding } };
+  return { placed, dropped };
 }
 
 // Every tile reachable from (i, j)'s 3 x 3 neighbourhood, present in `tilesById`: their roads and buildings combined.
@@ -132,18 +143,18 @@ function neighbourhood(i, j, tilesById, grid) {
  * neighbourhood of the tile it falls in, then assigned to the tile its *placed* position falls in (a post pushed
  * across a tile edge lands in the neighbour tile, placed against that neighbour's road). A point whose home tile,
  * or whose placed tile, is missing from `tilesById` contributes nothing. `{ byTile: Map<id, rows> (each sorted by
- * x then z), dropped: { inBuilding } }`.
+ * x then z), dropped: { inBuilding, onRoad } }` (`onRoad`: a post deeper than LAMP_ON_ROAD in a drivable ribbon).
  */
 export function lampsForTiles(points, tilesById, grid) {
   const byTile = new Map();
-  let inBuilding = 0;
+  const dropped = { inBuilding: 0, onRoad: 0 };
   for (const [x, z] of points) {
     const home = tileOf(x, z, grid);
     if (!home) continue;
     const { roads, buildings } = neighbourhood(home.i, home.j, tilesById, grid);
     const result = placeOne(x, z, roads, buildings);
     if (result.dropped) {
-      inBuilding++;
+      dropped[result.dropped]++;
       continue;
     }
     const [px, pz] = result.row;
@@ -155,7 +166,7 @@ export function lampsForTiles(points, tilesById, grid) {
     byTile.get(id).push(result.row);
   }
   for (const rows of byTile.values()) rows.sort(byXThenZ);
-  return { byTile, dropped: { inBuilding } };
+  return { byTile, dropped };
 }
 
 /**

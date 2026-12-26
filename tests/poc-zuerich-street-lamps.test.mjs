@@ -60,7 +60,7 @@ test('placeLamps_dropsInsideBuildings', () => {
   const house = { ring: [[20, 20], [30, 20], [30, 30], [20, 30]] };
   const { placed, dropped } = placeLamps([[25, 25], [10, 100]], [street], [house]);
   assert.equal(placed.length, 1);
-  assert.deepEqual(dropped, { inBuilding: 1 });
+  assert.deepEqual(dropped, { inBuilding: 1, onRoad: 0 });
 });
 
 const grid = { x0: 0, z0: 0, size: 500, cols: 2, rows: 1 };
@@ -113,7 +113,7 @@ test('applyLamps_patchesTilesAndIsIdempotent_dropsTheKeyWhereNothingLands', () =
     fs.writeFileSync(lampsFile, JSON.stringify({ lamps: [[0.5, 50], [2.7, 60]] }));
 
     const result = applyLamps({ lampsFile, dataDir: dir });
-    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedInTunnel: 0, posts: 1, hanging: 1, tiles: 1 });
+    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedOnRoad: 0, droppedInTunnel: 0, posts: 1, hanging: 1, tiles: 1 });
 
     const tile0 = JSON.parse(fs.readFileSync(path.join(tilesDir, '0_0.json'), 'utf8'));
     assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4, -0.5], [3.4, 60, 0, A, 0]]);
@@ -138,11 +138,12 @@ test('outsideRoadTunnels_dropsLampsInARoadTubeKeepsRail', async () => {
   assert.deepEqual(kept, [[6, 70], [100, 50]]);
 });
 
-test('realLampSpots_postOnASecondRoadsRibbon_isDroppedHangingKept', () => {
-  // PR#2677 review: 129 real posts stand inside a drivable ribbon (a junction: placed against the nearest road, on
-  // another one's carriageway); the procedural grid already drops those (LAMP_ON_ROAD), the real data now does too
-  const cross = { cls: 'residential', w: 6, bridge: false, layer: 0, pts: [[-50, 100], [50, 100]] };
-  const rows = [[0, 100, 0, 0, 0], [20, 30, 0, 0, 0], [0.5, 100, 1, A, 4, -0.5]];
-  const spots = realLampSpots(rows, () => [street, cross]);
-  assert.deepEqual(spots.map((spot) => [spot.x, spot.z, spot.kind]), [[20, 30, 0], [0.5, 100, 1]]);
+test('placeLamps_postOnASecondRoadsRibbon_isDroppedHangingKept', () => {
+  // PR#2677 review: real posts stood inside a drivable ribbon (a junction: placed against the nearest road, on another
+  // one's carriageway); the procedural grid already drops those (LAMP_ON_ROAD), the real data now does too
+  // a parallel road 6.05 m off: (3, 100) is nearest the street, pushed out to x 3.4 it stands 0.35 m inside the other
+  const beside = { cls: 'residential', w: 6, bridge: false, layer: 0, pts: [[6.05, 0], [6.05, 400]] };
+  const { placed, dropped } = placeLamps([[3, 100], [-10, 30], [0.5, 100]], [street, beside], []);
+  assert.deepEqual(placed.map((row) => [row[0], row[1], row[2]]), [[-10, 30, 0], [0.5, 100, 1]]);
+  assert.deepEqual(dropped, { inBuilding: 0, onRoad: 1 });
 });

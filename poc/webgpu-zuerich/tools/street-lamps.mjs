@@ -80,8 +80,8 @@ export function applyLamps({ lampsFile, dataDir }) {
     }
     fs.writeFileSync(path.join(tilesDir, `${id}.json`), JSON.stringify(tile));
   }
-  const result = { kept: lamps.length - dropped.inBuilding, droppedInBuilding: dropped.inBuilding, droppedInTunnel: doc.lamps.length - lamps.length, posts, hanging, tiles: byTile.size };
-  console.log(`${result.kept} kept, ${result.droppedInBuilding} dropped inBuilding, ${result.droppedInTunnel} in a road tunnel, ${result.posts} posts, ${result.hanging} hanging, ${result.tiles} tiles`);
+  const result = { kept: lamps.length - dropped.inBuilding - dropped.onRoad, droppedInBuilding: dropped.inBuilding, droppedOnRoad: dropped.onRoad, droppedInTunnel: doc.lamps.length - lamps.length, posts, hanging, tiles: byTile.size };
+  console.log(`${result.kept} kept, ${result.droppedInBuilding} dropped inBuilding, ${result.droppedOnRoad} posts on a road, ${result.droppedInTunnel} in a road tunnel, ${result.posts} posts, ${result.hanging} hanging, ${result.tiles} tiles`);
   return result;
 }
 
