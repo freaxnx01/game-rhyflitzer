@@ -404,9 +404,11 @@ dropped. Tunnels (`layer < 0`) are not a carriageway a lamp classifies against; 
 are. The classification is pure (`js/zuerich-street-lamps.js`, node-tested) and does not know about three.js.
 
 The points come as a **committed list `data/street-lamps.json`** (fetched from the WFS, CC0, never shipped with
-secrets) and are cut into the committed tiles' own **`lamps` key** (`[[x, z, kind, a, half], ...]`, x/z world
+secrets) and are cut into the committed tiles' own **`lamps` key** (`[[x, z, kind, a, half, off], ...]`, x/z world
 metres at 0.1 m, `kind` 0 post / 1 hanging, `a` the road axis radians, `half` the span wire's half-length for a
-hanging lamp) by `tools/street-lamps.mjs`:
+hanging lamp, `off` a hanging lamp's offset from the road's centre line, so the wire is centred on the road, not on
+the lamp) by `tools/street-lamps.mjs`. A lamp inside a road tunnel (`data/tunnels.json`) is dropped: the tiles
+know no tube floor, and on the terrain it would stand on the hill over the tube:
 
 ```bash
 node poc/webgpu-zuerich/tools/street-lamps.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/street-lamps.json
@@ -425,6 +427,36 @@ The roads stage draws real lamps as up to three instanced meshes per tile (`js/z
 reaching 1 m past each ribbon edge, material `lamp/wire`). The 16 real-time night lights (`createLampLights`) use
 whichever spots are loaded, real or procedural, unchanged. `window.__poc.tiles.lamps(id)` reports
 `{ real, posts, hanging }` for a loaded tile, `null` where it is not loaded.
+
+## Fountains (#1720)
+
+The city's public fountains (and the private ones in front gardens and courtyards, visible from the street and the
+air) instead of none: the Stadt Zürich **Brunnen** register, `wvz_brunnen`, fetched from the city's WFS
+(`https://www.ogd.stadt-zuerich.ch/wfs/geoportal/Brunnen`, CC0). `Notwasserbrunnen` (emergency fountains) are
+dropped, as is a point landing inside a building outline. Each fountain is one of three generic shapes — the data
+carries no size or orientation — **figure** (a `material_figur`), **column** (`material_saeule`) or **trough**,
+figure beating column beating trough where several apply; its stone colour comes from `material_trog` (bronze/iron,
+wood, concrete/artificial stone, natural stone, else grey), and it shows no water where `abgestellt = ja` (switched
+off for the winter at the data's own fetch date). Each fountain is aligned with the nearest drivable street within
+15 m (none found: it keeps its own angle) and pushed off the road ribbon to 1.2 m clear (trough, column) or 2.3 m
+(figure, the widest shape) beyond the half-width a car actually drives, so none sits in the carriageway. It stands
+level on the ground its own centre reaches — a deck, a sidewalk or square slab (#1634, #1719), or the bare terrain —
+never sunk into a raised slab. `js/zuerich-fountains.js` (pure: frame transform, kind/material, placement, shapes),
+`js/zuerich-fountain-mesh.js` (the `fountains` tile stage, at most one stone mesh and one water mesh per tile).
+
+Fetched once into a committed list and clipped onto the tiles (`fountains: [[x, z, a, kind, mat, water], ...]` per
+tile, `a` the alignment angle, `kind` 0/1/2 trough/column/figure, `mat` 0..4 grey/natural stone/concrete/bronze/wood,
+`water` 0 or 1); **without `data/fountains.json` applied, every tile is unchanged**, so the code ships before the
+data does (as the street trees above). `tools/fountains.mjs apply` must be run after every `tile-world.mjs` run (it
+does not carry `fountains`, like the squares and the sidewalks):
+
+```bash
+node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/fountains.json
+node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data
+```
+
+`__poc.tiles.fountains(id)` reports `{ count, byKind: [trough, column, figure], water }` of a loaded tile, or `null`
+without one.
 
 ## Landmarks
 
@@ -679,7 +711,7 @@ Tiles within reach of a spot, counted as buildings in the tiles whose box lies w
 
 **URL parameters.** `?rt=<m>` sets the tile load distance (default 1500, 1000 on a touch screen; unload is always load + 300 m). `?rb=<m>` sets the distance of the buildings layer (default: as `?rt=`). `?r=` stays the patrol radius and is ignored by the tiles. The tiles within 750 m of the start are built before the first frame (with `?rt=` the whole load ring).
 
-**`__poc.tiles`** (test and debug hooks): `loaded` (ids drawn), `queued`, `building` (id being built or `null`), `fade(id)` ({ detail, buildings }), `facade(id)`, `stats()` (tiles, buildings, terrain vertices, draw calls, `lastBuildMs`, `maxBuildMs`, `maxStepMs`, far instances), `resetMaxBuildMs()`, `rail(id)`, `lamps(id)` ({ real, posts, hanging }, #1903), `memory()`, `render()` (the renderer's counts of the last frame; unlike `stats().drawCalls` they leave out what the camera culled), `farShown(id)`, `farBox(id, k)`, `hideDetail(id, hidden)` for the seam test, and `cullFar(on)` (the far city's frustum culling, on after the first frame). `__poc.waitTiles()` resolves when the streamer is idle; `__poc.frames` counts rendered frames.
+**`__poc.tiles`** (test and debug hooks): `loaded` (ids drawn), `queued`, `building` (id being built or `null`), `fade(id)` ({ detail, buildings }), `facade(id)`, `stats()` (tiles, buildings, terrain vertices, draw calls, `lastBuildMs`, `maxBuildMs`, `maxStepMs`, far instances), `resetMaxBuildMs()`, `rail(id)`, `lamps(id)` ({ real, posts, hanging }, #1903), `fountains(id)` ({ count, byKind, water }, #1720), `memory()`, `render()` (the renderer's counts of the last frame; unlike `stats().drawCalls` they leave out what the camera culled), `farShown(id)`, `farBox(id, k)`, `hideDetail(id, hidden)` for the seam test, and `cullFar(on)` (the far city's frustum culling, on after the first frame). `__poc.waitTiles()` resolves when the streamer is idle; `__poc.frames` counts rendered frames.
 
 The west edge (#1775) is the city boundary (OSM relation 1701557, westmost point E 2676224.69) rounded out to the 500 m grid; the
 north edge likewise (N 1250860.40). `osm.py world --base 392` pins the height that becomes 0: the grown frame reaches 388 m at
@@ -723,11 +755,14 @@ python pipeline/squares_osm.py --meta poc/webgpu-zuerich/data/meta.json --global
 node poc/webgpu-zuerich/tools/tile-squares.mjs --squares build/squares.json --tiles poc/webgpu-zuerich/data/tiles
 node poc/webgpu-zuerich/tools/street-lamps.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/street-lamps.json
 node poc/webgpu-zuerich/tools/street-lamps.mjs apply --lamps poc/webgpu-zuerich/data/street-lamps.json --data poc/webgpu-zuerich/data
+node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/fountains.json
+node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data
 ```
 
-Run both squares commands and both street-lamps commands after every `tile-world.mjs` run (it does not carry
-`squares`/`squareRoads` or `lamps`, #1719, #1903): a tile the world build touched loses those keys until
-`tile-squares.mjs`/`street-lamps.mjs apply` patches it again.
+Run both squares commands after every `tile-world.mjs` run (it does not carry `squares`/`squareRoads`, #1719): a tile the
+world build touched loses those keys until `tile-squares.mjs` patches it again. The same goes for `fountains.mjs apply`
+(#1720) and `street-lamps.mjs apply` (#1903): a tile the world build touched loses its `fountains`/`lamps` key until
+`apply` patches it again.
 
 The aerial bake reads about 3.2 GB of ranges off `data.geo.admin.ch` and takes 40-90 minutes; it skips tiles whose
 maps are already there (and whose roofs are sampled), so a stopped run resumes with the same command (`--force` bakes

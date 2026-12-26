@@ -241,8 +241,9 @@ test('buildTile_yieldsPerStage', () => {
     assert.equal(step.value.userData.id, '2_2');
   }
   // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'; #1634: 'walks' after 'roads';
-  // #1719: 'squares' after 'terrain', before 'roads' (its own paving sits under the road ribbons the roads stage draws)
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+  // #1719: 'squares' after 'terrain', before 'roads' (its own paving sits under the road ribbons the roads stage draws);
+  // #1720: 'fountains' last (after the roads and squares it aligns against and the walks it may stand on)
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
@@ -296,6 +297,44 @@ test('buildTile_tileWithoutSquares_hasNoSquaresMesh', () => {
   const group = build('2_2', stubCache(), ['squares']);
   assert.equal(meshesOf(group).find((mesh) => mesh.name === 'squares'), undefined);
   assert.equal(group.userData.squares, null);
+});
+
+// #1720: a tile whose data carries fountains gets a `fountains` (stone) mesh and, where any fountain has water, a
+// `fountain-water` mesh; a tile without fountains adds neither.
+test('buildTile_fountainsStageBuildsStoneAndWaterMeshes', () => {
+  const tile = view.tile('2_2');
+  const [x, z] = [tile.box.x0 + 100, tile.box.z0 + 100];
+  tile.data.fountains = [[x, z, 0, 0, 0, 1], [x + 10, z, 0, 1, 1, 0], [x + 20, z, 0, 2, 3, 1]];
+  try {
+    const group = build('2_2');
+    const named = (name) => meshesOf(group).filter((mesh) => mesh.name === name);
+    assert.equal(named('fountains').length, 1);
+    assert.equal(named('fountain-water').length, 1);
+    assert.equal(named('fountains')[0].geometry.getAttribute('position').count, 60 + 102 + 216);
+    assert.equal(named('fountain-water')[0].geometry.getAttribute('position').count, 6 + 24);
+    assert.deepEqual(group.userData.fountains, { count: 3, byKind: [1, 1, 1], water: 2 });
+    const y = named('fountains')[0].geometry.getAttribute('position').array[1];
+    assert.ok(y >= view.heightAt(x, z) - 0.01 && y <= view.heightAt(x, z) + 1.3);
+  } finally {
+    delete tile.data.fountains;
+  }
+});
+
+test('buildTile_allFountainsOffMeansNoWaterMesh', () => {
+  const tile = view.tile('2_2');
+  tile.data.fountains = [[tile.box.x0 + 50, tile.box.z0 + 50, 0, 0, 0, 0]];
+  try {
+    const group = build('2_2');
+    assert.equal(meshesOf(group).filter((mesh) => mesh.name === 'fountain-water').length, 0);
+  } finally {
+    delete tile.data.fountains;
+  }
+});
+
+test('buildTile_noFountainsKeyMeansNothing', () => {
+  const group = build('2_2');
+  assert.equal(meshesOf(group).filter((mesh) => mesh.name.startsWith('fountain')).length, 0);
+  assert.equal(group.userData.fountains, null);
 });
 
 // #1719: a road named in the tile's `squareRoads` (set by tools/tile-squares.mjs: a square's own outline way, or a
@@ -1063,7 +1102,7 @@ test('parkTrees_perTile_sumIs880', () => {
 });
 
 test('buildTile_treesStageAppended', () => {
-  assert.equal(DETAIL_STAGES.at(-1), 'trees');
+  assert.equal(DETAIL_STAGES.at(-2), 'trees');
 });
 
 test('trees_materialKeysAndTileCell', () => {
