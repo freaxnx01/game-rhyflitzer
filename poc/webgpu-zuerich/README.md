@@ -568,6 +568,10 @@ files, and it is loaded with its 500 m tile instead of all at once, like the roo
   is, so it shows until the church's own tile loads.
 - `window.__poc.churches.state()`: id -> `{ tile, status: 'idle' | 'loading' | 'loaded' | 'missing', triangles }`.
 
+**Placeholder.** `assets/landmarks/churches/index.json` (`{"landmarks": {}}`) and `replaces.json` (`{}`) are checked in empty so
+the page's optional fetches find a file instead of a 404 (Chrome logs every 404 as a console error, which fails the clean-console
+tests) before the set exists. The operator run below overwrites both; with the placeholders no church is loaded.
+
 ### Operator export run (agent-jobs)
 
 The heavy swissBUILDINGS3D export is an operator step, not part of the implementing PR (as #1661's roof shapes).

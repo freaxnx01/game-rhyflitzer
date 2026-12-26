@@ -646,7 +646,7 @@ def test_church_glb_404_leaves_its_osm_building_standing(poc_page):
 @fresh_page
 def test_no_church_set_page_loads_clean(poc_page):
     errors = watch_console_errors(poc_page)
-    poc_page.route("**/assets/landmarks/churches/**", lambda route: route.fulfill(status=404, body=""))
+    # the checked-in placeholder index.json/replaces.json (no church yet, before the operator export) must load without a 404
     open_rendered_page(poc_page)
     assert poc_page.evaluate(f"{CHURCHES}.state()") == {}
     assert errors == []
