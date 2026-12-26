@@ -144,7 +144,10 @@ export function createTrams({ lines, view, materials, scene, lib }) {
       });
     }
 
-    for (const [key, mesh] of meshes) mesh.count = counts.get(key);
+    for (const [key, mesh] of meshes) {
+      mesh.count = counts.get(key);
+      mesh.instanceMatrix.needsUpdate = true;   // setMatrixAt only writes the CPU array; without this the GPU keeps the old matrices
+    }
     visible = drawn.length;
   }
 

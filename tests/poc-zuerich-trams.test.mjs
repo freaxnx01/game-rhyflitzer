@@ -22,7 +22,7 @@ class FakeInstancedMesh {
   constructor(geometry, material, capacity) {
     this.geometry = geometry; this.material = material; this.capacity = capacity;
     this.count = 0; this.matrices = new Array(capacity).fill(null);
-    this.castShadow = false; this.receiveShadow = false; this.frustumCulled = true; this.name = '';
+    this.instanceMatrix = { needsUpdate: false }; this.castShadow = false; this.receiveShadow = false; this.frustumCulled = true; this.name = '';
   }
   setMatrixAt(index, matrix) { this.matrices[index] = matrix.elements.slice(); }
 }
@@ -188,4 +188,12 @@ test('hide_afterUpdate_drawsNothing', () => {
   assert.equal(trams.visible, 0);
   assert.deepEqual(trams.modules, []);
   for (const mesh of scene.children) assert.equal(mesh.count, 0);
+});
+
+test('update_nearTram_marksEveryFilledMeshForUpload', () => {
+  const scene = new FakeScene();
+  const trams = createTrams({ lines: [busyLine(1, 0)], view: flatView(), materials: stubMaterials(), scene, lib: fakeLib });
+  trams.update({ x: 0, z: 0 }, NOON_ISH);
+  assert.ok(trams.visible >= 1);
+  for (const mesh of scene.children) assert.equal(mesh.instanceMatrix.needsUpdate, true, `${mesh.name} matrices reach the GPU`);
 });
