@@ -77,7 +77,8 @@ def chain_ways(relation: dict, ways: dict) -> list:
             continue
         if way_kind != kind:
             segments.append({"nodes": chain, "kind": kind})
-            chain = [chain[-1]] + addition
+            head = chain[-1]
+            chain = [head] + addition
             kind = way_kind
         else:
             chain += addition

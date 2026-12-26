@@ -124,7 +124,7 @@ function tripsCovering(phase, t, duration, cfg) {
 export function tramsAt(line, timeline, seconds, cfg) {
   const phase = phaseOf(line.id, cfg.headway);
   const candidates = [seconds];
-  if (seconds < cfg.serviceTo - 86400) candidates.push(seconds + 86400);
+  if (seconds <= cfg.serviceTo - 86400) candidates.push(seconds + 86400);
   const trams = [];
   const seen = new Set();
   for (const t of candidates) {
