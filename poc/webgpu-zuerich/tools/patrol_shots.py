@@ -354,9 +354,28 @@ def shoot(page, out, name):
     return name
 
 
+HY_SHOT = """(f) => window.__mm.anomalyShot(f)"""
+
+
+def shoot_report(page, out, finding, number):
+    """The game's finding shot: the very picture, pose and repro link the page would send to the report service (the camera
+    aimed at the finding with the ground grid around it), saved without posting anything. The patrol goes on from where it was."""
+    import base64
+    report = page.evaluate(HY_SHOT, {k: finding[k] for k in ("kind", "id", "x", "z", "value") if k in finding})
+    name = f"finding-{number:03d}-{finding['kind']}.png"
+    if report.get("png"):
+        (out / name).write_bytes(base64.b64decode(report["png"]))
+    else:
+        shoot(page, out, name)
+    print(f"finding {number} {finding['kind']} {finding['id']} aimed={report.get('aimed')} repro={report.get('repro')}", flush=True)
+    return name
+
+
 def shoot_finding(page, out, finding, number, beam=True):
     """A shot of the finding: beamed to its viewpoint where the page can beam (the PoC), a plain chase-view
     screenshot where it cannot (#2633: the game). The patrol goes on from where it was."""
+    if not beam:
+        return shoot_report(page, out, finding, number)
     if beam:
         page.evaluate("(key) => window.__poc.patrol.show(key)", finding["key"])
         page.wait_for_timeout(SETTLE_MS)

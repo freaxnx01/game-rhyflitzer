@@ -132,6 +132,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-26 17:04` Die **Patrouille** meldet einen Fund jetzt von einem **Standort an der Strasse** aus, der den Fund ansieht: Der **Link** zum Nachprüfen stellt Dich ein paar Meter davor hin, und auf dem **Bild** ist der Fund mit dem **Bodengitter** zu sehen, nicht mehr nur die Sicht hinter dem Auto.
+  - en: The **patrol** now reports a finding from a **spot on the road** that looks at it: the **link** to check it puts you a few metres in front of it, and the **picture** shows the finding with the **ground grid**, no longer just the view behind the car.
 - `2026-12-24 19:10` Beim **Gemeindehaus Sisseln** schwebt die Zufahrtsstrasse der Schule nicht mehr über dem **Hang** hinunter zur **Kirchgasse**.
   - en: At the **Sisseln municipal hall** the school's access road no longer **floats** over the **slope** down to the **Kirchgasse**.
 - `2026-12-24 17:55` In den **Einstellungen** sind die Einträge der **Auswahllisten** (Jahreszeit, Grafik, Sender, Strecke) wieder lesbar: helle Schrift auf dunklem Grund statt dunkel auf dunkel.

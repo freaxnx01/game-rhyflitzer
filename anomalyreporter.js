@@ -100,3 +100,13 @@ export async function reportQueue(reporter, entries, takeSnapshot, onAnswer = ()
   const snapshot = () => shot;
   for (const entry of entries) onAnswer(entry, await reporter.report(entry.finding, { ...entry.opts, snapshot }));
 }
+
+/**
+ * Like reportQueue, but every entry gets a snapshot of its own: `takeSnapshot(entry)` is called for each entry,
+ * synchronously and in order, before the first await (the canvas is only readable in the task that drew it), so the
+ * game can aim the camera at each finding for its own shot. `onAnswer(entry, answer)` sees each result.
+ */
+export async function reportShots(reporter, entries, takeSnapshot, onAnswer = () => {}) {
+  const shots = entries.map((entry) => takeSnapshot(entry));
+  for (let i = 0; i < entries.length; i++) onAnswer(entries[i], await reporter.report(entries[i].finding, { ...entries[i].opts, snapshot: () => shots[i] }));
+}

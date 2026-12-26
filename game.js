@@ -108,8 +108,9 @@ import { SCAN, triangleIndex, topAt, roadProbes, scanProbes, clusterSpots } from
 import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolroute.js';   // #1698: ?patrol=1 drives the roads on its own
 import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkRoadGap, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner, gapCells, isReportable } from './patrolchecks.js';   // #1698
 import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
+import { createViewpointFinder, findingShotCamera, SHOT_KINDS } from './patrolview.js';   // the viewpoint and the camera of a finding's report
 import { atFromSearch, serviceUrl, manualId, atLink, reportPose } from './anomalypose.js';   // #2633: ?at= starts the first free drive at that pose, and the reporter's pose and repro link
-import { createReporter, reportQueue } from './anomalyreporter.js';   // #2631: the shared, game-agnostic reporter
+import { createReporter, reportShots } from './anomalyreporter.js';   // #2631: the shared, game-agnostic reporter
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
 import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, shelterCollider, SIGN_FACES } from './busstop.js';   // #712
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
@@ -6000,20 +6001,64 @@ function queueAnomaly(finding, source = 'patrol') {
   const text = source === 'patrol' ? findingLine(finding, tr(PATROL_LABEL_KEYS[finding.kind])) : undefined;   // the manual report has no line of its own
   ANOMALY.queue.push({ finding: { ...finding, text }, source, car: { x: P.x, z: P.z, th: P.th, y: P.y } });
 }
-// One report per queued entry, in the task that rendered the frame: one snapshot, taken before the first await so it shows the frame of detection, shared by the whole queue (the
-// PNG base64 after the data URL's comma), the pose of the finding, the repro link of the car's pose -- what the
-// picture shows. Nothing is ever thrown into the loop.
+// One report per queued entry, in the task that rendered the frame. Every finding gets a snapshot of its own, taken before the
+// first await: a measured finding (house, water, deck, road, roadGap) is shot from a viewpoint on a drivable road ~16 m back,
+// the camera aimed at it and the debug ground grid drawn around it for that one frame -- the player's camera and grid are
+// restored right after. Its pose is the finding's own spot, its repro link stands at the viewpoint; the car's events (fall,
+// sunk, stuck) and the manual report keep the chase view and the car's pose. Nothing is ever thrown into the loop.
+const ANOMALY_VIEW = { graph: null, find: null };
+// A spot sees the finding when no collider (a house, a wall) stands on the line between them, higher than the line there.
+function spotSees(spot, finding) {
+  const eyeY = WV.groundAt(spot.x, spot.z, 1e4) + 4, aimY = WV.groundAt(finding.x, finding.z, 1e4) + 1, length = Math.hypot(finding.x - spot.x, finding.z - spot.z);
+  for (let d = 0; d < length - 3; d += 2) {
+    const t = d / length, x = spot.x + (finding.x - spot.x) * t, z = spot.z + (finding.z - spot.z) * t, y = eyeY + (aimY - eyeY) * t;
+    for (const o of WV.collidersNear(x, z, 1)) {
+      if (o.off || o.bridge) continue;
+      const dx = x - o.x, dz = z - o.z;
+      if (Math.abs(dx * o.c + dz * o.s) < o.hw + 0.5 && Math.abs(-dx * o.s + dz * o.c) < o.hd + 0.5 && y < o.h) return false;
+    }
+  }
+  return true;
+}
+function anomalyViewpoint(finding, car) {
+  const graph = AUTOP.graph;
+  if (!graph) return car;
+  if (ANOMALY_VIEW.graph !== graph) { ANOMALY_VIEW.graph = graph; ANOMALY_VIEW.find = createViewpointFinder(graph.edges.filter((e) => graph.main[e.a]), spotSees); }
+  return ANOMALY_VIEW.find(finding, car);
+}
+function snapshotBase64() {
+  return new Promise((resolve) => {
+    photoCanvas().toBlob((b) => { if (!b) resolve(undefined); else blobToDataUrl(b).then((url) => resolve(url.slice(url.indexOf(',') + 1)), () => resolve(undefined)); }, 'image/png');
+  });
+}
+function snapshotAimedAt(shot, finding) {
+  const keep = { pos: camera.position.clone(), quat: camera.quaternion.clone(), gx: GGRID.x, gz: GGRID.z, gridOn: GGRID.on };
+  try {
+    camera.position.set(shot.eye.x, shot.eye.y, shot.eye.z); camera.lookAt(shot.target.x, shot.target.y, shot.target.z);
+    buildGroundGrid(finding.x, finding.z);
+    renderer.render(scene, camera);
+    return snapshotBase64();   // toBlob reads the canvas now, before the restore below
+  } finally {
+    camera.position.copy(keep.pos); camera.quaternion.copy(keep.quat);
+    if (keep.gridOn && Number.isFinite(keep.gx)) buildGroundGrid(keep.gx, keep.gz); else hideGroundGrid();
+  }
+}
+function anomalyEntry(finding, source, car) {
+  const aimed = source === 'patrol' && SHOT_KINDS.has(finding.kind);
+  const view = aimed ? anomalyViewpoint(finding, car) : car;
+  const ground = aimed ? WV.groundAt(finding.x, finding.z, 1e4) : NaN;
+  const shot = aimed ? findingShotCamera(finding, view, ground, WV.groundAt(view.x, view.z, 1e4)) : null;
+  return { finding, source, shot, opts: {
+    pose: reportPose(finding, { origin: L && L.origin, y: Number.isFinite(ground) ? ground : car.y, th: view.th }),
+    repro: atLink(location.origin + location.pathname, view), source,
+  } };
+}
+const anomalySnapshot = ({ finding, shot }) => (shot ? snapshotAimedAt(shot, finding) : snapshotBase64());
 async function flushAnomalies() {
   if (!ANOMALY.reporter || !ANOMALY.queue.length) return;
   const entries = ANOMALY.queue.splice(0, ANOMALY.queue.length);
-  const takeSnapshot = () => new Promise((resolve) => {
-    photoCanvas().toBlob((b) => { if (!b) resolve(undefined); else blobToDataUrl(b).then((url) => resolve(url.slice(url.indexOf(',') + 1)), () => resolve(undefined)); }, 'image/png');
-  });
-  const batch = entries.map(({ finding, source, car }) => ({ finding, source, opts: {
-    pose: reportPose(finding, { origin: L && L.origin, y: car.y, th: car.th }),
-    repro: atLink(location.origin + location.pathname, car), source,
-  } }));
-  await reportQueue(ANOMALY.reporter, batch, takeSnapshot, ({ source }, answer) => {
+  const batch = entries.map(({ finding, source, car }) => anomalyEntry(finding, source, car));
+  await reportShots(ANOMALY.reporter, batch, anomalySnapshot, ({ source }, answer) => {
     ANOMALY.results[answer] = (ANOMALY.results[answer] || 0) + 1;
     if (source === 'manual') { const key = answer === 'sent' ? 'anomalySent' : 'anomalyFailed'; toast(tr(key)); }   // a manual report says whether it reached the service
   });
@@ -12812,6 +12857,7 @@ window.__mm.patrol = {
   report: () => patrolReportText(), copy: () => copyPatrol(), clear: () => clearPatrol(),
 };
 window.__mm.patrolNote = (finding) => addFinding(finding);   // #2633 tests: a finding through the real path, queue and list both
+window.__mm.anomalyShot = async (finding) => { const entry = anomalyEntry(finding, 'patrol', { x: P.x, z: P.z, th: P.th, y: P.y }); return { png: await anomalySnapshot(entry), pose: entry.opts.pose, repro: entry.opts.repro, aimed: !!entry.shot }; };   // patrol tooling: the report a finding would send (shot, pose, repro), nothing posted
 window.__mm.anomaly = () => ({ on: !!ANOMALY.reporter, queued: ANOMALY.queue.length, results: { ...ANOMALY.results } });   // #2633: never the token, never the service URL
 window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
 window.__mm.patrolRoadGaps = (x, z, r) => gapCells({ cx: x, cz: z }, r).map((cell) => checkRoadGap(cell, GGRID_H)).filter(Boolean);   // #2633: the roadGap cells within r of (x, z), measured now, nothing stored
