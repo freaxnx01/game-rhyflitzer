@@ -82,7 +82,13 @@ function* roadMeshSteps(surface, material, cell, lib) {
 /** #1903: `rows` ([x, z, kind, a, half], tools/street-lamps.mjs) as plain lamp spots -- no ground/y yet, set once
  * placed against the tile's own ground (buildLamps). `kind` 1 hangs on a span wire, 0 stands as a post. */
 export function realLampSpots(rows) {
-  return rows.map(([x, z, kind, a, half]) => ({ x, z, kind, a, half }));
+  return rows.map(([x, z, kind, a, half, off = 0]) => ({ x, z, kind, a, half, off }));
+}
+
+/** Where a hanging lamp's span wire is centred: its foot point on the road, `off` back along (-sin a, cos a). */
+export function wireCentre(spot) {
+  const off = spot.off ?? 0;
+  return { x: spot.x + off * Math.sin(spot.a), z: spot.z - off * Math.cos(spot.a) };
 }
 
 // One instance matrix per spot (column-major, as three stores instance matrices): a rotation about y by `theta`
@@ -144,7 +150,7 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
     if (cell !== null) addTileCell(wireGeometry, cell, lib);
     group.add(buildInstancedMesh(
       'lamp-wires', wireGeometry, materials.get('lamp/wire', 'detail', () => city.createStructureMaterial(0x2b2d30, 0.6)),
-      hanging, (spot) => instanceRow(spot.x, spot.y + WIRE_LIFT, spot.z, -(spot.a + Math.PI / 2), 2 * spot.half), lib
+      hanging, (spot) => { const c = wireCentre(spot); return instanceRow(c.x, spot.y + WIRE_LIFT, c.z, -(spot.a + Math.PI / 2), 2 * spot.half); }, lib
     ));
   }
   return group;

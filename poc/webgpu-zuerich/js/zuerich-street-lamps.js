@@ -76,10 +76,12 @@ function placeOne(x, z, roads, buildings) {
   const { distance: d, fx, fz, dx, dz, road } = nearest;
   const hw = Math.max(road.w || 4, 2.5) / 2;
   const a = round4(Math.atan2(dz, dx));
-  // The wire mesh is centred on the lamp's own (x, z), not the carriageway centreline, so `+ d` only
-  // approximately re-covers both edges symmetrically -- it can overshoot the far edge for a lamp placed well
-  // off-centre.
-  if (d < hw - HANG_INSET) return { dropped: false, row: [round1(x), round1(z), 1, a, round1(hw + WIRE_REACH + d)] };
+  if (d < hw - HANG_INSET) {
+    // the wire spans the carriageway (+ WIRE_REACH each side), centred on the road: `off` is the lamp's signed offset
+    // from the centre line along the wire direction (-sin a, cos a)
+    const off = (x - fx) * -Math.sin(a) + (z - fz) * Math.cos(a);
+    return { dropped: false, row: [round1(x), round1(z), 1, a, round1(hw + WIRE_REACH), round1(off) + 0] };
+  }
   if (d < hw + POST_CLEARANCE) {
     const reach = hw + POST_CLEARANCE;
     const px = fx + ((x - fx) / d) * reach;
@@ -91,7 +93,8 @@ function placeOne(x, z, roads, buildings) {
 
 /**
  * `points` ([x, z] pairs) classified against `roads` and `buildings`: `{ placed: [[x, z, kind, a, half], ...]
- * (sorted by x then z), dropped: { inBuilding } }`. `kind` 1 is hanging (on a span wire, `half` its half-length),
+ * (sorted by x then z), dropped: { inBuilding } }`. `kind` 1 is hanging (on a span wire, `half` its half-length, a
+ * sixth field `off` the lamp's offset from the road's centre line along the wire),
  * 0 a post (`half` always 0).
  */
 export function placeLamps(points, roads, buildings) {
@@ -153,4 +156,27 @@ export function lampsForTiles(points, tilesById, grid) {
   }
   for (const rows of byTile.values()) rows.sort(byXThenZ);
   return { byTile, dropped: { inBuilding } };
+}
+
+/**
+ * The `points` ([x, z]) that lie outside every road tunnel of `tunnels` (data/tunnels.json records: `kind`, `w`,
+ * `pts` [[x, z, y], ...]): a lamp inside a road tube has no ground the tiles know, and placed on the terrain it would
+ * stand on the hill over the tube. Rail tunnels are kept out of the test (their lamps are not street lights anyway).
+ */
+export function outsideRoadTunnels(points, tunnels) {
+  const tubes = tunnels.filter((tunnel) => tunnel.kind === 'road').map((tunnel) => ({ half: Number(tunnel.w) / 2, pts: tunnel.pts }));
+  return points.filter(([x, z]) => !tubes.some((tube) => nearPolyline(x, z, tube.pts, tube.half)));
+}
+
+function nearPolyline(x, z, pts, reach) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+    if (Math.hypot(x - (ax + dx * t), z - (az + dz * t)) <= reach) return true;
+  }
+  return false;
 }

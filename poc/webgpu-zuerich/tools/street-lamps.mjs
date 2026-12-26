@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lampsInFrame, lampsForTiles } from '../js/zuerich-street-lamps.js';
+import { lampsInFrame, lampsForTiles, outsideRoadTunnels } from '../js/zuerich-street-lamps.js';
 
 export const SOURCE = 'https://www.ogd.stadt-zuerich.ch/wfs/geoportal/Oeffentliche_Beleuchtung_der_Stadt_Zuerich?SERVICE=WFS&REQUEST=GetFeature&VERSION=1.1.0&TYPENAME=ewz_brennstelle_p&outputFormat=GeoJSON&srsName=EPSG:2056';
 
@@ -63,7 +63,11 @@ export function applyLamps({ lampsFile, dataDir }) {
   const tilesDir = path.join(dataDir, 'tiles');
   const names = fs.readdirSync(tilesDir).filter((name) => name.endsWith('.json'));
   const tilesById = new Map(names.map((name) => [name.slice(0, -'.json'.length), JSON.parse(fs.readFileSync(path.join(tilesDir, name), 'utf8'))]));
-  const { byTile, dropped } = lampsForTiles(doc.lamps, tilesById, index.tile);
+  // PR#2677: a lamp in a road tunnel would stand on the hill over the tube
+  const tunnelsFile = path.join(dataDir, 'tunnels.json');
+  const tunnels = fs.existsSync(tunnelsFile) ? JSON.parse(fs.readFileSync(tunnelsFile, 'utf8')).tunnels : [];
+  const lamps = outsideRoadTunnels(doc.lamps, tunnels);
+  const { byTile, dropped } = lampsForTiles(lamps, tilesById, index.tile);
   let posts = 0;
   let hanging = 0;
   for (const [id, tile] of tilesById) {
@@ -76,8 +80,8 @@ export function applyLamps({ lampsFile, dataDir }) {
     }
     fs.writeFileSync(path.join(tilesDir, `${id}.json`), JSON.stringify(tile));
   }
-  const result = { kept: doc.lamps.length - dropped.inBuilding, droppedInBuilding: dropped.inBuilding, posts, hanging, tiles: byTile.size };
-  console.log(`${result.kept} kept, ${result.droppedInBuilding} dropped inBuilding, ${result.posts} posts, ${result.hanging} hanging, ${result.tiles} tiles`);
+  const result = { kept: lamps.length - dropped.inBuilding, droppedInBuilding: dropped.inBuilding, droppedInTunnel: doc.lamps.length - lamps.length, posts, hanging, tiles: byTile.size };
+  console.log(`${result.kept} kept, ${result.droppedInBuilding} dropped inBuilding, ${result.droppedInTunnel} in a road tunnel, ${result.posts} posts, ${result.hanging} hanging, ${result.tiles} tiles`);
   return result;
 }
 

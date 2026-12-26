@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { lampsInFrame, placeLamps, lampsForTiles } from '../poc/webgpu-zuerich/js/zuerich-street-lamps.js';
 import { applyLamps } from '../poc/webgpu-zuerich/tools/street-lamps.mjs';
+import { realLampSpots, wireCentre } from '../poc/webgpu-zuerich/js/zuerich-roads.js';
 
 const origin = { E: 2683000, N: 1247000 };
 const frame = { x0: -1000, x1: 1000, z0: -1000, z1: 1000 };
@@ -23,7 +24,17 @@ test('lampsInFrame_transformsRoundsDropsAndSorts', () => {
 
 test('placeLamps_overTheCarriagewayHangs', () => {
   const { placed } = placeLamps([[0.5, 50], [0, 80]], [street], []);
-  assert.deepEqual(placed, [[0, 80, 1, A, 4], [0.5, 50, 1, A, 4.5]]);
+  // PR#2677 review: the wire spans the carriageway kerb to kerb (+ WIRE_REACH), centred on the road, not on the lamp;
+  // the sixth field is the lamp's signed offset from the centre line along the wire
+  assert.deepEqual(placed, [[0, 80, 1, A, 4, 0], [0.5, 50, 1, A, 4, -0.5]]);
+});
+
+test('wireCentre_isTheFootPointOnTheRoad', () => {
+  const { placed } = placeLamps([[0.5, 50], [-1.2, 90]], [street], []);
+  for (const spot of realLampSpots(placed)) {
+    const c = wireCentre(spot);
+    assert.ok(Math.abs(c.x) < 1e-3 && Math.abs(c.z - spot.z) < 1e-3, `wire centre (${c.x}, ${c.z}) for a lamp at (${spot.x}, ${spot.z})`);
+  }
 });
 
 test('placeLamps_nearTheEdgeIsAPostPushedOut', () => {
@@ -42,7 +53,7 @@ test('placeLamps_tunnelsIgnoredBridgesAndPedestrianZonesCount', () => {
   const deck = { ...street, bridge: true, layer: 1, pts: [[300, 0], [300, 400]] };
   const zone = { ...street, cls: 'pedestrian', pts: [[600, 0], [600, 400]] };
   const { placed } = placeLamps([[0.5, 50], [300, 50], [600, 50]], [tunnel, deck, zone], []);
-  assert.deepEqual(placed, [[0.5, 50, 0, 0, 0], [300, 50, 1, A, 4], [600, 50, 1, A, 4]]);
+  assert.deepEqual(placed, [[0.5, 50, 0, 0, 0], [300, 50, 1, A, 4, 0], [600, 50, 1, A, 4, 0]]);
 });
 
 test('placeLamps_dropsInsideBuildings', () => {
@@ -102,10 +113,10 @@ test('applyLamps_patchesTilesAndIsIdempotent_dropsTheKeyWhereNothingLands', () =
     fs.writeFileSync(lampsFile, JSON.stringify({ lamps: [[0.5, 50], [2.7, 60]] }));
 
     const result = applyLamps({ lampsFile, dataDir: dir });
-    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, posts: 1, hanging: 1, tiles: 1 });
+    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedInTunnel: 0, posts: 1, hanging: 1, tiles: 1 });
 
     const tile0 = JSON.parse(fs.readFileSync(path.join(tilesDir, '0_0.json'), 'utf8'));
-    assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4.5], [3.4, 60, 0, A, 0]]);
+    assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4, -0.5], [3.4, 60, 0, A, 0]]);
     const tile1 = JSON.parse(fs.readFileSync(path.join(tilesDir, '1_0.json'), 'utf8'));
     assert.equal('lamps' in tile1, false);
 
@@ -115,4 +126,14 @@ test('applyLamps_patchesTilesAndIsIdempotent_dropsTheKeyWhereNothingLands', () =
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('outsideRoadTunnels_dropsLampsInARoadTubeKeepsRail', async () => {
+  // PR#2677 review: 563 city lamps lie in road tunnels (Uetlibergtunnel ...); placed as posts on the terrain, they
+  // stood on the hill above the tube
+  const { outsideRoadTunnels } = await import('../poc/webgpu-zuerich/js/zuerich-street-lamps.js');
+  const road = { kind: 'road', w: 8, pts: [[0, 0, 5], [0, 200, 5]] };
+  const rail = { kind: 'rail', w: 5, pts: [[100, 0, 5], [100, 200, 5]] };
+  const kept = outsideRoadTunnels([[1, 50], [3.9, 60], [6, 70], [100, 50]], [road, rail]);
+  assert.deepEqual(kept, [[6, 70], [100, 50]]);
 });
