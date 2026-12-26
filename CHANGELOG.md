@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-26 16:15` Neben der Venom gibt es jetzt einen zweiten Jet der Schweizer Luftwaffe: den **Hunter**. Drück <kbd>J</kbd> und wähl **Hunter (startbereit)**. Er ist schneller als die Venom, rollt flinker und trägt Tarnfarben mit einem grossen **Schweizerkreuz** auf dem roten Bauch.
+  - en: Beside the Venom there is now a second Swiss Air Force jet: the **Hunter**. Press <kbd>J</kbd> and pick **Hunter (ready for take-off)**. She is faster than the Venom, rolls quicker and wears camouflage with a big **Swiss cross** on her red belly.
 - `2026-12-25 12:52` Die **Patrouille** (`?patrol=1`) findet jetzt auch **schwebende Fahrbahnen**.
   - en: The **patrol** (`?patrol=1`) now also finds **floating roads**.
 - `2026-12-24 14:44` Im Debug-Fenster gibt es neu einen **Schulmodus**: **Drahtgitter** und **Schwarzweiss** zum Anklicken, **Texturen** aus (dann zeigt die Welt nur noch ihre Farben), die **Koordinaten** des Autos ganz gross über dem Bild, und zwei Regler, mit denen die **Sonne** um das Auto wandert — Schatten inklusive. <kbd>Zurücksetzen</kbd> stellt die Sonne wieder hin, wo sie immer stand.
