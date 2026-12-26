@@ -5,6 +5,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { HUNTER, HUNTER_JET, HUNTER_EYE, HUNTER_COCKPIT, HUNTER_FLYER } from '../hunter.js';
 import { JET, JET_STAND, JET_CAMS, JET_SIDE, jetCams, jetSide } from '../jet.js';
 import { cockpitAt, JET_GAUGE } from '../jetcockpit.js';
+import { STRINGS } from '../strings.js';
+import { kmh5 } from '../pedia.js';
 import { planeStart, stepPlane, looping } from '../plane.js';
 import { PLANE_NITRO } from '../planenitro.js';
 
@@ -121,4 +123,15 @@ test('jetFlame_andJetCockpit_takeTheirPlaceFromTheCaller', () => {
   assert.match(text('venommesh.js'), /export function jetFlame\(\{ x, y \}\)/);
   assert.match(text('venommesh.js'), /jetFlame\(\{ x: cfg\.pod\.x0, y: cfg\.belly \+ cfg\.pod\.h \/ 2 \}\)/);
   assert.match(text('venomcockpit.js'), /export function buildJetCockpit\(cfg = VENOM, cabinAt = cockpitAt\(JET_EYE\)\)/);
+});
+
+test('hunterStrings_boardingHint_namesTheRealLiftOffSpeed', () => {
+  for (const l of ['de', 'en']) {
+    assert.ok(STRINGS[l].hunterIn.includes(`${kmh5(HUNTER_JET.vRotate)} km/h`), l);
+    for (const k of ['jumpHunter', 'hunterLoading', 'hunterFailed']) assert.match(STRINGS[l][k], /Hunter/, `${l} ${k}`);
+    for (const k of ['jumpHunter', 'hunterIn', 'hunterLoading', 'hunterFailed']) assert.doesNotMatch(STRINGS[l][k], /Hawker/);
+  }
+});
+test('game_loadsTheHunter_onlyThroughOneDynamicImport', () => {
+  assert.equal(text('game.js').match(/import\('\.\/huntermesh\.js'\)/g)?.length, 1);
 });

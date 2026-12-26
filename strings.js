@@ -371,6 +371,11 @@ const en = {
   // #1946: the Venom J-1648 on its display mount -- the jet
   jetPrompt: 'E: fly the Venom',
   jetIn: 'Space opens the throttle, ↓ lifts her off from 140 km/h, N lights the afterburner',
+  // #2691: the Hunter, a second jet in the J list; its code and model are fetched on the first pick
+  jumpHunter: 'Hunter (ready for take-off)',
+  hunterIn: 'Space opens the throttle, ↓ lifts her off from 155 km/h, N gives extra thrust',
+  hunterLoading: 'The Hunter is rolling out …',
+  hunterFailed: 'The Hunter could not be loaded. Try again or reload the page.',
   planeGround: 'Land and stop first',
   planeLanded: 'Landed!',
   wireCaught: (n) => `Wire ${n} caught!`,   // #2140: n is 1-based
@@ -1642,6 +1647,11 @@ const de = {
   // #1946: die Venom J-1648 auf ihrem Denkmalsockel -- der Jet
   jetPrompt: 'E: in die Venom steigen',
   jetIn: 'Leertaste gibt Schub, ↓ hebt ab 140 km/h ab, N zündet den Nachbrenner',
+  // #2691: der Hunter, ein zweiter Jet in der J-Liste; sein Code und sein Modell werden bei der ersten Wahl geladen
+  jumpHunter: 'Hunter (startbereit)',
+  hunterIn: 'Leertaste gibt Schub, ↓ hebt ab 155 km/h ab, N gibt Extraschub',
+  hunterLoading: 'Der Hunter rollt an …',
+  hunterFailed: 'Der Hunter liess sich nicht laden. Versuch es nochmals oder lade die Seite neu.',
   planeGround: 'Erst landen und anhalten',
   planeLanded: 'Gelandet!',
   wireCaught: (n) => `Seil ${n} gefangen!`,
