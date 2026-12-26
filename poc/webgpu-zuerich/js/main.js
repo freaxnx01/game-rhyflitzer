@@ -38,6 +38,7 @@ import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
 import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
+import { findingCamera } from './zuerich-finding-camera.js';
 import { createPath, createAutopilot, streetPath } from './zuerich-autopilot.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
 import { poseFromSearch, reportStem, buildReport, serviceUrl, patrolPoseAndRepro } from './zuerich-anomaly.js';
@@ -755,9 +756,12 @@ async function initApp() {
     game: 'zuerich', service: patrolService, token: storedValue(TOKEN_STORAGE_KEY),
     version: window.GAME_VERSION ?? '', run: new Date().toISOString(), storage: window.localStorage
   }) : null;
-  const patrolPending = [];   // { finding, view } until the next rendered frame drew the canvas
+  // #2661: the drawn ground under a finding -- what its snapshot camera lifts the target over (as the finding mark stands on)
+  const patrolGroundAt = view.heightAt;
+  const patrolPending = [];   // { finding, view, shot } until the next rendered frame drew the canvas
   function patrolFinding(finding, view) {
-    patrolPending.push({ finding, view });
+    // #2661: the camera this finding's snapshot is rendered from -- aimed at the finding, null keeps the chase view
+    patrolPending.push({ finding, view, shot: findingCamera(finding, view, patrolGroundAt(finding.x, finding.z)) });
   }
   async function sendPatrolReports(queued) {
     let png = null;
@@ -1062,6 +1066,20 @@ async function initApp() {
       });
   }
 
+  // #2685: a straight tram for look shots, standing on the ground at a pose; the model module loads on first use.
+  let tramPreview = null;
+  async function showTramPreview(pose, options) {
+    if (tramPreview) scene.remove(tramPreview);
+    tramPreview = null;
+    if (!pose) return null;
+    const { buildTramPreview } = await import('./zuerich-tram-model.js');
+    tramPreview = buildTramPreview(undefined, materials, options);
+    tramPreview.position.set(pose.x, view.bridges.groundAt(pose.x, pose.z, Infinity), pose.z);
+    tramPreview.rotation.y = -(pose.th ?? 0);
+    scene.add(tramPreview);
+    return tramPreview.userData.tram;
+  }
+
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
   window.__poc = {
     ready: false,
@@ -1157,6 +1175,9 @@ async function initApp() {
     parkTreeShadows: (on) => detailGroups().forEach((group) => group.getObjectByName('tile-trees')?.userData.setRealShadows(on)),
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention) through teleport; resolves once it stands there. */
     setPose: (pose) => teleport(pose),
+    /** Debug only (#2685): shows a straight tram at `pose` ({x, z, th}, front along the heading) for look shots and resolves to its
+     * { length, triangles }; null removes it. `options`: { display: { line, colour, destination }, doorSides, wireHeight }. */
+    tramPreview: (pose, options) => showTramPreview(pose, options),
     /** #1551: the terrain height the world answers at (x, z) (a loaded tile's 4 m grid, else the coarse one). */
     heightAt: (x, z) => view.heightAt(x, z),
     /** #1989: what a car standing at (x, z) would stand on -- a deck, a street cutting's floor or bench, else the terrain. */
@@ -1398,6 +1419,16 @@ async function initApp() {
     if (heldView) {
       camera.position.set(heldView.eye.x, heldView.eye.y, heldView.eye.z);
       camera.lookAt(heldView.target.x, heldView.target.y, heldView.target.z);
+    }
+    // #2661: this frame's finding shot -- the first queued finding with a camera of its own is aimed at the finding, so
+    // the canvas of this render (the snapshot) shows the defect instead of the chase view behind the car. One frame only:
+    // the queue empties right after the render and car.applyCamera recomputes the chase camera every frame, so there is
+    // nothing to restore; a frame without findings is untouched. Several findings in one frame share the first shot, as
+    // they share the snapshot.
+    const findingShot = patrolPending.length > 0 ? patrolPending.find((queued) => queued.shot) : null;
+    if (findingShot) {
+      camera.position.set(findingShot.shot.eye.x, findingShot.shot.eye.y, findingShot.shot.eye.z);
+      camera.lookAt(findingShot.shot.target.x, findingShot.shot.target.y, findingShot.shot.target.z);
     }
     streamer.update(focusAhead(flight.on ? flight.eye : car.root.position, focusVelocity(dt)));
     streamer.tick(buildBudget.budgetMs());

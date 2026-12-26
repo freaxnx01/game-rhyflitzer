@@ -9,7 +9,10 @@ import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.j
 import { tileOf, tileId } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { bodyAngles, PITCH_REACH, CROSS_REACH, RIDE_HEIGHT } from '../poc/webgpu-zuerich/js/zuerich-body.js';
 import { DRIVABLE } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
-import { checkCarBody, THRESHOLDS } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { checkCarBody, THRESHOLDS, bridgeEnds, checkBridgeEnd, checkPier } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { bridgeBuffers } from '../poc/webgpu-zuerich/js/zuerich-bridge-mesh.js';
+import { pointAlong, profileAlong } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
+import { ROAD_BED } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
 
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
 const readJson = (name) => JSON.parse(readFileSync(new URL(name, DATA), 'utf8'));
@@ -161,6 +164,90 @@ test('roadCrossfall_withTheRoadBed_leavesTheStatedResidue', async () => {
 // within one cell's diagonal of its outline keep the ground the tiles carved.
 const { water } = readJson('global.json');
 
+// #2656: the bed leaves the baked bridge decks' ground alone -- the deck heights and their piers were measured against the
+// ungraded ground, so a neighbour road's strip or fade may not move it either (the Urania garage helix sat 0.7-0.9 m deep
+// in the bed-raised ground, its pier columns 1.27 m tall).
+
+// The loaded tiles' roads, deduplicated (a ground road is cut at its tile's box, so the same id may arrive in fragments;
+// an identical fragment twice adds nothing).
+function roadsOf(view) {
+  const roads = new Map();
+  for (const id of Object.keys(frame.tiles)) {
+    const data = view.tile(id)?.data;
+    if (!data) continue;
+    for (const road of data.roads) roads.set(`${road.id}|${road.pts[0]}|${road.pts.at(-1)}`, road);
+  }
+  return [...roads.values()];
+}
+
+const readRoadBed = () => JSON.parse(readFileSync(new URL('road-bed.json', DATA), 'utf8')).points;
+
+test('roadBed_deckEnds_keepTheUngradedGround', () => {
+  const withBed = frameWith(railBed.points, readRoadBed());
+  const without = frameWith(railBed.points, []);
+  const ends = bridgeEnds(without.bridges.pieces, roadsOf(without), without.heightAt);
+  assert.ok(ends.length > 0, 'the frame has deck ends that meet a street or another deck');
+  for (const end of ends) {
+    const [graded, ungraded] = [withBed.heightAt(end.x, end.z), without.heightAt(end.x, end.z)];
+    assert.ok(Math.abs(graded - ungraded) <= 0.01,
+      `${end.piece.road.id}:${end.index} at ${end.x.toFixed(1)}, ${end.z.toFixed(1)} moved ${(graded - ungraded).toFixed(2)} m`);
+  }
+});
+
+test('roadBed_bridgeStepCount_isNoWorseThanWithoutTheBed', () => {
+  const withBed = frameWith(railBed.points, readRoadBed());
+  const without = frameWith(railBed.points, []);
+  const pieces = without.bridges.pieces;
+  const roads = roadsOf(without);
+  const withFindings = bridgeEnds(pieces, roads, withBed.heightAt).map(checkBridgeEnd).filter(Boolean);
+  const withoutFindings = bridgeEnds(pieces, roads, without.heightAt).map(checkBridgeEnd).filter(Boolean);
+  assert.ok(withFindings.length <= withoutFindings.length,
+    `bridgeStep with the bed ${withFindings.length}, without it ${withoutFindings.length}: `
+      + JSON.stringify(withFindings.slice(0, 5).map((f) => `${f.id} ${f.value.toFixed(2)}`)));
+});
+
+test('roadBed_underDeckProper_raisesNothingIntoDeckClear', () => {
+  const withBed = frameWith(railBed.points, readRoadBed());
+  const without = frameWith(railBed.points, []);
+  let checked = 0;
+  const reach = frame.step * Math.SQRT2;
+  for (const piece of without.bridges.pieces.filter((p) => !p.foot)) {
+    for (let t = piece.runs[0] + ROAD_BED.hold; t <= piece.runs[1] - ROAD_BED.hold; t += 2) {
+      const at = pointAlong(piece, t);
+      const [graded, ungraded] = [withBed.heightAt(at.x, at.z), without.heightAt(at.x, at.z)];
+      checked++;
+      if (graded > ungraded) {
+        // the rule caps the lattice points, and the drawn surface interpolates between them: a sample may read up to
+        // its cell corners' values, so its bound is the highest cap within one cell reach (a deck that slopes along its
+        // length caps the upstream corner higher) and the ungraded ground at those corners
+        const cap = Math.max(profileAlong(piece, t - reach), profileAlong(piece, t + reach)) - ROAD_BED.deckClear;
+        const i = Math.floor((at.x - frame.tile.x0) / frame.step);
+        const j = Math.floor((at.z - frame.tile.z0) / frame.step);
+        const ungradedMax = Math.max(...[[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
+          .map(([ii, jj]) => without.heightAt(frame.tile.x0 + ii * frame.step, frame.tile.z0 + jj * frame.step)));
+        assert.ok(graded <= Math.max(ungradedMax, cap) + 0.01,
+          `ground under ${piece.road.id} at t ${t.toFixed(1)} raised to ${graded.toFixed(2)} m`);
+      }
+    }
+  }
+  assert.ok(checked > 1000, `only ${checked} samples under the frame's decks`);
+});
+
+test('uraniaHelix_endsAndPiers_areClean', () => {
+  // the Urania garage helix (OSM 24978196 down, 1098508347 up), pinned: the two `service` decks of #2656
+  const withBed = frameWith(railBed.points, readRoadBed());
+  const pieces = withBed.bridges.pieces.filter((piece) => [1098508347, 24978196].includes(piece.road.id));
+  assert.equal(pieces.length, 2, 'the two helix decks are loaded');
+  for (const end of bridgeEnds(pieces, roadsOf(withBed), withBed.heightAt)) {
+    const found = checkBridgeEnd(end);
+    assert.equal(found, null, `deck end ${end.piece.road.id}:${end.index} at ${end.x.toFixed(1)}, ${end.z.toFixed(1)}: ${found?.text}`);
+  }
+  for (const pier of bridgeBuffers(pieces, [], withBed.heightAt).piers) {
+    const found = checkPier(pier);
+    assert.equal(found, null, `pier at ${found?.x.toFixed(1)}, ${found?.z.toFixed(1)}: ${found?.text}`);
+  }
+});
+
 test('roadBedJson_movesNoGroundInOrBesideTheWater', async () => {
   const { pointInRing } = await import('../poc/webgpu-zuerich/js/zuerich-geom.js');
   const reach = frame.step * Math.SQRT2;
@@ -208,4 +295,56 @@ test('limmatBed_withCommittedRoadBed_staysUnderTheWater', async () => {
   assert.ok(inRiver.length > 0, 'the Rathaus stands in the Limmat');
   for (const [x, z] of inRiver) untouched(x, z);
   assert.ok(Math.min(...inRiver.map(([x, z]) => view.heightAt(x, z))) < 13.71, 'the bed under the Rathaus lies under the surface');
+});
+
+// #2657: the bed of #1877 banked level Altstadt lanes through its neighbours' strips and fades (measured 2026-12-25:
+// none of these read banked on the bed-less ground). 1363595322 (#2658) is a real 0.11 slope and is not listed, nor is
+// 50290646: it banks 0.15 on the bed-less ground already (its T junction with 64442901), so the bed did not make it.
+const LEVEL_LANES = [1061199623, 1067548671, 12292885, 332455391, 64442901, 662090605, 136617340, 332455394, 332455384];
+// the issue's four sinking spots in the Niederdorf (patrol run 2026-12-25)
+const LANE_SPOTS = [
+  { id: 'a', x: 91.5, z: -83 }, { id: 'b', x: 78.7, z: -68.8 }, { id: 'c', x: 96.4, z: -32.2 }, { id: 'd', x: 97.9, z: -43.4 }
+];
+// roadCrossfall findings the bed itself makes (clean on the bed-less ground): a ratchet at the count #2657 reached.
+// Measured 2026-12-26 over allGroundRoads: 345 with the bed of #1877/#2656 (907 findings frame-wide), 61 with the
+// two-pass bed (591 frame-wide)
+const MADE_BY_BED_MAX = 61;
+
+function allGroundRoads(view) {
+  const seen = new Map();
+  for (const id of Object.keys(frame.tiles)) {
+    for (const road of view.tile(id)?.data?.roads ?? []) if (!seen.has(road.id)) seen.set(road.id, road);
+  }
+  return [...seen.values()];
+}
+
+test('roadCrossfall_levelLanes_noFindingWithTheCommittedBed', async () => {
+  const { checkRoadCrossfall } = await import('../poc/webgpu-zuerich/js/zuerich-patrol-checks.js');
+  const view = frameWith(railBed.points, readRoadBed());
+  const roads = allGroundRoads(view);
+  const found = LEVEL_LANES.map((id) => {
+    const road = roads.find((r) => r.id === id);
+    assert.ok(road, `road ${id} is in the frame`);
+    return checkRoadCrossfall(road, view.heightAt);
+  }).filter(Boolean);
+  assert.deepEqual(found.map((f) => `${f.id} ${f.value.toFixed(2)}`), []);
+});
+
+test('roadCrossfall_frameWide_noMoreThanBeforeAndNoneMadeByTheBed', async () => {
+  const { checkRoadCrossfall } = await import('../poc/webgpu-zuerich/js/zuerich-patrol-checks.js');
+  const withBed = frameWith(railBed.points, readRoadBed());
+  const without = frameWith(railBed.points, []);
+  const roads = allGroundRoads(withBed);
+  const findings = roads.map((road) => checkRoadCrossfall(road, withBed.heightAt)).filter(Boolean);
+  assert.ok(findings.length <= 972, `${findings.length} roadCrossfall findings (972 before #2657)`);
+  const madeByBed = findings.filter((f) => !checkRoadCrossfall(roads.find((r) => `roadCrossfall:${r.id}` === f.id), without.heightAt));
+  assert.ok(madeByBed.length <= MADE_BY_BED_MAX, `${madeByBed.length} findings made by the bed: ${madeByBed.slice(0, 10).map((f) => f.id).join(', ')}`);
+});
+
+test('laneSpots_withCommittedRoadBed_areWithinSinking', () => {
+  const view = frameWith(railBed.points, readRoadBed());
+  for (const spot of LANE_SPOTS) {
+    const depth = deepest(view, spot);
+    assert.ok(depth <= THRESHOLDS.sinking, `spot ${spot.id} at ${spot.x}, ${spot.z}: ${depth.toFixed(2)} m under the drawn ground`);
+  }
 });

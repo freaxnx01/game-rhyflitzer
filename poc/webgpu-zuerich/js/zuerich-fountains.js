@@ -193,6 +193,14 @@ function octagonPoints(cx, cz, angle, r) {
   });
 }
 
+/** The drawn stone's footprint sizes (m), shared by the meshes and the car's collision (#2681): the trough and column
+ * basins are boxes `along` the fountain's angle by `across`, the figure's basin an octagon of `figureRadius`. */
+export const FOUNTAIN_SIZE = Object.freeze({
+  trough: Object.freeze({ along: 2.4, across: 1.0 }),
+  column: Object.freeze({ along: 3.0, across: 1.4 }),
+  figureRadius: 2.0
+});
+
 /** An octagonal prism standing from y0 to y0 + h, radius r, centred at (cx, cz): 8 side quads and a triangle-fan
  * top, no bottom. */
 function octagonPrismShape(cx, cz, angle, r, y0, h, colour) {
@@ -251,17 +259,17 @@ export function fountainShape([x, z, a, kind, mat, water]) {
   let waterShape = { positions: [] };
 
   if (kind === 0) {
-    append(boxShape(x, z, a, 2.4, 1.0, 0, 0.8, colour));
-    const postU = 2.4 / 2 - 0.1;
+    append(boxShape(x, z, a, FOUNTAIN_SIZE.trough.along, FOUNTAIN_SIZE.trough.across, 0, 0.8, colour));
+    const postU = FOUNTAIN_SIZE.trough.along / 2 - 0.1;
     append(boxShape(x + Math.cos(a) * postU, z + Math.sin(a) * postU, a, 0.2, 0.2, 0, 1.2, colour));
     if (water) waterShape = waterQuad(x, z, a, 2.2, 0.8, 0.82);
   } else if (kind === 1) {
-    append(boxShape(x, z, a, 3.0, 1.4, 0, 0.8, colour));
-    const postU = 3.0 / 2 - 0.25;
+    append(boxShape(x, z, a, FOUNTAIN_SIZE.column.along, FOUNTAIN_SIZE.column.across, 0, 0.8, colour));
+    const postU = FOUNTAIN_SIZE.column.along / 2 - 0.25;
     append(octagonPrismShape(x + Math.cos(a) * postU, z + Math.sin(a) * postU, a, 0.25, 0, 1.8, colour));
     if (water) waterShape = waterQuad(x, z, a, 2.8, 1.2, 0.82);
   } else {
-    append(octagonPrismShape(x, z, a, 2.0, 0, 0.75, colour));
+    append(octagonPrismShape(x, z, a, FOUNTAIN_SIZE.figureRadius, 0, 0.75, colour));
     append(octagonPrismShape(x, z, a, 0.3, 0.75, 2.4, colour));
     append(octagonPrismShape(x, z, a, 0.4, 0.75 + 2.4, 1.2, metal));
     if (water) waterShape = waterOctagon(x, z, a, 1.9, 0.77);
@@ -271,6 +279,19 @@ export function fountainShape([x, z, a, kind, mat, water]) {
     stone: { positions: new Float32Array(stone.positions), colours: new Float32Array(stone.colours) },
     water: { positions: new Float32Array(waterShape.positions) }
   };
+}
+
+/**
+ * #2681: the ground footprint a placed fountain row blocks the car with -- a closed ring `[[x, z], ...]` of exactly the
+ * drawn basin (trough and column: the box, figure: the octagon), from the same sizes `fountainShape` draws.
+ */
+export function fountainFootprint([x, z, a, kind]) {
+  if (kind === 2) return octagonPoints(x, z, a, FOUNTAIN_SIZE.figureRadius).map(([px, pz]) => [px, pz]);
+  const { along, across } = kind === 1 ? FOUNTAIN_SIZE.column : FOUNTAIN_SIZE.trough;
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([su, sv]) => {
+    const [px, , pz] = worldPt(x, z, a, (su * along) / 2, (sv * across) / 2, 0);
+    return [px, pz];
+  });
 }
 
 function tileOfPoint(x, z, grid) {

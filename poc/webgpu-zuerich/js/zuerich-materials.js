@@ -655,6 +655,25 @@ function createFountainWaterMaterial() {
 }
 
 /**
+ * #2685: the tram's one material -- the mesh's own vertex colour, and per vertex `surface` = (roughness, glow): the
+ * glow lights the paint itself (lamps, display dots). Glass is the only paint under roughness 0.1; the cabin behind
+ * it lights up once the time preset turns the interior glow up. Not metallic (a metallic pixel costs a reflection ray).
+ */
+function createTramBodyMaterial() {
+  const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, metalness: 0.0 });
+  const surface = attribute('surface', 'vec2');
+  const paint = attribute('color', 'vec3');
+  const glass = step(surface.x, 0.1);
+  // the sky on the panes: a little everywhere, more at a grazing angle (lit colour, so it goes dark with the day)
+  const grazing = pow(float(1.0).sub(abs(dot(normalView, normalize(positionView)))), 3.0);
+  mat.colorNode = paint.add(color(0x8fb4d8).mul(glass).mul(grazing.mul(0.6).add(0.2)));
+  mat.roughnessNode = surface.x;
+  const cabin = glass.mul(smoothstep(0.6, 1.2, cityUniforms.uInteriorGlow)).mul(0.35);
+  mat.emissiveNode = paint.mul(surface.y).add(color(0xffe2b4).mul(cabin));
+  return mat;
+}
+
+/**
  * #1940: the lining of a tube -- ceiling and side walls, double-sided (a tube is seen from inside, and from above where the
  * ground is open over it). It darkens over the first 20 m inside, so a mouth seen from the road reads as a dark opening rather
  * than a lit box. `depth` is the metres from the nearest end that is open to daylight (99 where the tube has none).
@@ -696,5 +715,6 @@ export {
   createPortalConcreteMaterial,
   createTunnelLiningMaterial,
   createFountainStoneMaterial,
-  createFountainWaterMaterial
+  createFountainWaterMaterial,
+  createTramBodyMaterial
 };

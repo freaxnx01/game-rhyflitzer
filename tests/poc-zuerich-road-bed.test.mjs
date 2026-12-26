@@ -2,7 +2,7 @@
 // hand-made slope.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROAD_BED, roadBedPoints, roadBedSkipped } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
+import { ROAD_BED, bedBankedSegments, roadBedPoints, roadBedSkipped } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
 import { gradedHeightAt, gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 
 // a straight residential street along x at z = 0, 5 m wide, on a ground that climbs 0.5 m per m in z
@@ -10,6 +10,35 @@ const road = { id: 4310926, cls: 'residential', w: 5, pts: [[-40, 0], [40, 0]] }
 const slope = (x, z) => 0.5 * z;
 const LATTICE = { x0: 0, z0: 0, step: 4 };
 const heightOf = (points, x, z) => points.find((p) => p[0] === x && p[1] === z)?.[2] ?? null;
+
+// #2656: a low road deck 8 m on the valley side of the street (ground -4 m there), along it, flat at -2.5 m: the
+// street's fade raises that ground towards its seat (0 m), which is what lifted the ground under the Urania helix
+const deck = { road: { id: 77, cls: 'service' }, foot: false, hw: 2, pts: [[-24, -8], [24, -8]], len: 48, runs: [0, 48],
+  prof: [[0, -2.5], [48, -2.5]] };
+
+test('roadBedPoints_deckProper_neverRaisesGroundIntoDeckClear', () => {
+  const points = roadBedPoints([road], slope, LATTICE, { decks: [deck] });
+  for (const [x, z, y] of points) {
+    if (Math.abs(z + 8) > deck.hw + ROAD_BED.hold || Math.abs(x) > 24 - ROAD_BED.hold) continue;
+    assert.ok(y <= Math.max(slope(x, z), -2.5 - ROAD_BED.deckClear) + 1e-9, `${x},${z} raised to ${y} under the deck`);
+  }
+});
+
+test('roadBedPoints_deckEndZone_isNotMoved', () => {
+  const points = roadBedPoints([road], slope, LATTICE, { decks: [deck] });
+  for (const [x, z] of points) {
+    const nearEnd = [[-24, -8], [24, -8]].some(([ex, ez]) => Math.hypot(x - ex, z - ez) <= LATTICE.step * Math.SQRT2);
+    // the deck's end zone reaches only as far as its own hold around the end segments: a point beyond x ±30 has no `t`
+    // on the piece at all, and the street's fade past the deck may move it as before
+    const inZone = Math.abs(z + 8) <= deck.hw + ROAD_BED.hold && Math.abs(x) >= 24 - ROAD_BED.hold
+      && Math.abs(x) <= 24 + deck.hw + ROAD_BED.hold;
+    assert.ok(!nearEnd && !inZone, `${x},${z} in the deck's end zone was moved`);
+  }
+});
+
+test('roadBedPoints_withoutDecks_isUnchanged', () => {
+  assert.deepEqual(roadBedPoints([road], slope, LATTICE, { decks: [] }), roadBedPoints([road], slope, LATTICE));
+});
 
 test('roadBedPoints_roadOnASlope_levelsEveryPointInsideHold', () => {
   const points = roadBedPoints([road], slope, LATTICE);
@@ -212,4 +241,64 @@ test('gradeTile_roadBed_isWrittenAfterTheRailBed', () => {
   const heights = { hdr: { x0: 0, z0: 0, step: 4, w: 2, h: 2 }, data: new Float32Array([1, 1, 1, 1]) };
   gradeTile(heights, [{ batter: [[0, 0, 5], [4, 0, 6]] }], [[4, 0, 2]], [[4, 4, 3]]);
   assert.deepEqual([...heights.data], [5, 2, 1, 3]);
+});
+
+// #2657: a level lane beside a treated hillside street lies inside the street's strip and fade. The street's seat
+// changes along the street, and without its own claim the lane took that grade sideways.
+// The street climbs 0.5 per m across (z) and 0.15 per m along (x): treated. North of it the hill climbs 0.3 per m in z
+// only, so the lane leaving the street northwards (along z) lies level across on the raw ground -- but the street's
+// fade carries the street's own grade along x (its seat) into the lane's carriageway.
+const sideHill = (x, z) => (z < 4.5 ? 0.5 * z + 0.15 * x : 2.25 + 0.3 * (z - 4.5));
+const hillStreet = { id: 1, cls: 'residential', w: 5, pts: [[-40, 0], [40, 0]] };
+const sideLane = { id: 2, cls: 'pedestrian', w: 4, pts: [[0, 8], [0, 40]] };
+
+test('roadBedPoints_levelLaneBesideATreatedStreet_staysLevelAcross', () => {
+  const points = roadBedPoints([hillStreet, sideLane], sideHill, LATTICE);
+  const graded = gradedHeightAt(sideHill, LATTICE, points);
+  for (const z of [9, 11, 13, 16]) {
+    const across = Math.abs(graded(2, z) - graded(-2, z)) / 4;
+    const before = Math.abs(sideHill(2, z) - sideHill(-2, z)) / 4;
+    assert.ok(before <= 0.1, `the lane lies level on the raw ground at z ${z} (${before.toFixed(2)})`);
+    assert.ok(across <= 0.1, `the bed leaves the lane level at z ${z}: ${across.toFixed(2)} per m`);
+  }
+});
+
+test('roadBedPoints_levelLaneBesideATreatedStreet_streetStillLevelled', () => {
+  const points = roadBedPoints([hillStreet, sideLane], sideHill, LATTICE);
+  const graded = gradedHeightAt(sideHill, LATTICE, points);
+  // x 0 is the lane's mouth: the lane's own claim yields to the street's carriageway there
+  for (const x of [0, 20]) assert.equal(graded(x, 2.5) - graded(x, -2.5), 0, `the treated street is level across at x ${x} as before`);
+});
+
+test('bedBankedSegments_bankOnlyOnTheGradedGround_isProtected', () => {
+  const line = [[0, 0], [2, 0], [4, 0], [6, 0], [8, 0]];
+  const road = { id: 3, cls: 'pedestrian', w: 4, pts: [[0, 0], [8, 0]] };
+  const flat = () => 0;
+  const tilted = (x, z) => (x >= 4 ? 0.3 * z : 0);
+  const protectedSegments = bedBankedSegments(road, line, flat, tilted);
+  assert.ok(protectedSegments.some(Boolean), 'the bed-made bank is protected');
+  assert.deepEqual(bedBankedSegments(road, line, tilted, tilted), line.map(() => false), 'a raw bank is not');
+});
+
+test('bedBankedSegments_nearTheRoadsOwnTreatedStretch_isNotProtected', () => {
+  // a road whose raw ground banks over ROAD_BED.hot on part of its run: the bank its own terrace makes next to that
+  // stretch is its own transition (the -3,-23 residue of #1877), not a neighbour's
+  const line = Array.from({ length: 21 }, (_, k) => [k * 2, 0]);
+  const road = { id: 4, cls: 'tertiary', w: 7, pts: [[0, 0], [40, 0]] };
+  const raw = (x, z) => (x <= 10 ? 0.3 * z : 0);
+  const graded = (x, z) => (x <= 20 ? 0.3 * z : 0);
+  const flags = bedBankedSegments(road, line, raw, graded);
+  line.forEach(([x], k) => { if (x <= 10 + ROAD_BED.pad) assert.equal(flags[k], false, `segment at x ${x}`); });
+});
+
+test('bedBankedSegments_bankAtOneSampleOnly_isNotProtected', () => {
+  // a bed-made bank shorter than ROAD_BED.run is a junction's corner, no reason to restore the raw ground: at the #1877
+  // cell 6,-17 such a bank at the start of service road 292550778 brought the hill back beside 186044685
+  const line = Array.from({ length: 21 }, (_, k) => [k * 2, 0]);
+  const road = { id: 5, cls: 'service', w: 4, pts: [[0, 0], [40, 0]] };
+  const flat = () => 0;
+  const short = (x, z) => (x >= 19 && x <= 21 ? 0.3 * z : 0);   // banks at the sample x 20 only
+  assert.deepEqual(bedBankedSegments(road, line, flat, short), line.map(() => false));
+  const long = (x, z) => (x >= 17 && x <= 23 ? 0.3 * z : 0);   // banks at x 18..22: three samples
+  assert.ok(bedBankedSegments(road, line, flat, long).some(Boolean), 'a bank over ROAD_BED.run is protected');
 });

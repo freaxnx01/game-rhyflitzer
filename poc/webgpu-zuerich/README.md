@@ -327,7 +327,22 @@ nearest blend, and a move over 3 m under the carriageway skips and names the roa
 stretches that bank by more than 0.12 per m are treated; 32 roads in the frame are named as skipped by the bake. The water is left
 alone: no grid point inside a water body of `data/global.json` or within one cell's diagonal (5.7 m) of its outline moves, so no
 triangle that draws a river or lake bed changes (the quays' terraces had raised the Limmat's carved bed over its surface), and roads
-on another OSM `layer` (viaducts, underpasses) are not treated, like bridges.
+on another OSM `layer` (viaducts, underpasses) are not treated, like bridges. Baked bridge decks keep their ground (#2656): the
+deck heights and their piers were measured against the ungraded ground, so no road's strip or fade moves a grid point in a deck's
+end zone, and under the deck proper none raises a point to within `deckClear` (2 m) of the deck — a ground road's seat where it
+meets a deck joint is the deck end's own height, which is the ground the deck end was baked on.
+
+A second pass keeps a lane level that the first pass tilts (#2657). A lane that lies level on its hill claims nothing, so in the
+Niederdorf, where the lanes are a few metres apart and steep along their length, a treated neighbour's strip and fade laid the
+neighbour's grade across the level lane (0.15 to 0.27 per m on seven lanes, the car leaning hard towards a house wall). So the bake
+grades the ground once, then reads every road again: where its carriageway now banks over 0.1 per m and the raw ground does not, for
+at least two samples in a row (4 m; a bank at one sample is a junction's corner, and restoring the hill there sank the car 0.35 m at
+the #1877 cell 6,-17), the road keeps its own ground there (6 m either way), under its carriageway and one grid step (4 m) past it, fading back into the
+neighbours' terrace over the next 8 m, beside the stretch only (never along the road past its ends). It yields to another road's
+carriageway and its 4 m (a lane's mouth keeps the street level), and it does not apply within 12 m of the road's own treated
+stretch, whose transition is its own terrace. Frame-wide `roadCrossfall` findings went from 907 (345 of them made by the bed) to
+591 (61 made by the bed), measured over each road's first tile fragment on 2026-12-26. 50290646 still banks 0.14: it banks 0.15 on
+the raw ground already (its T junction with 64442901), so the bed did not make it.
 
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
 the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
@@ -457,6 +472,8 @@ node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich
 
 `__poc.tiles.fountains(id)` reports `{ count, byKind: [trough, column, figure], water }` of a loaded tile, or `null`
 without one.
+
+#2681: the fountains are car obstacles. `fountainFootprint` (zuerich-fountains.js) gives each row's drawn basin as a ring (trough and column: the box, figure: the octagon) from the same `FOUNTAIN_SIZE` constants the shapes use; the view's `fountainRingsNear` (built per loaded tile, so unloaded tiles cost nothing) feeds them to the car's wall response like building footprints.
 
 ## Landmarks
 
@@ -651,6 +668,8 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Alpen-Grat am Datenrand | the distance of `horizon.zhr`'s layer-0 ridge points from the frame centre: the share within 3 km of `ridges.from`, and whether layers 1–2 hold any point | over 50 % near `from`, or layers 1–2 empty | PR#2653 (the ridge DEM covered band 1's 25 km square only and clamped beyond it: every ridge on the border at 25–28 km, the Alps missing) |
   | Mauer quer über Weg | a cutting wall's foot within the carriageway plus kerb of another way the car drives (`isDrivable`, pedestrian ways included) whose ground lies within `rise` of the cutting floor | any sample | #2654 (the Oetenbachgasse wall across the Schipfe ramp, terrain 4.8 m over its carriageway) |
   | Bett über Einschnittsohle | the graded ground (`heightAt`, road bed written in) inside a cutting run's corridor and on its far side out to the hold, over the run's floor | 0.5 m | #2654 (the Hirschengraben's road-bed fade lifted the Seilergraben 4 m over its cutting floor) |
+  | Gelände unter Deck | the drawn ground within 1.6 m under a road deck proper's surface, every 2 m, run-on stretches left out | 3 samples in a row | #2656 (the road bed lifted the ground 1.7 to 3 m under the Urania helix ramps, to 0.8 m over the deck) |
+  | Bett kippt Gasse (`bedMadeBank`, proposed) | a `roadCrossfall` finding whose road reads under `THRESHOLDS.crossfall` on the bed-less ground: the road bed made the bank | 0.1 per m | #2657 (the Niederdorf lanes tilted by their neighbours' strips and fades) |
 | Schürze über Fahrbahn | a terrain tile's skirt (`withSkirts`) top edge over the road ribbon where a drivable road or its corridor crosses the tile edge, sampled every 1 m along each tile edge inside the carriageway and kerb | 0.5 m over the ribbon | Weinbergstrasse wedge (the skirt of tiles 15_5 / 15_6 hung off the grid edge through the cutting's corridor at the tile corner (124, -628), 9.9 m over the kerb) |
 | Trottoir schwebt / versinkt | a sidewalk or traffic-island slab's top (`walkAt` + `WALK_TOP`) against the drawn ground beside it at the kerb, sampled every 2 m along the outline | over 0.35 m above or 0.05 m below | PR#2671 (the slab took the terrain under a cutting floor and a bridge ramp) |
 | Lampe über Tunnel | a street lamp post (`lamps` key) whose foot lies inside a road tunnel's footprint (`data/tunnels.json`, half its width) | any | PR#2677 (563 city lamps stood on the hill over the Uetlibergtunnel and others) |
@@ -672,12 +691,16 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   `{game: "zuerich", kind, id, value, text, pose, repro, version, run, source: "patrol", png}`. The pose describes the
   finding's spot (LV95/WGS84, heading from the viewpoint *Hin* would use), the repro link beams a reproducer to that
   viewpoint, and the `png` is the canvas snapshot of the frame that detected it — taken on the next rendered frame, so it
-  shows the car's view at detection, close to but not exactly at the spot (beaming the car per finding would disturb the
-  patrol). Only a fingerprint the page has not sent before carries a PNG, and at most 40 new fingerprints go out per run —
+  shows the finding: road-surface kinds in the chase view, everything off the road (a pier under a deck, a floating roof, a
+  bridge step) from a camera aimed at the finding for that one frame (#2661, `js/zuerich-finding-camera.js`; the car may be
+  out of the picture). Beaming the car per finding would disturb the patrol. Only a fingerprint the page has not sent
+  before carries a PNG, and at most 40 new fingerprints go out per run —
   the rest stay in the list and in *Funde kopieren*. A network error, a 5xx or a 401 never reaches the patrol. The shared,
   game-agnostic reporter is `anomalyreporter.js` at the repo root (node-tested, `tests/anomalyreporter.test.mjs`); the
   wiring is `onFinding` in `js/zuerich-patrol.js` and the queue in `js/main.js`. The receiver dedups on the fingerprint
-  `game:kind:id` and keeps one record per defect — see `tools/anomaly-receiver/`.
+  `game:kind:id` and keeps one record per defect — see `tools/anomaly-receiver/`. The patrol runner
+  (`tools/patrol_shots.py`) serves `version.js` with the latest `zuerich-v*` tag, so patrol reports carry the release
+  version; a plain local dev server keeps the `0.0.0` placeholder.
 - `window.__poc.patrol`: `running`, `paused`, `progress` (`s`, `total`, `ring`, `rings`, `centre`, `r`), `findings` (newest
   first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`, `mode`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`,
   `report()` (the clipboard text), `copy()`, `clear()`.
@@ -826,6 +849,7 @@ node poc/webgpu-zuerich/tools/tile-walks.mjs --walks build/walks.json --tiles po
 python pipeline/squares_osm.py --meta poc/webgpu-zuerich/data/meta.json --global poc/webgpu-zuerich/data/global.json \
   --out build/squares.json --cache build/squares-overpass.json
 node poc/webgpu-zuerich/tools/tile-squares.mjs --squares build/squares.json --tiles poc/webgpu-zuerich/data/tiles
+pipeline/.venv/bin/python pipeline/walks_clip_squares.py --tiles poc/webgpu-zuerich/data/tiles
 node poc/webgpu-zuerich/tools/street-lamps.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/street-lamps.json
 node poc/webgpu-zuerich/tools/street-lamps.mjs apply --lamps poc/webgpu-zuerich/data/street-lamps.json --data poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/fountains.json
@@ -1037,7 +1061,7 @@ The CLI prints ms per roof, bytes per roof and the growth of the tiles and exits
   from 45 m): a crop is at most 512 px across a wall of 10 to 35 m, so at 1600 px a texel is bigger than a pixel from
   about 25 m in and the band was a blur over a sharp ground floor. Under the fading photo the *derived* wall shows (the
   same house read off the same photo), so photo mode now draws the derived walls, not the era ones.
-- **Sidewalks and traffic islands** (#1634, `js/zuerich-walks.js`, `js/zuerich-walk-mesh.js`): the official survey's exact polygons for **Trottoir** and **Verkehrsinsel** (amtliche Vermessung, Bodenbedeckung, © Kanton Zürich via geodienste.ch) instead of a 25 m distance rule. Each one is a **paved slab raised 0.18 m over the terrain** (the road's own 0.06 m lift plus a **0.12 m kerb**) with a kerb-stone edge distinct from the paving; the road surface is not trimmed, so the slab simply sits over it. Gaps in the survey polygon — crossings, driveways — stay at road level; there is no separate ramp rule yet (that is #1578). The car's existing kerb-step behaviour (`vehicle.js`, `js/zuerich-drive.js`) carries it up onto a sidewalk without a new physics rule. Fetched frame-wide into a sidecar (`pipeline/av_walks.py`) and clipped into the tile data (`tools/tile-walks.mjs`); **without the sidecar fetched, every tile is unchanged** (the code ships before the data does, as with the street trees above).
+- **Sidewalks and traffic islands** (#1634, `js/zuerich-walks.js`, `js/zuerich-walk-mesh.js`): the official survey's exact polygons for **Trottoir** and **Verkehrsinsel** (amtliche Vermessung, Bodenbedeckung, © Kanton Zürich via geodienste.ch) instead of a 25 m distance rule. Each one is a **paved slab raised 0.18 m over the terrain** (the road's own 0.06 m lift plus a **0.12 m kerb**) with a kerb-stone edge distinct from the paving; the road surface is not trimmed, so the slab simply sits over it. Gaps in the survey polygon — crossings, driveways — stay at road level; there is no separate ramp rule yet (that is #1578). The car's existing kerb-step behaviour (`vehicle.js`, `js/zuerich-drive.js`) carries it up onto a sidewalk without a new physics rule. Fetched frame-wide into a sidecar (`pipeline/av_walks.py`) and clipped into the tile data (`tools/tile-walks.mjs`); **without the sidecar fetched, every tile is unchanged** (the code ships before the data does, as with the street trees above). **Squares win over sidewalks** (#2680, `pipeline/walks_clip_squares.py`): after both patches, each tile's walks are cut by the rings of its own squares (holes respected, pieces under 0.5 m² dropped), so a square stays level with its own paving and no kerb runs across it; walk overlap with squares went from 21 % of the square area to under 0.01 %. Run it after `tile-walks.mjs` and `tile-squares.mjs` (it only ever removes walk area, so it is safe to repeat).
 - **Squares** (#1719, `pipeline/squares_osm.py`, `js/zuerich-squares.js`, `js/zuerich-square-mesh.js`): OSM `place=square`,
   `highway=pedestrian` areas (and pedestrian multipolygon relations) and `area:highway=pedestrian|footway` — paved only
   (a gravel/grass square stays the #1555 park ground), not a bridge, tunnel, covered or indoor area, not a traffic

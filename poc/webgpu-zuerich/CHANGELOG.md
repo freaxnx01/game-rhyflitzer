@@ -11,8 +11,17 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-26 12:20` Die schmalen **Gassen im Niederdorf** kippen nicht mehr seitlich gegen eine Hauswand: das Auto bleibt **aufrecht** und sinkt dort nicht mehr in den Boden ein. Auch in anderen Altstadtgassen hängt die Fahrbahn seltener schief.
+  - en: The narrow **Niederdorf lanes** no longer tilt sideways towards a house wall: the car stays **upright** and no longer sinks into the ground there. Lanes elsewhere in the old town hang crooked less often, too.
+- `2026-12-25 23:25` Die **Auffahrrampe des Parkhauses Urania** sitzt nicht mehr im Boden: das Strassenbett lässt den Grund unter Brückendecks in Ruhe — die Zufahrt zur Oetenbachgasse trifft die Strasse wieder stufenlos, und ihre Pfeiler stehen voll und senkrecht. Auch andere Rampen und Decks treffen die Strasse wieder so, wie sie gebacken wurden.
+  - en: The **Urania garage ramp** no longer sits in the ground: the road bed leaves the ground under bridge decks alone — the ramp down to the Oetenbachgasse meets the street without a step again, and its pillars stand full-height and plumb. Other ramps and decks meet the street the way they were baked again, too.
+
 ### Added
 
+- `2026-12-26 11:34` Die **Brunnen** sind jetzt **Hindernisse**: wer mit dem Auto auf ein Trottoir oder einen Platz fährt, prallt an Trog, Säule und Figur ab wie an einem Haus, statt hindurchzufahren.
+  - en: The **fountains** are **obstacles** now: a car driving onto a sidewalk or square bounces off the trough, column or figure like off a building instead of driving through.
 - `2026-12-26 07:31` **Kirchen** in ganz Zürich können jetzt als echte 3D-Modelle stehen, geladen mit dem Teil der Stadt um dich herum — nicht mehr nur die 6 von Hand ausgewählten. Noch läuft kein Export — sichtbar wird das Kirchen-Set erst, sobald der Operator-Schritt es aus den Vermessungsdaten erzeugt hat.
   - en: **Churches** across Zürich can now stand as real 3D models, loaded with the part of the city around you — not only the 6 hand-picked ones before. No export has run yet — the church set becomes visible once the operator step builds it from the survey data.
 - `2026-12-26 06:57` Zürich leuchtet jetzt mit seinen echten **Strassenlampen**: rund 31'700 Leuchten der Stadt stehen dort, wo sie wirklich stehen, als **Mast** am Strassenrand oder an einem **Spannseil** quer über der Fahrbahn, wie an der Bahnhofstrasse und im Niederdorf.
@@ -44,10 +53,17 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-26 11:36` Wo ein **Trottoir** oder eine **Verkehrsinsel** auf einen **Platz** trifft, gewinnt der Platz: der Gehsteig endet an der Platzkante, und keine **Randsteinkante** läuft mehr quer über den Platz.
+  - en: Where a **sidewalk** or **traffic island** meets a **square**, the square wins: the sidewalk stops at the square's edge and no **kerb edge** runs across the square any more.
+- `2026-12-25 23:08` Die **Schnappschüsse** der Patrouille schauen jetzt auf den **Fund**: Bei einem Defekt abseits der Strasse — ein schiefer **Pfeiler** unter einem Deck, ein schwebendes **Dach**, eine **Brückenstufe** — blickt die Kamera für ein einziges Bild auf die Stelle, danach ist die Verfolgungskamera wieder da. Funde auf der Fahrbahn behalten die Sicht hinter dem Auto, und das Auto kann ausserhalb des Bildes liegen — gezeigt wird, was gefunden wurde.
+  - en: The patrol's **snapshots** now look at the **finding**: for a defect off the road — a tilted **pier** under a deck, a floating **roof**, a **bridge step** — the camera aims at the spot for a single frame, then the chase view returns. Findings on the carriageway keep the view behind the car, and the car may be out of frame — what is shown is what was found.
 - `2026-12-25 18:21` Das **Opernhaus** zeigt jetzt **Säulen**: zwischen den Bögen seiner Front und als Kolonnade auf seinen schmalen Wänden. Und der Stein aller Zürcher Wahrzeichen ist ein wärmerer **Sandstein**, der am Mittag nicht mehr weiss glänzt.
   - en: The **Opernhaus** now shows **columns**: between the arches of its front and as a colonnade on its narrow faces. And the stone of every Zürich landmark is a warmer **sandstone** that no longer glares white at noon.
 
 ### Fixed
+
+- `2026-12-25 23:17` Die **Dächer** in Zürich sitzen wieder auf den Mauern: bei rund 700 Häusern klaffte unter dem Dach ein Spalt (bis 3,9 m), die Wände steigen jetzt bis zum Dach.
+  - en: Zürich's **roofs** sit on the walls again: at around 700 houses a gap yawned under the roof (up to 3.9 m); the walls now rise up to the roof.
 
 - `2026-12-25 18:49` Am **Seilergraben** in Zürich liegt die Strasse wieder eben neben ihrer Stützmauer: der Boden der **Hirschengraben**-Strasse oben am Hang zog die Fahrbahn bis 4 m hoch, das Auto fuhr unter einer Geländeplatte. Und an der **Schipfe** steht keine Mauer mit Erdkeilen mehr quer über der Rampe, die von der Oetenbachgasse abzweigt.
   - en: At **Seilergraben** in Zürich the street lies level beside its retaining wall again: the ground of **Hirschengraben** up the slope pulled the carriageway up to 4 m high, and the car drove under a slab of terrain. And at the **Schipfe** no wall with earth wedges stands across the ramp branching off Oetenbachgasse any more.

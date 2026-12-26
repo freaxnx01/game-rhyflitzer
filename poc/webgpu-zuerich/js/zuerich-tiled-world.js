@@ -3,6 +3,7 @@
 // field (a tile's 4 m grid, else the coarse 20 m one). Water is global. Pure: no three.js, no DOM, no fetch -- the loader adds
 // the tiles it fetched, ensureLoaded only waits for them.
 import { ringIndex, roadIndex } from './zuerich-worldview.js';
+import { fountainFootprint } from './zuerich-fountains.js';
 import { buildRoadGrid, nearestRoad, REACH as ROAD_REACH, CELL as ROAD_CELL, FAR } from './zuerich-driveworld.js';
 import { bridgesFromPieces } from './zuerich-bridges.js';
 import { createTerrainField } from './zuerich-terrain-field.js';
@@ -17,6 +18,7 @@ import { greenAreas, mergeGreen } from './zuerich-map-green.js';
 import { parseTileId, tileBox, tileCell, tileId, boxDistance } from './zuerich-tile-grid.js';
 
 const BUILDING_CELL = 32;
+const FOUNTAIN_CELL = 32;
 const WATER_CELL = 64;
 
 /**
@@ -79,6 +81,7 @@ function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainA
   yield;
   const roadsNear = roadIndex(data.roads);
   yield;
+  const fountainRingsNear = ringIndex((data.fountains ?? []).map(fountainFootprint), (ring) => ring, FOUNTAIN_CELL);
   const inWalk = walkIndex(data.walks ?? []);
   yield;
   const green = greenAreas(data);
@@ -88,6 +91,7 @@ function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainA
     roadGrid,
     roadCells,
     buildingsNear,
+    fountainRingsNear,
     roadsNear,
     inWalk,
     green,
@@ -225,6 +229,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     box: index.frame,
     heightAt: field.heightAt,
     buildingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.buildingsNear(x, z, r)),
+    fountainRingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.fountainRingsNear(x, z, r)),
     roadsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.roadsNear(x, z, r)),
     // #1778: the parks, woods and meadows of the loaded tiles meeting the circle (their whole tile pieces: the map clips them)
     greenNear: (x, z, r) => mergeGreen(tilesMeeting(x, z, r).map((tile) => tile.green)),
