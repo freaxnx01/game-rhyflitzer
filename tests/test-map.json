@@ -78,6 +78,8 @@
   "tests/road_scan_report.py": ["test_road_scan_report.py", "test_road_scan.py"],
   "tests/road_scan_known.json": ["test_road_scan.py"],
   "scripts/patrol.py": ["test_patrol.py"],
+  "poc/webgpu-zuerich/tools/patrol_shots.py": ["test_cutting_ends_shots.py"],
+  "poc/webgpu-zuerich/tools/cutting_ends_shots.py": ["test_cutting_ends_shots.py"],
   "scripts/patrol_routes.json": ["test_patrol.py"],
   ".claude/commands/patrol.md": ["test_patrol.py"],
   "game.js": ["test_world_fingerprint.py", "test_r1_look.py"],
