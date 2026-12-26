@@ -324,7 +324,7 @@ def test_report_new_envelope_creates_an_open_record(receiver):
     assert record["first_seen"] == record["last_seen"]
 
 
-def test_report_new_envelope_stores_the_png_and_keeps_it_over_a_repeat(receiver):
+def test_report_repeat_sighting_takes_the_latest_evidence(receiver):
     base, storage = receiver
     first, second = PNG_MAGIC + b"one", PNG_MAGIC + b"two"
     status, _, body = post_report(base, new_envelope(png=base64.b64encode(first).decode()))
@@ -332,14 +332,31 @@ def test_report_new_envelope_stores_the_png_and_keeps_it_over_a_repeat(receiver)
     json_path, png_path = server.record_paths(storage, "zuerich:floating:42")
     assert png_path.read_bytes() == first
     assert read_record(storage, "zuerich:floating:42")["png"] == png_path.name
-    # a repeat sighting is not new: seen/last_seen/runs bump, the PNG stays the first one
-    status, _, body = post_report(base, new_envelope(png=base64.b64encode(second).decode(), run="run-2"))
+    first_seen = read_record(storage, "zuerich:floating:42")["first_seen"]
+    # a repeat sighting is not new: seen/last_seen/runs bump, and the newer evidence replaces the old one --
+    # a fixed patrol camera or link must reach the records the service already holds
+    later = new_envelope(png=base64.b64encode(second).decode(), run="run-2")
+    later.update(value=0.9, text="later text", pose={"x": 11.0, "z": -6.0, "heading": 1.0}, repro="?at=11,-6,1", version="0.3.0")
+    status, _, body = post_report(base, later)
     assert status == 200, body
     assert json.loads(body) == {"fingerprint": "zuerich:floating:42", "new": False, "status": "open"}
     record = read_record(storage, "zuerich:floating:42")
     assert record["seen"] == 2 and record["runs"] == ["run-1", "run-2"]
-    assert record["last_seen"] >= record["first_seen"]
-    assert png_path.read_bytes() == first
+    assert record["first_seen"] == first_seen and record["last_seen"] >= first_seen
+    assert png_path.read_bytes() == second
+    assert record["value"] == 0.9 and record["text"] == "later text"
+    assert record["pose"]["x"] == 11.0 and record["repro"] == "?at=11,-6,1" and record["version"] == "0.3.0"
+
+
+def test_report_repeat_sighting_without_a_png_keeps_the_stored_one(receiver):
+    base, storage = receiver
+    status, _, body = post_report(base, new_envelope(png=base64.b64encode(PNG_MAGIC + b"one").decode()))
+    assert status == 201, body
+    status, _, body = post_report(base, new_envelope(run="run-2"))
+    assert status == 200, body
+    _, png_path = server.record_paths(storage, "zuerich:floating:42")
+    assert png_path.read_bytes() == PNG_MAGIC + b"one"
+    assert read_record(storage, "zuerich:floating:42")["png"] == png_path.name
 
 
 def test_report_new_envelope_without_a_png_stores_a_later_one(receiver):
