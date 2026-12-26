@@ -240,9 +240,27 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'; #1634: 'walks' after 'roads'
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
+});
+
+// #1634: the Zürich AV sidewalks and traffic islands -- a tile whose data carries walks gets a `walks` mesh with
+// vertices, a tile without walks gets none at all.
+test('buildTile_tileWithWalks_hasAWalksMesh', () => {
+  const record = view.tile('2_2');
+  const walked = { ...record, data: { ...record.data, walks: [{ id: 'w', kind: 'trottoir', ring: [[100, 100], [110, 100], [110, 110], [100, 110]], holes: [] }] } };
+  const steps = buildTile(walked, view, stubCache(), ['walks'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const walksMesh = meshesOf(step.value).find((mesh) => mesh.name === 'walks');
+  assert.ok(walksMesh, 'no walks mesh');
+  assert.ok(walksMesh.geometry.getAttribute('position').count > 0);
+});
+
+test('buildTile_tileWithoutWalks_hasNoWalksMesh', () => {
+  const group = build('2_2', stubCache(), ['walks']);
+  assert.equal(meshesOf(group).find((mesh) => mesh.name === 'walks'), undefined);
 });
 
 // #2378: the markings stage draws the Velostreifen lines after the crossings -- a `bike-lane` group on the ribbon the roads

@@ -10,8 +10,17 @@ import { patchTiles, SOURCE_LINE } from '../poc/webgpu-zuerich/tools/tile-walks.
 import { encodeZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
+import { WALK_CELL, PAVING, KERB_STONE, walkSlab, kerbFaces } from '../poc/webgpu-zuerich/js/zuerich-walk-mesh.js';
+import { ROAD_LIFT } from '../poc/webgpu-zuerich/js/zuerich-roads.js';
 
 const SQUARE = { id: 'a', kind: 'trottoir', ring: [[0, 0], [10, 0], [10, 10], [0, 10]], holes: [[[2, 2], [4, 2], [4, 4], [2, 4]]] };
+const SQUARE_NO_HOLE = { id: 's', kind: 'trottoir', ring: [[0, 0], [10, 0], [10, 10], [0, 10]], holes: [] };
+const HOLE_SQUARE = { id: 'h', kind: 'trottoir', ring: [[0, 0], [12, 0], [12, 12], [0, 12]], holes: [[[4, 4], [8, 4], [8, 8], [4, 8]]] };
+const slope = (x, z) => 0.1 * x + 0 * z;
+
+// A fan over the contour, ignoring holes -- enough for the cells these tests touch (none straddle a hole); three's
+// ShapeUtils.triangulateShape does the real triangulation in the browser.
+const fan = (contour) => contour.slice(2).map((_, k) => [0, k + 1, k + 2]);
 
 // A single 100 x 100 m tile over flat terrain at 0, for the groundAt and car-sim checks below: real enough to drive a
 // car across without a real tile's bulk.
@@ -150,4 +159,44 @@ test('walkIndex_insideRing_outsideHole', () => {
   assert.equal(at(8, 8), true);
   assert.equal(at(3, 3), false);
   assert.equal(at(12, 5), false);
+});
+
+test('walkSlab_everyVertexOnTheSlopePlusWalkTop', () => {
+  const s = walkSlab(SQUARE_NO_HOLE, slope, fan);
+  for (let i = 0; i < s.positions.length; i += 3) {
+    assert.ok(Math.abs(s.positions[i + 1] - (0.1 * s.positions[i] + WALK_TOP)) < 1e-6, `vertex ${i / 3}`);
+  }
+  assert.ok(s.positions.length > 0);
+  for (let i = 0; i < s.colors.length; i += 3) assert.deepEqual([s.colors[i], s.colors[i + 1], s.colors[i + 2]], [PAVING.r, PAVING.g, PAVING.b]);
+});
+
+test('walkSlab_cutIntoFourMetreCells', () => {
+  const s = walkSlab(SQUARE_NO_HOLE, slope, fan);
+  const xs = new Set();
+  for (let i = 0; i < s.positions.length; i += 3) xs.add(s.positions[i]);
+  for (const x of [0, WALK_CELL, 2 * WALK_CELL, 10]) assert.ok(xs.has(x), `missing lattice x ${x}`);
+});
+
+test('walkSlab_cellInsideAHole_isSkipped', () => {
+  const s = walkSlab(HOLE_SQUARE, slope, fan);
+  for (let t = 0; t < s.indices.length; t += 3) {
+    const [a, b, c] = [s.indices[t], s.indices[t + 1], s.indices[t + 2]];
+    const cx = (s.positions[a * 3] + s.positions[b * 3] + s.positions[c * 3]) / 3;
+    const cz = (s.positions[a * 3 + 2] + s.positions[b * 3 + 2] + s.positions[c * 3 + 2]) / 3;
+    assert.ok(!(cx > 4 && cx < 8 && cz > 4 && cz < 8), `triangle centroid (${cx}, ${cz}) inside the hole`);
+  }
+});
+
+test('kerbFaces_reachFromTheRoadToTheSlabTop', () => {
+  const k = kerbFaces(SQUARE_NO_HOLE, () => 0);
+  const ys = [];
+  for (let i = 1; i < k.positions.length; i += 3) ys.push(k.positions[i]);
+  assert.ok(Math.abs(Math.min(...ys) - (ROAD_LIFT - 0.02)) < 1e-6);
+  assert.ok(Math.abs(Math.max(...ys) - WALK_TOP) < 1e-6);
+  for (let i = 0; i < k.colors.length; i += 3) assert.deepEqual([k.colors[i], k.colors[i + 1], k.colors[i + 2]], [KERB_STONE.r, KERB_STONE.g, KERB_STONE.b]);
+});
+
+test('kerbFaces_edgesSubdividedToTwoMetres', () => {
+  const k = kerbFaces(SQUARE_NO_HOLE, () => 0);
+  assert.ok(k.indices.length / 6 >= 5, `${k.indices.length / 6} quads`);
 });

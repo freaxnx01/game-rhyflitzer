@@ -10,6 +10,7 @@ import { parseZth } from './zuerich-zth.js';
 import { tileBox, tileCell, tileId } from './zuerich-tile-grid.js';
 import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
 import { roadTileSteps } from './zuerich-roads.js';
+import { walkTileSteps } from './zuerich-walk-mesh.js';
 import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
@@ -23,7 +24,7 @@ import { coarseWeight } from './zuerich-ground-map.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it.
@@ -89,6 +90,12 @@ export const STAGES = {
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
     context.ribbon = ribbon;
+  },
+  // #1634: the AV sidewalks and traffic islands of the tile -- a raised slab with a kerb down to the road, on the
+  // bare terrain (a walk never reaches a bridge deck: the pipeline drops the parts of it that do)
+  *walks({ tile, view, materials, lib, group }) {
+    const walks = yield* walkTileSteps(tile.data.walks ?? [], view.heightAt, materials, tile.cell, lib);
+    if (walks) group.add(walks);
   },
   // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon the roads stage drew (on a deck
   // where it runs over the bank), on the same ground where no ribbon lies. #2378: the Velostreifen lines of the tile's
