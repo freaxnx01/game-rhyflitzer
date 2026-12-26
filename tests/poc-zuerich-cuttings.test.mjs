@@ -270,6 +270,19 @@ test('buildCuttings_buildingAtKerb_dropsItsSamples', () => {
   assert.equal(sideOf(cuttings, -1).length, 1);
 });
 
+// #2684 split: a run that stops against a house keeps its top to the house -- the house carries the wall on.
+test('buildCuttings_deadEndAtAHouse_keepsItsTopToTheHouse', () => {
+  const ring = [[60, 5.6], [80, 5.6], [80, 20], [60, 20]];   // footprint at the side-1 wall line (5.5 m)
+  const housed = sideOf(buildCuttings({ roads: ROADS, buildings: [{ ring }], heightAt: SEVEN }), 1);
+  const before = housed.find((c) => c.pts.at(-1)[0] < 60);
+  assert.ok(before, JSON.stringify(housed.map((c) => [c.id, spanOf(c)])));
+  assert.equal(before.free[1], false, 'the end against the house is dead');
+  const [, , floor, top] = before.pts.at(-1);
+  assert.ok(top - floor > 6.5, `end sample top ${top} over floor ${floor}: the wall reaches the house at full height`);
+  // the road's own ends (nothing runs on) stay plain, as buildCuttings_roadInSevenMetreTrench pins
+  assert.ok(Math.abs(before.pts[0][3] - before.pts[0][2]) < 0.05);
+});
+
 test('buildCuttings_ends_fallToTheGround', () => {
   for (const cutting of cuttingsOf()) {
     for (const k of [0, cutting.pts.length - 1]) {
