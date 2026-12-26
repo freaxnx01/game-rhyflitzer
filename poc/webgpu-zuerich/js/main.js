@@ -52,6 +52,7 @@ import { createPhotoMaterial } from './zuerich-facades.js';
 import { viewDistances, focusAhead, tileOf, tileId } from './zuerich-tile-grid.js';
 import { createTiledWorld } from './zuerich-tiled-world.js';
 import { createTileFade, threeLib } from './zuerich-tile-fade.js';
+import { tramRingsNear, tramHitText } from './zuerich-tram-footprint.js';
 import { createTramClock, tramsWanted } from './zuerich-tram-clock.js';
 import { createTrams } from './zuerich-trams.js';
 import { createMaterialCache } from './zuerich-material-cache.js';
@@ -344,10 +345,12 @@ async function initApp() {
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
   // #2685: trams run every kept line, drawn and collided with only near the focus; without tram-lines.json (not
   // baked yet, Task 7) or ?trams=0 nothing is built at all and the page behaves exactly as before.
+  let shownTramHits = 0;
   const tramClock = createTramClock(location.search, Date.now());
   const trams = createTrams({
     lines: tramsWanted(location.search) ? tramLines : [], view, materials, scene, lib: threeLib
   });
+  view.tramRingsNear = (x, z, r, y) => tramRingsNear(trams.modules, x, z, r, y);   // #2685: the drawn trams are car obstacles
   const coarseMeshes = buildCoarseTiles(coarse, global, index, materials, groundCoarse);
   for (const mesh of coarseMeshes.values()) scene.add(mesh);
   // the far boxes of the buildings a landmark model stands in for (replaces.json, as far-slots.json names them) are left out
@@ -978,6 +981,8 @@ async function initApp() {
     }
   }
   function resetPlainState() {
+    car.resetTramHits();
+    shownTramHits = 0;
     patrol.stop();
     patrol.clear();
     if (patrolPanel) patrolPanel.hidden = true;
@@ -1427,6 +1432,8 @@ async function initApp() {
     else trams.update(flight.on ? flight.eye : car.root.position, tramClock.seconds(Date.now()));
     const pilot = patrol.drive ?? (driving ? drivePilot : null);
     car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1), carTouch());
+    if (car.tramHits > shownTramHits) showSpotLabel(tramHitText(currentLang(), car.tramHits));   // #2685
+    shownTramHits = car.tramHits;
     patrol.observe(dt);
     if (flight.on) flight.applyCamera(camera, dt, input);
     else car.applyCamera(camera, dt);
