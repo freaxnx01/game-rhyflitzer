@@ -240,8 +240,9 @@ test('buildTile_yieldsPerStage', () => {
     assert.ok(inner > stages.length, `${inner} steps inside the stages`);
     assert.equal(step.value.userData.id, '2_2');
   }
-  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'; #1634: 'walks' after 'roads'
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+  // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'; #1634: 'walks' after 'roads';
+  // #1719: 'squares' after 'terrain', before 'roads' (its own paving sits under the road ribbons the roads stage draws)
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
@@ -261,6 +262,40 @@ test('buildTile_tileWithWalks_hasAWalksMesh', () => {
 test('buildTile_tileWithoutWalks_hasNoWalksMesh', () => {
   const group = build('2_2', stubCache(), ['walks']);
   assert.equal(meshesOf(group).find((mesh) => mesh.name === 'walks'), undefined);
+});
+
+// #1719: a tile whose data carries squares gets one `squares` mesh (paving + kerb band, one draw call) on the
+// road's own ground, every vertex SQUARE_LIFT or SQUARE_LIFT + 0.005 above it; a tile without squares gets none.
+test('buildTile_tileWithSquares_hasASquaresMeshOnTheRoadGround', () => {
+  const materials = stubCache();
+  const record = view.tile('2_2');
+  const squared = { ...record, data: { ...record.data, squares: [{ id: 'w1', ways: [], tone: 'slabs', ring: [[100, 100], [110, 100], [110, 110], [100, 110]], holes: [] }] } };
+  const steps = buildTile(squared, view, materials, ['squares'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const group = step.value;
+  const squaresMesh = meshesOf(group).find((mesh) => mesh.name === 'squares');
+  assert.ok(squaresMesh, 'no squares mesh');
+  assert.ok(squaresMesh.geometry.getAttribute('color'));
+  assert.ok(materials.keys().includes('squareSurface'));
+  const positions = squaresMesh.geometry.getAttribute('position').array;
+  for (let v = 0; v < positions.length / 3; v++) {
+    const x = positions[v * 3];
+    const y = positions[v * 3 + 1];
+    const z = positions[v * 3 + 2];
+    const ground = view.heightAt(x, z);
+    const onPaving = Math.abs(y - (ground + 0.04)) < 1e-6;
+    const onKerb = Math.abs(y - (ground + 0.045)) < 1e-6;
+    assert.ok(onPaving || onKerb, `vertex (${x}, ${z}) y=${y} ground=${ground}`);
+  }
+  assert.equal(group.userData.squares.count, 1);
+  assert.ok(group.userData.squares.area > 0);
+});
+
+test('buildTile_tileWithoutSquares_hasNoSquaresMesh', () => {
+  const group = build('2_2', stubCache(), ['squares']);
+  assert.equal(meshesOf(group).find((mesh) => mesh.name === 'squares'), undefined);
+  assert.equal(group.userData.squares, null);
 });
 
 // #1719: a road named in the tile's `squareRoads` (set by tools/tile-squares.mjs: a square's own outline way, or a
@@ -401,6 +436,30 @@ test('buildTile_stepsAreShort', () => {
     }
   }
   console.log(`build steps: ${steps}, slowest ${slowest.toFixed(2)} ms in node`);
+});
+
+// #1719: a 200 x 200 m square (2500 lattice cells) must not blow the step budget either -- the squares stage spends
+// on the same 'sample' unit the roads stage already does, so the streamer never stalls on a big square.
+test('buildTile_squaresStage_stepsAreShortForABigSquare', () => {
+  const record = view.tile('2_2');
+  const { box } = record;
+  const x0 = box.x0 + 10;
+  const z0 = box.z0 + 10;
+  const bigSquare = { id: 'w-big', ways: [], tone: 'asphalt', ring: [[x0, z0], [x0 + 200, z0], [x0 + 200, z0 + 200], [x0, z0 + 200]], holes: [] };
+  const squared = { ...record, data: { ...record.data, squares: [bigSquare] } };
+  const generator = buildTile(squared, view, stubCache(), ['squares'], fakeLib);
+  for (;;) {
+    resetStepTally();
+    threeWork.normals = 0;
+    threeWork.instances = 0;
+    const step = generator.next();
+    const units = JSON.stringify(stepTally.units);
+    assert.ok(stepTally.largest <= 1, `one report of ${stepTally.largest} steps (${units})`);
+    assert.ok(stepTally.load <= 1 + stepTally.largest, `${stepTally.load} steps of work in one step (${units})`);
+    const three = threeWork.normals + threeWork.instances;
+    assert.ok(three <= STEP_WORK.vertex, `three did ${threeWork.normals} normals and ${threeWork.instances} instances in one step`);
+    if (step.done) break;
+  }
 });
 
 // #1551: a tile's colours depend on its own file alone, so on every shared edge two tiles built each with nothing else loaded

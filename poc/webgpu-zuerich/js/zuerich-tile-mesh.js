@@ -10,6 +10,7 @@ import { parseZth } from './zuerich-zth.js';
 import { tileBox, tileCell, tileId } from './zuerich-tile-grid.js';
 import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
 import { roadTileSteps } from './zuerich-roads.js';
+import { squareTileSteps } from './zuerich-square-mesh.js';
 import { walkTileSteps } from './zuerich-walk-mesh.js';
 import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
@@ -24,7 +25,7 @@ import { coarseWeight } from './zuerich-ground-map.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it.
@@ -74,6 +75,18 @@ export const STAGES = {
   // cut exactly along the tube footprints and the portals' cuttings
   *terrain({ tile, view, materials, lib, group }) {
     group.add(yield* terrainTileSteps(tile, materials, cutOf(view), lib));
+  },
+  // #1719: the paving of the tile's squares and pedestrian areas, flush under the road ribbons (SQUARE_LIFT <
+  // ROAD_LIFT), on the road's own ground (roadGroundOf, shared with the roads stage below) so a square in a street
+  // cutting sits on its floor. `tile.data.roads` (not yet cut of its own hidden ribbons) is enough for the kerb
+  // band's drivable-edge test -- a tile's own roads are the ones that can run beside its own squares.
+  *squares(context) {
+    const { tile, materials, lib, group } = context;
+    const squares = yield* squareTileSteps(tile.data.squares ?? [], roadGroundOf(context), tile.data.roads, materials, tile.cell, lib);
+    if (squares) {
+      group.add(squares);
+      context.squares = squares.userData.squares;
+    }
   },
   // #1940: in the cutting in front of a hill portal the road and its lamps lie on the tunnel floor, not on the hill face the OSM
   // way runs up because the tunnel part of it was dropped
@@ -175,13 +188,14 @@ function assignGroundColour(group, ground, materials) {
  * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields (undefined) between the bounded steps inside
  * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
  * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), rail (the rail tile's
- * update, sleepersNear, stats …, or null), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
+ * update, sleepersNear, stats …, or null), squares (#1719: { count, area } of the tile's squares mesh, or null without
+ * one), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
  * or null), groundBitmap (its bitmap, closed with the tile) }.
  */
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = `tile ${tile.id}`;
-  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], rail: null, ribbon: null };
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], rail: null, ribbon: null, squares: null };
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);
@@ -193,8 +207,8 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   const groundTexture = tile.ground ? makeGroundTexture(tile.ground, lib) : null;
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
-  group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, stats: tileStats(group, railGroup, context.rail),
-    groundTexture, groundBitmap: tile.ground ?? null };
+  group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, squares: context.squares,
+    stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
 
