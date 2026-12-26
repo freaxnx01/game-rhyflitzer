@@ -15,7 +15,8 @@ older entries written before this rule show unchanged in both languages.
 
 - `2026-12-26 07:31` **Kirchen** in ganz Zürich können jetzt als echte 3D-Modelle stehen, geladen mit dem Teil der Stadt um dich herum — nicht mehr nur die 6 von Hand ausgewählten. Noch läuft kein Export — sichtbar wird das Kirchen-Set erst, sobald der Operator-Schritt es aus den Vermessungsdaten erzeugt hat.
   - en: **Churches** across Zürich can now stand as real 3D models, loaded with the part of the city around you — not only the 6 hand-picked ones before. No export has run yet — the church set becomes visible once the operator step builds it from the survey data.
-
+- `2026-12-26 06:57` Zürich leuchtet jetzt mit seinen echten **Strassenlampen**: rund 31'700 Leuchten der Stadt stehen dort, wo sie wirklich stehen, als **Mast** am Strassenrand oder an einem **Spannseil** quer über der Fahrbahn, wie an der Bahnhofstrasse und im Niederdorf.
+  - en: Zürich is now lit by its real **street lamps**: about 31,700 of the city's lights stand where they really stand, as a **post** at the roadside or on a **span wire** across the carriageway, as on the Bahnhofstrasse and in the Niederdorf.
 - `2026-12-26 02:31` Zürich bekommt jetzt echte **Trottoirs** und **Verkehrsinseln** aus der amtlichen Vermessung: um eine **Randstein-Kante** erhöht, mit eigenem Pflasterbelag, und das Auto fährt sauber darüber statt dagegen. Noch ist keine Kachel gebacken — sichtbar wird es, sobald der Datenschritt (#1634) die Flächen in die Kacheln schreibt.
   - en: Zürich now gets real **sidewalks** and **traffic islands** from the official survey: raised by a **kerb**, with their own paving, and the car steps up onto them cleanly instead of bumping into them. No tile is baked yet — it becomes visible once the data step (#1634) writes the areas into the tiles.
 

@@ -59,3 +59,17 @@ export function churchTileFetch(fetchFiles, loadGlb, churchIndex) {
     return { ...files, churches };
   };
 }
+
+/** A tile's churches finished loading: status follows each result, and missingLandmarks gains or LOSES the id (a later good load clears an earlier failure). */
+export function settleChurchTile(status, missing, churches) {
+  for (const [churchId, gltf] of churches) {
+    status.set(churchId, gltf ? 'loaded' : 'missing');
+    if (gltf) missing.delete(churchId);
+    else missing.add(churchId);
+  }
+}
+
+/** The tile's own fetch/build failed: no group exists, so dispose() never runs -- put its churches back to 'idle' here. */
+export function failChurchTile(status, churchIndex, tileId) {
+  for (const [churchId] of churchesOfTile(churchIndex, tileId)) status.set(churchId, 'idle');
+}

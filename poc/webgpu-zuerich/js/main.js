@@ -15,7 +15,7 @@ import { buildTileBuildings, buildingTotals } from './zuerich-buildings.js';
 import { createLandmarks, LANDMARKS_URL, buildLandmarkGroup, createGlbLoader } from './zuerich-landmarks.js';
 import { landmarksInBox } from './zuerich-landmark-plan.js';
 import { churchLook, churchStyle } from './zuerich-church-look.js';
-import { churchesOfTile, churchTileFetch, homeTile } from './zuerich-church-plan.js';
+import { churchesOfTile, churchTileFetch, homeTile, settleChurchTile, failChurchTile } from './zuerich-church-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { createFacadeSwitch } from './zuerich-facade-switch.js';
 import { createCar, createDriveInput } from './zuerich-car.js';
@@ -310,16 +310,12 @@ async function initApp() {
     try {
       const files = await fetchTileWithChurches(id);
       churchGltfs.set(id, files.churches);
-      for (const [churchId, gltf] of files.churches) {
-        churchStatus.set(churchId, gltf ? 'loaded' : 'missing');
-        if (gltf) missingLandmarks.delete(churchId);
-        else missingLandmarks.add(churchId);
-      }
+      settleChurchTile(churchStatus, missingLandmarks, files.churches);
       return files;
     } catch (error) {
       // the tile's own fetch (or build) failed: dispose() never runs for it (no group was ever built), so
       // reset here instead -- otherwise a church stays 'loading' forever (#1717 status contract).
-      for (const [churchId] of churchesOfTile(churchIndex, id)) churchStatus.set(churchId, 'idle');
+      failChurchTile(churchStatus, churchIndex, id);
       throw error;
     }
   };
@@ -1189,6 +1185,8 @@ async function initApp() {
       rail: (id) => layers.detail.get(id)?.userData.rail?.stats ?? null,
       /** #1719: the squares of tile `id` ({ count, area } in m²), or null without a squares mesh / not loaded. */
       squares: (id) => layers.detail.get(id)?.userData.squares ?? null,
+      /** #1903: the street lamps of tile `id` ({ real, posts, hanging }), or null where it is not loaded. */
+      lamps: (id) => layers.detail.get(id)?.userData.lamps ?? null,
       /** #1720: the fountains of tile `id` ({ count, byKind, water }), or null without one / not loaded. */
       fountains: (id) => layers.detail.get(id)?.userData.fountains ?? null,
       /** #1551: the renderer's live geometries and textures (a load -> unload -> reload cycle must come back to the same counts). */

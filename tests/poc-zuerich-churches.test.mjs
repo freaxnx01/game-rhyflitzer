@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { openingShape, churchLook, churchStyle } from '../poc/webgpu-zuerich/js/zuerich-church-look.js';
 import { landmarkGeometry } from '../poc/webgpu-zuerich/js/zuerich-landmark-plan.js';
-import { homeTile, churchesOfTile, budgetReport, churchTileFetch, BUDGET } from '../poc/webgpu-zuerich/js/zuerich-church-plan.js';
+import { homeTile, churchesOfTile, budgetReport, churchTileFetch, settleChurchTile, failChurchTile, BUDGET } from '../poc/webgpu-zuerich/js/zuerich-church-plan.js';
 
 test('openingShape_byYear_gothicNeoGothicModernRound', () => {
   assert.equal(openingShape(1240), 'pointed');
@@ -100,4 +100,29 @@ test('churchSet_checkedIn_withinBudget', () => {
   if (!index) return;
   const report = budgetReport(index);
   assert.ok(report.perModelMax <= BUDGET.perModel && report.total <= BUDGET.total && report.worstBlock.triangles <= BUDGET.block, JSON.stringify(report));
+});
+
+const twoChurchIndex = { landmarks: { a: { tile: 't1', bounds: { min: [0, 0, 0], max: [1, 1, 1] } }, b: { tile: 't1', bounds: { min: [0, 0, 0], max: [1, 1, 1] } }, c: { tile: 't2', bounds: { min: [0, 0, 0], max: [1, 1, 1] } } } };
+
+test('settleChurchTile_failedThenLoaded_leavesMissingSetAndStatusLoaded', () => {
+  const status = new Map(), missing = new Set();
+  settleChurchTile(status, missing, new Map([['a', null], ['b', {}]]));
+  assert.deepEqual([status.get('a'), status.get('b')], ['missing', 'loaded']);
+  assert.ok(missing.has('a') && !missing.has('b'));
+  settleChurchTile(status, missing, new Map([['a', {}], ['b', {}]]));
+  assert.equal(status.get('a'), 'loaded');
+  assert.equal(missing.has('a'), false, 'a later successful load must give the model back its outline-free state');
+});
+
+test('settleChurchTile_loadedThenFailed_marksMissingAgain', () => {
+  const status = new Map(), missing = new Set();
+  settleChurchTile(status, missing, new Map([['a', {}]]));
+  settleChurchTile(status, missing, new Map([['a', null]]));
+  assert.ok(missing.has('a'));
+});
+
+test('failChurchTile_tileFetchRejected_resetsOnlyThatTilesChurchesToIdle', () => {
+  const status = new Map([['a', 'loading'], ['b', 'loading'], ['c', 'loading']]);
+  failChurchTile(status, twoChurchIndex, 't1');
+  assert.deepEqual([status.get('a'), status.get('b'), status.get('c')], ['idle', 'idle', 'loading']);
 });
