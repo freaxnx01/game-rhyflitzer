@@ -12,7 +12,7 @@ import { memoCache } from './zuerich-ground.js';
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
 // Roads sit a few centimetres over the terrain so the ground cannot poke through them on a slope.
-const ROAD_LIFT = 0.06;
+export const ROAD_LIFT = 0.06;
 const LAMP_HEIGHT = 7.2;
 const LAMP_CAP = 1600;
 // The clustered lighting path can afford this many shadowless point lights; the rest of the lamps glow only.
