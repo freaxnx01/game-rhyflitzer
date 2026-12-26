@@ -1206,9 +1206,30 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
 
+## Trams (#2685)
+
+Trams drive on the real lines, stop 20 s at each stop and are obstacles for the car. **Nothing is visible until
+`data/tram-lines.json` is fetched**: the file in the repo is an empty placeholder (so the page loads without a 404 console
+error), and with it the page behaves exactly as without trams.
+
+- **Data:** `pipeline/tram_lines_osm.py` turns the OSM `route=tram` relations into `data/tram-lines.json` (`TRL1`: per line and
+  direction the points in driving direction, the stops and the bridge/tunnel spans). Longest variant per direction, 500 m
+  minimum in the frame. `python pipeline/tram_lines_osm.py --fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/tram-lines.json`
+  (one Overpass request); `--in FILE` reads a saved answer instead.
+- **Time:** a tram's place is a pure function of line and Zürich wall time, a fixed 7.5 min headway between 05:30 and 00:30.
+  `?t=HH:MM` starts the clock there and lets it run on; `?trams=0` switches the trams off. A patrol or a scripted drive never
+  sees trams (their findings must not depend on the time of day).
+- **Drawing:** the trams within 600 m of the car (or the flight camera), at most 32, one instanced mesh per module shape
+  (`zuerich-trams.js`). Each module sits on the rail height: the road ground in the street, the deck on a bridge span; a module
+  in a tunnel span is not drawn.
+- **Car:** the drawn modules are boxes (2.4 m wide) in the car's wall response, like the fountains. The tram is never pushed;
+  a contact counts as one hit per 2 s, shown as a toast (`Kollision mit Tram (3)`).
+- **Test hook:** `__poc.trams` = `{ visible, modules(), hits, freeze(seconds | null) }`.
+- **Not in yet:** the real timetable (GTFS), signals, braking for the car, overhead line, stop islands, rails on bridge decks.
+
 ## Not in the PoC
 
-No real roof shapes (swissBUILDINGS3D, LoD2) except on the nineteen landmarks, no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
+No real roof shapes (swissBUILDINGS3D, LoD2) except on the nineteen landmarks, no Zürich 3D mesh, no traffic, pedestrians, horn and crash sounds,
 races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.
 
 ## Jump directory (J, #1538)

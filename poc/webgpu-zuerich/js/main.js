@@ -981,6 +981,7 @@ async function initApp() {
     }
   }
   function resetPlainState() {
+    tramClock.freeze(null);
     car.resetTramHits();
     shownTramHits = 0;
     patrol.stop();
@@ -1151,6 +1152,14 @@ async function initApp() {
           .filter(([, ids]) => ids.length > 0));
       },
       groundUnder: groundUnderLandmark
+    },
+    /** #2685: the running trams -- how many are drawn, the drawn modules' poses, the car's hit count, and `freeze(seconds)`
+     * to stand the tram clock at a time of day (null runs it on again). */
+    trams: {
+      get visible() { return trams.visible; },
+      modules: () => trams.modules.map((module) => ({ ...module })),
+      get hits() { return car.tramHits; },
+      freeze: (seconds) => tramClock.freeze(seconds)
     },
     /** #1717: the churches selected from OSM: id -> { tile, status: 'idle' | 'loading' | 'loaded' | 'missing', triangles }. */
     churches: {

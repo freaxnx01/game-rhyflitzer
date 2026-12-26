@@ -186,7 +186,9 @@ def require_backend(page, backend):
 def load_rendered_page(page, extra=""):
     # #1551: SwiftShader page tests load the tiles within 1000 m (19 at the start), buildings layers alike
     backend = getattr(page, "backend", "webgl")
-    page.goto(poc_backends.page_url(backend, page.poc_server, "rt=1000&rb=1000" + extra))
+    # #2685: no trams unless the test asks for them (their time of day would change what the other tests see)
+    trams_off = "" if "trams=" in extra else "&trams=0"
+    page.goto(poc_backends.page_url(backend, page.poc_server, "rt=1000&rb=1000" + extra + trams_off))
     if backend == "webgpu":
         require_webgpu_adapter(page)
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
@@ -2280,3 +2282,51 @@ def test_scene_fog_unchanged(poc_page):
         fog = poc_page.evaluate("() => window.__poc.fog()")
         assert fog["density"] == density, (preset, fog)
         assert fog["color"] == colour, (preset, fog)
+
+
+def tram_lines_near_start():
+    """A TRL1 file of one line: the tram way (data/tram.json) passing nearest to the start, one stop in its middle, no spans."""
+    ways = json.loads((DATA_DIR / "tram.json").read_text(encoding="utf-8"))["ways"]
+    start = json.loads((DATA_DIR / "index.json").read_text(encoding="utf-8"))["start"]
+    nearest = min(ways, key=lambda pts: min(math.hypot(x - start["x"], z - start["z"]) for x, z in pts))
+    pts = [pt for i, pt in enumerate(nearest) if i == 0 or pt != nearest[i - 1]]
+    length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+    return {"format": "TRL1", "lines": [{
+        "id": "test-1", "ref": "T", "colour": "#1c9e4a", "from": "A", "to": "B", "pts": pts,
+        "stops": [{"node": 1, "uic": "1", "name": "Mitte", "s": round(length / 2, 1)}], "spans": []}]}
+
+
+@BOTH_BACKENDS
+@fresh_page
+def test_trams_drive_and_stop_the_car(poc_page):
+    """#2685: a tram line (answered by the test, so no data file is needed) puts trams on the road, they move with the clock, and
+    a car set onto one is pushed out and counted as a hit."""
+    lines = tram_lines_near_start()
+    poc_page.route("**/data/tram-lines.json", lambda route: route.fulfill(json=lines))
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&trams=1&t=08:00")
+    frames = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+
+    def modules_at(seconds):
+        poc_page.evaluate("(t) => window.__poc.trams.freeze(t)", seconds)
+        poc_page.evaluate(frames)
+        poc_page.evaluate(frames)
+        return poc_page.evaluate("() => window.__poc.trams.modules()")
+
+    seen = {}
+    for seconds in range(28800, 28800 + 450, 15):   # one headway
+        modules = modules_at(seconds)
+        if modules:
+            seen[seconds] = modules
+    assert seen, "no tram was drawn over a whole headway"
+
+    def tram_moved(seconds):
+        before, after = modules_at(seconds), modules_at(seconds + 5)
+        return bool(before and after) and (before[0]["x"], before[0]["z"]) != (after[0]["x"], after[0]["z"])
+
+    assert any(tram_moved(seconds) for seconds in seen), "a tram stood still over 5 s each time"
+    seconds = next(iter(seen))
+    module = modules_at(seconds)[0]
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": module["x"], "z": module["z"], "th": module["th"]})
+    poc_page.wait_for_function("() => window.__poc.trams.hits >= 1", timeout=60000)
+    assert errors == [], errors

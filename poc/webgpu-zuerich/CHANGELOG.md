@@ -20,6 +20,9 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-26 21:15` **Trams** fahren auf ihren Linien, halten an den Haltestellen und das Auto prallt an ihnen ab (`?t=08:00` stellt die Uhrzeit, `?trams=0` schaltet sie aus). Sichtbar wird das erst, wenn die Liniendaten geladen sind; bis dahin ändert sich auf der Seite nichts.
+  - en: **Trams** drive on their lines, stop at the stops, and the car bounces off them (`?t=08:00` sets the time of day, `?trams=0` turns them off). Nothing shows until the line data is loaded; until then the page does not change.
+
 - `2026-12-26 11:34` Die **Brunnen** sind jetzt **Hindernisse**: wer mit dem Auto auf ein Trottoir oder einen Platz fährt, prallt an Trog, Säule und Figur ab wie an einem Haus, statt hindurchzufahren.
   - en: The **fountains** are **obstacles** now: a car driving onto a sidewalk or square bounces off the trough, column or figure like off a building instead of driving through.
 - `2026-12-26 07:31` **Kirchen** in ganz Zürich können jetzt als echte 3D-Modelle stehen, geladen mit dem Teil der Stadt um dich herum — nicht mehr nur die 6 von Hand ausgewählten. Noch läuft kein Export — sichtbar wird das Kirchen-Set erst, sobald der Operator-Schritt es aus den Vermessungsdaten erzeugt hat.
