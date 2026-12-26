@@ -3,7 +3,11 @@
 // it. Pure: no three.js, no DOM, no fetch.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { lampsInFrame, placeLamps, lampsForTiles } from '../poc/webgpu-zuerich/js/zuerich-street-lamps.js';
+import { applyLamps } from '../poc/webgpu-zuerich/tools/street-lamps.mjs';
 
 const origin = { E: 2683000, N: 1247000 };
 const frame = { x0: -1000, x1: 1000, z0: -1000, z1: 1000 };
@@ -80,6 +84,34 @@ test('frameNextTo_readsTheFrameFromIndexJsonBesideMeta', async () => {
     fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ origin: { E: 0, N: 0 } }));
     fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({ frame }));
     assert.deepEqual(frameNextTo(path.join(dir, 'meta.json')), frame);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('applyLamps_patchesTilesAndIsIdempotent_dropsTheKeyWhereNothingLands', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zh-lamps-apply-'));
+  try {
+    const tilesDir = path.join(dir, 'tiles');
+    fs.mkdirSync(tilesDir);
+    fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({ tile: grid }));
+    fs.writeFileSync(path.join(tilesDir, '0_0.json'), JSON.stringify({ id: '0_0', roads: [street], buildings: [] }));
+    // a `lamps` key left over from an earlier run, over a tile the lamps file no longer reaches
+    fs.writeFileSync(path.join(tilesDir, '1_0.json'), JSON.stringify({ id: '1_0', roads: [], buildings: [], lamps: [[999, 999, 0, 0, 0]] }));
+    const lampsFile = path.join(dir, 'street-lamps.json');
+    fs.writeFileSync(lampsFile, JSON.stringify({ lamps: [[0.5, 50], [2.7, 60]] }));
+
+    const result = applyLamps({ lampsFile, dataDir: dir });
+    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, posts: 1, hanging: 1, tiles: 1 });
+
+    const tile0 = JSON.parse(fs.readFileSync(path.join(tilesDir, '0_0.json'), 'utf8'));
+    assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4.5], [3.4, 60, 0, A, 0]]);
+    const tile1 = JSON.parse(fs.readFileSync(path.join(tilesDir, '1_0.json'), 'utf8'));
+    assert.equal('lamps' in tile1, false);
+
+    const secondResult = applyLamps({ lampsFile, dataDir: dir });
+    assert.deepEqual(secondResult, result);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(tilesDir, '0_0.json'), 'utf8')), tile0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
