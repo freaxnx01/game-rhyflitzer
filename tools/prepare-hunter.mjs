@@ -70,11 +70,11 @@ const LIVERY = {
   waist: (x) => 1.52 + 0.1 * Math.sin(0.9 * x + 1),   // below this the fuselage sides are red, with a slow wave
   roundel: { z: 3.35, r: 0.55 },                    // wing tops; its x is the chord's middle there
   finRoundel: { r: 0.5 },
-  cross: { x: -1.0, arm: 3.2, thick: 1.4 },         // the belly cross, metres
+  cross: { x: -1.0, arm: 1.35, thick: 0.8, axisY: 1.75, belly: 30, flank: 38 },   // the belly cross, metres: bars 0.8 wide, arms a sixth longer than wide; white only this many degrees off straight down on the fuselage
 };
 const FUSELAGE = new Set(['fus', 'pipe', 'gun', 'frame', 'tub']);
 const SUB = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => [i / 3, j / 3]));
-const ROUNDEL_TILE = { tw: 160, th: 160, tile: 'roundel' };
+const ROUNDEL_TILE = { tw: 192, th: 192, tile: 'roundel' };
 const ROUNDEL_FILL = 0.94;   // the disc's diameter as a share of the tile, so bilinear filtering at its rim stays inside the red
 const LIFT = 0.015;          // how far a roundel decal floats off the skin
 const LINE_LUM = 0.15, LINE_DARKEN = 0.5;   // a source texel this dark is a drawn panel line
@@ -219,7 +219,7 @@ async function planRegions(parts) {
   }
   const boxes = [];
   for (const r of byImage.values()) {
-    const f = r.users.some(p => p.role === 'wing') ? 0.5 : r.users.some(p => p.role === 'fin') ? 0.85 : r.users.some(p => p.role === 'tail') ? 0.75 : r.w >= 1024 ? 0.72 : r.w >= 256 ? 0.5 : 1;   // texels per source texel: the big sheets shrink (the wing sheet is mostly empty), the small ones stay
+    const f = r.users.some(p => p.role === 'wing') ? 0.5 : r.users.some(p => p.role === 'fin') ? 0.65 : r.users.some(p => p.role === 'tail') ? 0.6 : r.w >= 1024 ? 0.7 : r.w >= 256 ? 0.5 : 1;   // texels per source texel: the big sheets shrink (the wing sheet is mostly empty), the small ones stay
     r.sx = Math.floor(r.u[0] * r.w); r.sy = Math.floor(r.v[0] * r.h); r.sw = Math.ceil(r.u[1] * r.w) - r.sx; r.sh = Math.ceil(r.v[1] * r.h) - r.sy;
     r.tw = Math.max(8, Math.round(r.sw * f)); r.th = Math.max(8, Math.round(r.sh * f));
     boxes.push(r);
@@ -318,21 +318,26 @@ function paint(pos, n, role) {
   const [x, y, z] = pos;
   if (COLOURS[role] && !['fus', 'wing', 'fin', 'tail', 'frame', 'tub', 'door', 'leg'].includes(role)) return rgb(COLOURS[role]);
   if (role === 'tub') return rgb(COLOURS.tub);
-  if (role === 'leg' || role === 'hub' || role === 'door') return role === 'door' ? camoOrRed(pos, n, true) : rgb(COLOURS.steel);
+  if (role === 'leg' || role === 'hub' || role === 'door') return role === 'door' ? camoOrRed(pos, n, true, true) : rgb(COLOURS.steel);
   if (role === 'fin') return camo(pos);
   return camoOrRed(pos, n, FUSELAGE.has(role));
 }
-function camoOrRed(pos, n, waisted) {
+function camoOrRed(pos, n, waisted, noCross = false) {
   const [x, y, z] = pos;
   const red = n[1] < -0.25 || (waisted && y < LIVERY.waist(x));
   if (!red) return camo(pos);
-  const C = LIVERY.cross, onBelly = n[1] < -0.35;   // the cross is seen from below only: the fuselage sides stay red
-  const inCross = (Math.abs(x - C.x) < C.thick / 2 && Math.abs(z) < C.arm) || (Math.abs(z) < C.thick / 2 && Math.abs(x - C.x) < C.arm);
-  return inCross && onBelly ? rgb(COLOURS.white) : rgb(COLOURS.red);
+  if (noCross) return rgb(COLOURS.red);   // the gear doors: red, never part of the cross
+  const C = LIVERY.cross, acrossBar = Math.abs(x - C.x) < C.thick / 2 && Math.abs(z) < C.arm, alongBar = Math.abs(z) < C.thick / 2 && Math.abs(x - C.x) < C.arm;
+  if (!acrossBar && !alongBar) return rgb(COLOURS.red);
+  // the cross is seen from below only: on the round fuselage the white stays within an angle of straight down (a smooth border,
+  // not one that jumps per triangle), on the flat wing undersides it follows the face normal
+  const off = Math.atan2(Math.abs(z), C.axisY - y) * 180 / Math.PI;
+  const onBelly = waisted ? y < C.axisY && off < (acrossBar ? C.flank : C.belly) : n[1] < -0.6;
+  return onBelly ? rgb(COLOURS.white) : rgb(COLOURS.red);
 }
 // the Swiss roundel's tile: a white cross on red, axis-aligned in the atlas so its edges stay crisp; dx, dy in units of the radius
 function roundelAt(dx, dy) {
-  const arm = 0.62, thick = 0.36;
+  const arm = 0.69, thick = 0.21;   // the Venom's roundel: each arm a sixth longer than it is wide
   const cross = (Math.abs(dx) < thick && Math.abs(dy) < arm) || (Math.abs(dy) < thick && Math.abs(dx) < arm);
   return rgb(cross ? COLOURS.white : COLOURS.red);
 }
