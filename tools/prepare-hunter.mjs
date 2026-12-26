@@ -77,7 +77,7 @@ const SUB = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => [i / 3, j / 3]));
 const ROUNDEL_TILE = { tw: 192, th: 192, tile: 'roundel' };
 const ROUNDEL_FILL = 0.94;   // the disc's diameter as a share of the tile, so bilinear filtering at its rim stays inside the red
 const LIFT = 0.015;          // how far a roundel decal floats off the skin
-const LINE_LUM = 0.15, LINE_DARKEN = 0.5;   // a source texel this dark is a drawn panel line
+const LINE_LUM = 0.15, LINE_DARKEN = 0.68;   // a source texel this dark is a drawn panel line
 
 const [, , input, output, preview] = process.argv;
 if (!input || !output) { console.error('usage: node prepare-hunter.mjs <original.glb> <out.glb> [atlas-preview.png]'); process.exit(1); }
@@ -128,6 +128,7 @@ for (const p of parts) if (p.ratio < 1) simplifyPrimitive(p.prim, { simplifier: 
 const atlas = { rgb: Buffer.alloc(ATLAS * ATLAS * 3), hit: new Uint8Array(ATLAS * ATLAS) };
 const regions = await planRegions(parts);
 const measure = measurements(parts);
+const wingMid = wingMidSurface(parts.filter(p => p.role === 'wing').map(p => p.prim));
 console.log('measurements', JSON.stringify(measure));
 for (const p of parts) bake(p, regions);
 drawRoundelTile(ROUNDEL_TILE);
@@ -212,7 +213,7 @@ async function planRegions(parts) {
     const tex = p.prim.getMaterial()?.getBaseColorTexture(), uv = p.prim.getAttribute('TEXCOORD_0');
     if (!tex || !uv) { p.region = null; continue; }
     const key = tex.getImage();
-    if (!byImage.has(key)) { const img = sharp(Buffer.from(key)); const meta = await img.metadata(); byImage.set(key, { w: meta.width, h: meta.height, raw: await img.raw().toBuffer(), u: [1, 0], v: [1, 0], users: [] }); }
+    if (!byImage.has(key)) { const img = sharp(Buffer.from(key)); const meta = await img.metadata(); const raw = await img.raw().toBuffer(); byImage.set(key, { w: meta.width, h: meta.height, raw, dark: darkMask(raw, meta.width, meta.height), u: [1, 0], v: [1, 0], users: [] }); }
     const r = byImage.get(key), e = [];
     for (let i = 0; i < uv.getCount(); i++) { uv.getElement(i, e); r.u = [Math.min(r.u[0], clamp(e[0])), Math.max(r.u[1], clamp(e[0]))]; r.v = [Math.min(r.v[0], clamp(e[1])), Math.max(r.v[1], clamp(e[1]))]; }
     r.users.push(p); p.region = r;
@@ -284,7 +285,7 @@ function bake(p, regions) {
         s0 = clamp(s0); s1 = clamp(s1); let s2 = clamp(1 - s0 - s1); const sum = s0 + s1 + s2; s0 /= sum; s1 /= sum; s2 /= sum;
         const pos = [0, 1, 2].map(i => s0 * a[i] + s1 * b[i] + s2 * cc[i]);
         const su = s0 * ua[0] + s1 * ub[0] + s2 * uc[0], sv = s0 * ua[1] + s1 * ub[1] + s2 * uc[1];
-        const line = lum(sample(r, su, sv)) < LINE_LUM, col = paint(pos, nrm, p.role);
+        const line = isLine(r, su, sv), col = paint(pos, nrm, p.role);
         for (let q = 0; q < 3; q++) acc[q] += line ? col[q] * LINE_DARKEN : col[q];
       }
       put(x, y, acc.map(v => Math.round(v / SUB.length)));
@@ -295,10 +296,22 @@ function bake(p, regions) {
   p.prim.setAttribute('TEXCOORD_0', doc.createAccessor().setType('VEC2').setArray(uv));
 }
 function put(x, y, col) { const i = y * ATLAS + x; atlas.rgb[3 * i] = col[0]; atlas.rgb[3 * i + 1] = col[1]; atlas.rgb[3 * i + 2] = col[2]; atlas.hit[i] = 1; }
-function sample(r, u, v) {
-  const x = Math.min(r.w - 1, Math.max(0, Math.floor(((u % 1) + 1) % 1 * r.w))), y = Math.min(r.h - 1, Math.max(0, Math.floor(((v % 1) + 1) % 1 * r.h)));
-  const i = (y * r.w + x) * 4; return [r.raw[i], r.raw[i + 1], r.raw[i + 2]];
+// a source texel counts as a drawn panel line when it is dark AND its surroundings are mostly not: the sheets also hold solid
+// dark areas (a black blotch on the wing sheet, the gun ports), which darkened as a whole would show as dirty patches
+function darkMask(raw, w, h) {
+  const dark = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) dark[i] = lum([raw[4 * i], raw[4 * i + 1], raw[4 * i + 2]]) < LINE_LUM ? 1 : 0;
+  const R = 3, dense = new Uint8Array(w * h);   // 1 where more than a third of the 7 x 7 window is dark
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let n = 0, c = 0;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; c++; n += dark[yy * w + xx]; }
+    dense[y * w + x] = n * 3 > c ? 1 : 0;
+  }
+  for (let i = 0; i < w * h; i++) dark[i] = dark[i] && !dense[i] ? 1 : 0;
+  return dark;
 }
+function texel(r, u, v) { return Math.min(r.h - 1, Math.max(0, Math.floor(((v % 1) + 1) % 1 * r.h))) * r.w + Math.min(r.w - 1, Math.max(0, Math.floor(((u % 1) + 1) % 1 * r.w))); }
+function isLine(r, u, v) { return r.dark[texel(r, u, v)] === 1; }
 function lum([R, G, B]) { return (0.2126 * R + 0.7152 * G + 0.0722 * B) / 255; }
 // grow every painted island outwards, so bilinear filtering and mipmaps at the seams pick up paint, not black
 function dilate(atlas, passes) {
@@ -313,6 +326,29 @@ function dilate(atlas, passes) {
   }
 }
 
+// the wing's mid-surface on a 5 cm grid over (x, z): the mean of the highest and the lowest wing surface there
+function wingMidSurface(prims) {
+  const b = boundsOf(prims), CELL = 0.05, nx = Math.ceil((b.max[0] - b.min[0]) / CELL) + 1, nz = Math.ceil((b.max[2] - b.min[2]) / CELL) + 1;
+  const lo = new Float32Array(nx * nz).fill(Infinity), hi = new Float32Array(nx * nz).fill(-Infinity), v = [[], [], []];
+  for (const p of prims) { const a = p.getAttribute('POSITION'), I = triIndices(p); for (let t = 0; t < I.length; t += 3) {
+    for (let k = 0; k < 3; k++) a.getElement(I[t + k], v[k]);
+    const [p0, p1, p2] = v, d = (p1[0] - p0[0]) * (p2[2] - p0[2]) - (p2[0] - p0[0]) * (p1[2] - p0[2]); if (Math.abs(d) < 1e-9) continue;
+    const i0 = Math.floor((Math.min(p0[0], p1[0], p2[0]) - b.min[0]) / CELL), i1 = Math.ceil((Math.max(p0[0], p1[0], p2[0]) - b.min[0]) / CELL);
+    const j0 = Math.floor((Math.min(p0[2], p1[2], p2[2]) - b.min[2]) / CELL), j1 = Math.ceil((Math.max(p0[2], p1[2], p2[2]) - b.min[2]) / CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const x = b.min[0] + i * CELL, z = b.min[2] + j * CELL;
+      const w1 = ((x - p0[0]) * (p2[2] - p0[2]) - (p2[0] - p0[0]) * (z - p0[2])) / d, w2 = ((p1[0] - p0[0]) * (z - p0[2]) - (x - p0[0]) * (p1[2] - p0[2])) / d, w0 = 1 - w1 - w2;
+      if (w0 < -0.02 || w1 < -0.02 || w2 < -0.02) continue;
+      const y = w0 * p0[1] + w1 * p1[1] + w2 * p2[1], c = i * nz + j; lo[c] = Math.min(lo[c], y); hi[c] = Math.max(hi[c], y);
+    }
+  } }
+  return (x, z) => {
+    const i = Math.round((x - b.min[0]) / CELL), j = Math.round((z - b.min[2]) / CELL);
+    if (i < 0 || j < 0 || i >= nx || j >= nz) return null;
+    const c = i * nz + j; return hi[c] - lo[c] > 0.02 ? (hi[c] + lo[c]) / 2 : null;
+  };
+}
+
 // ---- the livery, by position in the output frame ----
 function paint(pos, n, role) {
   const [x, y, z] = pos;
@@ -324,7 +360,10 @@ function paint(pos, n, role) {
 }
 function camoOrRed(pos, n, waisted, noCross = false) {
   const [x, y, z] = pos;
-  const red = n[1] < -0.25 || (waisted && y < LIVERY.waist(x));
+  // the wing's top and underside are told apart by height against the wing's mid-surface, not by the face normal: the source
+  // has inner faces under the flaps and ailerons whose normals point up, and painted camouflage they z-fight the red skin
+  const mid = waisted ? null : wingMid(x, z);
+  const red = mid !== null ? y < mid : n[1] < -0.25 || (waisted && y < LIVERY.waist(x));
   if (!red) return camo(pos);
   if (noCross) return rgb(COLOURS.red);   // the gear doors: red, never part of the cross
   const C = LIVERY.cross, acrossBar = Math.abs(x - C.x) < C.thick / 2 && Math.abs(z) < C.arm, alongBar = Math.abs(z) < C.thick / 2 && Math.abs(x - C.x) < C.arm;
@@ -332,7 +371,7 @@ function camoOrRed(pos, n, waisted, noCross = false) {
   // the cross is seen from below only: on the round fuselage the white stays within an angle of straight down (a smooth border,
   // not one that jumps per triangle), on the flat wing undersides it follows the face normal
   const off = Math.atan2(Math.abs(z), C.axisY - y) * 180 / Math.PI;
-  const onBelly = waisted ? y < C.axisY && off < (acrossBar ? C.flank : C.belly) : n[1] < -0.6;
+  const onBelly = waisted ? y < C.axisY && off < (acrossBar ? C.flank : C.belly) : mid !== null || n[1] < -0.6;
   return onBelly ? rgb(COLOURS.white) : rgb(COLOURS.red);
 }
 // the Swiss roundel's tile: a white cross on red, axis-aligned in the atlas so its edges stay crisp; dx, dy in units of the radius

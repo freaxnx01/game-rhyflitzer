@@ -21,7 +21,7 @@ No endorsement by the author or by the aircraft's maker is implied, and the file
 - Repainted: the 28 JPEG textures are replaced by one 1024 × 1024 atlas painted by rule on each texel's position —
   green and grey camouflage above, red below and on the lower fuselage with a white Swiss cross on the belly (kept to the
   underside, it reaches the inner wings' undersides but not the fuselage sides) — with the original's drawn panel lines kept
-  as a darkening. The Swedish roundels, the unit number, the
+  as a softened darkening (thin lines only; the sheets' solid dark areas are not carried over). The Swedish roundels, the unit number, the
   fin letter and the squadron lettering are gone with the old textures. The Swiss roundels on the wings and both sides of
   the fin are small conforming disc meshes on a tile of the same atlas. Untextured parts (pilot, exhaust pipe, cockpit tub,
   gear legs and tyres) are flat colours in the atlas.
