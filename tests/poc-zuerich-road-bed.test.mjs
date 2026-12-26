@@ -129,15 +129,17 @@ test('roadBedPoints_sideStreetIntoACuttingRoad_keepsItsOwnStripLevel', () => {
   }
 });
 
-test('roadBedPoints_pastACuttingsRun_theNeighboursFadeStillReaches', () => {
-  // #2654: only the run of the cutting is held -- the stretch of its road beyond the run's end has no floor to lie on
+test('roadBedPoints_pastACuttingsRun_theNeighboursFadeNoLongerTakesALevelOpenStretch', () => {
+  // #2654: only the run of the cutting is held -- the stretch of its road beyond the run's end has no floor to lie on.
+  // #2684: past the run the road is an ordinary bed road, so the #2657 keep pass leaves its level carriageway at the raw
+  // ground instead of letting the upper road's fade bank it (this test pinned the takeover #2684 fixes)
   const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-40, 0], [40, 0]] };
   const upper = { id: 2, cls: 'residential', w: 5.5, pts: [[-40, 16], [40, 16]] };
   const bank = (x, z) => (z <= 6 ? 0 : 0.5 * (z - 6));
   const cutting = { road: 1, hw: 3.5, side: 1, pts: [[-40, 0, 0, 6], [0, 0, 0, 6]] };
   const points = roadBedPoints([cuttingRoad, upper], bank, LATTICE, { cuttingRoads: new Set([cuttingRoad.id]), cuttings: [cutting] });
   assert.equal(heightOf(points, -20, 0), null, 'inside the run the carriageway is held');
-  assert.ok(heightOf(points, 24, 0) > 0, 'past the run the fade reaches the carriageway as before');
+  assert.equal(heightOf(points, 24, 0), null, 'past the run the level carriageway keeps its ground, the fade does not bank it');
 });
 
 test('roadBedPoints_cuttingRun_levelsItsFarSideToTheFloorAndLeavesTheBench', () => {
