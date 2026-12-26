@@ -176,6 +176,13 @@ export function createCar(scene, view, startPose) {
     update,
     applyCamera,
     setPose,
+    /** #2685: how many times a tram has hit the car, and the reset for it. */
+    get tramHits() {
+      return sim.tramHits;
+    },
+    resetTramHits() {
+      sim.resetTramHits();
+    },
     get speed() {
       return forwardSpeed();
     },

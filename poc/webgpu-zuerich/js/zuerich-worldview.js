@@ -26,6 +26,7 @@ import { createCuttingIndex } from './zuerich-cuttings.js';
  * @property {(x: number, z: number, r: number) => object[]} buildingsNear  buildings whose footprint holds (x, z) or lies within r of it
  * @property {(x: number, z: number, r: number) => object[]} roadsNear  at least every road with a point within r of (x, z), in data order
  * @property {(x: number, z: number) => {gap: number, bridge: boolean}} nearestRoad  m to the nearest carriageway edge (negative on it)
+ * @property {(x: number, z: number, r: number, y: number) => Array<Array<[number, number]>>} tramRingsNear  #2685: the boxes of the drawn tram modules near (x, z) on the car's level y; none by default
  * @property {(x: number, z: number, r: number) => Array<Array<[number, number]>>} fountainRingsNear  #2681: the footprints of the fountains holding (x, z) or within r
  * @property {(x: number, z: number, r: number) => Array<Array<[number, number]>>} waterRingsNear  water rings holding (x, z) or within r
  * @property {object[]} water  the water bodies (levels, names)
@@ -121,6 +122,7 @@ export function viewFromSlice(slice, terrain = null, bridges = null) {
     roadsNear: roadIndex(slice.roads || []),
     nearestRoad: (x, z) => nearestRoad(roadGrid, x, z),
     fountainRingsNear: ringIndex((slice.fountains || []).map(fountainFootprint), (ring) => ring, FOUNTAIN_CELL),
+    tramRingsNear: () => [],   // #2685: the page replaces it with the drawn trams' boxes
     waterRingsNear: ringIndex(waterRings, (ring) => ring, WATER_CELL),
     water,
     bridges: bridgesOf(bridges, heightAt),

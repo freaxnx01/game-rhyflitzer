@@ -51,7 +51,10 @@ import { createPhotoMaterial } from './zuerich-facades.js';
 // coarse ground and the global water, the tile builders and the streamer that runs them around the car
 import { viewDistances, focusAhead, tileOf, tileId } from './zuerich-tile-grid.js';
 import { createTiledWorld } from './zuerich-tiled-world.js';
-import { createTileFade } from './zuerich-tile-fade.js';
+import { createTileFade, threeLib } from './zuerich-tile-fade.js';
+import { tramRingsNear, tramHitText } from './zuerich-tram-footprint.js';
+import { createTramClock, tramsWanted } from './zuerich-tram-clock.js';
+import { createTrams } from './zuerich-trams.js';
 import { createMaterialCache } from './zuerich-material-cache.js';
 import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown, setFarCulling } from './zuerich-far-city.js';
 import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile } from './zuerich-tile-mesh.js';
@@ -116,13 +119,15 @@ async function loadGroundCoarse() {
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, tramLines, railBed, roadBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}far.json`).then((response) => response.json()),
     loadOptionalJson(`${DATA_URL}tunnels.json`), loadOptionalJson(`${DATA_URL}portals.json`),
     loadOptionalJson(`${DATA_URL}cuttings.json`), loadOptionalJson(`${DATA_URL}crossings.json`), loadOptionalJson(`${DATA_URL}tram.json`),
+    // #2685: the tram lines and stops (TRL1); without the file (not baked yet) trams are simply off
+    loadOptionalJson(`${DATA_URL}tram-lines.json`),
     loadOptionalJson(`${DATA_URL}rail-bed.json`), loadOptionalJson(`${DATA_URL}road-bed.json`),
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
@@ -134,7 +139,8 @@ async function loadFrame(setStatus) {
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
     tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
-    crossings: crossings.crossings ?? [], tram: tram.ways ?? [], railBed: railBed.points ?? [], roadBed: roadBed.points ?? [],
+    crossings: crossings.crossings ?? [], tram: tram.ways ?? [], tramLines: tramLines.lines ?? [],
+    railBed: railBed.points ?? [], roadBed: roadBed.points ?? [],
     landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces
   };
 }
@@ -288,7 +294,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, tramLines, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
   const grid = index.tile;
   // #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
   // #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too.
@@ -337,6 +343,14 @@ async function initApp() {
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
+  // #2685: trams run every kept line, drawn and collided with only near the focus; without tram-lines.json (not
+  // baked yet, Task 7) or ?trams=0 nothing is built at all and the page behaves exactly as before.
+  let shownTramHits = 0;
+  const tramClock = createTramClock(location.search, Date.now());
+  const trams = createTrams({
+    lines: tramsWanted(location.search) ? tramLines : [], view, materials, scene, lib: threeLib
+  });
+  view.tramRingsNear = (x, z, r, y) => tramRingsNear(trams.modules, x, z, r, y);   // #2685: the drawn trams are car obstacles
   const coarseMeshes = buildCoarseTiles(coarse, global, index, materials, groundCoarse);
   for (const mesh of coarseMeshes.values()) scene.add(mesh);
   // the far boxes of the buildings a landmark model stands in for (replaces.json, as far-slots.json names them) are left out
@@ -967,6 +981,9 @@ async function initApp() {
     }
   }
   function resetPlainState() {
+    tramClock.freeze(null);
+    car.resetTramHits();
+    shownTramHits = 0;
     patrol.stop();
     patrol.clear();
     if (patrolPanel) patrolPanel.hidden = true;
@@ -1135,6 +1152,14 @@ async function initApp() {
           .filter(([, ids]) => ids.length > 0));
       },
       groundUnder: groundUnderLandmark
+    },
+    /** #2685: the running trams -- how many are drawn, the drawn modules' poses, the car's hit count, and `freeze(seconds)`
+     * to stand the tram clock at a time of day (null runs it on again). */
+    trams: {
+      get visible() { return trams.visible; },
+      modules: () => trams.modules.map((module) => ({ ...module })),
+      get hits() { return car.tramHits; },
+      freeze: (seconds) => tramClock.freeze(seconds)
     },
     /** #1717: the churches selected from OSM: id -> { tile, status: 'idle' | 'loading' | 'loaded' | 'missing', triangles }. */
     churches: {
@@ -1411,8 +1436,13 @@ async function initApp() {
     buildBudget.record(rawDt * 1000);
 
     flight.step(dt, input);
+    // #2685: a patrol or a scripted drive's findings must not depend on the time of day, so trams stay off for them
+    if (patrol.drive ?? driving) trams.hide();
+    else trams.update(flight.on ? flight.eye : car.root.position, tramClock.seconds(Date.now()));
     const pilot = patrol.drive ?? (driving ? drivePilot : null);
     car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1), carTouch());
+    if (car.tramHits > shownTramHits) showSpotLabel(tramHitText(currentLang(), car.tramHits));   // #2685
+    shownTramHits = car.tramHits;
     patrol.observe(dt);
     if (flight.on) flight.applyCamera(camera, dt, input);
     else car.applyCamera(camera, dt);
