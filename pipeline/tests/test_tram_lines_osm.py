@@ -246,3 +246,22 @@ def test_main_writesTheTrlFile_fromInFile(tmp_path, capsys):
         "pts": [p1, p2], "stops": [{"node": 2, "uic": "8591999", "name": "Testplatz", "s": s2}], "spans": [],
     }]}
     assert capsys.readouterr().err.startswith("1 relations, 1 lines kept (0 variants dropped), 0 lines skipped")
+
+
+def test_build_lines_breaksStat_isResetOnEveryCall():
+    nodes = dict([node(1, 0, 0), node(2, 400, 0), node(3, 600, 0), node(4, 1200, 0)])
+    ways = dict([way(1, [1, 2]), way(2, [3, 4])])   # a gap between the two ways: one chain break
+    broken = [relation(10, [member(1), member(2)], ref="9", to="B")]
+    L.build_lines(broken, ways, nodes, FRAME)
+    assert L._stats["breaks"] == 1
+    L.build_lines([], ways, nodes, FRAME)
+    assert L._stats["breaks"] == 0
+
+
+def test_build_query_bboxIsSouthWestNorthEast_andAsksForRelationsWaysAndStops():
+    query = L.build_query((8.4, 47.3, 8.6, 47.4))   # west, south, east, north
+    assert query.count("(47.3,8.4,47.4,8.6)") == 2   # the relation and the stop nodes, never lon/lat swapped
+    assert "relation[type=route][route=tram]" in query
+    assert "node[railway=tram_stop]" in query
+    assert query.startswith("[out:json][timeout:90];")
+    assert query.rstrip().endswith("out skel qt;")

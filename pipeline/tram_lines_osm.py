@@ -210,6 +210,7 @@ def _finalize(candidate: dict, nodes: dict) -> dict:
 def build_lines(relations: list, ways: dict, nodes: dict, frame) -> list:
     """One TRL1 line per kept relation variant: `{ id, ref, colour, from, to, pts, stops, spans }`, sorted by
     `(ref, to, id)`. See the spec delta for the frame-cut, variant and stop/span rules."""
+    _stats["breaks"] = 0
     _stats["skipped"] = 0
     _stats["dropped"] = 0
     candidates = []
@@ -325,7 +326,6 @@ def main(argv=None) -> int:
     def project(lon, lat):
         return to_world(lon, lat, origin, transformer)
 
-    _stats["breaks"] = 0
     relations, ways, nodes = parse_overpass(data, project)
     lines = build_lines(relations, ways, nodes, world_frame(meta))
 
