@@ -26,7 +26,7 @@
 ## Review Focus
 
 - The player jumps elsewhere or boards another aircraft while the module loads: no late teleport (Task 4, `superseded` test).
-- The download fails on bad school Wi-Fi: a message, the player stays put, the next pick works (Task 4, `failed_load` test).
+- The download fails on bad school Wi-Fi: a message, the player stays put, the next pick retries or tells the player to reload (Task 4, `failed_load` test).
 - Two quick picks of the Hunter: seated once, no second build (Task 4, `twice` test).
 - From the flying Venom straight into the Hunter and back: the Venom's group is hidden, the car stays where the airfield jump parks it (Task 4, `switch` test).
 - The boosted airspeed pegs the cockpit dial (Task 1, gauge test).
@@ -165,7 +165,7 @@ export const HUNTER = {
   blister: { x: 2.9, y: 1.15, z: 0.42, len: 1.6, r: 0.22 },
   gear: { nose: { x: 4.3, r: 0.28 }, main: { x: -0.9, z: 2.2, r: 0.38 } },
   flame: { x: -7, y: 1.75 },
-  flash: { x: -6.15, y: 3.2, size: 0.55 }, reg: { x: -3.6, y: 1.8, w: 1.3, h: 0.33, text: 'J-4015' },
+  flash: { x: -6.15, y: 3.2, size: 0.55 }, reg: { x: -3.6, y: 1.8, w: 1.3, h: 0.33, text: 'J-4291' },
   roundel: { x: -1.2, z: 3.4, r: 0.55 }, cross: { x: -1, arm: 3.2, thick: 1.4 },       // painted into the atlas, metres
   colours: { grey: '#4c5257', green: '#47523f', red: '#c8302a', white: '#f4f2ea', canopy: '#a9c4d2', dark: '#15161a', mount: '#a9b7c6', tyre: '#1c1c1c', body: '#4c5257' },
 };
@@ -290,6 +290,8 @@ test('game_loadsTheHunter_onlyThroughOneDynamicImport', () => {
 ```js
 // #2691: the Hunter's numbers and meshes are one dynamic import, fetched on its first pick -- nothing of it is in the start
 const HUNTER_S = { mod: null, load: null, ask: 0 };
+// what the player is doing: any change while the download runs cancels the late seat
+const playerDoes = () => JSON.stringify([LAST_JUMP, PLANE.on, PLANE.kind, FLY.on, TRAIN.on, FOOT.on, R.state, ERA.on, !!NET.session]);
 function loadHunter() {
   HUNTER_S.load ??= import('./huntermesh.js')
     .then((mod) => { HUNTER_S.mod = mod; FLYERS.hunter = mod.HUNTER_FLYER; })
@@ -298,7 +300,7 @@ function loadHunter() {
 }
 // the pick waits for the download; whatever the player did in the meantime wins over a late seat
 async function jumpToHunter(r) {
-  const ask = ++HUNTER_S.ask, jump = LAST_JUMP, wasOn = PLANE.on, wasKind = PLANE.kind;
+  const ask = ++HUNTER_S.ask, before = playerDoes();
   closeJump(); toast(tr('hunterLoading'));
   console.info('Loading the Hunter on its first boarding.');
   try { await loadHunter(); } catch (e) {
@@ -307,13 +309,12 @@ async function jumpToHunter(r) {
     return;
   }
   console.info('The Hunter is loaded.');
-  const moved = LAST_JUMP !== jump || PLANE.on !== wasOn || PLANE.kind !== wasKind;
-  if (ask !== HUNTER_S.ask || moved || ERA.on || NET.session) return;
+  if (ask !== HUNTER_S.ask || playerDoes() !== before) return;
   jumpToPlane(r);
 }
 ```
 
-  `jumpToPlane(r)` starts with `if (r.plane === 'hunter' && !HUNTER_S.mod) { jumpToHunter(r); return; }`, then `HUNTER_S.ask++` (a pick of another aircraft cancels a waiting one). Its last line's `r.plane === 'cub' || VENOM_S` becomes `r.plane !== 'venom' || VENOM_S`. Both callers (`pickJump`, `testhubGo`) stay as they are. Add the test hook from Interfaces.
+  `jumpToPlane(r)` starts with `if (r.plane === 'hunter' && !HUNTER_S.mod && !NET.session && !deliveryActive()) { jumpToHunter(r); return; }`: in a session or a delivery nobody is seated anyway, so nothing is loaded and the pick behaves as the Venom's does there. Then `HUNTER_S.ask++` (a pick of another aircraft cancels a waiting one). Its last line's `r.plane === 'cub' || VENOM_S` becomes `r.plane !== 'venom' || VENOM_S`. Both callers (`pickJump`, `testhubGo`) stay as they are. Add the test hook from Interfaces.
 
 - [ ] **Step 5: The branches on the kind.**
   - J rows: `['cub', 'venom', 'hunter']`, the name from `const PLANE_ROWS = { cub: 'jumpCub', venom: 'jumpVenom', hunter: 'jumpHunter' }`.
@@ -344,8 +345,15 @@ Rows are picked with the query `Hunter (`. After a pick wait for `() => window._
   - `test_switch_from_the_venom_and_back`: Venom, Hunter, Venom. Each time only the boarded group is visible, the car's parked pose is the same (within 1 m), and the second Venom pick needs no new request.
   - `test_picked_twice_while_loading_it_boards_once`: hold the route, pick twice, release. One `huntermesh.js` request, `kind == 'hunter'`, no page errors.
   - `test_a_superseded_pick_never_seats_late`: hold the route, pick the Hunter, then jump to `Volg`; note `car()`, release, wait for `hunter().loaded` and `FRAMES`. The plane is off and the car within 5 m of the noted spot.
+  - `test_going_on_foot_while_loading_cancels_the_seat`: hold the route, pick the Hunter, get out of the car the way `tests/test_foot.py` does (or the nearest existing on-foot test), release. After `hunter().loaded` and `FRAMES` the plane is off and the player still on foot.
   - `test_a_failed_load_says_so_and_can_be_retried`: abort the route once. The toast shows `STRINGS.en.hunterFailed`, `plane().on` is false, the car has not moved more than 5 m. Then `unroute` and pick again. Chromium may keep a failed module in its module map: accept either `kind == 'hunter'` or the same toast again, never a page error or a stuck `loading`.
-- [ ] **Step 2: `tests/test_jump.py`:** the J list has exactly one row more than on `main`. Add `+ 1` to `ALL_ROWS` and "#2691: + the Hunter" to its comment.
+- [ ] **Step 2: `tests/test_jump.py`.** Its expectations are already out of date on `main`: the Cub and Venom rows (added to `game.js` on 2026-12-21) were never counted. `ALL_ROWS` sums to 53, the list has 51 landmarks, the crash yard, the Cub, the Venom and the Random spot = 55, and 56 with the Hunter. Add `+ 3` and "#2691: + the Super Cub, Venom and Hunter ready for take-off" to its comment. In `test_flugplatz_schupfart_is_listed_and_jumpable`, insert between `Venom J-1648` and `Random spot`:
+
+```python
+{"n": "Super Cub (ready for take-off)", "g": "Schupfart", "modern": True}, {"n": "Venom (ready for take-off)", "g": "Schupfart", "modern": True}, {"n": "Hunter (ready for take-off)", "g": "Schupfart", "modern": True},
+```
+
+  Mention in the PR body that this also repairs the two stale expectations.
 - [ ] **Step 3: `CHANGELOG.md`**, newest first under `[Unreleased]` → `### Added`, with the time from `TZ=Europe/Zurich date '+%F %H:%M'`:
 
 ```markdown
@@ -369,6 +377,6 @@ python3 tools/load_peak.py                                                   # s
 python3 scripts/perfprobe.py --out /tmp/hunter-<side>-<run> --profile phone  # ms to start and world, bytes, heap
 ```
 
-  Expected: no difference beyond the spread between runs of the same side, and a few hundred bytes more transfer for the loader and the strings.
+  Expected: no difference beyond the spread between runs of the same side, and a few KB more source for the loader, the strings and the small `jet.js`/`jetcockpit.js`/`venommesh.js` changes. No request for `hunter.js` or `huntermesh.js`.
 - [ ] **Step 2 (maintainer): the boarding.** In one page, read `performance.memory.usedJSHeapSize` after boarding the Venom and again after boarding the Hunter; note the time from the pick to the seat. Look at the jet from all five views.
 - [ ] **Step 3 (maintainer):** write the numbers into the PR, then merge.

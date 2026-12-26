@@ -45,7 +45,8 @@ meshes and re-exports the flyer row, so one `import()` brings everything. Its ot
 
 **Boarding.** The first pick closes the J dialog, shows a "rolling out" toast and loads. When the module is there, the
 existing synchronous jump-and-seat path runs. It does not run when the situation changed during the wait: a newer pick,
-another jump, 1952, or a multiplayer session. A failed load leaves the player where they are, says so, and the next pick
+another jump, another vehicle or on foot, a race, 1952, or a multiplayer session. During a session or a delivery the pick
+loads nothing and behaves as the Venom's row does there. A failed load leaves the player where they are, says so, and the next pick
 tries again. Once loaded, later picks are synchronous. Cub and Venom boarding stays synchronous throughout.
 
 **Flight.** Same model as the Venom with these values:
@@ -68,7 +69,7 @@ The Hunter numbers were run through `stepPlane` on 2026-12-26: it lifts off afte
 **Look.** About 14 m long, 10.26 m span, 4 m high; mid-mounted wing swept 35° at the leading edge, triangular intakes in
 the wing roots, one jet pipe at the tail, swept fin and tailplane, a teardrop canopy and the two blisters under the nose.
 Dark grey and green camouflage on top, red with a big white cross underneath. That nods to the display team without
-copying a particular machine; the 35° sweep, the intakes, the single pipe and "later on … a distinctive red-and-white
+copying a particular machine (the serial J-4291 is meant to be made up); the 35° sweep, the intakes, the single pipe and "later on … a distinctive red-and-white
 livery" come from Wikipedia, while length, span and height are from general knowledge and were not checked. No
 manufacturer name or logo: the game says "Hunter".
 
