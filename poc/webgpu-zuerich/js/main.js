@@ -307,13 +307,20 @@ async function initApp() {
   // same set, so drawnBuildings() (zuerich-buildings.js) shows its OSM outline exactly as it does for a hand landmark.
   const fetchTile = async (id) => {
     for (const [churchId] of churchesOfTile(churchIndex, id)) churchStatus.set(churchId, 'loading');
-    const files = await fetchTileWithChurches(id);
-    churchGltfs.set(id, files.churches);
-    for (const [churchId, gltf] of files.churches) {
-      churchStatus.set(churchId, gltf ? 'loaded' : 'missing');
-      if (!gltf) missingLandmarks.add(churchId);
+    try {
+      const files = await fetchTileWithChurches(id);
+      churchGltfs.set(id, files.churches);
+      for (const [churchId, gltf] of files.churches) {
+        churchStatus.set(churchId, gltf ? 'loaded' : 'missing');
+        if (!gltf) missingLandmarks.add(churchId);
+      }
+      return files;
+    } catch (error) {
+      // the tile's own fetch (or build) failed: dispose() never runs for it (no group was ever built), so
+      // reset here instead -- otherwise a church stays 'loading' forever (#1717 status contract).
+      for (const [churchId] of churchesOfTile(churchIndex, id)) churchStatus.set(churchId, 'idle');
+      throw error;
     }
-    return files;
   };
 
   const renderer = createRenderer(container);

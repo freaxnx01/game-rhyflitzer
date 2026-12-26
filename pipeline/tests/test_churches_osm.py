@@ -123,6 +123,12 @@ def way(way_id, node_ids, closed=True, **tags):
     return f'<way id="{way_id}">{body}</way>'
 
 
+def relation(relation_id, way_ids, **tags):
+    body = "".join(f'<member type="way" ref="{w}" role="outer"/>' for w in way_ids) \
+        + "".join(f'<tag k="{k}" v="{v}"/>' for k, v in tags.items())
+    return f'<relation id="{relation_id}">{body}</relation>'
+
+
 def write_osm(tmp_path, *items):
     path = tmp_path / "cut.osm"
     path.write_text('<?xml version="1.0" encoding="UTF-8"?><osm version="0.6">' + "".join(items) + "</osm>", encoding="utf-8")
@@ -143,6 +149,24 @@ def test_read_osm_churchWay_readsOutline(tmp_path):
     outlines, towers = C.read_osm(write_osm(tmp_path, *nodes, church_way), META)
     assert len(outlines) == 1 and outlines[0]["id"] == 1 and outlines[0]["tags"]["name"] == "Test Church"
     assert towers == []
+
+
+def test_read_osm_standaloneBellTower_readsAsTower(tmp_path):
+    nodes, ids = square_nodes(100, 2683000, 1247000, 6)
+    tower_way = way(1, ids, man_made="tower", **{"tower:type": "bell_tower"})
+    outlines, towers = C.read_osm(write_osm(tmp_path, *nodes, tower_way), META)
+    assert outlines == []
+    assert len(towers) == 1 and towers[0]["id"] == 1
+
+
+def test_read_osm_multipolygonRelation_readsOutlineAsRelation(tmp_path):
+    nodes, ids = square_nodes(100, 2683000, 1247000, 20)
+    outer_way = way(1, ids)
+    church_relation = relation(9, [1], building="church", type="multipolygon", name="St. Relation")
+    outlines, towers = C.read_osm(write_osm(tmp_path, *nodes, outer_way, church_relation), META)
+    assert towers == []
+    assert len(outlines) == 1 and outlines[0]["id"] == 9 and outlines[0]["type"] == "relation"
+    assert outlines[0]["tags"]["name"] == "St. Relation"
 
 
 def test_main_writesTheChurchesYaml(tmp_path):

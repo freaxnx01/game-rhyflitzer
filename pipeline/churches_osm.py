@@ -109,14 +109,18 @@ def to_yaml_entries(entries: list[dict], tiles_gwr: dict, grid: dict, origin: di
     return out
 
 
-def _outline(way) -> list:
-    """The way's node locations; a closed way's repeated last node is dropped so the polygon is not degenerate."""
-    points = [n.location for n in way.nodes]
-    return points[:-1] if len(points) > 1 and way.nodes[0].ref == way.nodes[-1].ref else points
+def _outline(nodes) -> list:
+    """A ring's node locations; a closed ring's repeated last node is dropped so the polygon is not degenerate."""
+    points = [n.location for n in nodes]
+    return points[:-1] if len(points) > 1 and nodes[0].ref == nodes[-1].ref else points
 
 
 def read_osm(pbf: Path, meta: dict) -> tuple[list[dict], list[dict]]:
-    """OSM building ways/relations with a church-like or bell-tower tag -> (outlines, towers), world coords dropped: `ring_lv95`."""
+    """OSM building ways/relations with a church-like or bell-tower tag -> (outlines, towers), world coords dropped: `ring_lv95`.
+    `with_areas()` turns a closed way or a multipolygon relation into one `Area`, so both shapes are read from the same
+    loop (a relation's combined outer ring, not just its member ways). The pre-filter also admits `man_made`, not just
+    `building`: `is_bell_tower` recognizes a standalone tower (`man_made=tower` + `tower:type=bell_tower`) with no
+    `building` tag at all, which a `building`-only filter would drop before `is_bell_tower` ever saw it."""
     import osmium
     from pyproj import Transformer
 
@@ -124,20 +128,24 @@ def read_osm(pbf: Path, meta: dict) -> tuple[list[dict], list[dict]]:
     origin = meta["origin"]
     outlines: list[dict] = []
     towers: list[dict] = []
-    processor = osmium.FileProcessor(str(pbf)).with_locations().with_areas().with_filter(osmium.filter.KeyFilter("building"))
+    processor = osmium.FileProcessor(str(pbf)).with_locations().with_areas() \
+        .with_filter(osmium.filter.KeyFilter("building", "man_made"))
     for obj in processor:
-        if not obj.is_way():
+        if not obj.is_area():
             continue
         tags = dict(obj.tags)
         candidate = is_candidate(tags)
         tower = is_bell_tower(tags)
         if not candidate and not tower:
             continue
-        points = _outline(obj)
+        rings = list(obj.outer_rings())
+        if not rings:
+            continue
+        points = _outline(rings[0])
         if len(points) < 3 or not all(p.valid() for p in points):
             continue
         ring = [list(transformer.transform(p.lon, p.lat)) for p in points]
-        record = {"id": obj.id, "type": "way", "tags": tags, "ring_lv95": ring}
+        record = {"id": obj.orig_id(), "type": "way" if obj.from_way() else "relation", "tags": tags, "ring_lv95": ring}
         (outlines if candidate else towers).append(record)
     return outlines, towers
 
