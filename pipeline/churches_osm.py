@@ -78,7 +78,7 @@ def select_churches(outlines: list[dict], towers: list[dict], hand_replaced: set
     return entries, skipped
 
 
-def to_yaml_entries(entries: list[dict], tiles_gwr: dict, grid: dict, origin: dict) -> list[dict]:
+def to_yaml_entries(entries: list[dict], tiles_gwr: dict) -> list[dict]:
     """Church entries (select_churches) -> landmarks-churches.yaml `landmarks:` items, with `name` and `meta` filled in."""
     out = []
     for entry in entries:
@@ -154,7 +154,7 @@ def _read_json(path: Path, default):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
 
-def _lv95_frame(frame_world: dict, grid: dict, origin: dict) -> dict:
+def _lv95_frame(frame_world: dict, origin: dict) -> dict:
     """index.json's world-metre `frame` -> LV95 bounds, via the meta.json origin: e = origin.E + x, n = origin.N - z."""
     return {
         "e0": origin["E"] + frame_world["x0"], "e1": origin["E"] + frame_world["x1"],
@@ -174,8 +174,7 @@ def main(argv=None) -> int:
 
     meta = json.loads(args.meta.read_text(encoding="utf-8"))
     index = json.loads(args.frame.read_text(encoding="utf-8"))
-    grid = index["tile"]
-    frame = _lv95_frame(index["frame"], grid, meta["origin"])
+    frame = _lv95_frame(index["frame"], meta["origin"])
     replaces = _read_json(args.replaces, {})
     hand_replaced = {bid for ids in replaces.values() for bid in ids}
 
@@ -189,7 +188,7 @@ def main(argv=None) -> int:
             if "gwr" in tile:
                 tiles_gwr[tile_path.stem] = tile["gwr"]
 
-    landmarks = to_yaml_entries(entries, tiles_gwr, grid, meta["origin"])
+    landmarks = to_yaml_entries(entries, tiles_gwr)
     landmarks_yaml = yaml.safe_load((Path(__file__).parent.parent / "poc" / "webgpu-zuerich" / "landmarks.yaml").read_text(encoding="utf-8")) \
         if (Path(__file__).parent.parent / "poc" / "webgpu-zuerich" / "landmarks.yaml").exists() else {"crs": "EPSG:2056", "origin": meta["origin"]}
     doc = {

@@ -312,7 +312,8 @@ async function initApp() {
       churchGltfs.set(id, files.churches);
       for (const [churchId, gltf] of files.churches) {
         churchStatus.set(churchId, gltf ? 'loaded' : 'missing');
-        if (!gltf) missingLandmarks.add(churchId);
+        if (gltf) missingLandmarks.delete(churchId);
+        else missingLandmarks.add(churchId);
       }
       return files;
     } catch (error) {

@@ -85,14 +85,14 @@ ORIGIN = {"E": 2683375.0097175282, "N": 1247374.9992174963}
 def test_to_yaml_entries_namedChurch_keepsOsmName():
     church = {"id": 1, "type": "way", "tags": {"building": "church", "name": "St. Anton"}, "ring_lv95": sq(2683000, 1247000, 20)}
     entry = C.select_churches([church], [], set(), FRAME)[0][0]
-    yaml_entries = C.to_yaml_entries([entry], {}, GRID, ORIGIN)
+    yaml_entries = C.to_yaml_entries([entry], {})
     assert yaml_entries[0]["name"] == "St. Anton"
 
 
 def test_to_yaml_entries_unnamedChurch_fallsBackToGenericName():
     church = {"id": 2, "type": "way", "tags": {"building": "chapel"}, "ring_lv95": sq(2683000, 1247000, 20)}
     entry = C.select_churches([church], [], set(), FRAME)[0][0]
-    yaml_entries = C.to_yaml_entries([entry], {}, GRID, ORIGIN)
+    yaml_entries = C.to_yaml_entries([entry], {})
     assert yaml_entries[0]["name"] == "Kirche 2"
 
 
@@ -101,7 +101,7 @@ def test_to_yaml_entries_gwrYear_andTileLookedUp():
               "ring_lv95": sq(2683000, 1247000, 20)}
     entry = C.select_churches([church], [], set(), FRAME)[0][0]
     tiles_gwr = {"14_6": {"61412467": {"year": 1908, "gkat": 1060, "gklas": 1220}}}
-    yaml_entries = C.to_yaml_entries([entry], tiles_gwr, GRID, ORIGIN)
+    yaml_entries = C.to_yaml_entries([entry], tiles_gwr)
     assert yaml_entries[0]["meta"]["year"] == 1908
     assert yaml_entries[0]["meta"]["tile"] == "14_6"
     assert yaml_entries[0]["meta"]["osm"] == 61412467
