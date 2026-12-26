@@ -305,10 +305,11 @@ function glowTexture() {
   return glowTextureCache;
 }
 
-function jetFlame(cfg) {
+// #2691: the afterburner cones start at (x, y) on the centre line, aft of the pipe -- the Venom's pod and the Hunter's pipe
+export function jetFlame({ x, y }) {
   const group = new THREE.Group();
   group.name = 'jetflame';
-  group.position.set(cfg.pod.x0, cfg.belly + cfg.pod.h / 2, 0);
+  group.position.set(x, y, 0);
   group.rotation.z = Math.PI / 2;
   for (const [part, F] of Object.entries(FLAME)) {
     const g = new THREE.ConeGeometry(F.r, F.len, 12); g.translate(0, F.len / 2, 0);   // the base at the pipe, the tip out along +y (aft once turned)
@@ -349,7 +350,7 @@ export function buildVenomJet(cfg = VENOM) {
   bay.add(gear);
   const paint = new THREE.Mesh(mergePaint(decals(cfg)), paintMaterial());
   paint.name = 'venomjet-paint';
-  const flame = jetFlame(cfg);
+  const flame = jetFlame({ x: cfg.pod.x0, y: cfg.belly + cfg.pod.h / 2 });
   // #1946 phase 1 left this group empty -- the cockpit view was the bare seat view. #2132 fills it: the drawn cabin,
   // its panes and the four needles, in the group's own frame (not the sunk `frame`), where JET_EYE is measured.
   const cockpit = new THREE.Group();

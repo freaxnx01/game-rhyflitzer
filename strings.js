@@ -371,6 +371,11 @@ const en = {
   // #1946: the Venom J-1648 on its display mount -- the jet
   jetPrompt: 'E: fly the Venom',
   jetIn: 'Space opens the throttle, ↓ lifts her off from 140 km/h, N lights the afterburner',
+  // #2691: the Hunter, a second jet in the J list; its code and model are fetched on the first pick
+  jumpHunter: 'Hunter (ready for take-off)',
+  hunterIn: 'Space opens the throttle, ↓ lifts her off from 155 km/h, N gives extra thrust',
+  hunterLoading: 'The Hunter is rolling out …',
+  hunterFailed: 'The Hunter could not be loaded. Try again or reload the page.',
   planeGround: 'Land and stop first',
   planeLanded: 'Landed!',
   wireCaught: (n) => `Wire ${n} caught!`,   // #2140: n is 1-based
@@ -696,6 +701,7 @@ const en = {
   creditTanker: '3D model „MAN TGX 2010 V8 – High-Detail Semi-Truck" by DevPoly3D (Sketchfab), CC BY 4.0; only the cab and wheels used, rescaled, simplified, plain materials, badges and lettering removed, chassis, tank and drawbar trailer added',
   creditEtype: '3D model „1962 Jaguar XKE Coupe" by tonielpro520 (Sketchfab), CC BY 4.0; rescaled, simplified, plain materials with a paintable body, the lettering and the badge removed, the wheels in their own nodes',
   creditRumble: '3D model „Ford Model A downloadable" by Libau Media (robinmikart, Sketchfab), CC BY 4.0; rescaled, the sedan roof cut off to a roadster, deck and folded top added, plain materials with a paintable body, badge and plate removed',
+  creditHunter: '3D model „Hunter" by manilov.ap (Sketchfab), CC BY 4.0; turned into the game\'s frame and scaled to 14 m, missiles and drop tanks removed, simplified, repainted in a Swiss Air Force look with new markings',
   aboutMusic: 'Music',
   creditMusicCoolRider: '„Cool Rider" by Emmraan (Pixabay), Pixabay Content License',
   creditMusicNeonAfterglow: '„Neon Afterglow" by MemoryArcade (Pixabay), Pixabay Content License',
@@ -1642,6 +1648,11 @@ const de = {
   // #1946: die Venom J-1648 auf ihrem Denkmalsockel -- der Jet
   jetPrompt: 'E: in die Venom steigen',
   jetIn: 'Leertaste gibt Schub, ↓ hebt ab 140 km/h ab, N zündet den Nachbrenner',
+  // #2691: der Hunter, ein zweiter Jet in der J-Liste; sein Code und sein Modell werden bei der ersten Wahl geladen
+  jumpHunter: 'Hunter (startbereit)',
+  hunterIn: 'Leertaste gibt Schub, ↓ hebt ab 155 km/h ab, N gibt Extraschub',
+  hunterLoading: 'Der Hunter rollt an …',
+  hunterFailed: 'Der Hunter liess sich nicht laden. Versuch es nochmals oder lade die Seite neu.',
   planeGround: 'Erst landen und anhalten',
   planeLanded: 'Gelandet!',
   wireCaught: (n) => `Seil ${n} gefangen!`,
@@ -1964,6 +1975,7 @@ const de = {
   creditTanker: '3D-Modell „MAN TGX 2010 V8 – High-Detail Semi-Truck" von DevPoly3D (Sketchfab), CC BY 4.0; nur Kabine und Räder verwendet, neu skaliert, vereinfacht, schlichte Materialien, Embleme und Schriftzüge entfernt, Fahrgestell, Tank und Deichselanhänger ergänzt',
   creditEtype: '3D-Modell „1962 Jaguar XKE Coupe" von tonielpro520 (Sketchfab), CC BY 4.0; neu skaliert, vereinfacht, schlichte Materialien mit lackierbarer Karosserie, Schriftzüge und Emblem entfernt, die Räder als eigene Knoten',
   creditRumble: '3D-Modell „Ford Model A downloadable" von Libau Media (robinmikart, Sketchfab), CC BY 4.0; neu skaliert, das Dach der Limousine zu einem Roadster gekürzt, Heckdeck und zusammengeklapptes Verdeck ergänzt, schlichte Materialien mit lackierbarer Karosserie, Emblem und Nummernschild entfernt',
+  creditHunter: '3D-Modell „Hunter" von manilov.ap (Sketchfab), CC BY 4.0; ins Koordinatensystem des Spiels gedreht und auf 14 m skaliert, Raketen und Zusatztanks entfernt, vereinfacht, im Look der Schweizer Luftwaffe neu bemalt, mit neuen Kennzeichen',
   aboutMusic: 'Musik',
   creditMusicCoolRider: '„Cool Rider" von Emmraan (Pixabay), Pixabay Content License',
   creditMusicNeonAfterglow: '„Neon Afterglow" von MemoryArcade (Pixabay), Pixabay Content License',

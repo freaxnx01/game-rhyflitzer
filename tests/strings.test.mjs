@@ -466,8 +466,8 @@ test('plane strings exist in both languages (#1430)', () => {
 test('plane hints name the flight-sim keys (#1955)', () => {
   for (const l of ['en', 'de']) {
     assert.ok(STRINGS[l].keyPlane.includes('Alt'), `${l} keyPlane`);
-    for (const k of ['planeIn', 'jetIn']) assert.ok(STRINGS[l][k].includes('Space') || STRINGS[l][k].includes('Leertaste'), `${l} ${k}`);
-    for (const k of ['planeIn', 'jetIn']) assert.ok(STRINGS[l][k].includes('↓'), `${l} ${k}`);
+    for (const k of ['planeIn', 'jetIn', 'hunterIn']) assert.ok(STRINGS[l][k].includes('Space') || STRINGS[l][k].includes('Leertaste'), `${l} ${k}`);
+    for (const k of ['planeIn', 'jetIn', 'hunterIn']) assert.ok(STRINGS[l][k].includes('↓'), `${l} ${k}`);
   }
 });
 

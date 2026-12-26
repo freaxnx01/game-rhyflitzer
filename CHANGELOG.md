@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-26 16:15` Neben der Venom gibt es jetzt einen zweiten Jet der Schweizer Luftwaffe: den **Hunter**. Drück <kbd>J</kbd> und wähl **Hunter (startbereit)**. Er ist schneller als die Venom, rollt flinker und trägt Tarnfarben mit einem grossen **Schweizerkreuz** auf dem roten Bauch. 3D-Modell „Hunter" von manilov.ap (Sketchfab), CC BY 4.0.
+  - en: Beside the Venom there is now a second Swiss Air Force jet: the **Hunter**. Press <kbd>J</kbd> and pick **Hunter (ready for take-off)**. She is faster than the Venom, rolls quicker and wears camouflage with a big **Swiss cross** on her red belly. 3D model „Hunter" by manilov.ap (Sketchfab), CC BY 4.0.
 - `2026-12-25 12:52` Die **Patrouille** (`?patrol=1`) findet jetzt auch **schwebende Fahrbahnen**.
   - en: The **patrol** (`?patrol=1`) now also finds **floating roads**.
 - `2026-12-24 14:44` Im Debug-Fenster gibt es neu einen **Schulmodus**: **Drahtgitter** und **Schwarzweiss** zum Anklicken, **Texturen** aus (dann zeigt die Welt nur noch ihre Farben), die **Koordinaten** des Autos ganz gross über dem Bild, und zwei Regler, mit denen die **Sonne** um das Auto wandert — Schatten inklusive. <kbd>Zurücksetzen</kbd> stellt die Sonne wieder hin, wo sie immer stand.
@@ -132,6 +134,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-26 17:04` Die **Patrouille** meldet einen Fund jetzt von einem **Standort an der Strasse** aus, der den Fund ansieht: Der **Link** zum Nachprüfen stellt Dich ein paar Meter davor hin, und auf dem **Bild** ist der Fund mit dem **Bodengitter** zu sehen, nicht mehr nur die Sicht hinter dem Auto.
+  - en: The **patrol** now reports a finding from a **spot on the road** that looks at it: the **link** to check it puts you a few metres in front of it, and the **picture** shows the finding with the **ground grid**, no longer just the view behind the car.
 - `2026-12-24 19:10` Beim **Gemeindehaus Sisseln** schwebt die Zufahrtsstrasse der Schule nicht mehr über dem **Hang** hinunter zur **Kirchgasse**.
   - en: At the **Sisseln municipal hall** the school's access road no longer **floats** over the **slope** down to the **Kirchgasse**.
 - `2026-12-24 17:55` In den **Einstellungen** sind die Einträge der **Auswahllisten** (Jahreszeit, Grafik, Sender, Strecke) wieder lesbar: helle Schrift auf dunklem Grund statt dunkel auf dunkel.
