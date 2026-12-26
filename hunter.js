@@ -13,10 +13,10 @@ export const HUNTER = {
   head: [3.99, 2.54, 0.07],                           // the pilot figure's head centre, the eye's place
   exhaust: { x: -6.46, y: 1.89, z: -0.09, r: 0.29 },  // the pipe's centre
   flame: { x: -7.3, y: 1.89 },                        // where the afterburner's cones start, just behind the pipe's end
+  colours: { body: '#4c5257', red: '#c8302a' },        // what the drawn cabin takes from the airframe: its grey and the airspeed dial's redline
   // the wing's top surface where a look sideways from the seat finds it: the leading and trailing edge at the root, the
   // height of the upper surface there, and how far the outboard end of the drawn slab goes back (the model's leading edge
   // runs from x 2.7 at the root to about 0.7 at 3 m out)
-  colours: { body: '#4c5257', red: '#c8302a' },        // what the drawn cabin takes from the airframe: its grey and the airspeed dial's redline
   wing: { lead: 2.7, trail: -1.6, top: 1.95, sweep: 1.9 },
 };
 
