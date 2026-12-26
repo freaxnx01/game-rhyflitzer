@@ -30,7 +30,7 @@ function addSourceLine(metaFile) {
   const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
   const sources = Array.isArray(meta.sources) ? meta.sources : [];
   if (!sources.includes(SOURCE_LINE)) sources.push(SOURCE_LINE);
-  fs.writeFileSync(metaFile, JSON.stringify({ ...meta, sources }, null, 2));
+  fs.writeFileSync(metaFile, JSON.stringify({ ...meta, sources }));   // compact, as the pipeline writes it
 }
 
 /**
