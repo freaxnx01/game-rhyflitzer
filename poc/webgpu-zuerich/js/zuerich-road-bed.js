@@ -482,10 +482,7 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
   };
   const considered = roads.filter(bedRoad(cuttingRoads, runsOf));
   const first = pointsOf(claimsOf(considered, context, new Map()), heightAt);
-  // #2657's keep pass is for lanes the bed banked; a cutting road keeps its ground by its own rules -- the floors along
-  // its runs (#2654) and its own strip past them (#2684) -- so it never keeps: past a run a neighbour's fade still
-  // reaches its carriageway where its own ground lies level (#2654's rule, unchanged)
-  const protect = protectedRoads(considered.filter((road) => !cuttingRoads.has(road.id)), heightAt, gradedHeightAt(heightAt, lattice, first));
+  const protect = protectedRoads(considered, heightAt, gradedHeightAt(heightAt, lattice, first));
   if (protect.size === 0) return first;
   return pointsOf(claimsOf(considered, context, protect), heightAt);
 }
