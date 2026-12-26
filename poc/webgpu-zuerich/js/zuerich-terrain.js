@@ -262,17 +262,35 @@ function perimeterSides(columns, rows) {
   ];
 }
 
+// #1657: how deep the skirts on the frame boundary reach: the horizon ring's terrain meets the frame there, and a
+// grazing view along the edge must not show sky between the tiles and the ring.
+export const FRAME_SKIRT = 25;
+
+/**
+ * #1657: the skirt depths of a tile `box` against the `frame`: FRAME_SKIRT on every edge that lies on the frame
+ * boundary, `depth` on the others.
+ */
+export function frameEdgeSkirts(box, frame, depth) {
+  return {
+    n: box.z0 === frame.z0 ? FRAME_SKIRT : depth,
+    e: box.x1 === frame.x1 ? FRAME_SKIRT : depth,
+    s: box.z1 === frame.z1 ? FRAME_SKIRT : depth,
+    w: box.x0 === frame.x0 ? FRAME_SKIRT : depth
+  };
+}
+
 /**
  * #1551: `surface` (a columns x rows grid, as terrainSurface or coarseSurface build it) with a skirt: every perimeter vertex
  * copied `depth` metres lower (corners twice, once per side) and one quad strip per side from the edge down to the copies,
  * facing out of the box. It hides the crack between a detail tile and the coarse ground next to it. Adds 2 (columns + rows)
- * vertices and 12 (columns + rows - 2) indices on an uncut surface.
+ * vertices and 12 (columns + rows - 2) indices on an uncut surface. #1657: `edgeDepth` ({ n, e, s, w }, as frameEdgeSkirts
+ * builds it) overrides the depth per side -- the frame boundary's outer skirts reach 25 m.
  * The strip hangs off the edges the surface still draws: where a cut (a tube, a street cutting's corridor) dropped the ground at
  * the box edge, no skirt stands in the hole -- it used to hang off the grid edge through a corridor, from the road vertex up to
  * the lifted bench vertex, a vertical triangle over the carriageway at the tile seam (Weinbergstrasse). A grid edge the cut split
  * keeps its skirt on the kept pieces, each with two copies of its own.
  */
-export function withSkirts(surface, columns, rows, depth) {
+export function withSkirts(surface, columns, rows, depth, edgeDepth = null) {
   const sides = perimeterSides(columns, rows);
   const n = surface.positions.length / 3;
   const pieces = sides.map((side) => drawnEdgesOn(surface, side));
@@ -280,7 +298,7 @@ export function withSkirts(surface, columns, rows, depth) {
   const added = 2 * (columns + rows) + 2 * split;
   const positions = new Float32Array((n + added) * 3);
   positions.set(surface.positions);
-  const below = (top, at) => positions.set([surface.positions[top * 3], surface.positions[top * 3 + 1] - depth, surface.positions[top * 3 + 2]], at * 3);
+  const below = (top, at, d) => positions.set([surface.positions[top * 3], surface.positions[top * 3 + 1] - d, surface.positions[top * 3 + 2]], at * 3);
   const quads = pieces.reduce((sum, side) => sum + side.length, 0);
   const indices = new Uint32Array(surface.indices.length + 6 * quads);
   indices.set(surface.indices);
@@ -288,13 +306,14 @@ export function withSkirts(surface, columns, rows, depth) {
   let extra = n + 2 * (columns + rows);
   let next = surface.indices.length;
   sides.forEach((side, s) => {
-    side.forEach((top, k) => below(top, vertex + k));
+    const d = edgeDepth ? edgeDepth['nesw'[s]] : depth;
+    side.forEach((top, k) => below(top, vertex + k, d));
     for (const { a, b, k } of pieces[s]) {
       let [sa, sb] = [vertex + k - 1, vertex + k];
       if (k < 0) {
         [sa, sb] = [extra, extra + 1];
-        below(a, sa);
-        below(b, sb);
+        below(a, sa, d);
+        below(b, sb, d);
         extra += 2;
       }
       indices.set([a, b, sa, b, sb, sa], next);

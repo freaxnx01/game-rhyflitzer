@@ -182,3 +182,85 @@ def test_service_calls_dropedConnection_answerNoneNotException():
     assert patrol_shots.service_get_reports(service, None, "zuerich") is None
     assert patrol_shots.service_post_report(service, None, {}) in (True, False)
     listener.close()
+
+
+# --- #2660: resolve the PoC version from the release tag and serve it in version.js --
+
+import subprocess
+
+
+def _git_runner(listings):
+    """A fake subprocess.run: answers `git tag --list` from `listings` in order, records every call."""
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[:3] == ["git", "tag", "--list"]:
+            out = listings.pop(0)
+            return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    run.calls = calls
+    return run
+
+
+def test_latest_zuerich_version_picksHighestByVersionOrder():
+    run = _git_runner(["zuerich-v0.8.1\nzuerich-v0.10.0\nzuerich-v0.9.0\n"])
+    assert patrol_shots.latest_zuerich_version(run=run) == "0.10.0"
+
+
+def test_latest_zuerich_version_noTags_fetchesOnceThenGivesNone():
+    run = _git_runner(["", ""])
+    assert patrol_shots.latest_zuerich_version(run=run) is None
+    assert sum(1 for c in run.calls if c[:2] == ["git", "fetch"]) == 1
+
+
+def test_latest_zuerich_version_gitFails_isNone():
+    def run(cmd, **kwargs):
+        raise OSError("no git")
+    assert patrol_shots.latest_zuerich_version(run=run) is None
+
+
+def test_version_js_validVersion_setsGlobal():
+    assert patrol_shots.version_js("0.9.0") == 'window.GAME_VERSION = "0.9.0";\n'
+
+
+def test_version_js_notSemver_isNone():
+    assert patrol_shots.version_js('0.9.0"; alert(1); "') is None
+    assert patrol_shots.version_js(None) is None
+
+
+def _get(server, path):
+    import urllib.request
+    port = server.server_address[1]
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+        return response.status, response.headers.get("Content-Type"), response.read()
+
+
+def test_make_handler_servesTheResolvedVersion_andTheRestFromDisk():
+    import http.server
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
+                                             patrol_shots.make_handler(directory=ROOT, version="0.9.0"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        status, content_type, body = _get(server, "/poc/webgpu-zuerich/version.js")
+        assert status == 200 and content_type == "text/javascript"
+        assert body == b'window.GAME_VERSION = "0.9.0";\n'
+        _, _, index = _get(server, "/poc/webgpu-zuerich/index.html")
+        # bytes, not read_text(): Windows checks out CRLF and read_text would translate it, the server sends it raw
+        assert index == (ROOT / "poc" / "webgpu-zuerich" / "index.html").read_bytes()
+    finally:
+        server.shutdown()
+
+
+def test_make_handler_withoutVersion_servesTheCheckoutPlaceholder():
+    import http.server
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
+                                             patrol_shots.make_handler(directory=ROOT, version=None))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        _, _, body = _get(server, "/poc/webgpu-zuerich/version.js")
+        assert body == (ROOT / "poc" / "webgpu-zuerich" / "version.js").read_bytes()
+        assert b"0.0.0" in body
+    finally:
+        server.shutdown()

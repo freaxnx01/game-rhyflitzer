@@ -36,6 +36,7 @@ import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
 import { createFindingMark } from './zuerich-patrol-mark.js';
 import { patrolParams } from './zuerich-patrol-route.js';
+import { findingCamera } from './zuerich-finding-camera.js';
 import { createPath, createAutopilot, streetPath } from './zuerich-autopilot.js';
 import { createRecorder, recordKeyAction } from './zuerich-record.js';
 import { poseFromSearch, reportStem, buildReport, serviceUrl, patrolPoseAndRepro } from './zuerich-anomaly.js';
@@ -61,6 +62,8 @@ import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
 import { isNightPreset } from './poc-car.js';
 import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
 import { buildFingerprint } from './zuerich-poc-fingerprint.js';
+import { parseZhr } from './zuerich-horizon-data.js';
+import { createHorizon } from './zuerich-horizon-mesh.js';
 
 // PoC Zürich (#1551): the frame's tiles and what is global to it live in data/ (tools/tile-world.mjs); the facade photo index next to the page
 const DATA_URL = './data/';
@@ -704,9 +707,12 @@ async function initApp() {
     game: 'zuerich', service: patrolService, token: storedValue(TOKEN_STORAGE_KEY),
     version: window.GAME_VERSION ?? '', run: new Date().toISOString(), storage: window.localStorage
   }) : null;
-  const patrolPending = [];   // { finding, view } until the next rendered frame drew the canvas
+  // #2661: the drawn ground under a finding -- what its snapshot camera lifts the target over (as the finding mark stands on)
+  const patrolGroundAt = view.heightAt;
+  const patrolPending = [];   // { finding, view, shot } until the next rendered frame drew the canvas
   function patrolFinding(finding, view) {
-    patrolPending.push({ finding, view });
+    // #2661: the camera this finding's snapshot is rendered from -- aimed at the finding, null keeps the chase view
+    patrolPending.push({ finding, view, shot: findingCamera(finding, view, patrolGroundAt(finding.x, finding.z)) });
   }
   async function sendPatrolReports(queued) {
     let png = null;
@@ -979,6 +985,38 @@ async function initApp() {
   }
 
   let renderedFrames = 0;
+
+  // #1657: the horizon ring -- the hills around the frame and the Alps -- loads after the first rendered frame: the
+  // loading overlay never waits for it, and a missing or broken file leaves the page running with one warning.
+  // ?nohorizon=1 skips the fetch (the fps comparison's baseline).
+  const horizonState = {
+    loaded: false, ms: 0, bytes: 0, group: null,
+    stats: { bands: [0, 0], ridges: 0, tris: 0, visible: false }
+  };
+  function loadHorizon() {
+    if (new URLSearchParams(location.search).has('nohorizon')) return;
+    fetch(`${DATA_URL}horizon.zhr`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((buffer) => {
+        const t0 = performance.now();
+        const made = createHorizon(parseZhr(buffer), lighting, renderer.reversedDepthBuffer);
+        made.applyPreset(look.time);
+        lighting.onPreset(made.applyPreset);
+        scene.add(made.group);
+        horizonState.group = made.group;
+        horizonState.stats = made.stats();
+        horizonState.ms = Math.round(performance.now() - t0);
+        horizonState.bytes = buffer.byteLength;
+        horizonState.loaded = true;
+      })
+      .catch((error) => {
+        console.warn('Zürich: the horizon ring did not load; the frame edge keeps its haze.', error);
+      });
+  }
+
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
   window.__poc = {
     ready: false,
@@ -1092,6 +1130,12 @@ async function initApp() {
       resetMaxBuildMs: () => streamer.resetMaxBuildMs(),
       /** #1551: the rail stats of tile `id` ({ drawn, bridges, drawnMetres, sleepers, draws, meshes }), or null where it is not drawn. */
       rail: (id) => layers.detail.get(id)?.userData.rail?.stats ?? null,
+      /** #1719: the squares of tile `id` ({ count, area } in m²), or null without a squares mesh / not loaded. */
+      squares: (id) => layers.detail.get(id)?.userData.squares ?? null,
+      /** #1903: the street lamps of tile `id` ({ real, posts, hanging }), or null where it is not loaded. */
+      lamps: (id) => layers.detail.get(id)?.userData.lamps ?? null,
+      /** #1720: the fountains of tile `id` ({ count, byKind, water }), or null without one / not loaded. */
+      fountains: (id) => layers.detail.get(id)?.userData.fountains ?? null,
       /** #1551: the renderer's live geometries and textures (a load -> unload -> reload cycle must come back to the same counts). */
       memory: () => ({ ...renderer.info.memory }),
       /** #2593: the renderer's counts of the last frame; unlike stats().drawCalls they leave out what the camera culled. */
@@ -1113,6 +1157,26 @@ async function initApp() {
     },
     /** #1551: frames rendered so far (a teleport that never settles would stop them). */
     get frames() { return renderedFrames; },
+    /** #1657: the horizon ring -- { loaded, visible, bands: [band tris], ridges, tris, ms, bytes }; the optional
+     * argument shows or hides the group (debug only, the GPU checks' negative control). */
+    horizon: (shown) => {
+      if (horizonState.group && shown !== undefined) horizonState.group.visible = Boolean(shown);
+      return {
+        ...horizonState.stats,
+        visible: horizonState.group ? horizonState.group.visible : false,
+        loaded: horizonState.loaded,
+        ms: horizonState.ms,
+        bytes: horizonState.bytes
+      };
+    },
+    /** #1657: the live scene fog ({ density, color }), for the presets-unchanged check. */
+    fog: () => ({ density: scene.fog.density, color: '#' + scene.fog.color.getHexString() }),
+    /** Debug only (#1657): shows or hides one part of the horizon ('band-0', 'band-1', 'curtains'), like hideDetail. */
+    horizonPart: (name, shown) => {
+      const mesh = horizonState.group?.children.find((part) => part.name === `horizon-${name}`);
+      if (mesh) mesh.visible = Boolean(shown);
+      return mesh ? mesh.name : null;
+    },
     /** Debug only (#1572): holds the camera at `eye` looking at `target` ({x, y, z} each) for close-up shots; null lets it follow again. */
     lookFrom: (eye, target) => {
       heldView = eye && target ? { eye, target } : null;
@@ -1282,6 +1346,16 @@ async function initApp() {
       camera.position.set(heldView.eye.x, heldView.eye.y, heldView.eye.z);
       camera.lookAt(heldView.target.x, heldView.target.y, heldView.target.z);
     }
+    // #2661: this frame's finding shot -- the first queued finding with a camera of its own is aimed at the finding, so
+    // the canvas of this render (the snapshot) shows the defect instead of the chase view behind the car. One frame only:
+    // the queue empties right after the render and car.applyCamera recomputes the chase camera every frame, so there is
+    // nothing to restore; a frame without findings is untouched. Several findings in one frame share the first shot, as
+    // they share the snapshot.
+    const findingShot = patrolPending.length > 0 ? patrolPending.find((queued) => queued.shot) : null;
+    if (findingShot) {
+      camera.position.set(findingShot.shot.eye.x, findingShot.shot.eye.y, findingShot.shot.eye.z);
+      camera.lookAt(findingShot.shot.target.x, findingShot.shot.target.y, findingShot.shot.target.z);
+    }
     streamer.update(focusAhead(flight.on ? flight.eye : car.root.position, focusVelocity(dt)));
     streamer.tick(buildBudget.budgetMs());
     debug.tick(now);
@@ -1308,6 +1382,7 @@ async function initApp() {
       setFarCulling(farMeshes, true);
       window.__poc.ready = true;
       if (loadingOverlay) loadingOverlay.classList.add('hidden');
+      loadHorizon();   // #1657: after the first frame, never holding the overlay for it
     }
 
     frames++;

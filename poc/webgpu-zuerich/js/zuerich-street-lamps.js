@@ -1,0 +1,193 @@
+// #1903: the Stadt Zürich street-light points (CC0, ewz_brennstelle_p) turned into frame coordinates and classified
+// against the committed tile roads and buildings -- a post beside the carriageway, or a luminaire hung on a span
+// wire over it. Pure: no three.js, no DOM, no fetch (tools/street-lamps.mjs does the network and file I/O).
+import { pointInRing, lampDepth, LAMP_ON_ROAD } from './zuerich-geom.js';
+import { tileOf, tileId } from './zuerich-tile-grid.js';
+
+// Classes no car drives on, so a lamp over one is never drawn hanging (A6: `pedestrian` is not in this set --
+// Bahnhofstrasse and Niederdorf have real wire lamps).
+const EXCLUDED_CLS = new Set(['footway', 'path', 'cycleway', 'steps', 'track', 'bridleway', 'corridor', 'platform']);
+
+// m: a lamp whose carriageway distance is under hw - HANG_INSET hangs on a span wire instead of standing as a post.
+export const HANG_INSET = 0.5;
+// m: a post pushed off the ribbon stands this far beyond its edge.
+export const POST_CLEARANCE = 0.4;
+// m: the span wire reaches this far past the ribbon edge on each side.
+export const WIRE_REACH = 1.0;
+// m: how far a lamp searches for the carriageway it belongs to.
+export const LAMP_SEARCH = 25;
+
+const round1 = (v) => Math.round(v * 10) / 10;
+const round4 = (v) => Math.round(v * 10000) / 10000;
+
+const byXThenZ = (a, b) => a[0] - b[0] || a[1] - b[1];
+
+/**
+ * The city's WFS GeoJSON turned into frame points: `x = E - origin.E`, `z = -(N - origin.N)`, rounded to 0.1 m,
+ * sorted by x then z. A point outside `frame` is dropped. `{ lamps: [[x, z], ...], dropped: { outside } }`.
+ */
+export function lampsInFrame(geojson, origin, frame) {
+  const lamps = [];
+  let outside = 0;
+  for (const feature of geojson.features) {
+    const [E, N] = feature.geometry.coordinates;
+    const x = round1(E - origin.E);
+    const z = round1(-(N - origin.N));
+    if (x < frame.x0 || x > frame.x1 || z < frame.z0 || z > frame.z1) {
+      outside++;
+      continue;
+    }
+    lamps.push([x, z]);
+  }
+  lamps.sort(byXThenZ);
+  return { lamps, dropped: { outside } };
+}
+
+// The nearest point of an eligible road (cls not in EXCLUDED_CLS, layer >= 0) to (x, z), within LAMP_SEARCH: the
+// road, the distance, the foot point and the segment's direction vector (unnormalised, for atan2). Null beside
+// every such road.
+function nearestRoadPoint(x, z, roads) {
+  let best = null;
+  for (const road of roads) {
+    if (EXCLUDED_CLS.has(road.cls) || (road.layer ?? 0) < 0) continue;
+    const pts = road.pts;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1];
+      const [bx, bz] = pts[i];
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len2 = dx * dx + dz * dz;
+      const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+      const fx = ax + dx * t;
+      const fz = az + dz * t;
+      const distance = Math.hypot(x - fx, z - fz);
+      if (!best || distance < best.distance) best = { distance, road, fx, fz, dx, dz };
+    }
+  }
+  return best && best.distance <= LAMP_SEARCH ? best : null;
+}
+
+// One point classified against `roads`/`buildings`: `{ dropped: true }` inside a building, else `{ dropped: false,
+// row: [x, z, kind, a, half] }`.
+function placeOne(x, z, roads, buildings) {
+  const result = classifyOne(x, z, roads, buildings);
+  if (result.dropped || result.row[2] === 1) return result;
+  // PR#2677: a post is classified against its nearest road only, so at a junction it can still stand on another
+  // road's carriageway; drop it by the procedural grid's own rule (LAMP_ON_ROAD). A hanging lamp is over the road
+  // on purpose.
+  const [px, pz] = result.row;
+  const groundRoads = roads.filter((road) => (road.layer ?? 0) >= 0);   // a tunnel tube is no carriageway up here
+  return (lampDepth({ x: px, z: pz }, groundRoads)?.depth ?? -Infinity) > LAMP_ON_ROAD ? { dropped: 'onRoad' } : result;
+}
+
+function classifyOne(x, z, roads, buildings) {
+  if (buildings.some((building) => pointInRing(x, z, building.ring))) return { dropped: 'inBuilding' };
+  const nearest = nearestRoadPoint(x, z, roads);
+  if (!nearest) return { dropped: false, row: [round1(x), round1(z), 0, 0, 0] };
+  const { distance: d, fx, fz, dx, dz, road } = nearest;
+  const hw = Math.max(road.w || 4, 2.5) / 2;
+  const a = round4(Math.atan2(dz, dx));
+  if (d < hw - HANG_INSET) {
+    // the wire spans the carriageway (+ WIRE_REACH each side), centred on the road: `off` is the lamp's signed offset
+    // from the centre line along the wire direction (-sin a, cos a)
+    const off = (x - fx) * -Math.sin(a) + (z - fz) * Math.cos(a);
+    return { dropped: false, row: [round1(x), round1(z), 1, a, round1(hw + WIRE_REACH), round1(off) + 0] };
+  }
+  if (d < hw + POST_CLEARANCE) {
+    const reach = hw + POST_CLEARANCE;
+    const px = fx + ((x - fx) / d) * reach;
+    const pz = fz + ((z - fz) / d) * reach;
+    return { dropped: false, row: [round1(px), round1(pz), 0, a, 0] };
+  }
+  return { dropped: false, row: [round1(x), round1(z), 0, a, 0] };
+}
+
+/**
+ * `points` ([x, z] pairs) classified against `roads` and `buildings`: `{ placed: [[x, z, kind, a, half], ...]
+ * (sorted by x then z), dropped: { inBuilding, onRoad } }`. `kind` 1 is hanging (on a span wire, `half` its half-length, a
+ * sixth field `off` the lamp's offset from the road's centre line along the wire),
+ * 0 a post (`half` always 0).
+ */
+export function placeLamps(points, roads, buildings) {
+  const placed = [];
+  const dropped = { inBuilding: 0, onRoad: 0 };
+  for (const [x, z] of points) {
+    const result = placeOne(x, z, roads, buildings);
+    if (result.dropped) dropped[result.dropped]++;
+    else placed.push(result.row);
+  }
+  placed.sort(byXThenZ);
+  return { placed, dropped };
+}
+
+// Every tile reachable from (i, j)'s 3 x 3 neighbourhood, present in `tilesById`: their roads and buildings combined.
+function neighbourhood(i, j, tilesById, grid) {
+  const roads = [];
+  const buildings = [];
+  for (let dj = -1; dj <= 1; dj++) {
+    for (let di = -1; di <= 1; di++) {
+      const ni = i + di;
+      const nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= grid.cols || nj >= grid.rows) continue;
+      const tile = tilesById.get(tileId(ni, nj));
+      if (!tile) continue;
+      roads.push(...(tile.roads ?? []));
+      buildings.push(...(tile.buildings ?? []));
+    }
+  }
+  return { roads, buildings };
+}
+
+/**
+ * `points` cut into the tiles of `grid`: each point is placed against the roads and buildings of the 3 x 3
+ * neighbourhood of the tile it falls in, then assigned to the tile its *placed* position falls in (a post pushed
+ * across a tile edge lands in the neighbour tile, placed against that neighbour's road). A point whose home tile,
+ * or whose placed tile, is missing from `tilesById` contributes nothing. `{ byTile: Map<id, rows> (each sorted by
+ * x then z), dropped: { inBuilding, onRoad } }` (`onRoad`: a post deeper than LAMP_ON_ROAD in a drivable ribbon).
+ */
+export function lampsForTiles(points, tilesById, grid) {
+  const byTile = new Map();
+  const dropped = { inBuilding: 0, onRoad: 0 };
+  for (const [x, z] of points) {
+    const home = tileOf(x, z, grid);
+    if (!home) continue;
+    const { roads, buildings } = neighbourhood(home.i, home.j, tilesById, grid);
+    const result = placeOne(x, z, roads, buildings);
+    if (result.dropped) {
+      dropped[result.dropped]++;
+      continue;
+    }
+    const [px, pz] = result.row;
+    const target = tileOf(px, pz, grid);
+    if (!target) continue;
+    const id = tileId(target.i, target.j);
+    if (!tilesById.has(id)) continue;
+    if (!byTile.has(id)) byTile.set(id, []);
+    byTile.get(id).push(result.row);
+  }
+  for (const rows of byTile.values()) rows.sort(byXThenZ);
+  return { byTile, dropped };
+}
+
+/**
+ * The `points` ([x, z]) that lie outside every road tunnel of `tunnels` (data/tunnels.json records: `kind`, `w`,
+ * `pts` [[x, z, y], ...]): a lamp inside a road tube has no ground the tiles know, and placed on the terrain it would
+ * stand on the hill over the tube. Rail tunnels are kept out of the test (their lamps are not street lights anyway).
+ */
+export function outsideRoadTunnels(points, tunnels) {
+  const tubes = tunnels.filter((tunnel) => tunnel.kind === 'road').map((tunnel) => ({ half: Number(tunnel.w) / 2, pts: tunnel.pts }));
+  return points.filter(([x, z]) => !tubes.some((tube) => nearPolyline(x, z, tube.pts, tube.half)));
+}
+
+function nearPolyline(x, z, pts, reach) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+    if (Math.hypot(x - (ax + dx * t), z - (az + dz * t)) <= reach) return true;
+  }
+  return false;
+}

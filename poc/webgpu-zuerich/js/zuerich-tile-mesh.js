@@ -4,12 +4,14 @@
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { bridgesFromPieces } from './zuerich-bridges.js';
-import { withSkirts } from './zuerich-terrain.js';
+import { withSkirts, frameEdgeSkirts } from './zuerich-terrain.js';
 import { coarseSurface } from './zuerich-terrain-field.js';
 import { parseZth } from './zuerich-zth.js';
 import { tileBox, tileCell, tileId } from './zuerich-tile-grid.js';
 import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
 import { roadTileSteps } from './zuerich-roads.js';
+import { squareTileSteps } from './zuerich-square-mesh.js';
+import { walkTileSteps } from './zuerich-walk-mesh.js';
 import { railTileSteps } from './zuerich-rail-mesh.js';
 import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
@@ -18,16 +20,18 @@ import { crossingTileSteps } from './zuerich-crossing-mesh.js';
 import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
 import { tramTileSteps } from './zuerich-tram-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
+import { fountainTileSteps } from './zuerich-fountain-mesh.js';
 import { makeGroundTexture } from './zuerich-ground-texture.js';
 import { coarseWeight } from './zuerich-ground-map.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'roads', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
-// 3-7 m on the fixture), and out of sight under the ground next to it.
-const COARSE_SKIRT = 10;
+// 3-7 m on the fixture), and out of sight under the ground next to it. #1657: the tiles on the frame boundary hang 25 m
+// instead, so no sky shows between the frame and the horizon ring.
+export const COARSE_SKIRT = 10;
 // A coarse tile turns this far towards the pavement grey at BUILT_UP buildings and more, so the far city reads as built-up.
 const BUILT_UP = 400;
 const BUILT_UP_TINT = 0.7;
@@ -72,7 +76,19 @@ export const STAGES = {
   // #1590: the ground opens over a tunnel tube and in front of its mouth, so the tube itself is what one sees there; #1940: it is
   // cut exactly along the tube footprints and the portals' cuttings
   *terrain({ tile, view, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, cutOf(view), lib));
+    group.add(yield* terrainTileSteps(tile, materials, cutOf(view), lib, view.box));
+  },
+  // #1719: the paving of the tile's squares and pedestrian areas, flush under the road ribbons (SQUARE_LIFT <
+  // ROAD_LIFT), on the road's own ground (roadGroundOf, shared with the roads stage below) so a square in a street
+  // cutting sits on its floor. `tile.data.roads` (not yet cut of its own hidden ribbons) is enough for the kerb
+  // band's drivable-edge test -- a tile's own roads are the ones that can run beside its own squares.
+  *squares(context) {
+    const { tile, materials, lib, group } = context;
+    const squares = yield* squareTileSteps(tile.data.squares ?? [], roadGroundOf(context), tile.data.roads, materials, tile.cell, lib, tile.box);
+    if (squares) {
+      group.add(squares);
+      context.squares = squares.userData.squares;
+    }
   },
   // #1940: in the cutting in front of a hill portal the road and its lamps lie on the tunnel floor, not on the hill face the OSM
   // way runs up because the tunnel part of it was dropped
@@ -85,10 +101,23 @@ export const STAGES = {
     // #2057: the lamps are placed against the view's roadsNear, so a spot beside this tile's road does not land on the
     // neighbour's ribbon at a tile edge (the tile's own cut roads cannot see it)
     const nearRoads = (x, z) => view.roadsNear(x, z, 12);
-    const { surface, lamps, spots, ribbon } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads);
+    const hidden = new Set(tile.data.squareRoads ?? []);
+    // #1903: a tile's own `lamps` key (tools/street-lamps.mjs: the Stadt Zürich street-light points) replaces the
+    // procedural grid when present -- even an empty one, so a tile the data cut reaches but placed no lamp in
+    // draws none rather than falling back.
+    const { surface, lamps, spots, ribbon, info } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads, hidden, tile.data.lamps ?? null);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
     context.ribbon = ribbon;
+    context.lampInfo = info;
+  },
+  // #1634: the AV sidewalks and traffic islands of the tile -- a raised slab with a kerb down to the road, on the road's
+  // own ground (a street cutting's floor, a portal's apron, else the terrain), so a sidewalk in a cutting sits on its
+  // floor beside the road, not at hill height. A walk under a bridge stays on that ground, below the deck
+  *walks(context) {
+    const { tile, materials, lib, group } = context;
+    const walks = yield* walkTileSteps(tile.data.walks ?? [], roadGroundOf(context), materials, tile.cell, lib);
+    if (walks) group.add(walks);
   },
   // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon the roads stage drew (on a deck
   // where it runs over the bank), on the same ground where no ribbon lies. #2378: the Velostreifen lines of the tile's
@@ -129,6 +158,15 @@ export const STAGES = {
   },
   *trees({ tile, view, materials, lib, group }) {
     group.add(yield* treeTileSteps(tile, view, materials, lib));
+  },
+  // #1720: a fountain stands on the ground its own centre reaches -- a deck, a sidewalk or square slab (view.bridges.groundAt
+  // includes the #1634 walk raise), or the bare terrain, so it never sinks into a raised slab.
+  *fountains(context) {
+    const { tile, view, materials, lib, group } = context;
+    const groundAt = (x, z) => view.bridges.groundAt(x, z, view.heightAt(x, z));
+    const { stone, water, info } = yield* fountainTileSteps(tile.data.fountains, groundAt, materials, tile.cell, lib);
+    for (const part of [stone, water]) if (part) group.add(part);
+    context.fountains = info;
   }
 };
 
@@ -164,14 +202,16 @@ function assignGroundColour(group, ground, materials) {
 /**
  * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields (undefined) between the bounded steps inside
  * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
- * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), rail (the rail tile's
- * update, sleepersNear, stats …, or null), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
+ * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), lamps (#1903:
+ * { real, posts, hanging } of the roads stage's lamp spots, or null if it did not run), rail (the rail tile's
+ * update, sleepersNear, stats …, or null), squares (#1719: { count, area } of the tile's squares mesh, or null without
+ * one), fountains (#1720: { count, byKind, water } of the tile's fountains, or null without one), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
  * or null), groundBitmap (its bitmap, closed with the tile) }.
  */
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = `tile ${tile.id}`;
-  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], rail: null, ribbon: null };
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], lampInfo: null, rail: null, ribbon: null, squares: null, fountains: null };
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);
@@ -183,8 +223,8 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   const groundTexture = tile.ground ? makeGroundTexture(tile.ground, lib) : null;
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
-  group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, stats: tileStats(group, railGroup, context.rail),
-    groundTexture, groundBitmap: tile.ground ?? null };
+  group.userData = { id: tile.id, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
+    fountains: context.fountains, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
 
@@ -242,8 +282,10 @@ export function buildCoarseTiles(coarse, global, index, materials, ground = null
   for (let j = 0; j < grid.rows; j++) {
     for (let i = 0; i < grid.cols; i++) {
       const id = tileId(i, j);
-      const surface = coarseSurface(heights, tileBox(i, j, grid));
-      const skirted = withSkirts(surface, surface.columns, surface.rows, COARSE_SKIRT);
+      const box = tileBox(i, j, grid);
+      const surface = coarseSurface(heights, box);
+      const skirted = withSkirts(surface, surface.columns, surface.rows, COARSE_SKIRT,
+        frameEdgeSkirts(box, index.frame, COARSE_SKIRT));
       const built = BUILT_UP_TINT * Math.min(1, (index.tiles[id]?.buildings ?? 0) / BUILT_UP);
       const mesh = groundMesh(skirted, coarseColours(skirted.positions, forests, built, index.tiles[id]), material, tileCell(i, j, grid), `coarse ${id}`, lib);
       if (groundTexture) mesh.userData.groundColour = groundTexture;

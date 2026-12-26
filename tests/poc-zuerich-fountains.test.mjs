@@ -1,0 +1,98 @@
+// #1720: the Zürich public fountains (Stadt Zürich "Brunnen" WFS, CC0) -- frame transform, kind/material
+// classification, placement against the tile roads and buildings, and their triangles. Pure: no three.js, no DOM.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fountainKind, fountainMaterial, fountainsInFrame } from '../poc/webgpu-zuerich/js/zuerich-fountains.js';
+
+const origin = { E: 2683000, N: 1247000 };
+const frame = { x0: -1000, x1: 1000, z0: -1000, z1: 1000 };
+const feature = (E, N, props) => ({ geometry: { type: 'Point', coordinates: [E, N] }, properties: { art: 'öffentlich', abgestellt: 'nein', brunnennummer: '1.1', ...props } });
+
+test('fountainKind_figureBeatsColumnBeatsTrough', () => {
+  assert.equal(fountainKind({ material_figur: 'Bronze', material_saeule: 'Granit' }), 2);
+  assert.equal(fountainKind({ material_saeule: 'Granit' }), 1);
+  assert.equal(fountainKind({ material_figur: null, material_saeule: '' }), 0);
+});
+
+test('fountainMaterial_mapsFirstMatchAndDefaultsToGrey', () => {
+  assert.equal(fountainMaterial({ material_trog: 'Bronzeguss' }), 3);
+  assert.equal(fountainMaterial({ material_trog: 'Holz' }), 4);
+  assert.equal(fountainMaterial({ material_trog: 'Kunststein' }), 2);
+  assert.equal(fountainMaterial({ material_trog: 'Muschelkalkstein' }), 1);
+  assert.equal(fountainMaterial({ material_trog: 'GRANIT, Bronze' }), 3);   // first match in the code order 3, 4, 2, 1
+  assert.equal(fountainMaterial({ material_trog: null }), 0);
+  assert.equal(fountainMaterial({}), 0);
+});
+
+test('fountainsInFrame_transformsDropsAndSorts', () => {
+  const geojson = { features: [
+    feature(2683100.04, 1246990, { abgestellt: 'ja', brunnennummer: '7' }),
+    feature(2682990, 1247020, {}),
+    feature(2683010, 1247000, { art: 'Notwasserbrunnen' }),
+    feature(2690000, 1247000, {})
+  ] };
+  const { fountains, dropped } = fountainsInFrame(geojson, origin, frame);
+  assert.deepEqual(fountains, [[-10, -20, 0, 0, 1, '1.1'], [100, 10, 0, 0, 0, '7']]);
+  assert.deepEqual(dropped, { emergency: 1, outside: 1 });
+});
+
+import { placeFountains, fountainShape } from '../poc/webgpu-zuerich/js/zuerich-fountains.js';
+
+const street = { cls: 'residential', w: 6, bridge: false, layer: 0, pts: [[0, 0], [0, 400]] };   // hw 3, runs +z
+
+test('placeFountains_alignsWithStreetAndKeepsAFarOne', () => {
+  const { placed } = placeFountains([[10, 100, 0, 0, 1, 'a']], [street], []);
+  assert.deepEqual(placed, [[10, 100, 1.5708, 0, 0, 1]]);
+});
+
+test('placeFountains_pushesOffTheRibbon', () => {
+  const { placed } = placeFountains([[1, 50, 0, 0, 1, 'a'], [-2, 60, 2, 0, 1, 'b']], [street], []);
+  assert.deepEqual(placed.map(([x]) => x), [-5.3, 4.2]);        // figure: -(3 + 2.3); trough: 3 + 1.2
+});
+
+test('placeFountains_onTheCentrelineGoesLeft', () => {
+  const { placed } = placeFountains([[0, 50, 0, 0, 1, 'a']], [street], []);
+  assert.equal(placed[0][0], -4.2);                              // left of +z travel is -x
+});
+
+test('placeFountains_ignoresBridgesFootwaysAndDropsInsideBuildings', () => {
+  const bridge = { ...street, bridge: true };
+  const footway = { ...street, cls: 'footway' };
+  const house = { ring: [[20, 20], [30, 20], [30, 30], [20, 30]] };
+  const { placed, dropped } = placeFountains([[1, 50, 0, 0, 1, 'a'], [25, 25, 0, 0, 1, 'b']], [bridge, footway], [house]);
+  assert.deepEqual(placed, [[1, 50, 0, 0, 0, 1]]);
+  assert.deepEqual(dropped, { inBuilding: 1 });
+});
+
+test('fountainShape_vertexCountsPerKindAndNoWaterWhenOff', () => {
+  const count = (f) => { const s = fountainShape(f); return [s.stone.positions.length / 3, s.water.positions.length / 3]; };
+  assert.deepEqual(count([0, 0, 0, 0, 0, 1]), [60, 6]);          // 2 boxes × 5 faces × 6; one quad
+  assert.deepEqual(count([0, 0, 0, 1, 0, 1]), [102, 6]);         // box 30 + octagonal prism 72 (8 side quads × 6 + top fan 8 × 3)
+  assert.deepEqual(count([0, 0, 0, 2, 0, 1]), [216, 24]);        // 3 octagonal prisms; octagon fan 8 × 3
+  assert.deepEqual(count([0, 0, 0, 2, 0, 0]), [216, 0]);
+  const { water } = fountainShape([5, 7, 0, 0, 0, 1]);
+  assert.ok(Math.abs(water.positions[1] - 0.82) < 1e-6);
+});
+
+import { fountainsForTiles } from '../poc/webgpu-zuerich/js/zuerich-fountains.js';
+
+const grid = { x0: 0, z0: 0, size: 500, cols: 2, rows: 1 };
+test('fountainsForTiles_edgeFountainUsesTheNeighboursRoadAndLandsOnce', () => {
+  const tiles = new Map([
+    ['0_0', { roads: [], buildings: [] }],
+    ['1_0', { roads: [{ ...street, pts: [[501, 0], [501, 400]] }], buildings: [] }]
+  ]);
+  const { byTile } = fountainsForTiles([[499.95, 100, 0, 0, 1, 'a']], tiles, grid);
+  const all = [...byTile.values()].flat();
+  assert.equal(all.length, 1);
+  assert.equal(all[0][0], 496.8);                                // pushed to 501 − (3 + 1.2): tile 0_0
+  assert.ok(byTile.get('0_0'));
+});
+
+test('fountainsForTiles_isDeterministic', () => {
+  const tiles = new Map([['0_0', { roads: [street], buildings: [] }]]);
+  const rows = [[20, 4, 0, 0, 1, 'a'], [40, 9, 1, 3, 0, 'b']];
+  const a = JSON.stringify([...fountainsForTiles(rows, tiles, grid).byTile]);
+  const b = JSON.stringify([...fountainsForTiles([...rows].reverse(), tiles, grid).byTile]);
+  assert.equal(a, b);
+});
