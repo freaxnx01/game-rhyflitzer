@@ -4,10 +4,11 @@
 // records every matrix written to it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTrams, railHeight } from '../poc/webgpu-zuerich/js/zuerich-trams.js';
+import { createTrams, railHeights } from '../poc/webgpu-zuerich/js/zuerich-trams.js';
 import { TRAM } from '../poc/webgpu-zuerich/js/zuerich-tram-marks.js';
 import { ROAD_LIFT } from '../poc/webgpu-zuerich/js/zuerich-crossing-mesh.js';
 import { tramModuleShapes } from '../poc/webgpu-zuerich/js/zuerich-tram-model.js';
+import { createLine, jointsAt } from '../poc/webgpu-zuerich/js/zuerich-tram-line.js';
 import { TRAM_CFG } from '../poc/webgpu-zuerich/js/zuerich-tram-run.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
@@ -47,22 +48,79 @@ function flatView({ heightAt = () => 0, deck = () => null, groundOverride = null
 }
 
 // ---------------------------------------------------------------------------
-// railHeight
+// railHeights: the rail height of every joint of a tram at arc length s
 // ---------------------------------------------------------------------------
 
-test('railHeight_ground_ignoresAnOverheadDeck', () => {
+const LIFT = ROAD_LIFT + TRAM.lift;
+const LENGTHS = [7.5, 6.8, 3.8, 6.8, 3.8, 6.8, 7.5];
+const straightLine = (spans, length = 400) => createLine({ id: 1, ref: '11', to: 'B', pts: [[0, 0], [length, 0]], stops: [], spans });
+const heightsAt = (view, line, s) => railHeights(view, line, jointsAt(line, s, LENGTHS));
+const maxSlope = (view, line, from, to) => {
+  let worst = 0;
+  for (let s = from; s <= to; s += 1) {
+    const joints = jointsAt(line, s, LENGTHS);
+    const heights = railHeights(view, line, joints);
+    for (let i = 1; i < joints.length; i++) worst = Math.max(worst, Math.abs(heights[i] - heights[i - 1]) / Math.hypot(joints[i].x - joints[i - 1].x, joints[i].z - joints[i - 1].z));
+  }
+  return worst;
+};
+// a river valley: the terrain drops from 10 m to 0 m between x = 95 and x = 165 under a bridge span 100..160
+const valley = (x) => (x < 95 || x > 165 ? 10 : 10 - 10 * Math.min(1, Math.min(x - 95, 165 - x) / 5));
+
+test('railHeights_ground_ignoresAnOverheadDeck', () => {
   const view = flatView({ heightAt: () => 10, deck: () => 16 });
-  assert.ok(Math.abs(railHeight(view, 0, 0, null) - (10 + ROAD_LIFT + TRAM.lift)) < 1e-9);
+  const heights = heightsAt(view, straightLine([]), 200);
+  for (const y of heights) assert.ok(Math.abs(y - (10 + LIFT)) < 1e-9);
 });
 
-test('railHeight_bridgeSpan_isTheDeck', () => {
+test('railHeights_bridgeSpan_isTheDeck', () => {
   const view = flatView({ heightAt: () => 10, deck: () => 16 });
-  assert.ok(Math.abs(railHeight(view, 0, 0, 'bridge') - (16 + TRAM.lift)) < 1e-9);
+  for (const y of heightsAt(view, straightLine([{ kind: 'bridge', s0: 100, s1: 160 }]), 130)) assert.ok(Math.abs(y - (16 + TRAM.lift)) < 1e-9);
 });
 
-test('railHeight_bridgeSpanWithoutDeck_isTheGround', () => {
+test('railHeights_bridgeSpanWithoutDeckAndFlatGround_isTheGround', () => {
   const view = flatView({ heightAt: () => 10, deck: () => null });
-  assert.ok(Math.abs(railHeight(view, 0, 0, 'bridge') - (10 + ROAD_LIFT + TRAM.lift)) < 1e-9);
+  for (const y of heightsAt(view, straightLine([{ kind: 'bridge', s0: 100, s1: 160 }]), 130)) assert.ok(Math.abs(y - (10 + LIFT)) < 1e-9);
+});
+
+test('railHeights_bridgeSpanWithoutDeckOverAValley_bridgesTheGap', () => {
+  const view = flatView({ heightAt: valley, deck: () => null });
+  const line = straightLine([{ kind: 'bridge', s0: 100, s1: 160 }]);
+  assert.ok(maxSlope(view, line, 60, 230) < 0.12, 'the rails do not dive into the valley');
+  for (const y of heightsAt(view, line, 130)) assert.ok(y > 10, `a joint over the valley sits at ${y}`);
+});
+
+test('railHeights_deckWiderThanTheSpanOverAValley_followsTheDeckToItsEnd', () => {
+  const view = flatView({ heightAt: valley, deck: (x) => (x >= 90 && x <= 170 ? 10.5 : null) });
+  const line = straightLine([{ kind: 'bridge', s0: 100, s1: 160 }]);
+  assert.ok(maxSlope(view, line, 60, 230) < 0.12, 'only the step from the ground onto the deck end remains');
+  for (const y of heightsAt(view, line, 150)) assert.ok(Math.abs(y - (10.5 + TRAM.lift)) < 1e-9, 'on the deck, which is 10 m beyond the span at both ends');
+  for (const y of heightsAt(view, line, 168)) assert.ok(y > 10.4, `the front on the deck's far end, the rear still on it: ${y}`);
+});
+
+test('railHeights_deckEndsHigherThanTheStreet_rampsDownOverTheAbutment', () => {
+  const view = flatView({ heightAt: valley, deck: (x) => (x >= 40 && x <= 160 ? 10.8 : null) });
+  const line = straightLine([{ kind: 'bridge', s0: 100, s1: 160 }]);
+  assert.ok(maxSlope(view, line, 120, 230) < 0.12, 'the 0.7 m step between the deck end and the street is spread, not kinked');
+});
+
+test('railHeights_deckDropoutInsideASpan_isInterpolatedNotDropped', () => {
+  const view = flatView({ heightAt: () => 10, deck: (x) => (x >= 40 && x <= 260 && (x < 120 || x > 150) ? 20 : null) });
+  const line = straightLine([{ kind: 'bridge', s0: 50, s1: 250 }]);
+  assert.ok(maxSlope(view, line, 90, 230) < 0.12);
+  for (const y of heightsAt(view, line, 150)) assert.ok(y > 19, `a joint in the dropout sits at ${y}`);
+});
+
+test('railHeights_awayFromBridges_followsTheGroundExactly', () => {
+  const view = flatView({ heightAt: (x) => 5 + x * 0.05, deck: () => 30 });
+  const line = straightLine([{ kind: 'bridge', s0: 300, s1: 360 }]);
+  const joints = jointsAt(line, 150, LENGTHS);
+  railHeights(view, line, joints).forEach((y, i) => assert.ok(Math.abs(y - (5 + joints[i].x * 0.05 + LIFT)) < 1e-9));
+});
+
+test('railHeights_aTunnelSpanIsNoBridge', () => {
+  const view = flatView({ heightAt: () => 10, deck: () => 30 });
+  for (const y of heightsAt(view, straightLine([{ kind: 'tunnel', s0: 100, s1: 160 }]), 130)) assert.ok(Math.abs(y - (10 + LIFT)) < 1e-9);
 });
 
 // ---------------------------------------------------------------------------

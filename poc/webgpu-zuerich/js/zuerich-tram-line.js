@@ -60,6 +60,7 @@ export function createLine(line) {
     box: { x0, x1, z0, z1 },
     stopS: (line.stops ?? []).map((stop) => stop.s),
     at: (s) => pointAt(pts, cumulative, s),
+    spans,
     spanAt: (s) => spans.find((span) => s >= span.s0 && s <= span.s1)?.kind ?? null,
     points: pts,
     cumulative

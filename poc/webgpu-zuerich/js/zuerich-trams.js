@@ -9,19 +9,72 @@ import { ROAD_LIFT } from './zuerich-crossing-mesh.js';
 import { createLine, jointsAt, modulePoses } from './zuerich-tram-line.js';
 import { TRAM_CFG, runTimeline, tramsAt } from './zuerich-tram-run.js';
 
-/**
- * The rail top at (x, z): in a bridge span the deck surface (`view.bridges.surfaceAt`, highest deck there, no
- * `ROAD_LIFT`: the deck itself is the drivable surface) plus `TRAM.lift`; without a deck there (#2685 A6, bridge
- * ways only in `tram-lines.json`, no rails on decks yet) or anywhere else, the road's own ground (tunnel floor /
- * cutting floor / terrain, as `zuerich-tile-mesh.js`'s `roadGroundOf`) plus `ROAD_LIFT` and `TRAM.lift`.
- */
-export function railHeight(view, x, z, span) {
-  if (span === 'bridge') {
-    const deck = view.bridges.surfaceAt(x, z, Infinity);
-    if (deck !== null) return deck + TRAM.lift;
+const SAMPLE_STEP = 3;    // m between the samples a bridge's height profile is read at
+const WINDOW = 90;        // m of line read beyond the tram's front and rear joint, so a gap is bridged from both sides
+const DECK_PAD = 20;      // m beyond an OSM bridge span in which a deck is still taken (the drawn deck is a little longer)
+const ANCHOR = 14;        // m beyond a span before the plain ground counts (the ground falls away at the abutment)
+
+const groundRail = (view, x, z) => view.tunnels.roadFloorAt(x, z, view.cuttings.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z)) + ROAD_LIFT + TRAM.lift;
+
+function deckRail(view, x, z) {
+  const deck = view.bridges.surfaceAt(x, z, Infinity);
+  return deck === null ? null : deck + TRAM.lift;
+}
+
+const bridgeSpans = (line) => line.spans.filter((span) => span.kind === 'bridge');
+const within = (s, spans, pad) => spans.some((span) => s >= span.s0 - pad && s <= span.s1 + pad);
+
+// What is known of the rail height at arc length s near a bridge: the deck where one is drawn within DECK_PAD of a span,
+// the plain ground beyond ANCHOR from every span, and nothing (null) in between and on a span without a deck. The OSM span
+// is only a hint: it is shorter than the drawn deck, has no deck at all where the tram bridge is not in the roads, and
+// the ground under an abutment falls to the river bed.
+function knownRail(view, line, spans, s) {
+  const at = line.at(s);
+  if (within(s, spans, DECK_PAD)) {
+    const deck = deckRail(view, at.x, at.z);
+    if (deck !== null) return deck;
   }
-  const ground = view.tunnels.roadFloorAt(x, z, view.cuttings.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z));
-  return ground + ROAD_LIFT + TRAM.lift;
+  return within(s, spans, ANCHOR) ? null : groundRail(view, at.x, at.z);
+}
+
+// Heights at the samples `from + i * SAMPLE_STEP`, the unknown ones (null) linearly interpolated between the nearest known
+// neighbours, held at the nearest known one when only one side is known, the plain ground when none is.
+function fillGaps(heights, fallback) {
+  let previous = -1;
+  for (let i = 0; i < heights.length; i++) {
+    if (heights[i] === null) continue;
+    if (i - previous > 1) {
+      for (let j = previous + 1; j < i; j++) {
+        heights[j] = previous < 0 ? heights[i] : heights[previous] + (heights[i] - heights[previous]) * ((j - previous) / (i - previous));
+      }
+    }
+    previous = i;
+  }
+  for (let j = previous + 1; j < heights.length; j++) heights[j] = previous < 0 ? fallback(j) : heights[previous];
+}
+
+/**
+ * The rail height at each of a tram's joints (`jointsAt`, front first). Away from bridges the road ground (tunnel floor /
+ * cutting floor / terrain) plus `ROAD_LIFT` and `TRAM.lift`. Near a bridge span the rail follows the deck where one is drawn
+ * and is interpolated across what is not known (a deck gap, a span without a deck, the abutment where the ground falls to
+ * the river), so the tram never dives into the valley or kinks at the end of the OSM span (#2685).
+ */
+export function railHeights(view, line, joints) {
+  const spans = bridgeSpans(line);
+  const hi = Math.max(...joints.map((joint) => joint.s)) + WINDOW;
+  const lo = Math.min(...joints.map((joint) => joint.s)) - WINDOW;
+  if (!spans.some((span) => span.s1 + DECK_PAD >= lo && span.s0 - DECK_PAD <= hi)) {
+    return joints.map((joint) => groundRail(view, joint.x, joint.z));
+  }
+  const count = Math.ceil((hi - lo) / SAMPLE_STEP) + 1;
+  const profile = Array.from({ length: count }, (_, i) => knownRail(view, line, spans, lo + i * SAMPLE_STEP));
+  fillGaps(profile, (i) => { const at = line.at(lo + i * SAMPLE_STEP); return groundRail(view, at.x, at.z); });
+  return joints.map((joint) => {
+    if (!within(joint.s, spans, DECK_PAD + ANCHOR)) return groundRail(view, joint.x, joint.z);
+    const position = (joint.s - lo) / SAMPLE_STEP;
+    const i = Math.min(Math.floor(position), count - 2);
+    return profile[i] + (profile[i + 1] - profile[i]) * (position - i);
+  });
 }
 
 // Distance from (x, z) to the nearest point of an axis-aligned box, 0 when inside.
@@ -58,7 +111,7 @@ function writeModuleMatrix(elements, front, frontY, rear, rearY, moduleLength) {
 
 /**
  * `lines`: the raw `data/tram-lines.json` (TRL1) line records, or `[]` when trams are off/not loaded -- then
- * nothing at all is added to `scene` and `update`/`hide` do nothing. `view`: the world view (`railHeight`'s
+ * nothing at all is added to `scene` and `update`/`hide` do nothing. `view`: the world view (`railHeights`'
  * `bridges`/`tunnels`/`cuttings`/`heightAt`). `materials`: the tile material cache (`tramMaterial`). `lib`: the
  * three.js wrapper (`tramModules`, `THREE.InstancedMesh`).
  */
@@ -126,10 +179,11 @@ export function createTrams({ lines, view, materials, scene, lib }) {
     for (const { run, s } of drawn) {
       const joints = jointsAt(run.line, s, lengths);
       const poses = modulePoses(joints);
+      const heights = railHeights(view, run.line, joints);
       poses.forEach((pose, moduleIndex) => {
         if (run.line.spanAt(pose.s) === 'tunnel') return;
-        const frontY = railHeight(view, pose.front.x, pose.front.z, run.line.spanAt(pose.front.s));
-        const rearY = railHeight(view, pose.rear.x, pose.rear.z, run.line.spanAt(pose.rear.s));
+        const frontY = heights[moduleIndex];
+        const rearY = heights[moduleIndex + 1];
         const moduleLength = lengths[moduleIndex];
         writeModuleMatrix(matrix.elements, pose.front, frontY, pose.rear, rearY, moduleLength);
 
