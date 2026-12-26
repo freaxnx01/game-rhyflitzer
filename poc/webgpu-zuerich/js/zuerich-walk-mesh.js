@@ -4,7 +4,6 @@
 // through `triangulate`/`lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { clipRing } from './zuerich-slice.js';
-import { pointInRing } from './zuerich-geom.js';
 import { linearColour } from './zuerich-ground.js';
 import { ROAD_LIFT } from './zuerich-roads.js';
 import { WALK_TOP } from './zuerich-walks.js';
@@ -25,6 +24,23 @@ function ringBounds(ring) {
   return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
 }
 
+/** Whether `hole` covers all of `box`: its clip to the box is the whole box (a hole that only reaches into the cell,
+ * or holds its centre, still leaves paving there). */
+function coversBox(hole, box) {
+  const clipped = clipRing(hole, box);
+  return clipped.length >= 3 && Math.abs(Math.abs(ringArea(clipped)) - (box.x1 - box.x0) * (box.z1 - box.z0)) < 1e-6;
+}
+
+function ringArea(ring) {
+  let twice = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i];
+    const [bx, bz] = ring[(i + 1) % ring.length];
+    twice += ax * bz - bx * az;
+  }
+  return twice / 2;
+}
+
 function pushColour(colors, colour, count) {
   for (let i = 0; i < count; i++) colors.push(colour.r, colour.g, colour.b);
 }
@@ -32,8 +48,8 @@ function pushColour(colors, colour, count) {
 /**
  * The paving slab of one walk ({ positions, indices, uvs, colors }), its vertices at `groundAt(x, z) + WALK_TOP`: the
  * ring and its holes clipped against every WALK_CELL lattice cell (phase 0 in world metres) their bounds touch, so
- * the slab bends over a slope the same way the terrain mesh's own lattice does (A7). A cell whose centre lies inside
- * a hole is skipped outright; every surviving cell is triangulated by `triangulate(contour, holes)` (three's
+ * the slab bends over a slope the same way the terrain mesh's own lattice does (A7). A cell a hole covers wholly is
+ * skipped; every surviving cell is triangulated by `triangulate(contour, holes)` (three's
  * `ShapeUtils.triangulateShape` contract: indices into `[...contour, ...holes.flat()]`).
  */
 export function walkSlab(walk, groundAt, triangulate) {
@@ -51,8 +67,7 @@ export function walkSlab(walk, groundAt, triangulate) {
       const box = { x0: ci * WALK_CELL, x1: (ci + 1) * WALK_CELL, z0: cj * WALK_CELL, z1: (cj + 1) * WALK_CELL };
       const contour = clipRing(walk.ring, box);
       if (contour.length < 3) continue;
-      const centre = [(box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2];
-      if (walk.holes.some((hole) => pointInRing(centre[0], centre[1], hole))) continue;
+      if (walk.holes.some((hole) => coversBox(hole, box))) continue;
       const holes = walk.holes.map((hole) => clipRing(hole, box)).filter((hole) => hole.length >= 3);
       const triangles = triangulate(contour, holes);
       const points = [...contour, ...holes.flat()];

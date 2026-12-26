@@ -91,10 +91,12 @@ export const STAGES = {
     context.lampSpots = spots;
     context.ribbon = ribbon;
   },
-  // #1634: the AV sidewalks and traffic islands of the tile -- a raised slab with a kerb down to the road, on the
-  // bare terrain (a walk never reaches a bridge deck: the pipeline drops the parts of it that do)
-  *walks({ tile, view, materials, lib, group }) {
-    const walks = yield* walkTileSteps(tile.data.walks ?? [], view.heightAt, materials, tile.cell, lib);
+  // #1634: the AV sidewalks and traffic islands of the tile -- a raised slab with a kerb down to the road, on the road's
+  // own ground (a street cutting's floor, a portal's apron, else the terrain), so a sidewalk in a cutting sits on its
+  // floor beside the road, not at hill height. A walk under a bridge stays on that ground, below the deck
+  *walks(context) {
+    const { tile, materials, lib, group } = context;
+    const walks = yield* walkTileSteps(tile.data.walks ?? [], roadGroundOf(context), materials, tile.cell, lib);
     if (walks) group.add(walks);
   },
   // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon the roads stage drew (on a deck

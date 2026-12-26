@@ -166,6 +166,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
   // #1634: whether (x, z) stands on a sidewalk or traffic island -- raises groundAt by WALK_TOP where it does, a deck
   // over it (surfaceAt) always winning first.
   const walkAt = (x, z) => tilesMeeting(x, z, 0).some((tile) => tile.inWalk(x, z));
+  const onWalk = (x, z, ground) => (ground == null ? ground : ground + (walkAt(x, z) ? WALK_TOP : 0));
 
   function surfaceAt(x, z, y) {
     let best = null;
@@ -193,8 +194,10 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     surfaceAt,
     wallsNear: (x, z, r, y) => [...tilesMeeting(x, z, r).flatMap((tile) => tile.bridges.wallsNear(x, z, r, y)),
       ...tunnelIndex.wallsNear(x, z, r, y), ...cuttingIndex.wallsNear(x, z, r)],
-    groundAt: (x, z, y) => tunnelIndex.floorAt(x, z, y) ?? tunnelIndex.cuttingFloorAt(x, z) ?? surfaceAt(x, z, y)
-      ?? cuttingIndex.groundAt(x, z, field.heightAt) ?? field.heightAt(x, z) + (walkAt(x, z) ? WALK_TOP : 0),
+    // #1634: a sidewalk is raised WALK_TOP over whatever ground the road has there -- terrain, a street cutting's floor
+    // or a portal's apron -- as the tile's walks stage draws its slab on the road's ground
+    groundAt: (x, z, y) => tunnelIndex.floorAt(x, z, y) ?? onWalk(x, z, tunnelIndex.cuttingFloorAt(x, z)) ?? surfaceAt(x, z, y)
+      ?? onWalk(x, z, cuttingIndex.groundAt(x, z, field.heightAt) ?? field.heightAt(x, z)),
     pieceFor: firstOf('pieceFor'),
     areaFor: firstOf('areaFor'),
     get pieces() { return [...tiles.values()].flatMap((tile) => tile.bridges.pieces); },

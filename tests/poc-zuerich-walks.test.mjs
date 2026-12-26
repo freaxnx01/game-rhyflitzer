@@ -32,9 +32,9 @@ function flatHeights(value) {
   return encodeZth(hdr, new Float32Array(hdr.w * hdr.h).fill(value));
 }
 
-function oneTileWorld({ walks = [], bridges = { pieces: [], areas: [] } } = {}) {
+function oneTileWorld({ walks = [], bridges = { pieces: [], areas: [] }, cuttings = [] } = {}) {
   const index = { frame: TILE_BOX, tile: GRID };
-  const view = createTiledWorld({ index, coarse: flatHeights(0), global: {}, grid: GRID });
+  const view = createTiledWorld({ index, coarse: flatHeights(0), global: {}, grid: GRID, cuttings });
   const data = { id: '0_0', box: TILE_BOX, content: TILE_BOX, buildings: [], roads: [], bridges, walks };
   view.addTile('0_0', { json: data, zth: flatHeights(0) });
   return view;
@@ -47,6 +47,15 @@ test('groundAt_onAWalk_isTerrainPlusWalkTop', () => {
   assert.ok(Math.abs(world.bridges.groundAt(8, 8, Infinity) - 0.18) < 1e-6);
   assert.equal(world.bridges.groundAt(3, 3, Infinity), 0);
   assert.equal(world.bridges.groundAt(20, 5, Infinity), 0);
+});
+
+test('groundAt_onAWalkInACutting_isTheFloorPlusWalkTop', () => {
+  // PR#2671 review: a street cutting's floor came before the walk raise, so a sidewalk in a cutting (866 pieces in the
+  // frame) left the car 0.18 m under the slab the tile draws there
+  const cut = { id: '1:1:0', road: 1, hw: 4, side: 1, free: [true, true], pts: [[-20, 8, -3, 0], [0, 8, -3, 0], [20, 8, -3, 0]] };
+  const world = oneTileWorld({ walks: [SQUARE_NO_HOLE], cuttings: [cut] });
+  assert.ok(Math.abs(world.bridges.groundAt(5, 8, Infinity) - (-3 + WALK_TOP)) < 1e-6);
+  assert.ok(Math.abs(world.bridges.groundAt(20, 8, Infinity) - -3) < 1e-6);
 });
 
 test('groundAt_onADeckOverAWalk_isTheDeck', () => {
@@ -185,6 +194,24 @@ test('walkSlab_cellInsideAHole_isSkipped', () => {
     const cz = (s.positions[a * 3 + 2] + s.positions[b * 3 + 2] + s.positions[c * 3 + 2]) / 3;
     assert.ok(!(cx > 4 && cx < 8 && cz > 4 && cz < 8), `triangle centroid (${cx}, ${cz}) inside the hole`);
   }
+});
+
+test('walkSlab_cellCentreInAHoleButEdgeOutside_stillPaved', () => {
+  // PR#2671 review: cell (0..4, 0..4) has its centre in the hole (0.5..5) but the 0.5 m strip along the ring edge is
+  // paving; skipping the whole cell left that strip bare
+  const walk = { id: 'e', kind: 'trottoir', ring: [[0, 0], [8, 0], [8, 8], [0, 8]], holes: [[[0.5, 0.5], [5, 0.5], [5, 5], [0.5, 5]]] };
+  const contours = [];
+  walkSlab(walk, () => 0, (contour, holes) => { contours.push({ contour, holes }); return []; });
+  const corner = contours.find(({ contour }) => contour.some(([x, z]) => x === 0 && z === 0));
+  assert.ok(corner, 'the corner cell was skipped');
+  assert.equal(corner.holes.length, 1);
+});
+
+test('walkSlab_cellWhollyInsideAHole_isSkipped', () => {
+  const walk = { id: 'w', kind: 'trottoir', ring: [[0, 0], [20, 0], [20, 20], [0, 20]], holes: [[[2, 2], [18, 2], [18, 18], [2, 18]]] };
+  const contours = [];
+  walkSlab(walk, () => 0, (contour) => { contours.push(contour); return []; });
+  assert.ok(!contours.some((c) => c.every(([x, z]) => x >= 4 && x <= 16 && z >= 4 && z <= 16)), 'a cell inside the hole was triangulated');
 });
 
 test('kerbFaces_reachFromTheRoadToTheSlabTop', () => {
