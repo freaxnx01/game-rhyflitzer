@@ -98,12 +98,13 @@ const text = (f) => readFileSync(new URL(f, ROOT), 'utf8');
 test('hunterModules_noStaticImport_reachesThemFromTheStart', () => {
   for (const f of readdirSync(ROOT).filter((n) => n.endsWith('.js') && n !== 'huntermesh.js'))
     assert.doesNotMatch(text(f), /^\s*(import|export)\b[^;(]*from\s*['"]\.\/hunter(mesh)?\.js['"]/m, f);
-  assert.doesNotMatch(text('index.html'), /hunter/i, 'index.html names no Hunter module or file');
+  assert.doesNotMatch(text('index.html'), /hunter(mesh)?\.(js|glb)/i, 'index.html names no Hunter module or file');   // its About credit line is static text
 });
 test('hunterModel_nothingAtTheStart_namesTheFile', () => {
   // the start's own lists: the page, the early data requests, the manifest. Only huntermesh.js asks for the model.
-  for (const f of ['index.html', 'earlyfetch.js', 'manifest.webmanifest', 'loading.js', 'preupload.js', 'datacache.js'])
+  for (const f of ['earlyfetch.js', 'manifest.webmanifest', 'loading.js', 'preupload.js', 'datacache.js'])
     assert.doesNotMatch(text(f), /hunter/i, f);
+  assert.doesNotMatch(text('index.html'), /hunter(mesh)?\.(js|glb)|preload[^>]*hunter/i);
   const askers = readdirSync(ROOT).filter((n) => n.endsWith('.js') && n !== 'hunter.js' && /hunter\.glb/.test(text(n)));   // hunter.js only names it in a comment
   assert.deepEqual(askers, ['huntermesh.js']);
 });
