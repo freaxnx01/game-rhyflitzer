@@ -39,11 +39,12 @@ export const JET_EYE = { x: EYE_X, y: podTop(EYE_X) + EYE_OVER_DECK - JET_LIFT, 
 // the jet is 9.7 m long over the Cub's 6.9 and spans 12.7 over 10.7, so every static camera distance is the Cub's x 1.4.
 // camSpeedDist (#2015) is the speed term instead: the Cub's 0.1 x 50 / 175, its top speed over the jet's, so the jet
 // still pulls back only a fair share of the frame at its own much higher speed.
-const CAM_SCALE = 1.4;
-const CAM_SPEED_DIST = 0.03;
-const scaled = (cam) => ({ ...cam, camDist: cam.camDist * CAM_SCALE, camH: cam.camH * CAM_SCALE, camAhead: cam.camAhead * CAM_SCALE, camUp: cam.camUp * CAM_SCALE, camSpeedDist: CAM_SPEED_DIST });
-export const JET_CAMS = Object.fromEntries(Object.entries(PLANE_CAMS).map(([k, cam]) => [k, scaled(cam)]));
-export const JET_SIDE = { ...PLANE_SIDE, off: PLANE_SIDE.off * CAM_SCALE, up: PLANE_SIDE.up * CAM_SCALE, aimUp: PLANE_SIDE.aimUp * CAM_SCALE };
+// #2691: a longer jet takes the same table at its own scale and speed term (the Hunter's, hunter.js)
+export const jetCams = (scale, camSpeedDist) => Object.fromEntries(Object.entries(PLANE_CAMS).map(([k, cam]) => [k,
+  { ...cam, camDist: cam.camDist * scale, camH: cam.camH * scale, camAhead: cam.camAhead * scale, camUp: cam.camUp * scale, camSpeedDist }]));
+export const jetSide = (scale) => ({ ...PLANE_SIDE, off: PLANE_SIDE.off * scale, up: PLANE_SIDE.up * scale, aimUp: PLANE_SIDE.aimUp * scale });
+export const JET_CAMS = jetCams(1.4, 0.03);
+export const JET_SIDE = jetSide(1.4);
 
 // #1994: the flying twin's gear -- up above 15 m AGL, down below 10 m, holding its state in between (hysteresis, so a
 // low pass under 15 m does not flicker the gear). On the ground it is always down.
@@ -65,5 +66,6 @@ const JET_PROBE = cockpitAt(JET_EYE).probe;
 // #2132: `gauge` is the dial table gaugeAngles reads the needles off, `probe` the points cockpitNdc projects.
 export const FLYERS = {
   cub: { cfg: PLANE, stand: STAND, cams: PLANE_CAMS, side: PLANE_SIDE, eye: CUB_EYE, gauge: GAUGE, probe: CUB_PROBE },
-  venom: { cfg: JET, stand: JET_STAND, cams: JET_CAMS, side: JET_SIDE, eye: JET_EYE, board: { x: VENOM.at[0], z: VENOM.at[1] }, gauge: JET_GAUGE, probe: JET_PROBE },
+  venom: { cfg: JET, stand: JET_STAND, cams: JET_CAMS, side: JET_SIDE, eye: JET_EYE, board: { x: VENOM.at[0], z: VENOM.at[1] }, gauge: JET_GAUGE, probe: JET_PROBE,
+    jet: true },   // #2691: what both jets share is asked of this flag, not of the kind
 };
