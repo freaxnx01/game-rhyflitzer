@@ -452,11 +452,11 @@ function protectedRoads(roads, heightAt, gradedAt) {
  * ROAD_BED.reach, and where two roads' claims meet the two nearest blend. The centre line keeps its height, so the
  * ribbons and the car's ground do not jump. A point under the carriageway that would move by more than ROAD_BED.maxMove
  * skips its whole road, which `roadBedSkipped` then names. `cuttingRoads` (road ids, data/cuttings.json) keep their ground
- * along the runs of their cuttings (#2684: past every run -- farther than ROAD_BED.cutHold from each of its samples -- such
+ * along the runs of their cuttings (#2684: past every run -- farther than ROAD_BED.cutHold from each run's polyline -- such
  * a road is bedded like any other, for its neighbours' strips and fades used to take its open stretch over); a road in
  * `cuttingRoads` whose runs are not passed keeps its ground as a whole; within the hold of a run of `cuttings`
- * (data/cuttings.json) in front of its wall line the ground takes the
- * cutting's floor unless another road's own strip lies there; no fade reaches in (#2654). Left alone are also points a
+ * (data/cuttings.json) in front of its wall line the ground takes the cutting's floor unless another road's own strip lies
+ * there; no fade reaches in (#2654). Left alone are also points a
  * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]) and anything
  * undrivable, a bridge or an area. #2656: `decks` (tile.bridges.pieces, footbridges included) shadow their ground -- no
  * claim moves a point in a deck's end zone, and under the deck proper no claim rises above the deck less ROAD_BED.deckClear.
