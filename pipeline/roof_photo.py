@@ -30,6 +30,7 @@ GREY_SAT = 0.12                                  # under this a roof is a grey o
 SMOOTH_STD = 12                                  # luma spread under this is a smooth surface: sheet metal
 GREEN_HUE = (70, 170)                            # degrees: a pitched roof this green is moss or a crown, not a roof
 GREEN_SAT = 0.2
+CHROMA_BOOST = 1.8                               # the winter photo is grey-brown: the roof colour's OKLab chroma is scaled by this
 
 
 def roof_pixels(rgb: np.ndarray, transform, ring_lv95) -> np.ndarray:
@@ -131,10 +132,54 @@ def sample_buildings(buildings: list, origin: dict, years: dict, transform) -> d
         if colour is None:
             counts["no_pixels"] += 1
             continue
-        building.update(colour)
+        building.update({**colour, "pc": boost_chroma(colour["pc"])})
         counts["sampled"] += 1
         counts["green"] += colour.get("pm") == "green"
     return counts
+
+
+def boost_chroma(colour: str, factor: float = CHROMA_BOOST) -> str:
+    """A `"#rrggbb"` colour with its OKLab chroma scaled by `factor`, hue and lightness kept (#1630).
+
+    The photo is a low-sun winter flight: its roofs come out grey-brown next to the hand palette. Scaling the chroma
+    in OKLab livens them without shifting their brightness. A colour the larger chroma would push out of the sRGB
+    gamut gets the largest chroma that still fits (at most `factor` times the original), not a clipped channel.
+    """
+    lightness, a, b = _oklab([int(colour[at:at + 2], 16) / 255.0 for at in (1, 3, 5)])
+    low, high = 1.0, factor
+    if not _in_gamut(lightness, a * high, b * high):
+        for _ in range(20):
+            middle = (low + high) / 2
+            low, high = (middle, high) if _in_gamut(lightness, a * middle, b * middle) else (low, middle)
+        high = low
+    return _hex([round(min(max(c, 0.0), 1.0) * 255) for c in _srgb(lightness, a * high, b * high)])
+
+
+def _oklab(rgb) -> tuple[float, float, float]:
+    """sRGB 0-1 to OKLab (Ottosson)."""
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb)
+    l = np.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    m = np.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    s = np.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
+
+
+def _srgb(lightness: float, a: float, b: float) -> list[float]:
+    """OKLab to sRGB 0-1, unclamped."""
+    l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    linear = (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+              -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+              -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+    return [12.92 * c if c <= 0.0031308 else 1.055 * max(c, 0.0) ** (1 / 2.4) - 0.055 for c in linear]
+
+
+def _in_gamut(lightness: float, a: float, b: float) -> bool:
+    """Whether the OKLab colour is an sRGB colour (all channels within 0-1, a hair of slack)."""
+    return all(-0.0005 <= c <= 1.0005 for c in _srgb(lightness, a, b))
 
 
 def _is_green(colour: str) -> bool:
