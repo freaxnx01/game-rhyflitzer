@@ -193,11 +193,13 @@ function cuttingsOnSide(lane, side, context) {
   const tops = smoothed(probe.map(([x, z]) => heightAt(x, z)));
   const slopes = beyond.map(([x, z]) => heightAt(x, z));
   const bank = floors.map((floor, k) => tops[k] - floor - Math.max(0, slopes[k] - tops[k]));
-  const dropped = pts.map(([x, z], k) => tubeOwnsGround(tunnels, x, z, floors[k]) || atAHouse(houses, wall[k])
+  const byHouse = pts.map((_, k) => atAHouse(houses, wall[k]));
+  const dropped = pts.map(([x, z], k) => tubeOwnsGround(tunnels, x, z, floors[k]) || byHouse[k]
     || atAnotherRoad(context, lane, wall[k], probe[k], floors[k]));
 
   // the sample before and after a run joins it where the run ended on a low bank, so the wall falls to the ground there instead
-  // of ending as a block; where it ended on a dropped sample there is nothing to fall onto and the wall stops dead
+  // of ending as a block; where it ended on a dropped sample there is nothing to fall onto and the wall stops dead -- and a dead
+  // end against a HOUSE keeps its own top on the end sample (#2707): the house face carries the wall on, so it reaches it whole
   const reach = (k, step) => (dropped[k + step] === false ? k + step : k);
   // #2123: the run-in (see runIn below): the ground at the wall's foot can read below the road's floor (a dip, a culvert), so the
   // faded value is held to the floor like every top here is. A run keeps that ground per sample until its id is known.
@@ -205,10 +207,11 @@ function cuttingsOnSide(lane, side, context) {
   return runsOf(bank, dropped).map(([start, end]) => {
     const from = reach(start, -1);
     const to = reach(end, 1);
+    const houseEnd = (i) => (i === to && to === end && byHouse[end + 1]) || (i === from && from === start && byHouse[start - 1]);
     const pointsOf = [];
     const grounds = [];
     for (let i = from; i <= to; i++) {
-      const edge = i === from || i === to;
+      const edge = (i === from || i === to) && !houseEnd(i);
       grounds.push(groundAtWall(i));
       pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i]))]);
     }
