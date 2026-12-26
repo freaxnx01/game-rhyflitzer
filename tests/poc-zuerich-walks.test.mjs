@@ -200,3 +200,26 @@ test('kerbFaces_edgesSubdividedToTwoMetres', () => {
   const k = kerbFaces(SQUARE_NO_HOLE, () => 0);
   assert.ok(k.indices.length / 6 >= 5, `${k.indices.length / 6} quads`);
 });
+
+// Task 5: the real AV walks fetched and patched into the committed tiles (pipeline/av_walks.py,
+// tools/tile-walks.mjs). geodienste.ch returns 403 to every request from this sandbox (other hosts are reachable),
+// so this is not run here -- skipped rather than failing, same as the other "run the data step first" tests in this
+// suite (e.g. tests/bodenacker6.test.mjs).
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const tileFiles = fs.readdirSync(new URL('tiles/', DATA)).filter((file) => file.endsWith('.json'));
+const walkCount = tileFiles.reduce((total, file) => {
+  const tile = JSON.parse(fs.readFileSync(new URL(`tiles/${file}`, DATA), 'utf8'));
+  return total + (tile.walks?.length ?? 0);
+}, 0);
+
+test('committedTiles_carryTheSurveyWalks', { skip: walkCount === 0 && 'fetch and patch real AV walks first (pipeline/av_walks.py, tools/tile-walks.mjs)' }, () => {
+  assert.ok(walkCount > 5000, `${walkCount} walks across the committed tiles`);
+  for (const file of tileFiles) {
+    const tile = JSON.parse(fs.readFileSync(new URL(`tiles/${file}`, DATA), 'utf8'));
+    for (const walk of tile.walks ?? []) {
+      assert.ok(parseWalks({ version: 1, walks: [walk] }).walks.length === 1, `${file}: ${walk.id} fails parseWalks' record check`);
+    }
+  }
+  const meta = JSON.parse(fs.readFileSync(new URL('meta.json', DATA), 'utf8'));
+  assert.ok(meta.sources.includes(SOURCE_LINE));
+});
