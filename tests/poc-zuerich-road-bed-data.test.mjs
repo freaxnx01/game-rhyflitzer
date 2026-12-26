@@ -298,17 +298,17 @@ test('limmatBed_withCommittedRoadBed_staysUnderTheWater', async () => {
 });
 
 // #2657: the bed of #1877 banked level Altstadt lanes through its neighbours' strips and fades (measured 2026-12-25:
-// none of these read banked on the bed-less ground). 1363595322 (#2658) is a real 0.11 slope and is not listed.
-const LEVEL_LANES = [1061199623, 1067548671, 12292885, 332455391, 50290646, 64442901, 662090605, 136617340, 332455394,
-  332455384];
+// none of these read banked on the bed-less ground). 1363595322 (#2658) is a real 0.11 slope and is not listed, nor is
+// 50290646: it banks 0.15 on the bed-less ground already (its T junction with 64442901), so the bed did not make it.
+const LEVEL_LANES = [1061199623, 1067548671, 12292885, 332455391, 64442901, 662090605, 136617340, 332455394, 332455384];
 // the issue's four sinking spots in the Niederdorf (patrol run 2026-12-25)
 const LANE_SPOTS = [
   { id: 'a', x: 91.5, z: -83 }, { id: 'b', x: 78.7, z: -68.8 }, { id: 'c', x: 96.4, z: -32.2 }, { id: 'd', x: 97.9, z: -43.4 }
 ];
 // roadCrossfall findings the bed itself makes (clean on the bed-less ground): a ratchet at the count #2657 reached.
-// Measured 2026-12-26 over allGroundRoads: 345 with the bed of #1877/#2656 (907 findings frame-wide), 63 with the
-// two-pass bed (592 frame-wide)
-const MADE_BY_BED_MAX = 63;
+// Measured 2026-12-26 over allGroundRoads: 345 with the bed of #1877/#2656 (907 findings frame-wide), 61 with the
+// two-pass bed (591 frame-wide)
+const MADE_BY_BED_MAX = 61;
 
 function allGroundRoads(view) {
   const seen = new Map();

@@ -335,12 +335,14 @@ meets a deck joint is the deck end's own height, which is the ground the deck en
 A second pass keeps a lane level that the first pass tilts (#2657). A lane that lies level on its hill claims nothing, so in the
 Niederdorf, where the lanes are a few metres apart and steep along their length, a treated neighbour's strip and fade laid the
 neighbour's grade across the level lane (0.15 to 0.27 per m on seven lanes, the car leaning hard towards a house wall). So the bake
-grades the ground once, then reads every road again: where its carriageway now banks over 0.1 per m and the raw ground does not, the
-road keeps its own ground there (6 m either way), under its carriageway and one grid step (4 m) past it, fading back into the
+grades the ground once, then reads every road again: where its carriageway now banks over 0.1 per m and the raw ground does not, for
+at least two samples in a row (4 m; a bank at one sample is a junction's corner, and restoring the hill there sank the car 0.35 m at
+the #1877 cell 6,-17), the road keeps its own ground there (6 m either way), under its carriageway and one grid step (4 m) past it, fading back into the
 neighbours' terrace over the next 8 m, beside the stretch only (never along the road past its ends). It yields to another road's
 carriageway and its 4 m (a lane's mouth keeps the street level), and it does not apply within 12 m of the road's own treated
 stretch, whose transition is its own terrace. Frame-wide `roadCrossfall` findings went from 907 (345 of them made by the bed) to
-592 (63 made by the bed), measured over each road's first tile fragment on 2026-12-26.
+591 (61 made by the bed), measured over each road's first tile fragment on 2026-12-26. 50290646 still banks 0.14: it banks 0.15 on
+the raw ground already (its T junction with 64442901), so the bed did not make it.
 
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
 the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).

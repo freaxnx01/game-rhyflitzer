@@ -58,6 +58,10 @@ export const ROAD_BED = Object.freeze({
   keepFade: 8,      // m past the guard over which a protected road's own ground fades back into the neighbours' terrace:
                     // two grid steps (at 2 m the kept ground met a terrace 1.5 m lower within one cell, and the #1877
                     // sweep sank the car 0.58 m at the Niederdorf spot 97.9, -43.4)
+  run: 4,           // m a bed-made bank must run along the road (two samples in a row) before it is protected (#2657): a
+                    // bank at one sample is a junction's corner, no finding (the patrol's CROSSFALL_RUN is 6 m), and
+                    // restoring the raw ground for it brought the hill back at #1877 cell 6,-17 (the car sank 0.35 m
+                    // beside service road 292550778). At 6 m one more road was left banked (64 against 61 made by the bed)
   guardPad: 6       // m along the road before and after a sample the bed banked that the protection runs on (#2657)
 });
 
@@ -232,10 +236,20 @@ function treatedSegments(line, heightAt, road) {
   return segmentsNear(arcs, arcs.filter((_, i) => crossfallAt(line, i, half, heightAt) > ROAD_BED.hot), ROAD_BED.pad);
 }
 
+// Whether flag i lies in a run of at least `least` consecutive set flags.
+function inRun(flags, i, least) {
+  if (!flags[i]) return false;
+  let [first, last] = [i, i];
+  while (first > 0 && flags[first - 1]) first--;
+  while (last < flags.length - 1 && flags[last + 1]) last++;
+  return last - first + 1 >= least;
+}
+
 /**
  * #2657: per segment (i - 1, i) of `line` (the road's centre line sampled every ROAD_BED.sample m), whether the road's own
  * carriageway is protected in the second pass: it lies within ROAD_BED.guardPad of a sample that banks over ROAD_BED.flat on
- * `gradedAt` (the ground with the first pass's points) but not on `rawAt` (the ground as loaded) -- a bank the bed made --
+ * `gradedAt` (the ground with the first pass's points) but not on `rawAt` (the ground as loaded) -- a bank the bed made,
+ * over a run of at least ROAD_BED.run --
  * and not within ROAD_BED.pad of a sample where `rawAt` banks over ROAD_BED.hot (there the bank is the road's own terrace's
  * transition, and its own treatment decides).
  */
@@ -243,7 +257,8 @@ export function bedBankedSegments(road, line, rawAt, gradedAt) {
   const half = halfWidth(road);
   const arcs = arcsOf(line);
   const raw = line.map((_, i) => crossfallAt(line, i, half, rawAt));
-  const made = arcs.filter((_, i) => crossfallAt(line, i, half, gradedAt) > ROAD_BED.flat && !(raw[i] > ROAD_BED.flat));
+  const banked = line.map((_, i) => crossfallAt(line, i, half, gradedAt) > ROAD_BED.flat && !(raw[i] > ROAD_BED.flat));
+  const made = arcs.filter((_, i) => inRun(banked, i, ROAD_BED.run / ROAD_BED.sample));
   const own = segmentsNear(arcs, arcs.filter((_, i) => raw[i] > ROAD_BED.hot), ROAD_BED.pad);
   return segmentsNear(arcs, made, ROAD_BED.guardPad).map((near, i) => near && !own[i]);
 }

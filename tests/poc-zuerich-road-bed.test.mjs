@@ -290,3 +290,15 @@ test('bedBankedSegments_nearTheRoadsOwnTreatedStretch_isNotProtected', () => {
   const flags = bedBankedSegments(road, line, raw, graded);
   line.forEach(([x], k) => { if (x <= 10 + ROAD_BED.pad) assert.equal(flags[k], false, `segment at x ${x}`); });
 });
+
+test('bedBankedSegments_bankAtOneSampleOnly_isNotProtected', () => {
+  // a bed-made bank shorter than ROAD_BED.run is a junction's corner, no reason to restore the raw ground: at the #1877
+  // cell 6,-17 such a bank at the start of service road 292550778 brought the hill back beside 186044685
+  const line = Array.from({ length: 21 }, (_, k) => [k * 2, 0]);
+  const road = { id: 5, cls: 'service', w: 4, pts: [[0, 0], [40, 0]] };
+  const flat = () => 0;
+  const short = (x, z) => (x >= 19 && x <= 21 ? 0.3 * z : 0);   // banks at the sample x 20 only
+  assert.deepEqual(bedBankedSegments(road, line, flat, short), line.map(() => false));
+  const long = (x, z) => (x >= 17 && x <= 23 ? 0.3 * z : 0);   // banks at x 18..22: three samples
+  assert.ok(bedBankedSegments(road, line, flat, long).some(Boolean), 'a bank over ROAD_BED.run is protected');
+});
