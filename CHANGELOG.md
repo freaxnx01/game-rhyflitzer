@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-26 23:30` Schneller fliegt hier niemand: die **Mirage III S** mit Deltaflügel und Tarnanstrich. Drück <kbd>J</kbd> und wähl **Mirage III S (startbereit)**. Mit <kbd>N</kbd> fliegt sie schneller als der **Schall**. Dafür landet sie auch am schnellsten, mit hoch erhobener Nase. 3D-Modell „Dassault Mirage IIIE" von mgg8 (Sketchfab), CC0.
+  - en: Nothing here flies faster: the **Mirage III S** with her delta wing and camouflage. Press <kbd>J</kbd> and pick **Mirage III S (ready for take-off)**. With <kbd>N</kbd> she flies faster than **sound**. In return she also lands the fastest, with her nose held high. 3D model „Dassault Mirage IIIE" by mgg8 (Sketchfab), CC0.
 - `2026-12-26 16:15` Neben der Venom gibt es jetzt einen zweiten Jet der Schweizer Luftwaffe: den **Hunter**. Drück <kbd>J</kbd> und wähl **Hunter (startbereit)**. Er ist schneller als die Venom, rollt flinker und trägt Tarnfarben mit einem grossen **Schweizerkreuz** auf dem roten Bauch. 3D-Modell „Hunter" von manilov.ap (Sketchfab), CC BY 4.0.
   - en: Beside the Venom there is now a second Swiss Air Force jet: the **Hunter**. Press <kbd>J</kbd> and pick **Hunter (ready for take-off)**. She is faster than the Venom, rolls quicker and wears camouflage with a big **Swiss cross** on her red belly. 3D model „Hunter" by manilov.ap (Sketchfab), CC BY 4.0.
 - `2026-12-25 12:52` Die **Patrouille** (`?patrol=1`) findet jetzt auch **schwebende Fahrbahnen**.

@@ -445,3 +445,17 @@ def test_hunter_model_is_credited_everywhere():
 def test_hunter_model_is_committed_and_small():
     glb = ROOT / "assets" / "hunter.glb"
     assert glb.exists() and 100_000 < glb.stat().st_size <= 800 * 1024
+
+
+def test_mirage_model_is_credited_everywhere():
+    """#2695: "Dassault Mirage IIIE" by mgg8, CC0 (Sketchfab) -- credited like the others although CC0 does not ask for it."""
+    for f in ("README.md", "CREDITS.md", "CHANGELOG.md", "assets/mirage.LICENSE.md"):
+        t = (ROOT / f).read_text(encoding="utf-8")
+        assert "mgg8" in t and "CC0" in t and "Mirage" in t, f
+    strings = (ROOT / "strings.js").read_text(encoding="utf-8")
+    assert strings.count("creditMirage") == 2 and 'data-i18n="creditMirage"' in (ROOT / "index.html").read_text(encoding="utf-8")
+
+
+def test_mirage_model_is_committed_and_small():
+    glb = ROOT / "assets" / "mirage.glb"
+    assert glb.exists() and 100_000 < glb.stat().st_size <= 800 * 1024
