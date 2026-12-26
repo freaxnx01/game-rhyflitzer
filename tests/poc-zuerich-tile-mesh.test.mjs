@@ -632,6 +632,54 @@ test('buildTile_lampSpots_standOnNoRoadRibbon', () => {
   assert.match(findings[0].id, /^lamp:-683\.[0-9],-86\.[0-9]$/, 'the Sihlstrasse deck lamp over the service road');
 });
 
+// #1903: real Zürich street lamps -- posts, heads and span wires built from a tile's `lamps` key (Stadt Zürich
+// data via tools/street-lamps.mjs), falling back to the procedural grid when the key is absent.
+const instancedNamed = (group, name) => meshesOf(group).filter((mesh) => mesh.name === name);
+
+test('buildTile_realLampsBuildPostsHeadsAndWires', () => {
+  const tile = view.tile('2_2');
+  const box = tile.box;
+  const [x, z] = [box.x0 + 100, box.z0 + 100];
+  tile.data.lamps = [[x, z, 0, 0, 0], [x + 10, z, 1, 1.5708, 4.5]];
+  try {
+    const group = build('2_2');
+    assert.equal(instancedNamed(group, 'lamp-posts')[0].count, 1);
+    assert.equal(instancedNamed(group, 'lamp-heads')[0].count, 2);
+    assert.equal(instancedNamed(group, 'lamp-wires')[0].count, 1);
+    assert.deepEqual(group.userData.lamps, { real: true, posts: 1, hanging: 1 });
+    const [post, hang] = group.userData.lampSpots;
+    assert.ok(Math.abs(post.y - (view.heightAt(x, z) + 7.2)) < 0.05);
+    assert.ok(Math.abs(hang.y - (view.heightAt(x + 10, z) + 6.5)) < 0.05);
+    const wire = instancedNamed(group, 'lamp-wires')[0].instanceMatrix.array;
+    assert.ok(Math.abs(wire[13] - (hang.y + 0.25)) < 1e-4);                       // translation y
+    assert.ok(Math.abs(Math.hypot(wire[0], wire[2]) - 9) < 1e-3);                 // local x scaled to 2 * half
+  } finally {
+    delete tile.data.lamps;
+  }
+});
+
+test('buildTile_emptyRealLampsMeansNoLampMeshes', () => {
+  const tile = view.tile('2_2');
+  tile.data.lamps = [];
+  try {
+    const group = build('2_2');
+    assert.equal(meshesOf(group).filter((mesh) => mesh.name.startsWith('lamp-')).length, 0);
+    assert.deepEqual(group.userData.lamps, { real: true, posts: 0, hanging: 0 });
+  } finally {
+    delete tile.data.lamps;
+  }
+});
+
+test('buildTile_noLampsKeyKeepsProceduralLamps', () => {
+  const group = build('2_2');
+  const { lampSpots, lamps } = group.userData;
+  assert.equal(lamps.real, false);
+  assert.equal(lamps.posts, lampSpots.length);
+  assert.equal(instancedNamed(group, 'lamp-wires').length, 0);
+  const heads = instancedNamed(group, 'lamp-heads')[0].instanceMatrix.array;
+  assert.ok(lampSpots.every((spot, k) => Math.abs(heads[k * 16 + 13] - (spot.ground + 7.2)) < 1e-4 && heads[k * 16] === 1));
+});
+
 test('buildCoarseTiles_count', () => {
   const materials = stubCache();
   const coarse = buildCoarseTiles(out.coarse, out.global, out.index, materials, null, fakeLib);

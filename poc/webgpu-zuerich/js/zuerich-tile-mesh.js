@@ -100,10 +100,14 @@ export const STAGES = {
     // neighbour's ribbon at a tile edge (the tile's own cut roads cannot see it)
     const nearRoads = (x, z) => view.roadsNear(x, z, 12);
     const hidden = new Set(tile.data.squareRoads ?? []);
-    const { surface, lamps, spots, ribbon } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads, hidden);
+    // #1903: a tile's own `lamps` key (tools/street-lamps.mjs: the Stadt Zürich street-light points) replaces the
+    // procedural grid when present -- even an empty one, so a tile the data cut reaches but placed no lamp in
+    // draws none rather than falling back.
+    const { surface, lamps, spots, ribbon, info } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads, hidden, tile.data.lamps ?? null);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
     context.ribbon = ribbon;
+    context.lampInfo = info;
   },
   // #1634: the AV sidewalks and traffic islands of the tile -- a raised slab with a kerb down to the road, on the road's
   // own ground (a street cutting's floor, a portal's apron, else the terrain), so a sidewalk in a cutting sits on its
@@ -187,7 +191,8 @@ function assignGroundColour(group, ground, materials) {
 /**
  * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields (undefined) between the bounded steps inside
  * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
- * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), rail (the rail tile's
+ * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), lamps (#1903:
+ * { real, posts, hanging } of the roads stage's lamp spots, or null if it did not run), rail (the rail tile's
  * update, sleepersNear, stats …, or null), squares (#1719: { count, area } of the tile's squares mesh, or null without
  * one), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
  * or null), groundBitmap (its bitmap, closed with the tile) }.
@@ -195,7 +200,7 @@ function assignGroundColour(group, ground, materials) {
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = `tile ${tile.id}`;
-  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], rail: null, ribbon: null, squares: null };
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], lampInfo: null, rail: null, ribbon: null, squares: null };
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);
@@ -207,7 +212,7 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   const groundTexture = tile.ground ? makeGroundTexture(tile.ground, lib) : null;
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
-  group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, squares: context.squares,
+  group.userData = { id: tile.id, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
     stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
