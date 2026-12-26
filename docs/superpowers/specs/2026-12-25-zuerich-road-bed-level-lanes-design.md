@@ -90,7 +90,9 @@ Only the road-bed rule and the re-baked file change. No coordinates, road ids or
    ground road the rule considers (same filter as today), sample its line every `ROAD_BED.sample` m. A sample is
    **banked by the bed** when the crossfall over the pass-1 graded ground (`gradedHeightAt(heightAt, lattice,
    pass1Points)`, measured like `treatedSegments`) is over `THRESHOLDS.crossfall` (0.1) and the crossfall over `heightAt`
-   is not. The segments within `ROAD_BED.guardPad` (6 m) of such a sample are **protected**.
+   is not. The segments within `ROAD_BED.guardPad` (6 m) of such a sample are **protected**, if the sample lies in a run of
+   banked samples at least `ROAD_BED.run` (4 m, two samples) long (added 2026-12-26: a one-sample bank at the start of
+   service road 292550778 restored the hill beside 186044685 and sank the car 0.35 m at the #1877 cell 6,-17).
 2. **No protection near a road's own treatment.** A segment of a road within `ROAD_BED.pad` of that road's own
    treated stretch is not protected. Its bank there is its own terrace's transition, and the treated road wins
    (the -3,-23 case).
@@ -116,8 +118,10 @@ Only the road-bed rule and the re-baked file change. No coordinates, road ids or
 
 ## Acceptance
 
-- None of the seven Niederdorf roads (1061199623, 1067548671, 12292885, 332455391, 50290646, 64442901, 662090605) gets a
-  `roadCrossfall` finding over the committed bed.
+- None of the six Niederdorf roads (1061199623, 1067548671, 12292885, 332455391, 64442901, 662090605) gets a
+  `roadCrossfall` finding over the committed bed. 50290646 is not one of them (corrected 2026-12-26): it banks 0.15 on the
+  raw ground already (the table above, its T junction with 64442901), so the bed did not make its bank, and the bed's
+  rule cannot level it; that is a raw-ground bank for #2684 or a note of its own.
 - #2658's 136617340, 332455394 and 332455384 get none either. 1363595322 (0.11, real slope) may stay.
 - Frame-wide `roadCrossfall` findings with the committed bed: no more than 972 (the count before this change).
 - No road that reads clean without the bed and clean with today's bed reads banked with the new one.

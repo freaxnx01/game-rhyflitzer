@@ -332,6 +332,18 @@ deck heights and their piers were measured against the ungraded ground, so no ro
 end zone, and under the deck proper none raises a point to within `deckClear` (2 m) of the deck — a ground road's seat where it
 meets a deck joint is the deck end's own height, which is the ground the deck end was baked on.
 
+A second pass keeps a lane level that the first pass tilts (#2657). A lane that lies level on its hill claims nothing, so in the
+Niederdorf, where the lanes are a few metres apart and steep along their length, a treated neighbour's strip and fade laid the
+neighbour's grade across the level lane (0.15 to 0.27 per m on seven lanes, the car leaning hard towards a house wall). So the bake
+grades the ground once, then reads every road again: where its carriageway now banks over 0.1 per m and the raw ground does not, for
+at least two samples in a row (4 m; a bank at one sample is a junction's corner, and restoring the hill there sank the car 0.35 m at
+the #1877 cell 6,-17), the road keeps its own ground there (6 m either way), under its carriageway and one grid step (4 m) past it, fading back into the
+neighbours' terrace over the next 8 m, beside the stretch only (never along the road past its ends). It yields to another road's
+carriageway and its 4 m (a lane's mouth keeps the street level), and it does not apply within 12 m of the road's own treated
+stretch, whose transition is its own terrace. Frame-wide `roadCrossfall` findings went from 907 (345 of them made by the bed) to
+591 (61 made by the bed), measured over each road's first tile fragment on 2026-12-26. 50290646 still banks 0.14: it banks 0.15 on
+the raw ground already (its T junction with 64442901), so the bed did not make it.
+
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
 the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
 `tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
@@ -590,6 +602,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Mauer quer über Weg | a cutting wall's foot within the carriageway plus kerb of another way the car drives (`isDrivable`, pedestrian ways included) whose ground lies within `rise` of the cutting floor | any sample | #2654 (the Oetenbachgasse wall across the Schipfe ramp, terrain 4.8 m over its carriageway) |
   | Bett über Einschnittsohle | the graded ground (`heightAt`, road bed written in) inside a cutting run's corridor and on its far side out to the hold, over the run's floor | 0.5 m | #2654 (the Hirschengraben's road-bed fade lifted the Seilergraben 4 m over its cutting floor) |
   | Gelände unter Deck | the drawn ground within 1.6 m under a road deck proper's surface, every 2 m, run-on stretches left out | 3 samples in a row | #2656 (the road bed lifted the ground 1.7 to 3 m under the Urania helix ramps, to 0.8 m over the deck) |
+  | Bett kippt Gasse (`bedMadeBank`, proposed) | a `roadCrossfall` finding whose road reads under `THRESHOLDS.crossfall` on the bed-less ground: the road bed made the bank | 0.1 per m | #2657 (the Niederdorf lanes tilted by their neighbours' strips and fades) |
 | Schürze über Fahrbahn | a terrain tile's skirt (`withSkirts`) top edge over the road ribbon where a drivable road or its corridor crosses the tile edge, sampled every 1 m along each tile edge inside the carriageway and kerb | 0.5 m over the ribbon | Weinbergstrasse wedge (the skirt of tiles 15_5 / 15_6 hung off the grid edge through the cutting's corridor at the tile corner (124, -628), 9.9 m over the kerb) |
 | Trottoir schwebt / versinkt | a sidewalk or traffic-island slab's top (`walkAt` + `WALK_TOP`) against the drawn ground beside it at the kerb, sampled every 2 m along the outline | over 0.35 m above or 0.05 m below | PR#2671 (the slab took the terrain under a cutting floor and a bridge ramp) |
 | Lampe über Tunnel | a street lamp post (`lamps` key) whose foot lies inside a road tunnel's footprint (`data/tunnels.json`, half its width) | any | PR#2677 (563 city lamps stood on the hill over the Uetlibergtunnel and others) |

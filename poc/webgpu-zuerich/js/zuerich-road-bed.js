@@ -20,6 +20,7 @@ import { isDrivable } from './zuerich-patrol-route.js';
 import { CUTTING, tubeOwnsGround } from './zuerich-cuttings.js';
 import { eachPointNear } from './zuerich-rail-bed.js';
 import { arcLengths, profileAlong } from './zuerich-bridges.js';
+import { gradedHeightAt } from './zuerich-portal-batter.js';
 
 export const ROAD_BED = Object.freeze({
   hold: 4,          // m beyond half the carriageway's width the strip runs (one grid step, so every triangle under the
@@ -46,9 +47,22 @@ export const ROAD_BED = Object.freeze({
                     // `hold` and the fade beyond are not bound: they are the terrace itself, and #1877's streets need them
   least: 0.1,       // m: a point moved by less is left out: the drawn surface then stays within this of the terrace, well
                      // under the patrol thresholds that read it (#1877 needs the file small more than exact)
-  deckClear: 2.0    // m under a bridge deck's surface the bed may raise the ground to at most (#2656): SLAB.road 1.0 +
+  deckClear: 2.0,   // m under a bridge deck's surface the bed may raise the ground to at most (#2656): SLAB.road 1.0 +
                     // PIER.bedSink 0.6 leaves a pier column 1.58 m tall where the cap binds, over PIER_COLUMN.side 1.4
                     // (zuerich-bridge-mesh.js), so checkPier keeps reading it as a column
+  flat: 0.1,        // m per m of crossfall over which the bed has banked a carriageway (#2657): mirrors the patrol's
+                    // THRESHOLDS.crossfall (zuerich-patrol-checks.js, not imported: it pulls in the page's world)
+  guard: 4,         // m past half a protected road's width where its own ground decides alone (#2657): one grid step, like
+                    // `hold`, so every triangle under the carriageway's edges has all its corners kept (at half a step,
+                    // the measured first bake, the corners past it still read the neighbour and 64442901 kept 0.15)
+  keepFade: 8,      // m past the guard over which a protected road's own ground fades back into the neighbours' terrace:
+                    // two grid steps (at 2 m the kept ground met a terrace 1.5 m lower within one cell, and the #1877
+                    // sweep sank the car 0.58 m at the Niederdorf spot 97.9, -43.4)
+  run: 4,           // m a bed-made bank must run along the road (two samples in a row) before it is protected (#2657): a
+                    // bank at one sample is a junction's corner, no finding (the patrol's CROSSFALL_RUN is 6 m), and
+                    // restoring the raw ground for it brought the hill back at #1877 cell 6,-17 (the car sank 0.35 m
+                    // beside service road 292550778). At 6 m one more road was left banked (64 against 61 made by the bed)
+  guardPad: 6       // m along the road before and after a sample the bed banked that the protection runs on (#2657)
 });
 
 /** The road ids the last roadBedPoints call left alone because a point would have moved more than ROAD_BED.maxMove. */
@@ -189,26 +203,64 @@ function seatsOf(road, heightAt) {
   return { line, seats };
 }
 
-// Per segment (i - 1, i) of the sampled line, whether it lies within ROAD_BED.pad of a sample the ground banks across by more
-// than ROAD_BED.hot: the height difference of the two carriageway edges over the road's width, read at the sample's own
-// direction. Only these stretches are treated; the rest of the road keeps the ground it lies level on.
-function treatedSegments(line, heightAt, road) {
-  const half = halfWidth(road);
+// The arc length of every sample of a sampled line from its first.
+function arcsOf(line) {
   const arcs = [0];
   for (let i = 1; i < line.length; i++) {
     arcs.push(arcs[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
   }
-  const hot = arcs.filter((_, i) => {
-    const [ax, az] = line[Math.max(0, i - 1)];
-    const [bx, bz] = line[Math.min(line.length - 1, i + 1)];
-    const length = Math.hypot(bx - ax, bz - az) || 1;
-    const [nx, nz] = [-(bz - az) / length * half, (bx - ax) / length * half];
-    const left = heightAt(line[i][0] + nx, line[i][1] + nz);
-    const right = heightAt(line[i][0] - nx, line[i][1] - nz);
-    if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
-    return Math.abs(left - right) / (2 * half) > ROAD_BED.hot;
-  });
-  return arcs.map((arc, i) => i > 0 && hot.some((at) => at >= arcs[i - 1] - ROAD_BED.pad && at <= arc + ROAD_BED.pad));
+  return arcs;
+}
+
+// The crossfall at sample i of a sampled line on `ground`: the height difference of the two carriageway edges (`half` either
+// side) over the road's width, read at the sample's own direction. NaN where the ground does not know an edge.
+function crossfallAt(line, i, half, ground) {
+  const [ax, az] = line[Math.max(0, i - 1)];
+  const [bx, bz] = line[Math.min(line.length - 1, i + 1)];
+  const length = Math.hypot(bx - ax, bz - az) || 1;
+  const [nx, nz] = [-(bz - az) / length * half, (bx - ax) / length * half];
+  const left = ground(line[i][0] + nx, line[i][1] + nz);
+  const right = ground(line[i][0] - nx, line[i][1] - nz);
+  if (!Number.isFinite(left) || !Number.isFinite(right)) return NaN;
+  return Math.abs(left - right) / (2 * half);
+}
+
+// Per segment (i - 1, i) of a line with sample arcs `arcs`, whether it lies within `pad` of one of the arcs `at`.
+const segmentsNear = (arcs, at, pad) => arcs.map((arc, i) => i > 0 && at.some((a) => a >= arcs[i - 1] - pad && a <= arc + pad));
+
+// Per segment (i - 1, i) of the sampled line, whether it lies within ROAD_BED.pad of a sample the ground banks across by more
+// than ROAD_BED.hot. Only these stretches are treated; the rest of the road keeps the ground it lies level on.
+function treatedSegments(line, heightAt, road) {
+  const half = halfWidth(road);
+  const arcs = arcsOf(line);
+  return segmentsNear(arcs, arcs.filter((_, i) => crossfallAt(line, i, half, heightAt) > ROAD_BED.hot), ROAD_BED.pad);
+}
+
+// Whether flag i lies in a run of at least `least` consecutive set flags.
+function inRun(flags, i, least) {
+  if (!flags[i]) return false;
+  let [first, last] = [i, i];
+  while (first > 0 && flags[first - 1]) first--;
+  while (last < flags.length - 1 && flags[last + 1]) last++;
+  return last - first + 1 >= least;
+}
+
+/**
+ * #2657: per segment (i - 1, i) of `line` (the road's centre line sampled every ROAD_BED.sample m), whether the road's own
+ * carriageway is protected in the second pass: it lies within ROAD_BED.guardPad of a sample that banks over ROAD_BED.flat on
+ * `gradedAt` (the ground with the first pass's points) but not on `rawAt` (the ground as loaded) -- a bank the bed made,
+ * over a run of at least ROAD_BED.run --
+ * and not within ROAD_BED.pad of a sample where `rawAt` banks over ROAD_BED.hot (there the bank is the road's own terrace's
+ * transition, and its own treatment decides).
+ */
+export function bedBankedSegments(road, line, rawAt, gradedAt) {
+  const half = halfWidth(road);
+  const arcs = arcsOf(line);
+  const raw = line.map((_, i) => crossfallAt(line, i, half, rawAt));
+  const banked = line.map((_, i) => crossfallAt(line, i, half, gradedAt) > ROAD_BED.flat && !(raw[i] > ROAD_BED.flat));
+  const made = arcs.filter((_, i) => inRun(banked, i, ROAD_BED.run / ROAD_BED.sample));
+  const own = segmentsNear(arcs, arcs.filter((_, i) => raw[i] > ROAD_BED.hot), ROAD_BED.pad);
+  return segmentsNear(arcs, made, ROAD_BED.guardPad).map((near, i) => near && !own[i]);
 }
 
 // The height the ground takes at `distance` from the centre line whose seat is `seat`: the seat within the strip, then the
@@ -220,6 +272,154 @@ function terraceAt(seat, ground, distance, hold) {
   return ground + (seat - ground) * pull;
 }
 
+
+// Whether a road is one the bed considers at all: a drivable ground road with a line, not a bridge, an area or a cutting's.
+const bedRoad = (cuttingRoads) => (road) => !road.bridge && !road.area && (road.layer ?? 0) === 0 && isDrivable(road)
+  && !cuttingRoads.has(road.id) && (road.pts?.length ?? 0) >= 2;
+
+// Keeps the two nearest claims per point in `claim` (`${i},${j}` -> [nearest, second]).
+function putClaim(claim, key, point) {
+  const found = claim.get(key);
+  if (!found) {
+    claim.set(key, [point]);
+    return;
+  }
+  if (point.distance < found[0].distance) found.unshift(point);
+  else if (found.length < 2 || point.distance < found[1].distance) found.push(point);
+  if (found.length > 2) found.sort((a, b) => a.distance - b.distance).length = 2;
+}
+
+// One road's claims on its treated stretches: its nearest point per lattice point (`mine`), and the most a point under its
+// carriageway moves (`worst`).
+function roadClaims(road, context) {
+  const { heightAt, lattice, wet, floors, railOwned, tunnels, shadow } = context;
+  const { line, seats } = seatsOf(road, heightAt);
+  const treated = treatedSegments(line, heightAt, road);
+  const half = halfWidth(road);
+  const hold = half + ROAD_BED.hold;
+  const mine = new Map();
+  let worst = 0;
+  for (let k = 1; k < line.length; k++) {
+    if (!treated[k]) continue;
+    eachPointNear({ pts: line, ys: seats }, k, ROAD_BED.reach, lattice, (i, j, distance, seat) => {
+      const key = `${i},${j}`;
+      const found = mine.get(key);
+      if ((found && found.distance <= distance) || wet.has(key)) return;
+      if (distance > hold && floors.has(key)) return;   // #2654: a road's own strip yes, its fade over a cutting floor no
+      const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
+      if (railOwned.has(`${x},${z}`)) return;
+      const ground = heightAt(x, z);
+      if (!Number.isFinite(ground) || !Number.isFinite(seat)) return;
+      if (tubeOwnsGround(tunnels, x, z, seat)) return;
+      const shade = shadow.get(key);   // #2656: a deck's end zone is not moved at all, and under the deck proper no
+      if (shade?.end) return;           // claim rises above the deck less deckClear
+      const y = shade ? Math.min(terraceAt(seat, ground, distance, hold), Math.max(ground, shade.cap))
+        : terraceAt(seat, ground, distance, hold);
+      const move = Math.abs(y - ground);
+      mine.set(key, { distance, x, z, y, move, id: road.id, half });
+      if (distance <= half) worst = Math.max(worst, move);
+    });
+  }
+  return { mine, worst };
+}
+
+// Whether (x, z) lies past the start of a protected run (segment k opens it) or past its end (segment k closes it): the
+// keep claims reach sideways only, never along the road beyond the stretch guardPad already padded.
+function pastTheRun(line, flags, k, x, z) {
+  const [a, b] = [line[k - 1], line[k]];
+  const along = (from) => (x - from[0]) * (b[0] - a[0]) + (z - from[1]) * (b[1] - a[1]);
+  if (!flags[k - 1] && along(a) < 0) return true;
+  return !flags[k + 1] && along(b) > 0;
+}
+
+// #2657: one road's keep claims on its protected stretches (`flags`, bedBankedSegments): its nearest distance per lattice
+// point within its reach (half width + guard + keepFade) beside the stretch, with its half width. They hold no height of
+// their own: the blend reads the ground there.
+function keepClaims(road, flags, lattice, keep) {
+  const line = densified(road.pts, ROAD_BED.sample);
+  const half = halfWidth(road);
+  const reach = half + ROAD_BED.guard + ROAD_BED.keepFade;
+  const zeros = line.map(() => 0);
+  for (let k = 1; k < line.length; k++) {
+    if (!flags[k]) continue;
+    eachPointNear({ pts: line, ys: zeros }, k, reach, lattice, (i, j, distance) => {
+      if (pastTheRun(line, flags, k, lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step)) return;
+      const key = `${i},${j}`;
+      const found = keep.get(key);
+      if (!found || distance < found.distance) keep.set(key, { distance, half, id: road.id });
+    });
+  }
+}
+
+// #2654: a cutting run's floor where no road's own strip lies (the only claims left on these points). A floor is a
+// carriageway of its own (half Infinity), so no keep claim pulls it.
+function addFloorClaims(claim, context) {
+  const { heightAt, lattice, wet, floors, railOwned, tunnels, shadow } = context;
+  for (const [key, { distance, y }] of floors) {
+    if (claim.has(key)) continue;
+    const [i, j] = key.split(',').map(Number);
+    const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
+    const ground = heightAt(x, z);
+    const shade = shadow.get(key);   // #2656: the same deck shadow as the roads' claims
+    if (wet.has(key) || railOwned.has(`${x},${z}`) || !Number.isFinite(ground) || tubeOwnsGround(tunnels, x, z, y)) continue;
+    if (shade?.end) continue;
+    claim.set(key, [{ distance, x, z, y: shade ? Math.min(y, Math.max(ground, shade.cap)) : y, half: Infinity }]);
+  }
+}
+
+// The claims of one pass: `claim` (`${i},${j}` -> the two nearest treated claims) and `keep` (`${i},${j}` -> the nearest
+// keep claim of a road `protect` (Map road -> bedBankedSegments) names). Fills `roadBedSkipped` anew.
+function claimsOf(roads, context, protect) {
+  roadBedSkipped.clear();
+  const claim = new Map();
+  const keep = new Map();
+  for (const road of roads) {
+    if (protect.has(road)) keepClaims(road, protect.get(road), context.lattice, keep);
+    const { mine, worst } = roadClaims(road, context);
+    if (worst > ROAD_BED.maxMove) {
+      roadBedSkipped.add(road.id);
+      continue;
+    }
+    for (const [key, point] of mine) putClaim(claim, key, point);
+  }
+  addFloorClaims(claim, context);
+  return { claim, keep };
+}
+
+// The share a keep claim has at its point: whole under its road's carriageway and ROAD_BED.guard past it, fading to none
+// over ROAD_BED.keepFade; none where the nearest claim of another road lies within that road's carriageway and guard (that
+// carriageway decides: a lane's mouth keeps the street it opens onto level). The road's own treated stretch next to the
+// protected one does not count: its strip's end cap would otherwise take back the stretch the protection starts on.
+function keepShare(kept, near) {
+  if (!kept || (near.id !== kept.id && near.distance <= near.half + ROAD_BED.guard)) return 0;
+  const guard = kept.half + ROAD_BED.guard;
+  return Math.max(0, Math.min(1, 1 - (kept.distance - guard) / ROAD_BED.keepFade));
+}
+
+// The grid points the claims move, as [x, z, y]: the nearer claim's terrace blended into the second one's over
+// ROAD_BED.blend of distance difference, then pulled back to the ground by a keep claim's share.
+function pointsOf({ claim, keep }, heightAt) {
+  const points = [];
+  for (const [key, [near, far]] of claim.entries()) {
+    const share = far ? Math.max(0, Math.min(1, 0.5 + (far.distance - near.distance) / (2 * ROAD_BED.blend))) : 1;
+    const terrace = far ? near.y * share + far.y * (1 - share) : near.y;
+    const ground = heightAt(near.x, near.z);
+    const kept = keepShare(keep.get(key), near);
+    const y = kept > 0 ? terrace + (ground - terrace) * kept : terrace;
+    if (Math.abs(y - ground) >= ROAD_BED.least) points.push([near.x, near.z, round2(y)]);
+  }
+  return points.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+}
+
+// #2657: the roads whose carriageway the first pass's points bank where the raw ground does not: Map road -> segment flags.
+function protectedRoads(roads, heightAt, gradedAt) {
+  const protect = new Map();
+  for (const road of roads) {
+    const flags = bedBankedSegments(road, densified(road.pts, ROAD_BED.sample), heightAt, gradedAt);
+    if (flags.some(Boolean)) protect.set(road, flags);
+  }
+  return protect;
+}
 /**
  * The grid points of the `lattice` ({ x0, z0, step }) the road bed moves, as `[x, z, y]` sorted by z, then x. `roads` are the
  * tiles' roads, `heightAt` the ground as the page loads it (the portals' batter and the rail bed included). A grid point
@@ -233,86 +433,20 @@ function terraceAt(seat, ground, distance, hold) {
  * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]) and anything
  * undrivable, a bridge or an area. #2656: `decks` (tile.bridges.pieces, footbridges included) shadow their ground -- no
  * claim moves a point in a deck's end zone, and under the deck proper no claim rises above the deck less ROAD_BED.deckClear.
+ * #2657: two passes -- a road whose carriageway the first pass banks where the raw ground lies level keeps its own ground
+ * there in the second (bedBankedSegments, keepShare).
  */
 export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), cuttings = [], tunnels = null, railBed = [], water = [], decks = [] } = {}) {
-  roadBedSkipped.clear();
-  const railOwned = new Set(railBed.map(([x, z]) => `${x},${z}`));
-  const wet = waterPoints(water, lattice);
-  const floors = cuttingFloors(cuttings, lattice);
-  const shadow = deckShadow(decks, lattice);
-  // `${i},${j}` -> the two nearest roads' claims: where their distances are within ROAD_BED.blend of each other (two
-  // ways running side by side, their seats a hillside apart) their terraces blend over that band instead of stepping at
-  // the tie line, which the 4 m triangles would fold into a wall right through both corridors' cells
-  const claim = new Map();
-  const put = (key, point) => {
-    const found = claim.get(key);
-    if (!found) {
-      claim.set(key, [point]);
-      return;
-    }
-    if (point.distance < found[0].distance) found.unshift(point);
-    else if (found.length < 2 || point.distance < found[1].distance) found.push(point);
-    if (found.length > 2) found.sort((a, b) => a.distance - b.distance).length = 2;
+  const context = {
+    heightAt, lattice, tunnels,
+    railOwned: new Set(railBed.map(([x, z]) => `${x},${z}`)),
+    wet: waterPoints(water, lattice),
+    floors: cuttingFloors(cuttings, lattice),
+    shadow: deckShadow(decks, lattice)
   };
-  for (const road of roads) {
-    if (road.bridge || road.area || (road.layer ?? 0) !== 0 || !isDrivable(road) || cuttingRoads.has(road.id)
-      || (road.pts?.length ?? 0) < 2) continue;
-    const { line, seats } = seatsOf(road, heightAt);
-    const treated = treatedSegments(line, heightAt, road);
-    const half = halfWidth(road);
-    const hold = half + ROAD_BED.hold;
-    const mine = new Map();   // this road's nearest point per lattice point, and the most one under the carriageway moves
-    let worst = 0;
-    for (let k = 1; k < line.length; k++) {
-      if (!treated[k]) continue;
-      eachPointNear({ pts: line, ys: seats }, k, ROAD_BED.reach, lattice, (i, j, distance, seat) => {
-        const key = `${i},${j}`;
-        const found = mine.get(key);
-        if ((found && found.distance <= distance) || wet.has(key)) return;
-        if (distance > hold && floors.has(key)) return;   // #2654: a road's own strip yes, its fade over a cutting floor no
-        const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
-        if (railOwned.has(`${x},${z}`)) return;
-        const ground = heightAt(x, z);
-        if (!Number.isFinite(ground) || !Number.isFinite(seat)) return;
-        if (tubeOwnsGround(tunnels, x, z, seat)) return;
-        const shade = shadow.get(key);   // #2656: a deck's end zone is not moved at all, and under the deck proper no
-        if (shade?.end) return;           // claim rises above the deck less deckClear
-        const y = shade ? Math.min(terraceAt(seat, ground, distance, hold), Math.max(ground, shade.cap))
-          : terraceAt(seat, ground, distance, hold);
-        const move = Math.abs(y - ground);
-        mine.set(key, { distance, x, z, y, move, id: road.id });
-        if (distance <= half) worst = Math.max(worst, move);
-      });
-    }
-    if (worst > ROAD_BED.maxMove) {
-      roadBedSkipped.add(road.id);
-      continue;
-    }
-    for (const [key, point] of mine) put(key, point);
-  }
-  // #2654: a cutting run's floor where no road's own strip lies (the only claims left on these points)
-  for (const [key, { distance, y }] of floors) {
-    if (claim.has(key)) continue;
-    const [i, j] = key.split(',').map(Number);
-    const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
-    const ground = heightAt(x, z);
-    const shade = shadow.get(key);   // #2656: the same deck shadow as the roads' claims
-    if (wet.has(key) || railOwned.has(`${x},${z}`) || !Number.isFinite(ground) || tubeOwnsGround(tunnels, x, z, y)) continue;
-    if (shade?.end) continue;
-    claim.set(key, [{ distance, x, z, y: shade ? Math.min(y, Math.max(ground, shade.cap)) : y }]);
-  }
-  const points = [];
-  for (const [key, [near, far]] of claim.entries()) {
-    let y;
-    if (far) {
-      // the nearer road's terrace, blended into the second one's over ROAD_BED.blend of distance difference
-      const share = Math.max(0, Math.min(1, 0.5 + (far.distance - near.distance) / (2 * ROAD_BED.blend)));
-      y = near.y * share + far.y * (1 - share);
-    } else {
-      y = near.y;
-    }
-    const move = Math.abs(y - heightAt(near.x, near.z));
-    if (move >= ROAD_BED.least) points.push([near.x, near.z, round2(y)]);
-  }
-  return points.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  const considered = roads.filter(bedRoad(cuttingRoads));
+  const first = pointsOf(claimsOf(considered, context, new Map()), heightAt);
+  const protect = protectedRoads(considered, heightAt, gradedHeightAt(heightAt, lattice, first));
+  if (protect.size === 0) return first;
+  return pointsOf(claimsOf(considered, context, protect), heightAt);
 }
