@@ -35,3 +35,41 @@ test('fountainsInFrame_transformsDropsAndSorts', () => {
   assert.deepEqual(fountains, [[-10, -20, 0, 0, 1, '1.1'], [100, 10, 0, 0, 0, '7']]);
   assert.deepEqual(dropped, { emergency: 1, outside: 1 });
 });
+
+import { placeFountains, fountainShape } from '../poc/webgpu-zuerich/js/zuerich-fountains.js';
+
+const street = { cls: 'residential', w: 6, bridge: false, layer: 0, pts: [[0, 0], [0, 400]] };   // hw 3, runs +z
+
+test('placeFountains_alignsWithStreetAndKeepsAFarOne', () => {
+  const { placed } = placeFountains([[10, 100, 0, 0, 1, 'a']], [street], []);
+  assert.deepEqual(placed, [[10, 100, 1.5708, 0, 0, 1]]);
+});
+
+test('placeFountains_pushesOffTheRibbon', () => {
+  const { placed } = placeFountains([[1, 50, 0, 0, 1, 'a'], [-2, 60, 2, 0, 1, 'b']], [street], []);
+  assert.deepEqual(placed.map(([x]) => x), [-5.3, 4.2]);        // figure: -(3 + 2.3); trough: 3 + 1.2
+});
+
+test('placeFountains_onTheCentrelineGoesLeft', () => {
+  const { placed } = placeFountains([[0, 50, 0, 0, 1, 'a']], [street], []);
+  assert.equal(placed[0][0], -4.2);                              // left of +z travel is -x
+});
+
+test('placeFountains_ignoresBridgesFootwaysAndDropsInsideBuildings', () => {
+  const bridge = { ...street, bridge: true };
+  const footway = { ...street, cls: 'footway' };
+  const house = { ring: [[20, 20], [30, 20], [30, 30], [20, 30]] };
+  const { placed, dropped } = placeFountains([[1, 50, 0, 0, 1, 'a'], [25, 25, 0, 0, 1, 'b']], [bridge, footway], [house]);
+  assert.deepEqual(placed, [[1, 50, 0, 0, 0, 1]]);
+  assert.deepEqual(dropped, { inBuilding: 1 });
+});
+
+test('fountainShape_vertexCountsPerKindAndNoWaterWhenOff', () => {
+  const count = (f) => { const s = fountainShape(f); return [s.stone.positions.length / 3, s.water.positions.length / 3]; };
+  assert.deepEqual(count([0, 0, 0, 0, 0, 1]), [60, 6]);          // 2 boxes × 5 faces × 6; one quad
+  assert.deepEqual(count([0, 0, 0, 1, 0, 1]), [102, 6]);         // box 30 + octagonal prism 72 (8 side quads × 6 + top fan 8 × 3)
+  assert.deepEqual(count([0, 0, 0, 2, 0, 1]), [216, 24]);        // 3 octagonal prisms; octagon fan 8 × 3
+  assert.deepEqual(count([0, 0, 0, 2, 0, 0]), [216, 0]);
+  const { water } = fountainShape([5, 7, 0, 0, 0, 1]);
+  assert.ok(Math.abs(water.positions[1] - 0.82) < 1e-6);
+});
