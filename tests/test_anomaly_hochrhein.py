@@ -115,6 +115,37 @@ def test_patrol_finding_is_posted_with_a_png_and_a_repro_link(server):
 
 
 @needs_world
+def test_patrol_finding_pose_and_repro_are_the_findings_not_the_cars(server):
+    import math
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
+        posts = []
+        service_route(page, posts)
+        try:
+            cx, cz = car_pos(page)
+            fx, fz = cx + 80.0, cz + 10.0   # a finding well out of the car's reach
+            grid_before = page.evaluate("() => window.__mm.groundGrid().shown")
+            page.evaluate("(f) => window.__mm.patrolNote({ kind: 'roadGap', id: 'far', x: f[0], z: f[1], value: 0.9 })", [fx, fz])
+            wait_flushed(page)
+            assert len(posts) == 1, posts
+            body = posts[0]
+            assert body["pose"]["x"] == fx and body["pose"]["z"] == fz, body["pose"]
+            at = [float(v) for v in body["repro"].split("?at=")[1].split("&")[0].split(",")]
+            assert math.hypot(at[0] - fx, at[1] - fz) <= 45, (at, fx, fz)
+            toward = math.atan2(fz - at[1], fx - at[0])
+            assert abs(math.atan2(math.sin(at[2] - toward), math.cos(at[2] - toward))) < 0.1, (at, toward)
+            assert abs(body["pose"]["heading"] - at[2]) < 0.01, body["pose"]
+            assert str(body["png"]).startswith("iVBOR")
+            assert page.evaluate("() => window.__mm.groundGrid().shown") == grid_before   # the player's grid is back as it was
+            same = page.evaluate("""async (f) => { const before = window.__mm.cam().d, pending = window.__mm.anomalyShot({ kind: 'roadGap', id: 'x', x: f[0], z: f[1], value: 1 });
+              const after = window.__mm.cam().d;   // the camera is put back before the snapshot's promise settles, no frame in between
+              const shot = await pending; return { aimed: shot.aimed, moved: Math.max(...before.map((v, i) => Math.abs(v - after[i]))) }; }""", [fx, fz])
+            assert same["aimed"] and same["moved"] < 1e-6, same   # the shot aims the camera at the finding, then puts it back
+        finally:
+            b.close()
+
+
+@needs_world
 def test_a_restored_finding_is_reported_again_once_per_run(server):
     seeded = json.dumps([{"kind": "house", "id": 4711, "x": 12.0, "z": -40.5, "value": 0.8, "key": "house:4711"}])
     with sync_playwright() as p:

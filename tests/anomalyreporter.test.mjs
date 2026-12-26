@@ -3,7 +3,7 @@
 // fingerprint the page has not sent before, the once-per-run dedup, the 40-new throttle and the never-throw failures.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createReporter, reportQueue } from '../anomalyreporter.js';
+import { createReporter, reportQueue, reportShots } from '../anomalyreporter.js';
 
 const SERVICE = 'https://anomaly.home.freaxnx01.ch';
 
@@ -218,4 +218,22 @@ test('reportQueue_knownFindingFirstThenNew_snapshotIsTakenBeforeTheFirstAwait', 
   await reportQueue(reporter, entries, async () => frame);
   assert.equal(bodies[0].png, undefined);
   assert.equal(bodies[1].png, 'frame-of-detection');
+});
+
+test('reportShots_everyEntryGetsItsOwnSnapshotTakenBeforeTheFirstAwait', async () => {
+  let frame = 'detection';
+  const bodies = [];
+  const slowFetch = async (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    frame = 'later';
+    return { status: 200 };
+  };
+  const reporter = createReporter({ game: 'g', service: SERVICE, fetch: slowFetch, storage: memoryStorage() });
+  const entries = [
+    { finding: { kind: 'house', id: 'a', value: 1, text: 't' }, opts: {} },
+    { finding: { kind: 'roadGap', id: 'b', value: 1, text: 't' }, opts: {} },
+  ];
+  await reportShots(reporter, entries, async (entry) => `${frame}-${entry.finding.id}`);
+  assert.deepEqual(bodies.map((body) => body.png), ['detection-a', 'detection-b']);
 });
