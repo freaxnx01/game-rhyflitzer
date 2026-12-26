@@ -1,0 +1,1 @@
+{"format":"TRL1","lines":[],"note":"Empty placeholder so the page loads without a 404 console error; pipeline/tram_lines_osm.py --fetch replaces it with the real lines (#2685)."}
