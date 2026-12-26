@@ -1,0 +1,826 @@
+{
+  "church-159358975": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_B60F42F1-8ACD-4AF0-B5B5-2F5C82CD165D",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2025",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20260715082751",
+        "DATUM_ERSTELLUNG": "20260715082751",
+        "DACH_MAX": "400.81",
+        "DACH_MIN": "399.05",
+        "GELAENDEPUNKT": "391.81",
+        "EGID": "210211941",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "9"
+      }
+    ]
+  },
+  "church-1123593951": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_C59C208D-1B9C-4EB2-B8CD-1FC4C3752B35",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Real",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2025",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20260729095626",
+        "DATUM_ERSTELLUNG": "20260729095626",
+        "DACH_MAX": "426.54",
+        "DACH_MIN": "426.53999999999996",
+        "GELAENDEPUNKT": "416.52",
+        "EGID": "210222036",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "10.02"
+      }
+    ]
+  },
+  "church-15733862": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_631B0266-A03D-4B9E-8FE0-91DFC94E6D9C",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2025",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20260113132017",
+        "DATUM_ERSTELLUNG": "20260113131954",
+        "DACH_MAX": "416.77",
+        "DACH_MIN": "416.77",
+        "GELAENDEPUNKT": "408.44",
+        "EGID": "302024342",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "8.33"
+      }
+    ]
+  },
+  "church-31530104": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_A34ED178-4FD9-4A2D-9250-E38A2A39D181",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2022",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2022",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2022",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20231110080919",
+        "DATUM_ERSTELLUNG": "20231110080919",
+        "DACH_MAX": "471.33",
+        "DACH_MIN": "471.33",
+        "GELAENDEPUNKT": "466.61",
+        "EGID": "166030",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "10.24"
+      }
+    ]
+  },
+  "church-51263826": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_01EDB12B-1208-432E-AFEB-95B038C2D755",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20250717111941",
+        "DATUM_ERSTELLUNG": "20220426112445",
+        "DACH_MAX": "471.08",
+        "DACH_MIN": "464.90999999999997",
+        "GELAENDEPUNKT": "461.78",
+        "EGID": "302012658",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "9.3"
+      }
+    ]
+  },
+  "church-52194929": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_CAD7368E-5D07-40C1-BE2B-6DFEAA584913",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20260113101959",
+        "DATUM_ERSTELLUNG": "20220810131820",
+        "DACH_MAX": "416.4",
+        "DACH_MIN": "416.4",
+        "GELAENDEPUNKT": "409.55",
+        "EGID": "302061633",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "21.46"
+      }
+    ]
+  },
+  "church-53019916": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_CA11AFF2-6CC1-4D40-A1E5-984F9B1A9BBF",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20250717111941",
+        "DATUM_ERSTELLUNG": "20220804081723",
+        "DACH_MAX": "423.4",
+        "DACH_MIN": "420.18",
+        "GELAENDEPUNKT": "407.51",
+        "EGID": "302012856",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "15.89"
+      }
+    ]
+  },
+  "church-42694662": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_E5052CFB-9474-4A29-A991-4AFB3C30AAF6",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20250718140444",
+        "DATUM_ERSTELLUNG": "20220407140205",
+        "DACH_MAX": "468.28",
+        "DACH_MIN": "468.28",
+        "GELAENDEPUNKT": "463.73",
+        "EGID": "302006062",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "4.55"
+      }
+    ]
+  },
+  "church-37108096": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_2DB7ABA1-B67B-45DA-8546-6F70D0825AE4",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251212134844",
+        "DATUM_ERSTELLUNG": "20221207112451",
+        "DACH_MAX": "409.22",
+        "DACH_MIN": "409.21999999999997",
+        "GELAENDEPUNKT": "407.78",
+        "EGID": "302004653",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "15.18"
+      }
+    ]
+  },
+  "church-42693325": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_EF82E9A4-A38D-4AC4-BC3F-50716C2A8F1C",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2025",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20260731145314",
+        "DATUM_ERSTELLUNG": "20260731145157",
+        "DACH_MAX": "477.05",
+        "DACH_MIN": "477.05",
+        "GELAENDEPUNKT": "471.72",
+        "EGID": "150877",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "15.51"
+      }
+    ]
+  },
+  "church-108459541": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_718938DA-E6C2-4171-9661-AA2E5ACC4037",
+        "EGID": "153611",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_MONAT": "6",
+        "HERKUNFT_JAHR": "2025",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_MONAT": "6",
+        "ERSTELLUNG_JAHR": "2019",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_ERSTELLUNG": "20221109114435",
+        "DATUM_AENDERUNG": "20260109170443",
+        "_predicate": "INTERSECTS",
+        "DACH_MAX": "487.03",
+        "DACH_MIN": "472.89",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GELAENDEPUNKT": "467.12",
+        "measuredHeight": "19.91"
+      }
+    ]
+  },
+  "church-123704903": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_0BB209BB-160C-4281-AB33-7B0F600EC954",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20260106110014",
+        "DATUM_ERSTELLUNG": "20221027115328",
+        "DACH_MAX": "423.24",
+        "DACH_MIN": "418.38",
+        "GELAENDEPUNKT": "405.52",
+        "EGID": "150297",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "18.02"
+      }
+    ]
+  },
+  "church-223123140": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_FC792900-7F7D-43C3-BCF4-556F5A662205",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20250717142435",
+        "DATUM_ERSTELLUNG": "20220523083842",
+        "DACH_MAX": "436.43",
+        "DACH_MIN": "436.43",
+        "GELAENDEPUNKT": "429.45",
+        "EGID": "9001332",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "6.98"
+      }
+    ]
+  },
+  "church-39548743": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_CEC98B4D-EFF3-45C3-85B4-F8FC71AD91EC",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251211133950",
+        "DATUM_ERSTELLUNG": "20221109114655",
+        "DACH_MAX": "443.1",
+        "DACH_MIN": "434.13",
+        "GELAENDEPUNKT": "415.62",
+        "EGID": "302003542",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "27.48"
+      }
+    ]
+  },
+  "church-33806020": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_507B2786-78D7-4A34-B9A4-E4187503D2A0",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251208091825",
+        "DATUM_ERSTELLUNG": "20221006093008",
+        "DACH_MAX": "426.84",
+        "DACH_MIN": "426.84",
+        "GELAENDEPUNKT": "426.79",
+        "EGID": "302023125",
+        "_predicate": "INTERSECTS"
+      },
+      {
+        "gml_id": "ID_F789DB49-0AF7-4452-AA40-F1BEB7E86E0A",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251208091825",
+        "DATUM_ERSTELLUNG": "20221006093343",
+        "DACH_MAX": "442.04",
+        "DACH_MIN": "435.84",
+        "GELAENDEPUNKT": "426.5",
+        "EGID": "302040239",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "15.54"
+      }
+    ]
+  },
+  "church-33818781": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_AA83AE59-D8C8-48E3-8D0B-87908CE87883",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20250721123932",
+        "DATUM_ERSTELLUNG": "20221007110727",
+        "DACH_MAX": "450.38",
+        "DACH_MIN": "443.09999999999997",
+        "GELAENDEPUNKT": "433.56",
+        "EGID": "302008325",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "16.82"
+      },
+      {
+        "gml_id": "ID_626A82D2-0539-45AB-B779-CB564129169C",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20250721123930",
+        "DATUM_ERSTELLUNG": "20221007101921",
+        "DACH_MAX": "450.38",
+        "DACH_MIN": "443.09999999999997",
+        "GELAENDEPUNKT": "434.38",
+        "EGID": "155940",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "16"
+      }
+    ]
+  },
+  "church-33818782": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_AB1AA807-2DBB-46EC-9731-D661F8D2BB84",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20250721123928",
+        "DATUM_ERSTELLUNG": "20221007105753",
+        "DACH_MAX": "447.23",
+        "DACH_MIN": "439.07",
+        "GELAENDEPUNKT": "428.11",
+        "EGID": "155947",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "19.12"
+      }
+    ]
+  },
+  "church-39517539": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_EDFFEE18-6892-4119-9739-67967E7AD318",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251205171654",
+        "DATUM_ERSTELLUNG": "20221006085837",
+        "DACH_MAX": "431.23",
+        "DACH_MIN": "431.22999999999996",
+        "GELAENDEPUNKT": "427.23",
+        "EGID": "156016",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "15.51"
+      }
+    ]
+  },
+  "church-67665818": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_0C263A8D-10C3-4645-875B-77D8702E697F",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251211094341",
+        "DATUM_ERSTELLUNG": "20220517120600",
+        "DACH_MAX": "428.54",
+        "DACH_MIN": "421.67",
+        "GELAENDEPUNKT": "414.19",
+        "EGID": "144883",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "20.71"
+      }
+    ]
+  },
+  "church-71401934": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_FB2D4DF2-99F2-430B-BE5D-A5C915712FCA",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2025",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251209140009",
+        "DATUM_ERSTELLUNG": "20251209135900",
+        "DACH_MAX": "432.57",
+        "DACH_MIN": "422.42",
+        "GELAENDEPUNKT": "412.04",
+        "EGID": "302005364",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "29.03"
+      }
+    ]
+  },
+  "church-80340830": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_EC853FE4-E5F9-4D74-B491-D3BBF9D45DCB",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251209111637",
+        "DATUM_ERSTELLUNG": "20230111085707",
+        "DACH_MAX": "427.12",
+        "DACH_MIN": "418.92",
+        "GELAENDEPUNKT": "409.97",
+        "EGID": "302040742",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "21.54"
+      }
+    ]
+  },
+  "church-121291908": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_46383830-98A9-42B8-B18A-B837E36693E6",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251205140727",
+        "DATUM_ERSTELLUNG": "20221006092218",
+        "DACH_MAX": "432.71",
+        "DACH_MIN": "430.58",
+        "GELAENDEPUNKT": "424.28",
+        "EGID": "156117",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "8.43"
+      }
+    ]
+  },
+  "church-121596833": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_7608C595-7FA4-4704-8F91-E2E2251C53E0",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251205162817",
+        "DATUM_ERSTELLUNG": "20221006092200",
+        "DACH_MAX": "445.2",
+        "DACH_MIN": "445.2",
+        "GELAENDEPUNKT": "441.51",
+        "EGID": "9001364",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "7.67"
+      }
+    ]
+  },
+  "church-123056269": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_342BA505-3207-486F-8F7F-909BD1625E70",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2025",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20260302114542",
+        "DATUM_ERSTELLUNG": "20260302114542",
+        "DACH_MAX": "438.74",
+        "DACH_MIN": "438.63",
+        "GELAENDEPUNKT": "428.55",
+        "EGID": "156254",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "11.68"
+      }
+    ]
+  },
+  "church-124915853": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_61868887-B635-4427-802B-D8063B3F3E81",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2025",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20260804112525",
+        "DATUM_ERSTELLUNG": "20260804112457",
+        "DACH_MAX": "445.38",
+        "DACH_MIN": "439.5",
+        "GELAENDEPUNKT": "429.58",
+        "EGID": "2372518",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "15.8"
+      }
+    ]
+  },
+  "church-287012120": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_35F545F2-7958-44AE-9A54-C2792DA8DA64",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251124090324",
+        "DATUM_ERSTELLUNG": "20221103113121",
+        "DACH_MAX": "430",
+        "DACH_MIN": "425.90999999999997",
+        "GELAENDEPUNKT": "414.38",
+        "EGID": "140016",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "15.62"
+      }
+    ]
+  },
+  "church-612300904": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_ACCE0532-22A7-4E54-B480-FDABD7D79EE0",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20251205140727",
+        "DATUM_ERSTELLUNG": "20221006081846",
+        "DACH_MAX": "442.48",
+        "DACH_MIN": "439.17",
+        "GELAENDEPUNKT": "424.77",
+        "EGID": "9001657",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "17.71"
+      }
+    ]
+  },
+  "church-125666476": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_59F79522-7E94-4F05-B759-0680494CBE13",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2025",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2025",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20250721100201",
+        "DATUM_ERSTELLUNG": "20221115131153",
+        "DACH_MAX": "515.98",
+        "DACH_MIN": "514.9200000000001",
+        "GELAENDEPUNKT": "511.39",
+        "EGID": "302010680",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "11.87"
+      }
+    ]
+  },
+  "church-110578421": {
+    "reason": "objektart",
+    "prefix": "Sakral",
+    "hits": [
+      {
+        "gml_id": "ID_D4B9D65B-6D35-4356-B0AD-09A0059F4A24",
+        "OBJEKTART": "Gebaeude Einzelhaus",
+        "GRUND_AENDERUNG": "Verbessert",
+        "HERKUNFT": "swisstopo",
+        "HERKUNFT_JAHR": "2019",
+        "HERKUNFT_MONAT": "6",
+        "ORIGINAL_HERKUNFT": "swisstopo",
+        "ERSTELLUNG_JAHR": "2019",
+        "ERSTELLUNG_MONAT": "6",
+        "REVISION_JAHR": "2019",
+        "REVISION_MONAT": "6",
+        "DATUM_AENDERUNG": "20230418154625",
+        "DATUM_ERSTELLUNG": "20230418154625",
+        "DACH_MAX": "444.22",
+        "DACH_MIN": "436.96999999999997",
+        "GELAENDEPUNKT": "426.77",
+        "EGID": "141319",
+        "_predicate": "INTERSECTS",
+        "measuredHeight": "22.56"
+      }
+    ]
+  }
+}
