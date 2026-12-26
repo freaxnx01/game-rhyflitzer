@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-- The player drives off or picks something else while the module loads: no late teleport (Task 4, `superseded` test).
+- The player jumps elsewhere or boards another aircraft while the module loads: no late teleport (Task 4, `superseded` test).
 - The download fails on bad school Wi-Fi: a message, the player stays put, the next pick works (Task 4, `failed_load` test).
 - Two quick picks of the Hunter: seated once, no second build (Task 4, `twice` test).
 - From the flying Venom straight into the Hunter and back: the Venom's group is hidden, the car stays where the airfield jump parks it (Task 4, `switch` test).

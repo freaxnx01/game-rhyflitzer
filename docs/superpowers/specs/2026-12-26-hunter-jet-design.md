@@ -54,7 +54,7 @@ tries again. Once loaded, later picks are synchronous. Cub and Venom boarding st
 |---|---|---|
 | `accel` / `drag` | 10.5 / 0.06 | 13 / 0.0625 |
 | level top speed | 170 m/s (612 km/h) | 203 m/s (730 km/h) |
-| with <kbd>N</kbd> | | 304 m/s (1095 km/h) |
+| with <kbd>N</kbd> | not measured | 304 m/s (1095 km/h) |
 | `vRotate` / `vLiftAuto` | 38 / 48 | 42 / 52 |
 | `vStall` / `vFull` | 32 / 45 | 35 / 50 |
 | `rollRateMax` / `rollSpin` | 1.4 / 2.2 | 1.8 / 3 |
