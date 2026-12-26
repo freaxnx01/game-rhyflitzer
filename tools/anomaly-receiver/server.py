@@ -147,10 +147,18 @@ def new_record(envelope, now):
 _RECORD_LOCK = threading.Lock()
 
 
+# a repeat sighting's facts replace the stored ones: the newest run measured with the newest page (a fixed camera, link)
+LATEST_FACTS = ("value", "text", "pose", "repro", "version")
+
+
 def bump_sighting(record, envelope, now):
-    """One more sighting of a known fingerprint: seen, last_seen and runs (the last 20) bump. A fixed defect that
-    comes back is regressed (it counts as open for the fix agent); wontfix and duplicate only count the sighting."""
+    """One more sighting of a known fingerprint: seen, last_seen and runs (the last 20) bump, and the envelope's facts
+    (LATEST_FACTS) replace the stored ones. A fixed defect that comes back is regressed (it counts as open for the fix
+    agent); wontfix and duplicate count the sighting the same way."""
     record["seen"] = record.get("seen", 0) + 1
+    for key in LATEST_FACTS:
+        if envelope.get(key) is not None:
+            record[key] = envelope[key]
     record["last_seen"] = now
     run = envelope.get("run")
     runs = record.setdefault("runs", [])
@@ -490,7 +498,7 @@ class AnomalyHandler(BaseHTTPRequestHandler):
             else:
                 bump_sighting(record, envelope, now)
                 new = False
-            if envelope.get("png") is not None and record.get("png") is None:
+            if envelope.get("png") is not None:   # the newest screenshot wins, as the newest facts do
                 record["png"] = store_png(storage, fp, base64.b64decode(envelope["png"], validate=True))
             store_record(storage, record)
         return self._json(201 if new else 200, {"fingerprint": fp, "new": new, "status": record["status"]})
