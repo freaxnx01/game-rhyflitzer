@@ -1,0 +1,69 @@
+// #1903: real Zürich street lamps -- a point from the city's WFS turned into frame coordinates and classified
+// against the tile's roads and buildings as a post beside the carriageway or a luminaire hung on a span wire over
+// it. Pure: no three.js, no DOM, no fetch.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { lampsInFrame, placeLamps, lampsForTiles } from '../poc/webgpu-zuerich/js/zuerich-street-lamps.js';
+
+const origin = { E: 2683000, N: 1247000 };
+const frame = { x0: -1000, x1: 1000, z0: -1000, z1: 1000 };
+const point = (E, N) => ({ geometry: { type: 'Point', coordinates: [E, N] }, properties: { art: 0, nisnr: 'LEU1' } });
+const street = { cls: 'residential', w: 6, bridge: false, layer: 0, pts: [[0, 0], [0, 400]] };   // hw 3, runs +z
+const A = 1.5708;
+
+test('lampsInFrame_transformsRoundsDropsAndSorts', () => {
+  const { lamps, dropped } = lampsInFrame({ features: [point(2683100.04, 1246990), point(2682990, 1247020), point(2690000, 1247000)] }, origin, frame);
+  assert.deepEqual(lamps, [[-10, -20], [100, 10]]);
+  assert.deepEqual(dropped, { outside: 1 });
+});
+
+test('placeLamps_overTheCarriagewayHangs', () => {
+  const { placed } = placeLamps([[0.5, 50], [0, 80]], [street], []);
+  assert.deepEqual(placed, [[0, 80, 1, A, 4], [0.5, 50, 1, A, 4.5]]);
+});
+
+test('placeLamps_nearTheEdgeIsAPostPushedOut', () => {
+  const { placed } = placeLamps([[2.7, 60], [-3, 70], [10, 100]], [street], []);
+  assert.deepEqual(placed, [[-3.4, 70, 0, A, 0], [3.4, 60, 0, A, 0], [10, 100, 0, A, 0]]);
+});
+
+test('placeLamps_farOrFootwayOnlyIsAnUnalignedPost', () => {
+  const footway = { ...street, cls: 'footway', pts: [[200, 0], [200, 400]] };
+  const { placed } = placeLamps([[100, 100], [200, 50]], [street, footway], []);
+  assert.deepEqual(placed, [[100, 100, 0, 0, 0], [200, 50, 0, 0, 0]]);
+});
+
+test('placeLamps_tunnelsIgnoredBridgesAndPedestrianZonesCount', () => {
+  const tunnel = { ...street, layer: -1 };
+  const deck = { ...street, bridge: true, layer: 1, pts: [[300, 0], [300, 400]] };
+  const zone = { ...street, cls: 'pedestrian', pts: [[600, 0], [600, 400]] };
+  const { placed } = placeLamps([[0.5, 50], [300, 50], [600, 50]], [tunnel, deck, zone], []);
+  assert.deepEqual(placed, [[0.5, 50, 0, 0, 0], [300, 50, 1, A, 4], [600, 50, 1, A, 4]]);
+});
+
+test('placeLamps_dropsInsideBuildings', () => {
+  const house = { ring: [[20, 20], [30, 20], [30, 30], [20, 30]] };
+  const { placed, dropped } = placeLamps([[25, 25], [10, 100]], [street], [house]);
+  assert.equal(placed.length, 1);
+  assert.deepEqual(dropped, { inBuilding: 1 });
+});
+
+const grid = { x0: 0, z0: 0, size: 500, cols: 2, rows: 1 };
+
+test('lampsForTiles_postPushedOverTheEdgeUsesTheNeighboursRoadAndLandsOnce', () => {
+  const tiles = new Map([
+    ['0_0', { roads: [], buildings: [] }],
+    ['1_0', { roads: [{ ...street, pts: [[503, 0], [503, 400]] }], buildings: [] }]
+  ]);
+  const { byTile } = lampsForTiles([[500.1, 100]], tiles, grid);
+  assert.deepEqual(byTile.get('0_0'), [[499.6, 100, 0, A, 0]]);
+  assert.equal(byTile.has('1_0'), false);
+});
+
+test('lampsForTiles_isDeterministic', () => {
+  const tiles = new Map([['0_0', { roads: [street], buildings: [] }]]);
+  const rows = [[20, 4], [0.5, 9], [40, 9]];
+  const a = JSON.stringify([...lampsForTiles(rows, tiles, grid).byTile]);
+  const b = JSON.stringify([...lampsForTiles([...rows].reverse(), tiles, grid).byTile]);
+  assert.equal(a, b);
+});
