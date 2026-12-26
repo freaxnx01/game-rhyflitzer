@@ -47,6 +47,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-25 23:08` Die **Schnappschüsse** der Patrouille schauen jetzt auf den **Fund**: Bei einem Defekt abseits der Strasse — ein schiefer **Pfeiler** unter einem Deck, ein schwebendes **Dach**, eine **Brückenstufe** — blickt die Kamera für ein einziges Bild auf die Stelle, danach ist die Verfolgungskamera wieder da. Funde auf der Fahrbahn behalten die Sicht hinter dem Auto, und das Auto kann ausserhalb des Bildes liegen — gezeigt wird, was gefunden wurde.
+  - en: The patrol's **snapshots** now look at the **finding**: for a defect off the road — a tilted **pier** under a deck, a floating **roof**, a **bridge step** — the camera aims at the spot for a single frame, then the chase view returns. Findings on the carriageway keep the view behind the car, and the car may be out of frame — what is shown is what was found.
 - `2026-12-25 18:21` Das **Opernhaus** zeigt jetzt **Säulen**: zwischen den Bögen seiner Front und als Kolonnade auf seinen schmalen Wänden. Und der Stein aller Zürcher Wahrzeichen ist ein wärmerer **Sandstein**, der am Mittag nicht mehr weiss glänzt.
   - en: The **Opernhaus** now shows **columns**: between the arches of its front and as a colonnade on its narrow faces. And the stone of every Zürich landmark is a warmer **sandstone** that no longer glares white at noon.
 
