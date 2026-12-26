@@ -82,7 +82,7 @@ export const STAGES = {
   // band's drivable-edge test -- a tile's own roads are the ones that can run beside its own squares.
   *squares(context) {
     const { tile, materials, lib, group } = context;
-    const squares = yield* squareTileSteps(tile.data.squares ?? [], roadGroundOf(context), tile.data.roads, materials, tile.cell, lib);
+    const squares = yield* squareTileSteps(tile.data.squares ?? [], roadGroundOf(context), tile.data.roads, materials, tile.cell, lib, tile.box);
     if (squares) {
       group.add(squares);
       context.squares = squares.userData.squares;

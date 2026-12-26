@@ -225,13 +225,21 @@ export function drivableNear(roads) {
  * street, each edge subdivided to at most `KERB_EDGE_STEP` m so it follows a sloped road. At
  * `groundAt(x, z) + SQUARE_LIFT + 0.005`, colour `KERB_STONE`.
  */
-export function kerbBand(square, groundAt, nearDrivable) {
+/** Whether the edge a-b lies along one side of `box` (a tile clip edge, not the square's outline). */
+function onBoxSide([ax, az], [bx, bz], box) {
+  const near = (u, v) => Math.abs(u - v) < 1e-6;
+  return (near(ax, box.x0) && near(bx, box.x0)) || (near(ax, box.x1) && near(bx, box.x1))
+    || (near(az, box.z0) && near(bz, box.z0)) || (near(az, box.z1) && near(bz, box.z1));
+}
+
+export function kerbBand(square, groundAt, nearDrivable, box = null) {
   const positions = [];
   const indices = [];
   const uvs = [];
   const colors = [];
   const kerbY = (x, z) => groundAt(x, z) + SQUARE_LIFT + 0.005;
   for (const [a, b] of ringEdges(square.ring)) {
+    if (box && onBoxSide(a, b, box)) continue;
     const pts = subdivide(a, b, KERB_EDGE_STEP);
     for (let i = 0; i < pts.length - 1; i++) {
       const p0 = pts[i];

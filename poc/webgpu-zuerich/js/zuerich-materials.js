@@ -290,9 +290,10 @@ function createSquareSurfaceMaterial() {
     const joint = gridLine(positionWorld.xz.div(0.6), fw).mul(0.1);
     return vertex.mul(wetDarkening).sub(joint);
   })();
+  // a positive offset pushes away from the eye (the repo's paint, trees and facades use -2 to come forward)
   mat.polygonOffset = true;
-  mat.polygonOffsetFactor = -1;
-  mat.polygonOffsetUnits = -1;
+  mat.polygonOffsetFactor = 1;
+  mat.polygonOffsetUnits = 1;
   return mat;
 }
 

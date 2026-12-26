@@ -40,10 +40,10 @@ function squareArea(square) {
  * The `squares` mesh of one tile, or `null` without any squares: the paving surface and kerb band of every square in
  * `squares` (zuerich-squares.js), merged into one surface, one draw call, named `squares`; lit but never casting a
  * shadow (flush paving, not a raised obstacle). `roads` (the tile's own road records) build the kerb's drivable-edge
- * test (`drivableNear`). `mesh.userData.squares = { count, area }` (area in m², the paving minus its holes, rounded
+ * test (`drivableNear`); `box` (the tile box) keeps the kerb off the edges a tile clip made. `mesh.userData.squares = { count, area }` (area in m², the paving minus its holes, rounded
  * to 0.1 m²). A generator (#1551 Task 20b): yields between bounded steps.
  */
-export function* squareTileSteps(squares, groundAt, roads, materials, cell, lib = threeLib) {
+export function* squareTileSteps(squares, groundAt, roads, materials, cell, lib = threeLib, box = null) {
   if (!squares || squares.length === 0) return null;
   startStep();
   const surface = { positions: [], indices: [], uvs: [], colors: [] };
@@ -52,7 +52,7 @@ export function* squareTileSteps(squares, groundAt, roads, materials, cell, lib 
   let area = 0;
   for (const square of squares) {
     appendColoured(surface, squareSurface(square, groundAt, triangulate));
-    appendColoured(surface, kerbBand(square, groundAt, nearDrivable));
+    appendColoured(surface, kerbBand(square, groundAt, nearDrivable, box));
     area += squareArea(square);
     if (spend('sample', square.ring.length)) yield;
   }

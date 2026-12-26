@@ -181,6 +181,16 @@ test('squareSurface_followsTheGround_facesUp_andTakesItsToneColour', () => {
   assert.deepEqual(s.colors.slice(0, 3), [expected.r, expected.g, expected.b]);
 });
 
+test('kerbBand_edgeOnTheTileBox_noKerb', () => {
+  // PR#2675 review: a square clipped at a tile edge drew a kerb stripe along the seam (about 260 m in the frame)
+  // where a road ran near it -- the clip edge is not the square's outline
+  const s = { ring: sq(0, 0, 20), holes: [], tone: 'slabs' };
+  const near = drivableNear([road(1, 'residential', [[-3, -10], [-3, 30]])]);
+  const box = { x0: 0, x1: 100, z0: -100, z1: 100 };   // the square's west edge lies on the tile's west edge
+  assert.equal(kerbBand(s, () => 0, near, box).positions.length, 0);
+  assert.ok(kerbBand(s, () => 0, near).positions.length > 0);
+});
+
 test('kerbBand_onlyAlongStretchesBesideADrivableRoad', () => {
   const s = { ring: sq(0, 0, 20), holes: [], tone: 'slabs' };
   const near = drivableNear([road(1, 'residential', [[-3, -10], [-3, 30]]), road(2, 'footway', [[23, -10], [23, 30]])]);
