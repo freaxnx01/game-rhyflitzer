@@ -266,7 +266,7 @@ def test_kursaal_is_listed_and_jumpable(server):
         b, page = open_page(p, server)
         page.keyboard.press("KeyJ")
         page.keyboard.type("kursaal")
-        assert rows(page) == [{"n": "Kursaal", "g": "Bad Säckingen"}, {"n": "Random spot", "g": None}]
+        assert rows(page) == [{"n": "Kursaal", "g": "Bad Säckingen", "modern": True}, {"n": "Random spot", "g": None}]   # #1969: 1952 shows no building outside Sisseln
         page.keyboard.press("Enter")
         kx, kz = building_mean(91592556)
         c = car(page)
@@ -569,7 +569,7 @@ def test_chips_in_ch_and_de_rows_and_frick_station_is_reachable(server):
             assert [c for c, _ in labels] == ["CH", "DE"]
             assert labels[1][1] == ["Wallbach", "Bad Säckingen", "Murg"]
             page.click('#jumpchips button[data-g="Frick"]')
-            assert rows(page)[:2] == [{"n": "Dorfzentrum Frick", "g": "Frick"}, {"n": "Bahnhof Frick", "g": "Frick"}]   # g stays bare
+            assert rows(page)[:2] == [{"n": "Dorfzentrum Frick", "g": "Frick"}, {"n": "Bahnhof Frick", "g": "Frick", "modern": True}]   # g stays bare; #1969: 1952 shows no building outside Sisseln
             assert page.text_content("#jumplist li:nth-child(2) span") == "Frick · CH"
             page.click("#jumpchips button[data-enterable]")
             spans = page.eval_on_selector_all("#jumplist li span", "ss => ss.map(s => s.textContent)")
