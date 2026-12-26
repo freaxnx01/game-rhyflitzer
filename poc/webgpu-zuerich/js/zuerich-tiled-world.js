@@ -10,6 +10,7 @@ import { createTunnelIndex } from './zuerich-tunnels.js';
 import { createCuttingIndex } from './zuerich-cuttings.js';
 import { createCrossingIndex } from './zuerich-crossing-marks.js';
 import { createTramIndex } from './zuerich-tram-marks.js';
+import { walkIndex, WALK_TOP } from './zuerich-walks.js';
 import { parseZth } from './zuerich-zth.js';
 import { gradeTile } from './zuerich-portal-batter.js';
 import { greenAreas, mergeGreen } from './zuerich-map-green.js';
@@ -78,6 +79,8 @@ function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainA
   yield;
   const roadsNear = roadIndex(data.roads);
   yield;
+  const inWalk = walkIndex(data.walks ?? []);
+  yield;
   const green = greenAreas(data);
   return {
     record: { id, i, j, cell: tileCell(i, j, grid), box: tileBox(i, j, grid), data, heights, ground },
@@ -86,6 +89,7 @@ function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainA
     roadCells,
     buildingsNear,
     roadsNear,
+    inWalk,
     green,
     bridges: bridgesFromPieces(data.bridges, terrainAt)
   };
@@ -159,6 +163,10 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     return best;
   }
 
+  // #1634: whether (x, z) stands on a sidewalk or traffic island -- raises groundAt by WALK_TOP where it does, a deck
+  // over it (surfaceAt) always winning first.
+  const walkAt = (x, z) => tilesMeeting(x, z, 0).some((tile) => tile.inWalk(x, z));
+
   function surfaceAt(x, z, y) {
     let best = null;
     for (const tile of tilesMeeting(x, z, 0)) {
@@ -186,7 +194,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     wallsNear: (x, z, r, y) => [...tilesMeeting(x, z, r).flatMap((tile) => tile.bridges.wallsNear(x, z, r, y)),
       ...tunnelIndex.wallsNear(x, z, r, y), ...cuttingIndex.wallsNear(x, z, r)],
     groundAt: (x, z, y) => tunnelIndex.floorAt(x, z, y) ?? tunnelIndex.cuttingFloorAt(x, z) ?? surfaceAt(x, z, y)
-      ?? cuttingIndex.groundAt(x, z, field.heightAt) ?? field.heightAt(x, z),
+      ?? cuttingIndex.groundAt(x, z, field.heightAt) ?? field.heightAt(x, z) + (walkAt(x, z) ? WALK_TOP : 0),
     pieceFor: firstOf('pieceFor'),
     areaFor: firstOf('areaFor'),
     get pieces() { return [...tiles.values()].flatMap((tile) => tile.bridges.pieces); },
@@ -218,6 +226,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     // #1778: the parks, woods and meadows of the loaded tiles meeting the circle (their whole tile pieces: the map clips them)
     greenNear: (x, z, r) => mergeGreen(tilesMeeting(x, z, r).map((tile) => tile.green)),
     nearestRoad: nearestRoadAt,
+    walkAt,
     waterRingsNear,
     water,
     bridges,
