@@ -16,8 +16,8 @@ Python 3.12 standard library only; no dependency, no framework (`server.py`).
     numbers, `png` (sent only for a fingerprint the page has not sent before) base64 with the PNG magic bytes at most
     6 MiB, the rest of the envelope at most 64 KiB, the whole body at most 8 MiB. The fingerprint is `game:kind:id`:
     a new one is answered `201 {fingerprint, new: true, status: "open"}` and its PNG stored; a known one `200
-    {fingerprint, new: false, status}` with `seen`, `last_seen` and `runs` (the last 20) bumped — a PNG is stored only
-    when none was.
+    {fingerprint, new: false, status}` with `seen`, `last_seen` and `runs` (the last 20) bumped, and its `value`,
+    `text`, `pose`, `repro`, `version` and PNG (when sent) replace the stored ones: the newest run's evidence wins.
   - **#2419, the X key:** `{stem, png, report}` — unchanged (the stem's shape `anomalie-zuerich-<YYYYMMDD-HHMMSS>`,
     the PNG, the fact sheet with kind `zuerich-anomaly`/schema 1, a 409 for a stored stem, 201 `{"stem": ...}`) and
     additionally recorded as the fingerprint `zuerich:manual:<stem>`, so the fix agent sees manual reports like any
