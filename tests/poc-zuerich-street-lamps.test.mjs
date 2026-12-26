@@ -67,3 +67,20 @@ test('lampsForTiles_isDeterministic', () => {
   const b = JSON.stringify([...lampsForTiles([...rows].reverse(), tiles, grid).byTile]);
   assert.equal(a, b);
 });
+
+test('frameNextTo_readsTheFrameFromIndexJsonBesideMeta', async () => {
+  // the live fetch crashed on `meta.frame` (undefined): the frame lives in data/index.json, not data/meta.json
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { frameNextTo } = await import('../poc/webgpu-zuerich/tools/street-lamps.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zh-lamps-frame-'));
+  try {
+    const frame = { x0: -10, x1: 10, z0: -20, z1: 20 };
+    fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ origin: { E: 0, N: 0 } }));
+    fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({ frame }));
+    assert.deepEqual(frameNextTo(path.join(dir, 'meta.json')), frame);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

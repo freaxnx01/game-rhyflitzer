@@ -31,13 +31,21 @@ function requireArgs(args, names) {
 }
 
 /** Fetches the WFS GeoJSON, keeps the points inside `meta`'s frame, writes `out`. Returns the written document. */
+/** The frame box (world metres) of the data directory `metaFile` lies in: index.json's `frame`, beside meta.json. */
+export function frameNextTo(metaFile) {
+  const index = JSON.parse(fs.readFileSync(path.join(path.dirname(metaFile), 'index.json'), 'utf8'));
+  if (!index.frame) throw new Error(`no frame in ${path.join(path.dirname(metaFile), 'index.json')}`);
+  return index.frame;
+}
+
 export async function fetchLamps({ meta, out }) {
   const metaDoc = JSON.parse(fs.readFileSync(meta, 'utf8'));
+  const frame = frameNextTo(meta);
   const response = await fetch(SOURCE);
   if (!response.ok) throw new Error(`WFS request failed: ${response.status} ${response.statusText}`);
   const geojson = await response.json();
   const total = geojson.features.length;
-  const { lamps, dropped } = lampsInFrame(geojson, metaDoc.origin, metaDoc.frame);
+  const { lamps, dropped } = lampsInFrame(geojson, metaDoc.origin, frame);
   const doc = { source: SOURCE, licence: 'CC0', fetched: new Date().toISOString(), counts: { total, inFrame: lamps.length }, lamps };
   fs.writeFileSync(out, JSON.stringify(doc));
   console.log(`${total} total, ${lamps.length} in frame, ${dropped.outside} outside`);
