@@ -1,6 +1,7 @@
 // #2691: the Hunter's numbers -- pure, `node --test tests/hunter.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { HUNTER, HUNTER_JET, HUNTER_EYE, HUNTER_COCKPIT, HUNTER_FLYER } from '../hunter.js';
 import { JET, JET_STAND, JET_CAMS, JET_SIDE, jetCams, jetSide } from '../jet.js';
 import { cockpitAt, JET_GAUGE } from '../jetcockpit.js';
@@ -88,4 +89,36 @@ test('cockpitAt_withoutAWing_keepsTheVenomsWingTops', () => {
 });
 test('HUNTER_GAUGE_isTheJetsDialWithAWiderAirspeedScale', () => {
   assert.deepEqual({ ...HUNTER_FLYER.gauge, vMax: JET_GAUGE.vMax }, JET_GAUGE);
+});
+
+const ROOT = new URL('../', import.meta.url);
+const text = (f) => readFileSync(new URL(f, ROOT), 'utf8');
+test('hunterModules_noStaticImport_reachesThemFromTheStart', () => {
+  for (const f of readdirSync(ROOT).filter((n) => n.endsWith('.js') && n !== 'huntermesh.js'))
+    assert.doesNotMatch(text(f), /^\s*(import|export)\b[^;(]*from\s*['"]\.\/hunter(mesh)?\.js['"]/m, f);
+  assert.doesNotMatch(text('index.html'), /hunter/i, 'index.html names no Hunter module or file');
+});
+test('hunterModel_nothingAtTheStart_namesTheFile', () => {
+  // the start's own lists: the page, the early data requests, the manifest. Only huntermesh.js asks for the model.
+  for (const f of ['index.html', 'earlyfetch.js', 'manifest.webmanifest', 'loading.js', 'preupload.js', 'datacache.js'])
+    assert.doesNotMatch(text(f), /hunter/i, f);
+  const askers = readdirSync(ROOT).filter((n) => n.endsWith('.js') && n !== 'hunter.js' && /hunter\.glb/.test(text(n)));   // hunter.js only names it in a comment
+  assert.deepEqual(askers, ['huntermesh.js']);
+});
+test('hunterModules_together_staySmall', () => {
+  assert.ok(text('hunter.js').length + text('huntermesh.js').length < 20000);
+  assert.match(text('huntermesh.js'), /export \{ HUNTER_FLYER \} from '\.\/hunter\.js'/);
+});
+test('hunterGlb_nodesAndFrame_areTheContractTheMeshReads', () => {
+  const b = readFileSync(new URL('assets/hunter.glb', ROOT)), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
+  const names = json.nodes.map((n) => n.name);
+  for (const n of ['hunter', 'body', 'canopy', 'gear', 'gear_nose', 'gear_left', 'gear_right']) assert.ok(names.includes(n), n);
+  for (const n of json.nodes) for (const k of ['translation', 'rotation', 'scale', 'matrix']) assert.equal(n[k], undefined, `${n.name} has no ${k}`);
+  assert.deepEqual(json.nodes.find((n) => n.name === 'gear').children.map((i) => json.nodes[i].name), ['gear_nose', 'gear_left', 'gear_right']);
+  assert.ok(json.materials.some((m) => m.extras?.glass), 'the canopy is the glass material');
+});
+test('jetFlame_andJetCockpit_takeTheirPlaceFromTheCaller', () => {
+  assert.match(text('venommesh.js'), /export function jetFlame\(\{ x, y \}\)/);
+  assert.match(text('venommesh.js'), /jetFlame\(\{ x: cfg\.pod\.x0, y: cfg\.belly \+ cfg\.pod\.h \/ 2 \}\)/);
+  assert.match(text('venomcockpit.js'), /export function buildJetCockpit\(cfg = VENOM, cabinAt = cockpitAt\(JET_EYE\)\)/);
 });

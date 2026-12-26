@@ -122,8 +122,9 @@ function reticle({ at: [x, y, z], r }) {
 }
 
 // the cockpit the Venom's seat view shows, and the four needles the game turns (tickCockpit, planemesh.js)
-export function buildJetCockpit(cfg = VENOM) {
-  const c = cockpitAt(JET_EYE), group = new THREE.Group();
+// #2691: `cabinAt` is the cabin's numbers around the aircraft's own eye (the Hunter passes its own), `cfg` its colours
+export function buildJetCockpit(cfg = VENOM, cabinAt = cockpitAt(JET_EYE)) {
+  const c = cabinAt, group = new THREE.Group();
   group.name = 'venomjet-cabin';
   const needles = Object.fromEntries(c.gauges.map(gauge => [gauge.k, needle(gauge)]));
   const shell = new THREE.Mesh(cabin(c, cfg.colours), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
