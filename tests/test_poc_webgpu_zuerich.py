@@ -17,6 +17,7 @@ import json
 import math
 import os
 import re
+import struct
 import time
 from pathlib import Path
 
@@ -2113,3 +2114,106 @@ def test_fullscreen_button_maximises_the_page_and_back(poc_page):
     poc_page.wait_for_function("document.getElementById('fs-toggle').getAttribute('aria-pressed') === 'false'", timeout=5000)
     assert errors == []
 
+
+
+# ---------------------------------------------------------------- #1657: the horizon ring
+
+def zhr_band(x0, z0, w, h, step, off, height, q=0.1, cls=0):
+    """One band of a synthetic ZHR1 (js/zuerich-horizon-data.js's format): flat `height`, one class, no hole."""
+    geometry = {"x0": x0, "z0": z0, "w": w, "h": h, "step": step, "off": off, "hole": [1, 1, 0, 0]}
+    block = struct.pack("<%dH" % (w * h), *([int(round((height - off) / q))] * (w * h))) + bytes([cls] * (w * h))
+    return geometry, block + (b"\0" if (w * h) % 2 else b"")
+
+
+def zhr_bytes(bands, ridges, base=392.0, q=0.1):
+    """A whole ZHR1 from zhr_band shapes and ridges = (layers, az, flat float points)."""
+    header = {"base": base, "q": q, "hole": [1, 1, 0, 0], "bands": [b[0] for b in bands],
+              "ridges": {"layers": ridges[0], "az": ridges[1], "from": 25000, "to": 120000}}
+    text = json.dumps(header, separators=(",", ":"))
+    text += " " * ((4 - len(text) % 4) % 4)
+    out = bytearray(b"ZHR1" + struct.pack("<I", len(text)) + text.encode())
+    for _, block in bands:
+        out += block
+    out += struct.pack("<%df" % (len(ridges[2])), *ridges[2])
+    return bytes(out)
+
+
+def synthetic_horizon(frame):
+    """A flat, fully valid ZHR1 over the real frame: both bands, one ridge ring at 30 km -- enough triangles that
+    the load check sees the ring draw (~367k band-0 triangles alone)."""
+    pad = 6000
+    b0 = zhr_band(frame["x0"] - pad, frame["z0"] - pad,
+                  int((frame["x1"] - frame["x0"] + 2 * pad) // 50) + 1,
+                  int((frame["z1"] - frame["z0"] + 2 * pad) // 50) + 1, 50, 0.0, 20.0)
+    cx, cz = (frame["x0"] + frame["x1"]) / 2, (frame["z0"] + frame["z1"]) / 2
+    b1 = zhr_band(cx - 25000, cz - 25000, 251, 251, 200, 0.0, 15.0)
+    az = 360
+    points = []
+    for a in range(az):
+        points += [cx + math.sin(math.radians(a * 360.0 / az)) * 30000, 500.0,
+                   cz - math.cos(math.radians(a * 360.0 / az)) * 30000]
+    return zhr_bytes([b0, b1], (1, az, points))
+
+
+HORIZON_READY = "() => window.__poc.horizon().loaded === true"
+
+
+@fresh_page
+def test_horizon_loads_after_first_frame(poc_page):
+    """#1657: a routed-in horizon.zhr loads after the first frame and draws its bands and curtains."""
+    errors = watch_console_errors(poc_page)
+    frame = json.loads((ROOT / "poc/webgpu-zuerich/data/index.json").read_text())["frame"]
+    body = synthetic_horizon(frame)
+    poc_page.route("**/data/horizon.zhr",
+                   lambda route: route.fulfill(status=200, body=body, content_type="application/octet-stream"))
+    assert load_rendered_page(poc_page), "the page is up"
+    poc_page.wait_for_function(HORIZON_READY, timeout=30000)
+    horizon = poc_page.evaluate("() => window.__poc.horizon()")
+    assert horizon["visible"] is True, horizon
+    assert horizon["tris"] > 100_000, horizon
+    assert horizon["bytes"] == len(body), horizon
+    assert errors == []
+
+
+@fresh_page
+def test_horizon_never_blocks_the_overlay(poc_page):
+    """The horizon fetch starts after the first rendered frame: with the request hanging, the overlay still goes."""
+    poc_page.route("**/data/horizon.zhr", lambda route: None)   # never answered
+    assert load_rendered_page(poc_page), "ready and the overlay gone without the horizon"
+    assert poc_page.evaluate("() => window.__poc.horizon().loaded") is False
+
+
+@fresh_page
+def test_horizon_fetchFails_pageRuns(poc_page):
+    """A missing horizon.zhr (a 404) leaves the page running: the car drives, one console warning, no error."""
+    errors = watch_console_errors(poc_page)
+    warnings, routed_404 = [], []
+    poc_page.on("console", lambda m: warnings.append(m.text) if m.type == "warning" else None)
+    # Chromium itself logs "Failed to load resource ... 404" for the routed fetch, whatever the page does with it; only
+    # that one message (located at horizon.zhr) is the expected 404, any other error still fails the test
+    poc_page.on("console", lambda m: routed_404.append(m.text)
+                if m.type == "error" and (m.location or {}).get("url", "").endswith("/data/horizon.zhr") else None)
+    poc_page.route("**/data/horizon.zhr", lambda route: route.fulfill(status=404, body=""))
+    state = load_rendered_page(poc_page)
+    start = state["position"]
+    poc_page.keyboard.down("ArrowUp")
+    poc_page.wait_for_function(
+        "p => Math.hypot(window.__poc.state().position.x - p.x, window.__poc.state().position.z - p.z) > 5",
+        arg=start, timeout=300000)
+    poc_page.keyboard.up("ArrowUp")
+    assert poc_page.evaluate("() => window.__poc.horizon().loaded") is False
+    horizon_warnings = [w for w in warnings if "horizon" in w.lower()]
+    assert len(horizon_warnings) == 1, warnings
+    assert len(routed_404) <= 1, routed_404
+    assert [e for e in errors if e not in routed_404] == [], errors
+
+
+def test_scene_fog_unchanged(poc_page):
+    """#1657: the ring brings its own haze -- every preset's scene fog stays exactly TIME_PRESETS' values on main."""
+    open_rendered_page(poc_page)
+    for preset, density, colour in [("golden", 0.00072, "#dcc5ae"), ("midday", 0.00054, "#c6dcf2"),
+                                    ("twilight", 0.00096, "#353c58"), ("midnight", 0.00108, "#0c1424")]:
+        poc_page.evaluate("id => window.__poc.setTime(id)", preset)
+        fog = poc_page.evaluate("() => window.__poc.fog()")
+        assert fog["density"] == density, (preset, fog)
+        assert fog["color"] == colour, (preset, fog)

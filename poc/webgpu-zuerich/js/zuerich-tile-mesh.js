@@ -4,7 +4,7 @@
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { bridgesFromPieces } from './zuerich-bridges.js';
-import { withSkirts } from './zuerich-terrain.js';
+import { withSkirts, frameEdgeSkirts } from './zuerich-terrain.js';
 import { coarseSurface } from './zuerich-terrain-field.js';
 import { parseZth } from './zuerich-zth.js';
 import { tileBox, tileCell, tileId } from './zuerich-tile-grid.js';
@@ -29,8 +29,9 @@ const city = await import('./zuerich-materials.js').catch(nullInNode);
 export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
-// 3-7 m on the fixture), and out of sight under the ground next to it.
-const COARSE_SKIRT = 10;
+// 3-7 m on the fixture), and out of sight under the ground next to it. #1657: the tiles on the frame boundary hang 25 m
+// instead, so no sky shows between the frame and the horizon ring.
+export const COARSE_SKIRT = 10;
 // A coarse tile turns this far towards the pavement grey at BUILT_UP buildings and more, so the far city reads as built-up.
 const BUILT_UP = 400;
 const BUILT_UP_TINT = 0.7;
@@ -75,7 +76,7 @@ export const STAGES = {
   // #1590: the ground opens over a tunnel tube and in front of its mouth, so the tube itself is what one sees there; #1940: it is
   // cut exactly along the tube footprints and the portals' cuttings
   *terrain({ tile, view, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, cutOf(view), lib));
+    group.add(yield* terrainTileSteps(tile, materials, cutOf(view), lib, view.box));
   },
   // #1719: the paving of the tile's squares and pedestrian areas, flush under the road ribbons (SQUARE_LIFT <
   // ROAD_LIFT), on the road's own ground (roadGroundOf, shared with the roads stage below) so a square in a street
@@ -281,8 +282,10 @@ export function buildCoarseTiles(coarse, global, index, materials, ground = null
   for (let j = 0; j < grid.rows; j++) {
     for (let i = 0; i < grid.cols; i++) {
       const id = tileId(i, j);
-      const surface = coarseSurface(heights, tileBox(i, j, grid));
-      const skirted = withSkirts(surface, surface.columns, surface.rows, COARSE_SKIRT);
+      const box = tileBox(i, j, grid);
+      const surface = coarseSurface(heights, box);
+      const skirted = withSkirts(surface, surface.columns, surface.rows, COARSE_SKIRT,
+        frameEdgeSkirts(box, index.frame, COARSE_SKIRT));
       const built = BUILT_UP_TINT * Math.min(1, (index.tiles[id]?.buildings ?? 0) / BUILT_UP);
       const mesh = groundMesh(skirted, coarseColours(skirted.positions, forests, built, index.tiles[id]), material, tileCell(i, j, grid), `coarse ${id}`, lib);
       if (groundTexture) mesh.userData.groundColour = groundTexture;

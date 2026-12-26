@@ -133,6 +133,7 @@ class LightingSystem {
   constructor(scene, renderer = null) {
     this.scene = scene;
     this.activePresetId = 'golden';
+    this.presetListeners = [];   // #1657: the horizon ring and other scenery that follows the presets
 
     SunLight.registerNode(SunLightNode);
 
@@ -307,6 +308,13 @@ class LightingSystem {
 
     this.scene.environmentIntensity = p.envIntensity;
     this.bakeEnvironmentMap();
+    for (const listener of this.presetListeners) listener(p.id);
+  }
+
+  /** #1657: `fn(presetId)` is called whenever applyPreset applied a preset (the horizon ring follows the fog, the
+   * sun and the ambient factor; the startup call happened before any listener, so a late listener sets itself up). */
+  onPreset(fn) {
+    this.presetListeners.push(fn);
   }
 
   /** `range`: how far the shadows reach from the viewer (zuerich-shadow-range.js: driving or flying). */
