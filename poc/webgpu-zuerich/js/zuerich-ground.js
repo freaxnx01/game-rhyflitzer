@@ -7,7 +7,7 @@ import { makeGrid, gridAdd, FIELD_KINDS } from '../../../world.js';
 import { heightAt, roadRibbon, pointInRing, gridCellItems, ringWork } from './zuerich-geom.js';
 import { emptyPavementIndex, addPavementLine, isPaved } from './zuerich-pavement.js';
 import { parkIndexSteps, parkGroundAt } from './zuerich-parks.js';
-import { terrainSurface, terrainSurfaceSteps, withSkirts } from './zuerich-terrain.js';
+import { terrainSurface, terrainSurfaceSteps, withSkirts, frameEdgeSkirts } from './zuerich-terrain.js';
 import { emptySurface, appendSurface, capSurface, surfaceGeometry, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { spend, spendPair, startStep } from './zuerich-step-work.js';
 
@@ -160,16 +160,21 @@ export const createTerrainMaterial = (grid) => city.createTerrainMaterial(grid);
  * coloured from its own file alone (its buildings and `data.ground`: the paving polylines and the forest, field and park rings
  * that reach past its box, zuerich-tile-cut.js), so its edge matches the neighbour's whatever is loaded. One mesh, material
  * `terrain` (layer detail), stamped with the tile's cell. `cut` (#1590/#1940, the tunnel index) opens the ground over a tunnel.
+ * #1657: with `frame` (the view's box), the edges lying on the frame boundary hang 25 m skirts -- never shallower than the
+ * tile's own -- so no sky shows between the frame and the horizon ring.
  * A generator that yields between bounded steps and returns the mesh.
  */
-export function* terrainTileSteps(tile, materials, cut = null, lib = threeLib) {
+export function* terrainTileSteps(tile, materials, cut = null, lib = threeLib, frame = null) {
   const ground = tile.data.ground;
   if (!ground) throw new Error(`tile ${tile.id} has no ground colouring data (data.ground): rebuild the tiles`);
   startStep();
   const surface = yield* terrainSurfaceSteps(tile.heights, tile.box, cut);
   tile.surface = surface;   // #2621: the patrol measures the drawn terrain against the road ribbons with it (no copy)
   yield;
-  const skirted = withSkirts(surface, surface.xs.length, surface.zs.length, tile.data.skirt);
+  const own = tile.data.skirt;
+  const edges = frame && frameEdgeSkirts(tile.box, frame, own);
+  const skirted = withSkirts(surface, surface.xs.length, surface.zs.length, own,
+    edges && { n: Math.max(edges.n, own), e: Math.max(edges.e, own), s: Math.max(edges.s, own), w: Math.max(edges.w, own) });
   const colours = yield* groundColourSteps(skirted.positions, { buildings: tile.data.buildings, ...ground });
   yield;
   return yield* groundMeshSteps(skirted, colours, materials.get('terrain', 'detail', createTerrainMaterial), tile.cell, 'terrain', lib);

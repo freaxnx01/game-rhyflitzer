@@ -61,6 +61,8 @@ import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
 import { isNightPreset } from './poc-car.js';
 import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
 import { buildFingerprint } from './zuerich-poc-fingerprint.js';
+import { parseZhr } from './zuerich-horizon-data.js';
+import { createHorizon } from './zuerich-horizon-mesh.js';
 
 // PoC Zürich (#1551): the frame's tiles and what is global to it live in data/ (tools/tile-world.mjs); the facade photo index next to the page
 const DATA_URL = './data/';
@@ -979,6 +981,38 @@ async function initApp() {
   }
 
   let renderedFrames = 0;
+
+  // #1657: the horizon ring -- the hills around the frame and the Alps -- loads after the first rendered frame: the
+  // loading overlay never waits for it, and a missing or broken file leaves the page running with one warning.
+  // ?nohorizon=1 skips the fetch (the fps comparison's baseline).
+  const horizonState = {
+    loaded: false, ms: 0, bytes: 0, group: null,
+    stats: { bands: [0, 0], ridges: 0, tris: 0, visible: false }
+  };
+  function loadHorizon() {
+    if (new URLSearchParams(location.search).has('nohorizon')) return;
+    fetch(`${DATA_URL}horizon.zhr`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((buffer) => {
+        const t0 = performance.now();
+        const made = createHorizon(parseZhr(buffer), lighting, renderer.reversedDepthBuffer);
+        made.applyPreset(look.time);
+        lighting.onPreset(made.applyPreset);
+        scene.add(made.group);
+        horizonState.group = made.group;
+        horizonState.stats = made.stats();
+        horizonState.ms = Math.round(performance.now() - t0);
+        horizonState.bytes = buffer.byteLength;
+        horizonState.loaded = true;
+      })
+      .catch((error) => {
+        console.warn('Zürich: the horizon ring did not load; the frame edge keeps its haze.', error);
+      });
+  }
+
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
   window.__poc = {
     ready: false,
@@ -1117,6 +1151,26 @@ async function initApp() {
     },
     /** #1551: frames rendered so far (a teleport that never settles would stop them). */
     get frames() { return renderedFrames; },
+    /** #1657: the horizon ring -- { loaded, visible, bands: [band tris], ridges, tris, ms, bytes }; the optional
+     * argument shows or hides the group (debug only, the GPU checks' negative control). */
+    horizon: (shown) => {
+      if (horizonState.group && shown !== undefined) horizonState.group.visible = Boolean(shown);
+      return {
+        ...horizonState.stats,
+        visible: horizonState.group ? horizonState.group.visible : false,
+        loaded: horizonState.loaded,
+        ms: horizonState.ms,
+        bytes: horizonState.bytes
+      };
+    },
+    /** #1657: the live scene fog ({ density, color }), for the presets-unchanged check. */
+    fog: () => ({ density: scene.fog.density, color: '#' + scene.fog.color.getHexString() }),
+    /** Debug only (#1657): shows or hides one part of the horizon ('band-0', 'band-1', 'curtains'), like hideDetail. */
+    horizonPart: (name, shown) => {
+      const mesh = horizonState.group?.children.find((part) => part.name === `horizon-${name}`);
+      if (mesh) mesh.visible = Boolean(shown);
+      return mesh ? mesh.name : null;
+    },
     /** Debug only (#1572): holds the camera at `eye` looking at `target` ({x, y, z} each) for close-up shots; null lets it follow again. */
     lookFrom: (eye, target) => {
       heldView = eye && target ? { eye, target } : null;
@@ -1312,6 +1366,7 @@ async function initApp() {
       setFarCulling(farMeshes, true);
       window.__poc.ready = true;
       if (loadingOverlay) loadingOverlay.classList.add('hidden');
+      loadHorizon();   // #1657: after the first frame, never holding the overlay for it
     }
 
     frames++;

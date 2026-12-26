@@ -510,3 +510,193 @@ def test_niederdorfstrasse_road_not_blue_in_shade(gpu_browser, time_id):
     assert road_br <= NIEDERDORF_CARRIAGEWAY_MAX_BR, (time_id, road, road_br)
     assert across_br <= NIEDERDORF_ACROSS_MAX_BR, (time_id, across, across_br)
     assert luminance(road) < luminance(across), (time_id, road, across)
+
+
+# ---------------------------------------------------------------- #1657: the horizon ring and the drivable Uetliberg
+#
+# These need the real data/horizon.zhr (Task 4 builds it on agent-jobs); until it lands they skip with that reason.
+# The Uetliberg drive runs without it.
+
+HORIZON_FILE = ROOT / "poc/webgpu-zuerich/data/horizon.zhr"
+HORIZON_LOADED = "() => window.__poc.horizon().loaded === true"
+UTO_KULM = (-3851, 2559)          # between the observation tower and the hotel
+# Felsenegg on the Albis chain, 8 km beyond the frame edge: Uto Kulm itself is inside the frame (drawn by tiles, the
+# ring has its hole there), so the ring is checked on the next summit south, at the height the ring data gives it
+FELSENEGG, FELSENEGG_Y = (-3525, 8225), 315
+# The OSM Uetlibergstrasse ends at the summit parking (Task 1: 400 m from Uto Kulm, the last stretch is paths), so
+# the drive ends there -- within 500 m of Uto Kulm and above 750 m a.s.l. (the parking sits at 788-816 m).
+UTO_REACH, UTO_MIN_ASL = 500, 750
+
+
+def open_horizon_page(browser, query=""):
+    """A GPU page whose horizon ring is loaded from the real file; the ?nohorizon=1 page skips the wait."""
+    if not HORIZON_FILE.is_file():
+        pytest.skip("data/horizon.zhr is not built yet (Task 4 builds it on agent-jobs)")
+    page = open_gpu_page(browser, query)
+    if "nohorizon" not in query:
+        page.wait_for_function(HORIZON_LOADED, timeout=10000)
+    return page
+
+
+def pixel_luminances(image):
+    return [(0.299 * r + 0.587 * g + 0.114 * b) / 255 for r, g, b in image.getdata()]
+
+
+def look_from(page, eye, target, settle=2500):
+    page.evaluate("([e, t]) => window.__poc.lookFrom(e, t)", [eye, target])
+    page.wait_for_timeout(settle)
+
+
+@local_gpu_checks_only
+def test_horizon_albis_visible_from_quaibruecke(gpu_browser):
+    """From the Quaibrücke the Albis ridge stands over the lake: hiding the ring changes the band around Felsenegg."""
+    page = open_horizon_page(gpu_browser)
+    page.add_style_tag(content=HIDE_HUD)
+    # groundAt is the drivable surface (the bridge deck); heightAt is the lake under it
+    deck = page.evaluate("([x, z]) => window.__poc.groundAt(x, z)", [52, 566])
+    target = {"x": FELSENEGG[0], "y": FELSENEGG_Y, "z": FELSENEGG[1]}
+    look_from(page, {"x": 52, "y": deck + 2, "z": 566}, target)
+    summit = page.evaluate("([x, y, z]) => window.__poc.project(x, y, z)", [target["x"], target["y"], target["z"]])
+    assert summit["ahead"], summit
+    # the strip just above the horizon line, over the whole width: the lake and its waves below it are left out (they
+    # move between two shots), the sky in it does not. PR#2653: 8.5 % of it changes with the ring, 0.3 % between two
+    # shots without it
+    band = {"x": 0, "y": max(0, round(summit["y"]) - 80), "width": 1920, "height": 80}
+    with_ring = pixel_luminances(screenshot_pixels(page, band))
+    page.evaluate("() => window.__poc.horizon(false)")
+    page.wait_for_timeout(1500)
+    without = pixel_luminances(screenshot_pixels(page, band))
+    page.evaluate("() => window.__poc.horizon(true)")
+    changed = sum(1 for a, b in zip(with_ring, without) if abs(a - b) >= 0.02) / len(with_ring)
+    print(f"\nALBIS strip above the horizon: {changed:.3f} of the pixels change with the ring")
+    assert changed >= 0.03, f"the ring barely shows over the lake ({changed:.3f} of the strip)"
+
+
+@local_gpu_checks_only
+def test_horizon_alps_contrast_from_uto_kulm(gpu_browser):
+    """From Uto Kulm the Alps stand out of the sky: a luminance step along the row just above the horizon line."""
+    page = open_horizon_page(gpu_browser)
+    page.add_style_tag(content=HIDE_HUD)
+    ground = page.evaluate("([x, z]) => window.__poc.heightAt(-3851, 2559)", UTO_KULM)
+    eye = {"x": UTO_KULM[0], "y": ground + 40, "z": UTO_KULM[1]}
+    far = math.radians(160)
+    look_from(page, eye, {"x": eye["x"] + math.sin(far) * 5000, "y": eye["y"], "z": eye["z"] - math.cos(far) * 5000})
+    row = round(0.49 * 1080)   # pitch 0: the horizon sits at the middle, the row a percent above it
+    image = screenshot_pixels(page, {"x": 0, "y": row, "width": 1920, "height": 2})
+    values = pixel_luminances(image.crop((0, 0, 1920, 1)))
+    step = max(abs(b - a) for a, b in zip(values, values[1:]))
+    print(f"\nALPS row {row} max luminance step {step:.3f}")
+    assert step >= 0.03, f"no ridge edge against the sky (max step {step:.3f})"
+
+
+@local_gpu_checks_only
+def test_horizon_albis_occludes_far_ridges(gpu_browser):
+    """From 300 m inside the west frame edge, along the Albis: the near ridge covers the curtains in the lower half."""
+    page = open_horizon_page(gpu_browser)
+    page.add_style_tag(content=HIDE_HUD)
+    eye = {"x": -7376 + 300, "y": 0, "z": 122}
+    eye["y"] = page.evaluate("([x, z]) => window.__poc.heightAt(x, z)", [eye["x"], eye["z"]]) + 2
+    far = math.radians(190)
+    look_from(page, eye, {"x": eye["x"] + math.sin(far) * 5000, "y": eye["y"], "z": eye["z"] - math.cos(far) * 5000})
+    full = screenshot_pixels(page)
+    page.evaluate("() => window.__poc.horizonPart('curtains', false)")
+    page.wait_for_timeout(1500)
+    without = screenshot_pixels(page)
+    page.evaluate("() => window.__poc.horizonPart('curtains', true)")
+    # the ring band's lower half: with the curtains hidden it must stay the same picture -- the Albis is in front
+    lower = (0, 540, 1920, 1080)
+    a, b = list(full.crop(lower).getdata()), list(without.crop(lower).getdata())
+    changed = sum(1 for p, q in zip(a, b) if max(abs(p[k] - q[k]) for k in range(3)) > 10)
+    print(f"\nALBIS lower half pixels changed without the curtains: {changed} of {len(a)}")
+    assert changed <= 0.002 * len(a), f"the curtains show through the near ridge ({changed} of {len(a)} pixels)"
+
+
+def uncovered_sky_pixels(page, clip, bounds, same=3):
+    """The sky-coloured pixels in `clip` that stay the same (every channel within `same`) when the ring is hidden: sky
+    nothing covers. The ring's hazed water class falls into the sky's colour range (5993 pixels at the north-west
+    corner, PR#2653), but each of those changes by 11 or more without the ring; two shots in a row differ by 0."""
+    with_ring = list(screenshot_pixels(page, clip).getdata())
+    page.evaluate("() => window.__poc.horizon(false)")
+    page.wait_for_timeout(1500)
+    without = list(screenshot_pixels(page, clip).getdata())
+    page.evaluate("() => window.__poc.horizon(true)")
+    page.wait_for_timeout(1500)
+    (rlo, rhi), (glo, ghi), (blo, bhi) = bounds
+    return sum(1 for (r, g, b), q in zip(with_ring, without)
+               if rlo <= r <= rhi and glo <= g <= ghi and blo <= b <= bhi and b > r + 6
+               and max(abs(r - q[0]), abs(g - q[1]), abs(b - q[2])) <= same)
+
+
+@local_gpu_checks_only
+def test_horizon_no_gap_from_air(gpu_browser):
+    """From 1500 m over each frame corner, looking outward: the ground half shows no sky between frame and ring."""
+    page = open_horizon_page(gpu_browser)
+    page.add_style_tag(content=HIDE_HUD)
+    bounds = sky_range(page)
+    index = tile_index()
+    frame = index["frame"]
+    for x, z, dx, dz in [(frame["x0"], frame["z0"], -1, -1), (frame["x1"], frame["z0"], 1, -1),
+                          (frame["x0"], frame["z1"], -1, 1), (frame["x1"], frame["z1"], 1, 1)]:
+        look_from(page, {"x": x, "y": 1500, "z": z}, {"x": x + dx * 3000, "y": -400, "z": z + dz * 3000})
+        gaps = uncovered_sky_pixels(page, {"x": 0, "y": 540, "width": 1920, "height": 540}, bounds)
+        print(f"\nGAP corner ({x}, {z}) sky pixels in the ground half: {gaps}")
+        assert gaps <= SKY_MAX_PIXELS, f"the corner ({x}, {z}) shows {gaps} sky pixels below the horizon"
+
+
+@local_gpu_checks_only
+def test_horizon_fps_limmatquai_within_5pct(gpu_browser):
+    """The ring adds three draw calls: the Limmatquai fps holds 95 % of the run without the horizon."""
+    medians = {}
+    for label, query in (("horizon", ""), ("nohorizon", "nohorizon=1")):
+        page = open_horizon_page(gpu_browser, query)
+        page.keyboard.press("Digit1")
+        page.wait_for_timeout(2000)
+        medians[label] = best_fps(page)
+        page.context.close()
+    print(f"\nFPS horizon {medians['horizon']} nohorizon {medians['nohorizon']}")
+    assert medians["horizon"] >= 0.95 * medians["nohorizon"], medians
+
+
+def uetliberg_route(gap=120):
+    """The drive up from Ringlikon as map.json has it: the western Uetlibergstrasse (Uitikon) and the Gratstrasse to the
+    summit parking. streetPath("Uetlibergstrasse") is the Zürich side from Binz, which ends 1 km below the summit, and the
+    two named ways are 93 m apart where they meet, so the route is chained here from their segments west of the ridge."""
+    roads = json.loads((DATA_DIR / "map.json").read_text())["roads"]
+    segments = [list(zip(r["p"][0::2], r["p"][1::2])) for r in roads
+                if r.get("n") in ("Uetlibergstrasse", "Gratstrasse") and all(x < -4000 for x in r["p"][0::2])]
+    to_summit = lambda q: math.hypot(q[0] - UTO_KULM[0], q[1] - UTO_KULM[1])
+    start = max((s for s in segments), key=lambda s: max(to_summit(s[0]), to_summit(s[-1])))
+    route = start if to_summit(start[0]) > to_summit(start[-1]) else start[::-1]
+    segments.remove(start)
+    while True:
+        end = route[-1]
+        options = []
+        for s in segments:
+            for seg in (s, s[::-1]):
+                d = math.hypot(seg[0][0] - end[0], seg[0][1] - end[1])
+                if d <= gap:
+                    options.append((round(d), to_summit(seg[-1]), s, seg))
+        if not options:
+            return [list(q) for q in route]
+        _, _, s, seg = min(options, key=lambda o: (o[0], o[1]))
+        segments.remove(s)
+        route += seg[1:] if seg[0] == end else seg
+
+
+@local_gpu_checks_only
+def test_uetliberg_drive_ringlikon_to_uto_kulm(gpu_browser):
+    """The car drives Uetlibergstrasse from its western (Ringlikon) end up to the road's end by the summit parking,
+    inside the streamed tiles the whole way (Task 1: the OSM road ends 400 m from Uto Kulm; the plan's 150 m and
+    850 m assumed it reaches the very top)."""
+    page = open_gpu_page(gpu_browser)
+    chain = uetliberg_route()
+    assert len(chain) > 20, f"Ringlikon route: {len(chain)} points"
+    samples = sampled_drive(page, chain, 8, timeout=900000)
+    end = page.evaluate("() => window.__poc.carPose()")
+    reached = math.hypot(end["x"] - UTO_KULM[0], end["z"] - UTO_KULM[1])
+    print(f"\nUETLIBERG drive {len(chain)} points, ends {reached:.0f} m from Uto Kulm at {end['y'] + 392:.0f} m a.s.l.,"
+          f" tiles not loaded {samples['notLoaded']}, snaps {samples['snaps']}")
+    assert samples["notLoaded"] == 0, "the car left the streamed tiles"
+    assert findings(samples) == [], samples["snaps"]
+    assert reached <= UTO_REACH, f"the road ends {reached:.0f} m from Uto Kulm"
+    assert end["y"] + 392 >= UTO_MIN_ASL, f"the car stands at {end['y'] + 392:.0f} m a.s.l."
