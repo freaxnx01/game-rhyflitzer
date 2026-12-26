@@ -296,3 +296,53 @@ test('limmatBed_withCommittedRoadBed_staysUnderTheWater', async () => {
   for (const [x, z] of inRiver) untouched(x, z);
   assert.ok(Math.min(...inRiver.map(([x, z]) => view.heightAt(x, z))) < 13.71, 'the bed under the Rathaus lies under the surface');
 });
+
+// #2657: the bed of #1877 banked level Altstadt lanes through its neighbours' strips and fades (measured 2026-12-25:
+// none of these read banked on the bed-less ground). 1363595322 (#2658) is a real 0.11 slope and is not listed.
+const LEVEL_LANES = [1061199623, 1067548671, 12292885, 332455391, 50290646, 64442901, 662090605, 136617340, 332455394,
+  332455384];
+// the issue's four sinking spots in the Niederdorf (patrol run 2026-12-25)
+const LANE_SPOTS = [
+  { id: 'a', x: 91.5, z: -83 }, { id: 'b', x: 78.7, z: -68.8 }, { id: 'c', x: 96.4, z: -32.2 }, { id: 'd', x: 97.9, z: -43.4 }
+];
+// roadCrossfall findings the bed itself makes (clean on the bed-less ground): a ratchet at the count #2657 reached
+const MADE_BY_BED_MAX = 0;
+
+function allGroundRoads(view) {
+  const seen = new Map();
+  for (const id of Object.keys(frame.tiles)) {
+    for (const road of view.tile(id)?.data?.roads ?? []) if (!seen.has(road.id)) seen.set(road.id, road);
+  }
+  return [...seen.values()];
+}
+
+test('roadCrossfall_levelLanes_noFindingWithTheCommittedBed', async () => {
+  const { checkRoadCrossfall } = await import('../poc/webgpu-zuerich/js/zuerich-patrol-checks.js');
+  const view = frameWith(railBed.points, readRoadBed());
+  const roads = allGroundRoads(view);
+  const found = LEVEL_LANES.map((id) => {
+    const road = roads.find((r) => r.id === id);
+    assert.ok(road, `road ${id} is in the frame`);
+    return checkRoadCrossfall(road, view.heightAt);
+  }).filter(Boolean);
+  assert.deepEqual(found.map((f) => `${f.id} ${f.value.toFixed(2)}`), []);
+});
+
+test('roadCrossfall_frameWide_noMoreThanBeforeAndNoneMadeByTheBed', async () => {
+  const { checkRoadCrossfall } = await import('../poc/webgpu-zuerich/js/zuerich-patrol-checks.js');
+  const withBed = frameWith(railBed.points, readRoadBed());
+  const without = frameWith(railBed.points, []);
+  const roads = allGroundRoads(withBed);
+  const findings = roads.map((road) => checkRoadCrossfall(road, withBed.heightAt)).filter(Boolean);
+  assert.ok(findings.length <= 972, `${findings.length} roadCrossfall findings (972 before #2657)`);
+  const madeByBed = findings.filter((f) => !checkRoadCrossfall(roads.find((r) => `roadCrossfall:${r.id}` === f.id), without.heightAt));
+  assert.ok(madeByBed.length <= MADE_BY_BED_MAX, `${madeByBed.length} findings made by the bed: ${madeByBed.slice(0, 10).map((f) => f.id).join(', ')}`);
+});
+
+test('laneSpots_withCommittedRoadBed_areWithinSinking', () => {
+  const view = frameWith(railBed.points, readRoadBed());
+  for (const spot of LANE_SPOTS) {
+    const depth = deepest(view, spot);
+    assert.ok(depth <= THRESHOLDS.sinking, `spot ${spot.id} at ${spot.x}, ${spot.z}: ${depth.toFixed(2)} m under the drawn ground`);
+  }
+});
