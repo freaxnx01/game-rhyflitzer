@@ -1,6 +1,6 @@
 // #1551: the tiler CLI. Reads the world and its sidecars, cuts them with cutWorld and writes the tile files.
 // node tile-world.mjs --world W --terrain T --gwr G --parks P --stations S --districts D --places PL
-//   --facade-params F --meta M --tunnels TU --out DIR [--photos PH] [--fixture-grid]
+//   --facade-params F --meta M --tunnels TU --out DIR [--photos PH] [--walks WK] [--fixture-grid]
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -64,7 +64,7 @@ function main() {
     world: readJson(args.world), terrain: parseMmh(fs.readFileSync(args.terrain)), gwr: readJson(args.gwr), parks: readJson(args.parks),
     stations: readJson(args.stations), districts: readJson(args.districts), places: readJson(args.places),
     facadeParams: readJson(args['facade-params']), meta, tunnels: readJson(args.tunnels).tunnels,
-    photos: photosFile ? readJson(photosFile) : {}
+    photos: photosFile ? readJson(photosFile) : {}, walks: args.walks ? readJson(args.walks) : null
   };
   const grid = args['fixture-grid'] ? FIXTURE_GRID : TILE;
   const out = cutWorld(inputs, grid, { landmarks: args['fixture-grid'] ? LANDMARKS : FRAME_LANDMARKS });

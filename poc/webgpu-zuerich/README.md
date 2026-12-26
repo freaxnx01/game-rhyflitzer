@@ -609,7 +609,7 @@ The page loads `data/` (`./data/`) instead of one world file: a 23 x 15 grid of 
 | `data/index.json` | grid, totals, which tiles exist |
 | `data/meta.json` | frame, origin, base height |
 | `data/global.json` | what belongs to no single tile (the water, the global lists) |
-| `data/tiles/<i>_<j>.json` | one tile: buildings, roads, rails, bridges, parks, ground cover, landmark slots; a forest tile also `treeKeepOut`, the outlines of other tiles' houses within 7 m of its box (#1786) |
+| `data/tiles/<i>_<j>.json` | one tile: buildings, roads, rails, bridges, parks, ground cover, landmark slots; a forest tile also `treeKeepOut`, the outlines of other tiles' houses within 7 m of its box (#1786); a tile the survey reaches also `walks`, its sidewalks and traffic islands (#1634) |
 | `data/tiles/<i>_<j>.zth` | the tile's terrain heights (binary, 31.82 KB each) |
 | `data/coarse.zth` | the whole frame's coarse terrain, drawn until a tile is there |
 | `data/far.json` | every building as a grey box, per tile (the far city) |
@@ -681,7 +681,18 @@ python pipeline/crossings_osm.py --pbf build/cut.osm.pbf --meta build/meta.json 
 python pipeline/surface_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/surfaces.json --tiles poc/webgpu-zuerich/data/tiles
 python pipeline/aerial_bake.py tiles --tiles poc/webgpu-zuerich/data/tiles --meta poc/webgpu-zuerich/data/meta.json \
   --index poc/webgpu-zuerich/data/index.json --surfaces poc/webgpu-zuerich/data/surfaces.json
+systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 pipeline/.venv/bin/python pipeline/av_walks.py \
+  --meta poc/webgpu-zuerich/data/meta.json --global poc/webgpu-zuerich/data/global.json \
+  --out build/walks.json --cache cache/av
+node poc/webgpu-zuerich/tools/tile-walks.mjs --walks build/walks.json --tiles poc/webgpu-zuerich/data/tiles \
+  --meta poc/webgpu-zuerich/data/meta.json
+python pipeline/squares_osm.py --meta poc/webgpu-zuerich/data/meta.json --global poc/webgpu-zuerich/data/global.json \
+  --out build/squares.json --cache build/squares-overpass.json
+node poc/webgpu-zuerich/tools/tile-squares.mjs --squares build/squares.json --tiles poc/webgpu-zuerich/data/tiles
 ```
+
+Run both squares commands after every `tile-world.mjs` run (it does not carry `squares`/`squareRoads`, #1719): a tile the
+world build touched loses those keys until `tile-squares.mjs` patches it again.
 
 The aerial bake reads about 3.2 GB of ranges off `data.geo.admin.ch` and takes 40-90 minutes; it skips tiles whose
 maps are already there (and whose roofs are sampled), so a stopped run resumes with the same command (`--force` bakes
@@ -883,6 +894,19 @@ The CLI prints ms per roof, bytes per roof and the growth of the tiles and exits
   from 45 m): a crop is at most 512 px across a wall of 10 to 35 m, so at 1600 px a texel is bigger than a pixel from
   about 25 m in and the band was a blur over a sharp ground floor. Under the fading photo the *derived* wall shows (the
   same house read off the same photo), so photo mode now draws the derived walls, not the era ones.
+- **Sidewalks and traffic islands** (#1634, `js/zuerich-walks.js`, `js/zuerich-walk-mesh.js`): the official survey's exact polygons for **Trottoir** and **Verkehrsinsel** (amtliche Vermessung, Bodenbedeckung, © Kanton Zürich via geodienste.ch) instead of a 25 m distance rule. Each one is a **paved slab raised 0.18 m over the terrain** (the road's own 0.06 m lift plus a **0.12 m kerb**) with a kerb-stone edge distinct from the paving; the road surface is not trimmed, so the slab simply sits over it. Gaps in the survey polygon — crossings, driveways — stay at road level; there is no separate ramp rule yet (that is #1578). The car's existing kerb-step behaviour (`vehicle.js`, `js/zuerich-drive.js`) carries it up onto a sidewalk without a new physics rule. Fetched frame-wide into a sidecar (`pipeline/av_walks.py`) and clipped into the tile data (`tools/tile-walks.mjs`); **without the sidecar fetched, every tile is unchanged** (the code ships before the data does, as with the street trees above).
+- **Squares** (#1719, `pipeline/squares_osm.py`, `js/zuerich-squares.js`, `js/zuerich-square-mesh.js`): OSM `place=square`,
+  `highway=pedestrian` areas (and pedestrian multipolygon relations) and `area:highway=pedestrian|footway` — paved only
+  (a gravel/grass square stays the #1555 park ground), not a bridge, tunnel, covered or indoor area, not a traffic
+  island or a carriageway `area:highway`. Fetched once from Overpass (272 squares over the frame: 174 pedestrian areas,
+  59 `area:highway`, 45 `place=square`; 160 slabs, 65 asphalt, 47 sett) and clipped into 96 tiles (321 parts, 190 outline
+  and inner-ribbon roads hidden). Of the four named squares in the issue, **Helvetiaplatz**, **Paradeplatz** and
+  **Bellevueplatz** have an OSM area and are drawn; **Kreuzplatz** is mapped as a `highway=pedestrian` multipolygon
+  relation and is drawn too. Drawn **flush with the street** — paving at the road's own ground plus 0.04 m, under the
+  road ribbon's 0.06 m — on a 4 m world-aligned lattice so it follows a slope, with a 0.15 m kerb-stone band only along
+  the outline beside a drivable street (#1634's sidewalks are not raised to meet it yet, a follow-up once that lands
+  everywhere). The outline ribbon and any pedestrian/footway/path ribbon lying wholly inside a square are no longer
+  drawn; a street crossing a square still is. Re-run both commands below after every `tile-world.mjs` run.
 - **Paved ground** (#1494, `js/zuerich-pavement.js`): until real OSM areas come (#1488) the ground is grey cobble wherever a vertex lies within 25 m of a building footprint or a road centreline (darker when wet), grass only further away (river banks, bigger green), forest floor as before.
 - **Parks and squares** (#1555, `tests/fixtures/poc-zuerich/parks.json`, `js/zuerich-parks.js`): the OSM `leisure=park`, public
   `leisure=garden` and `place=square` areas of the slice. Their ground is a lawn, gravel or pavement (the `surface`
@@ -994,6 +1018,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
   (see `CREDITS.md`).
 - Construction years and categories: Gebäude- und Wohnungsregister, GWR © BFS, Open Data.
 - Street trees: Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0.
+- Sidewalks and traffic islands: Amtliche Vermessung, Bodenbedeckung © Kanton Zürich, via geodienste.ch, Freie Nutzung (OGD).
 - Facade photos: Mapillary contributors, CC BY-SA 4.0, one entry per crop in `facades/LICENSE.md`. The crops stay
   under CC BY-SA 4.0 and are not covered by the game's licence.
 - Car: `assets/bulldog.glb`, see `CREDITS.md`.

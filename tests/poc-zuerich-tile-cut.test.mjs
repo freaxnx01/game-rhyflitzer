@@ -380,3 +380,18 @@ test('cutWorld_forestTile_carriesForeignHousesNearItsBox', () => {
   }
   assert.ok(carried > 0, 'the fixture has forest tiles next to houses of other tiles');
 });
+
+// #1634: a tile JSON never carries a `walks` key unless the cut was given a walks document, and then only the tiles
+// a walk actually reaches.
+test('cutWorld_withoutWalks_tileJsonHasNoWalksKey', () => {
+  for (const tile of tiles) assert.ok(!('walks' in tile), `${tile.id}: unexpected walks key`);
+});
+
+test('cutWorld_withWalks_putsClippedWalksInTheirTiles', () => {
+  const square = { id: 'w1', kind: 'trottoir', ring: [[-300, -300], [-290, -300], [-290, -290], [-300, -290]], holes: [] };
+  const withWalks = cutWorld(inputs({ walks: { version: 1, walks: [square] } }), FIXTURE_GRID, { landmarks: LANDMARKS });
+  const byId = new Map([...withWalks.tiles].map(([id, tile]) => [id, tile.json]));
+  assert.equal(byId.get('1_1').walks.length, 1);
+  for (const [id, tile] of byId) if (id !== '1_1') assert.ok(!('walks' in tile), `${id}: unexpected walks`);
+  assert.equal(withWalks.index.totals.walks, 1);
+});

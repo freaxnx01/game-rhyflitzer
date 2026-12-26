@@ -15,6 +15,7 @@ import { prepareRail, cutRail, TRACK } from './zuerich-rail.js';
 import { buildIndex, jumpData, FRAME_LANDMARKS } from './zuerich-jump.js';
 import { viewFromSlice } from './zuerich-worldview.js';
 import { parseParks, parksInBox } from './zuerich-parks.js';
+import { parseWalks, cutWalks } from './zuerich-walks.js';
 import { GREEN_TONES, greenAreas } from './zuerich-map-green.js';
 import { clipPolyline, clipRing, ringTouches } from './zuerich-slice.js';
 import { drawnHeight, drawnRise, ringCentre } from './zuerich-building-facts.js';
@@ -339,14 +340,15 @@ function tileJson(tile, skirt) {
     rail: { tracks: list(tile.rail?.tracks), lines: list(tile.rail?.lines) },
     bridges: bakePieces({ pieces: tile.bridgePieces, areas: tile.bridgeAreas }), forests: tile.forests, fields: tile.fields, parks: tile.parks,
     parkTrees: tile.parkTrees, gwr: tile.gwr, models: tile.models, skirt, ground: tile.ground,
-    ...(tile.treeKeepOut.length > 0 ? { treeKeepOut: tile.treeKeepOut } : {})
+    ...(tile.treeKeepOut.length > 0 ? { treeKeepOut: tile.treeKeepOut } : {}),
+    ...(tile.walks.length > 0 ? { walks: tile.walks } : {})
   };
 }
 
 function tileStats(tile, bytes, derived, photos) {
   return {
     bytes, buildings: tile.buildings.length, roads: tile.roads.length, parks: tile.parks.length, parkTrees: tile.parkTrees.length,
-    railDrawn: tile.railDrawn, railBridges: tile.rail?.stats?.bridges ?? 0,
+    walks: tile.walks.length, railDrawn: tile.railDrawn, railBridges: tile.rail?.stats?.bridges ?? 0,
     derived: tile.buildings.filter((building) => derived.has(building.id)).length,
     photos: tile.buildings.filter((building) => facadeSource(building.id, photos, 'photo') === 'photo').length,
     content: tile.content
@@ -406,6 +408,7 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
 
   // 6. the cut
   const parks = parseParks(inputs.parks);
+  const walks = inputs.walks ? parseWalks(inputs.walks).walks : [];
   for (const tree of parks.trees) tileAt(tiles, tree.x, tree.z, grid).parkTrees.push(tree);
   for (const model of list(world.models)) tileAt(tiles, ...modelPoint(model), grid).models.push(model);
   const derived = derivedIds(world, facadeParams);
@@ -419,6 +422,7 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
     tile.forests = cutRings(list(world.forests), tile.box);
     tile.fields = cutRings(list(world.fields), tile.box);
     tile.parks = cutParks(parks.parks, tile.box);
+    tile.walks = cutWalks(walks, tile.box);
     tile.ground = groundOf(tile, groundSources);
     tile.treeKeepOut = treeKeepOutOf(tile, buildings);
     tile.gwr = gwrSubset(gwr, tile.buildings);
@@ -438,7 +442,7 @@ export function cutWorld(inputs, grid, { landmarks = FRAME_LANDMARKS, frame = nu
     version: FORMAT_VERSION, origin: meta.origin ?? world.origin ?? null, base: meta.base ?? null, built: meta.built ?? null,
     frame: box, tile: { ...grid }, step: terrain.hdr.step, sources: meta.sources ?? world.sources ?? [], license: meta.license ?? null,
     spots, start: spots[SPOTS[0].street],
-    totals: Object.fromEntries(['buildings', 'roads', 'parks', 'parkTrees', 'railDrawn', 'railBridges', 'derived', 'photos'].map((key) => [key, sumOf(rows, key)])),
+    totals: Object.fromEntries(['buildings', 'roads', 'parks', 'parkTrees', 'walks', 'railDrawn', 'railBridges', 'derived', 'photos'].map((key) => [key, sumOf(rows, key)])),
     tiles: stats
   };
 
