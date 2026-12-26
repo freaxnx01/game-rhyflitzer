@@ -103,6 +103,14 @@ def test_ways_list_the_outline_way_ids_and_ids_are_stable():
     assert rec["ways"] == [123] and rec["id"] == "w123"
 
 
+def test_minus_water_selfCrossingWaterRing_stillCuts():
+    # data/global.json's water has self-crossing rings (union_all raised "unable to assign free hole to a shell"
+    # on the real frame, #1634's av_walks.py hit the same thing): each ring is repaired before the union.
+    bow_tie = [[0, 0], [10, 10], [10, 0], [0, 10], [0, 0]]  # covers the western half of square_way()'s 0..10 box
+    recs = S.records([square_way()], FRAME, [bow_tie])
+    assert recs and shapely.Polygon(recs[0]["ring"], recs[0]["holes"]).area < 100 - 1
+
+
 def test_world_coordinates_match_the_frame():
     rec = S.records([square_way_at_origin()], FRAME, [])[0]
     assert min(abs(x) + abs(z) for x, z in rec["ring"]) < 0.5   # a corner on the origin

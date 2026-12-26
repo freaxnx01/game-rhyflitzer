@@ -181,7 +181,9 @@ def minus_water(geom, water_rings: list):
     rings = [ring for ring in water_rings if len(ring) >= 3]
     if not rings:
         return geom
-    water = shapely.unary_union([shapely.Polygon(ring) for ring in rings])
+    # #1634 (av_walks.py) found global.json water rings that self-cross ("unable to assign free hole to a shell"
+    # from unary_union): each ring is repaired before the union.
+    water = shapely.unary_union([shapely.make_valid(shapely.Polygon(ring)) for ring in rings])
     return geom.difference(water) if not water.is_empty else geom
 
 
