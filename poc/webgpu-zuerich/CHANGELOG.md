@@ -47,6 +47,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-26 11:36` Wo ein **Trottoir** oder eine **Verkehrsinsel** auf einen **Platz** trifft, gewinnt der Platz: der Gehsteig endet an der Platzkante, und keine **Randsteinkante** läuft mehr quer über den Platz.
+  - en: Where a **sidewalk** or **traffic island** meets a **square**, the square wins: the sidewalk stops at the square's edge and no **kerb edge** runs across the square any more.
 - `2026-12-25 18:21` Das **Opernhaus** zeigt jetzt **Säulen**: zwischen den Bögen seiner Front und als Kolonnade auf seinen schmalen Wänden. Und der Stein aller Zürcher Wahrzeichen ist ein wärmerer **Sandstein**, der am Mittag nicht mehr weiss glänzt.
   - en: The **Opernhaus** now shows **columns**: between the arches of its front and as a colonnade on its narrow faces. And the stone of every Zürich landmark is a warmer **sandstone** that no longer glares white at noon.
 
