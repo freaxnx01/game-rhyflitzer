@@ -3,7 +3,7 @@
 // the shared cache, every geometry stamped with the tile's cell); buildRoads keeps the whole-slice page and its lamp lights.
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
-import { heightAt, roadRibbon, lampSpots, pickLampLights, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
+import { heightAt, roadRibbon, lampSpots, pickLampLights, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD } from './zuerich-geom.js';
 import { profileAlong } from './zuerich-bridges.js';
 import { emptySurface, appendSurface, capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { spend, startStep } from './zuerich-step-work.js';
@@ -81,8 +81,12 @@ function* roadMeshSteps(surface, material, cell, lib) {
 
 /** #1903: `rows` ([x, z, kind, a, half], tools/street-lamps.mjs) as plain lamp spots -- no ground/y yet, set once
  * placed against the tile's own ground (buildLamps). `kind` 1 hangs on a span wire, 0 stands as a post. */
-export function realLampSpots(rows) {
-  return rows.map(([x, z, kind, a, half, off = 0]) => ({ x, z, kind, a, half, off }));
+export function realLampSpots(rows, nearRoads = () => []) {
+  // a post whose foot stands deeper than LAMP_ON_ROAD in a drivable ribbon is dropped, as the procedural grid does (a
+  // junction: classified against its nearest road, it can still stand on another one's carriageway); a hanging lamp
+  // is over the road on purpose
+  return rows.map(([x, z, kind, a, half, off = 0]) => ({ x, z, kind, a, half, off }))
+    .filter((spot) => spot.kind === 1 || (lampDepth(spot, nearRoads(spot.x, spot.z))?.depth ?? -Infinity) <= LAMP_ON_ROAD);
 }
 
 /** Where a hanging lamp's span wire is centred: its foot point on the road, `off` back along (-sin a, cos a). */
@@ -178,7 +182,7 @@ export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = 
   yield;
   let spots;
   if (realLamps) {
-    spots = realLampSpots(realLamps);
+    spots = realLampSpots(realLamps, nearRoads ?? (() => roads));
   } else {
     const visible = roads.filter((road) => !hidden.has(road.origId));
     spots = lampSpots(lampRoads(visible, bridges), LAMP_SPACING, nearRoads).slice(0, LAMP_CAP)
