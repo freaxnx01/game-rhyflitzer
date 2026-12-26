@@ -18,6 +18,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-26 11:34` Die **Brunnen** sind jetzt **Hindernisse**: wer mit dem Auto auf ein Trottoir oder einen Platz fährt, prallt an Trog, Säule und Figur ab wie an einem Haus, statt hindurchzufahren.
+  - en: The **fountains** are **obstacles** now: a car driving onto a sidewalk or square bounces off the trough, column or figure like off a building instead of driving through.
 - `2026-12-26 06:57` Zürich leuchtet jetzt mit seinen echten **Strassenlampen**: rund 31'700 Leuchten der Stadt stehen dort, wo sie wirklich stehen, als **Mast** am Strassenrand oder an einem **Spannseil** quer über der Fahrbahn, wie an der Bahnhofstrasse und im Niederdorf.
   - en: Zürich is now lit by its real **street lamps**: about 31,700 of the city's lights stand where they really stand, as a **post** at the roadside or on a **span wire** across the carriageway, as on the Bahnhofstrasse and in the Niederdorf.
 - `2026-12-26 02:31` Zürich bekommt jetzt echte **Trottoirs** und **Verkehrsinseln** aus der amtlichen Vermessung: um eine **Randstein-Kante** erhöht, mit eigenem Pflasterbelag, und das Auto fährt sauber darüber statt dagegen. Noch ist keine Kachel gebacken — sichtbar wird es, sobald der Datenschritt (#1634) die Flächen in die Kacheln schreibt.

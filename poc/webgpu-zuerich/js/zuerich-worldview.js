@@ -5,6 +5,7 @@ import { SLICE } from './zuerich-slice.js';
 import { heightAt as terrainHeightAt, pointInRing } from './zuerich-geom.js';
 import { buildRoadGrid, nearestRoad } from './zuerich-driveworld.js';
 import { createTunnelIndex } from './zuerich-tunnels.js';
+import { fountainFootprint } from './zuerich-fountains.js';
 import { createCuttingIndex } from './zuerich-cuttings.js';
 
 /**
@@ -25,6 +26,7 @@ import { createCuttingIndex } from './zuerich-cuttings.js';
  * @property {(x: number, z: number, r: number) => object[]} buildingsNear  buildings whose footprint holds (x, z) or lies within r of it
  * @property {(x: number, z: number, r: number) => object[]} roadsNear  at least every road with a point within r of (x, z), in data order
  * @property {(x: number, z: number) => {gap: number, bridge: boolean}} nearestRoad  m to the nearest carriageway edge (negative on it)
+ * @property {(x: number, z: number, r: number) => Array<Array<[number, number]>>} fountainRingsNear  #2681: the footprints of the fountains holding (x, z) or within r
  * @property {(x: number, z: number, r: number) => Array<Array<[number, number]>>} waterRingsNear  water rings holding (x, z) or within r
  * @property {object[]} water  the water bodies (levels, names)
  * @property {WorldBridges} bridges  the decks the car drives on and their parapets
@@ -34,6 +36,7 @@ import { createCuttingIndex } from './zuerich-cuttings.js';
 
 const BUILDING_CELL = 32;
 const WATER_CELL = 64;
+const FOUNTAIN_CELL = 32;
 const ROAD_CELL = 64;
 
 function segmentDistance(x, z, [ax, az], [bx, bz]) {
@@ -117,6 +120,7 @@ export function viewFromSlice(slice, terrain = null, bridges = null) {
     buildingsNear: ringIndex(slice.buildings || [], (building) => building.ring, BUILDING_CELL),
     roadsNear: roadIndex(slice.roads || []),
     nearestRoad: (x, z) => nearestRoad(roadGrid, x, z),
+    fountainRingsNear: ringIndex((slice.fountains || []).map(fountainFootprint), (ring) => ring, FOUNTAIN_CELL),
     waterRingsNear: ringIndex(waterRings, (ring) => ring, WATER_CELL),
     water,
     bridges: bridgesOf(bridges, heightAt),
