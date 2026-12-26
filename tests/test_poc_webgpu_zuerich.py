@@ -759,7 +759,7 @@ def test_at_link_restores_pose_and_look(poc_page):
     every anomaly report carries."""
     errors = watch_console_errors(poc_page)
     pose = AT_LINK_POSE
-    poc_page.goto(poc_page.poc_url + f"?webgl=1&rt=1000&rb=1000&at={pose['x']},{pose['z']},{pose['th']}&time=midnight&wet=1")
+    poc_page.goto(poc_page.poc_url + f"?webgl=1&rt=1000&rb=1000&at={pose['x']},{pose['z']},{pose['th']}&time=midnight&wet=1&trams=0")
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
     require_hardware_gl(poc_page)
     state = poc_page.evaluate("window.__poc.state()")
