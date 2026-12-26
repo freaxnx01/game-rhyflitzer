@@ -616,7 +616,9 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   the rest stay in the list and in *Funde kopieren*. A network error, a 5xx or a 401 never reaches the patrol. The shared,
   game-agnostic reporter is `anomalyreporter.js` at the repo root (node-tested, `tests/anomalyreporter.test.mjs`); the
   wiring is `onFinding` in `js/zuerich-patrol.js` and the queue in `js/main.js`. The receiver dedups on the fingerprint
-  `game:kind:id` and keeps one record per defect — see `tools/anomaly-receiver/`.
+  `game:kind:id` and keeps one record per defect — see `tools/anomaly-receiver/`. The patrol runner
+  (`tools/patrol_shots.py`) serves `version.js` with the latest `zuerich-v*` tag, so patrol reports carry the release
+  version; a plain local dev server keeps the `0.0.0` placeholder.
 - `window.__poc.patrol`: `running`, `paused`, `progress` (`s`, `total`, `ring`, `rings`, `centre`, `r`), `findings` (newest
   first, each with `kind`, `id`, `x`, `z`, `value`, `text`, `view`, `mode`), `counts`, and `start`, `stop`, `pause`, `resume`, `show(key)`,
   `report()` (the clipboard text), `copy()`, `clear()`.
