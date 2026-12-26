@@ -333,6 +333,27 @@ def test_teleport_waitsForTiles(poc_page):
     assert state["tile"] == tile_of(index, zoo["x"], zoo["z"]), state["tile"]
 
 
+@BOTH_BACKENDS
+def test_real_street_lamps_per_tile(poc_page):
+    """#1903: window.__poc.tiles.lamps(id) reports { real, posts, hanging } against a tile's own `lamps` key (Stadt
+    Zürich street lights, tools/street-lamps.mjs); a tile without the key keeps the procedural lamps and reports
+    real: False."""
+    open_rendered_page(poc_page)
+    loaded = poc_page.evaluate(f"{TILES}.loaded")
+    real = [t for t in loaded if "lamps" in tile_file(t)]
+    for t in loaded:
+        info = poc_page.evaluate(f"(id) => {TILES}.lamps(id)", t)
+        rows = tile_file(t).get("lamps")
+        if rows is None:
+            assert info["real"] is False, (t, info)
+            continue
+        assert info["real"] is True, (t, info)
+        assert info["posts"] + info["hanging"] == len(rows), (t, info)
+        assert info["hanging"] == sum(1 for r in rows if r[2] == 1), (t, info)
+    if not real:
+        pytest.skip("no loaded tile carries real street lamps yet (data/street-lamps.json not applied, #1903 Task 3)")
+
+
 @fresh_page
 def test_teleport_settles_on_a_tile_that_fails_to_load(poc_page):
     # #1551 fix round 1: a tile whose file does not load stays coarse (the streamer does not retry it in range); a teleport into

@@ -391,6 +391,43 @@ systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 \
     pipeline/.venv/bin/python pipeline/trees_zuerich.py --fetch --build build/trees --data poc/webgpu-zuerich/data
 ```
 
+## Street lamps (#1903)
+
+The city's real street lights instead of a procedural 30 m grid: the **Öffentliche Beleuchtung der Stadt Zürich**
+(`ewz_brennstelle_p`, Stadt Zürich Open Data WFS, CC0) — measured 2026-12-13 at 42,522 points city-wide, 26,833 of
+them inside the PoC frame. Each point is classified against the tile's own roads: **hanging** on a span wire over
+the carriageway when it lies less than 0.5 m inside the drawn ribbon's edge (measured on a 6,000-point sample,
+43.6% of points lie over the ribbon, matching Zürich's wire-hung street lighting — Niederdorfstrasse and
+Bahnhofstrasse both light this way), else a **post**, pushed to stand 0.4 m beyond the ribbon edge if it would
+otherwise be closer; a point inside a building outline (facade lamps, arcades, courtyards, 1.9% of points) is
+dropped. Tunnels (`layer < 0`) are not a carriageway a lamp classifies against; a bridge deck and a pedestrian zone
+are. The classification is pure (`js/zuerich-street-lamps.js`, node-tested) and does not know about three.js.
+
+The points come as a **committed list `data/street-lamps.json`** (fetched from the WFS, CC0, never shipped with
+secrets) and are cut into the committed tiles' own **`lamps` key** (`[[x, z, kind, a, half, off], ...]`, x/z world
+metres at 0.1 m, `kind` 0 post / 1 hanging, `a` the road axis radians, `half` the span wire's half-length for a
+hanging lamp, `off` a hanging lamp's offset from the road's centre line, so the wire is centred on the road, not on
+the lamp) by `tools/street-lamps.mjs`. A lamp inside a road tunnel (`data/tunnels.json`) is dropped: the tiles
+know no tube floor, and on the terrain it would stand on the hill over the tube:
+
+```bash
+node poc/webgpu-zuerich/tools/street-lamps.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/street-lamps.json
+node poc/webgpu-zuerich/tools/street-lamps.mjs apply --lamps poc/webgpu-zuerich/data/street-lamps.json --data poc/webgpu-zuerich/data
+```
+
+**`apply` must be re-run after every `tile-world.mjs` run**, like the squares and sidewalks patches above — a
+world build touched loses the `lamps` key until `street-lamps.mjs apply` patches it again. Running `apply` twice
+changes nothing. **A tile without the `lamps` key keeps today's procedural lamp grid unchanged**; a tile whose key
+is an empty array draws no lamps at all (the data reached it but placed none there) — so the code ships before
+the data does, as with the street trees above.
+
+The roads stage draws real lamps as up to three instanced meshes per tile (`js/zuerich-roads.js`,
+`js/zuerich-tile-mesh.js`): `lamp-posts` (post spots only, the same 7.2 m post as the procedural grid),
+`lamp-heads` (every spot, rotated to face its road) and `lamp-wires` (hanging spots only, a thin steel bar
+reaching 1 m past each ribbon edge, material `lamp/wire`). The 16 real-time night lights (`createLampLights`) use
+whichever spots are loaded, real or procedural, unchanged. `window.__poc.tiles.lamps(id)` reports
+`{ real, posts, hanging }` for a loaded tile, `null` where it is not loaded.
+
 ## Fountains (#1720)
 
 The city's public fountains (and the private ones in front gardens and courtyards, visible from the street and the
@@ -677,7 +714,7 @@ Tiles within reach of a spot, counted as buildings in the tiles whose box lies w
 
 **URL parameters.** `?rt=<m>` sets the tile load distance (default 1500, 1000 on a touch screen; unload is always load + 300 m). `?rb=<m>` sets the distance of the buildings layer (default: as `?rt=`). `?r=` stays the patrol radius and is ignored by the tiles. The tiles within 750 m of the start are built before the first frame (with `?rt=` the whole load ring).
 
-**`__poc.tiles`** (test and debug hooks): `loaded` (ids drawn), `queued`, `building` (id being built or `null`), `fade(id)` ({ detail, buildings }), `facade(id)`, `stats()` (tiles, buildings, terrain vertices, draw calls, `lastBuildMs`, `maxBuildMs`, `maxStepMs`, far instances), `resetMaxBuildMs()`, `rail(id)`, `fountains(id)` ({ count, byKind, water }, #1720), `memory()`, `render()` (the renderer's counts of the last frame; unlike `stats().drawCalls` they leave out what the camera culled), `farShown(id)`, `farBox(id, k)`, `hideDetail(id, hidden)` for the seam test, and `cullFar(on)` (the far city's frustum culling, on after the first frame). `__poc.waitTiles()` resolves when the streamer is idle; `__poc.frames` counts rendered frames.
+**`__poc.tiles`** (test and debug hooks): `loaded` (ids drawn), `queued`, `building` (id being built or `null`), `fade(id)` ({ detail, buildings }), `facade(id)`, `stats()` (tiles, buildings, terrain vertices, draw calls, `lastBuildMs`, `maxBuildMs`, `maxStepMs`, far instances), `resetMaxBuildMs()`, `rail(id)`, `lamps(id)` ({ real, posts, hanging }, #1903), `fountains(id)` ({ count, byKind, water }, #1720), `memory()`, `render()` (the renderer's counts of the last frame; unlike `stats().drawCalls` they leave out what the camera culled), `farShown(id)`, `farBox(id, k)`, `hideDetail(id, hidden)` for the seam test, and `cullFar(on)` (the far city's frustum culling, on after the first frame). `__poc.waitTiles()` resolves when the streamer is idle; `__poc.frames` counts rendered frames.
 
 The west edge (#1775) is the city boundary (OSM relation 1701557, westmost point E 2676224.69) rounded out to the 500 m grid; the
 north edge likewise (N 1250860.40). `osm.py world --base 392` pins the height that becomes 0: the grown frame reaches 388 m at
@@ -719,13 +756,16 @@ node poc/webgpu-zuerich/tools/tile-walks.mjs --walks build/walks.json --tiles po
 python pipeline/squares_osm.py --meta poc/webgpu-zuerich/data/meta.json --global poc/webgpu-zuerich/data/global.json \
   --out build/squares.json --cache build/squares-overpass.json
 node poc/webgpu-zuerich/tools/tile-squares.mjs --squares build/squares.json --tiles poc/webgpu-zuerich/data/tiles
+node poc/webgpu-zuerich/tools/street-lamps.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/street-lamps.json
+node poc/webgpu-zuerich/tools/street-lamps.mjs apply --lamps poc/webgpu-zuerich/data/street-lamps.json --data poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/fountains.json
 node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data
 ```
 
 Run both squares commands after every `tile-world.mjs` run (it does not carry `squares`/`squareRoads`, #1719): a tile the
 world build touched loses those keys until `tile-squares.mjs` patches it again. The same goes for `fountains.mjs apply`
-(#1720): a tile the world build touched loses its `fountains` key until `apply` patches it again.
+(#1720) and `street-lamps.mjs apply` (#1903): a tile the world build touched loses its `fountains`/`lamps` key until
+`apply` patches it again.
 
 The aerial bake reads about 3.2 GB of ranges off `data.geo.admin.ch` and takes 40-90 minutes; it skips tiles whose
 maps are already there (and whose roofs are sampled), so a stopped run resumes with the same command (`--force` bakes
@@ -1052,6 +1092,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 - Construction years and categories: Gebäude- und Wohnungsregister, GWR © BFS, Open Data.
 - Street trees: Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0.
 - Sidewalks and traffic islands: Amtliche Vermessung, Bodenbedeckung © Kanton Zürich, via geodienste.ch, Freie Nutzung (OGD).
+- Street lamps: Öffentliche Beleuchtung der Stadt Zürich (`ewz_brennstelle_p`), Stadt Zürich Open Data, CC0.
 - Facade photos: Mapillary contributors, CC BY-SA 4.0, one entry per crop in `facades/LICENSE.md`. The crops stay
   under CC BY-SA 4.0 and are not covered by the game's licence.
 - Car: `assets/bulldog.glb`, see `CREDITS.md`.
@@ -1059,12 +1100,12 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 ## Tests
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
-  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the roof colours (one style per id, the mix on the slice, the OSM roof colour first), the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553), and the street trees (the sidecar fetch with the tile, the record data, the shape, the budget, the park dedupe, the instanced meshes; #1900), the Uetliberg road inside the frame, the ZHR1 format round-trip and sampling, the horizon's geometry, haze, depth window and colours, the rim against `coarse.zth` (once `horizon.zhr` is built) and the frame-boundary skirts (#1657).
+  start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the roof colours (one style per id, the mix on the slice, the OSM roof colour first), the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553), and the street trees (the sidecar fetch with the tile, the record data, the shape, the budget, the park dedupe, the instanced meshes; #1900), the Uetliberg road inside the frame, the ZHR1 format round-trip and sampling, the horizon's geometry, haze, depth window and colours, the rim against `coarse.zth` (once `horizon.zhr` is built) and the frame-boundary skirts (#1657), and the street lamps (the frame transform, the post/hanging classification against roads and buildings, the per-tile cut across a tile edge, the posts/heads/wires meshes and the procedural fallback; #1903).
 - Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, duplicate triangles, wall panels, the openings per style, arcades, notched walls, the curtain wall flag, which models lie in the slice, the rest of an outline, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the nineteen models load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_horizon_ring.py` (#1657): the two bands' layout over the frame, the 25 km disc, the rim against a synthetic coarse grid, water flattened per component, the land-use rasterisation order, the ridge layers' horizon and secondary rules, the ZHR1 encoder byte-identical to the JS one (`tests/fixtures/poc-zuerich/horizon-small.zhr`), the size budget and the Copernicus fallback.
 - `pipeline/tests/test_parks_osm.py`: which areas are parks or squares and their ground, the Lindenhof as gravel, mapped trees over the scatter, the scatter off paths, roads and walls (#1555); `pipeline/tests/test_buildings.py` and `test_region.py`: generated worlds keep every building (#1620), `osm.py build` keeps the 30 m rule for hand-made regions.
-- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke and across the Rathausbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), the rail meshes with sleepers in the track field behind the Hauptbahnhof, and the horizon ring (#1657: a routed-in ZHR1 loads after the first frame, a hanging fetch never holds the overlay, a 404 leaves the car driving with one warning, the scene fog of every preset unchanged).
+- `tests/test_poc_webgpu_zuerich.py`: gate, WebGL2 path, world built, look, drive, camera, HUD, facade, spot, map, audio and debug keys, the car driving onto the Rudolf-Brun- and Münsterbrücke and across the Rathausbrücke from both banks, the Limmat above its bed, every wall mesh within WebGPU's vertex buffer limit, photo mode drawing the derived walls under the photo walls (#1572), the patrol's findings copied as text and kept across a reload, the patrol (it starts, drives and flags a floating house; P and Hin), the rail meshes with sleepers in the track field behind the Hauptbahnhof, and the horizon ring (#1657: a routed-in ZHR1 loads after the first frame, a hanging fetch never holds the overlay, a 404 leaves the car driving with one warning, the scene fog of every preset unchanged), and `window.__poc.tiles.lamps(id)` against every loaded tile's own `lamps` key (#1903).
   Run it in the **foreground** on the **GPU browser** (`PW_CDP_ENDPOINT`, further endpoints in `PW_CDP_FALLBACKS`); a software renderer (SwiftShader, llvmpipe) fails at once, always.
 - **Shared page (#1763).** The page tests of `tests/test_poc_webgpu_zuerich.py` share one loaded page per backend (`tests/poc_shared_page.py`) instead of rebuilding the world per test: `window.__poc.reset()` puts the page back to a fresh load (car at the start pose, look, dialogs, maps, patrol, drive, flight, recording, PoC `localStorage` keys, counters, tiles beyond the load distance), and `window.__poc.stateFingerprint()` (`js/zuerich-poc-fingerprint.js`, node-tested) is compared with the one taken after the fresh load; any difference loads the page afresh and logs the field on stderr (`POC_SHARED_PAGE ... reload`; run with `-s`). Tests that check the loading itself or change what a reset cannot undo (routes, init scripts, a custom URL, a reload, screenshots) are marked `@fresh_page` and get a page of their own. Only one world is kept alive at a time (a second one slows every test, even frozen), so `collection_order` in the test file runs the shared-page tests together, WebGL2 first, then WebGPU, then the `@fresh_page` ones. A new test that leaves state the reset does not undo is not wrong: it costs a reload, named in the log; teach `reset()` to undo it.
 - **Local-only GPU checks.** The fps checks (`test_fps_limmatquai_holds`, `test_fallback_buildings_distance_1km_keeps_fps`), the horizon checks of `tests/test_poc_webgpu_zuerich_shots.py` (#1657) and all WebGPU-backend tests are hardware-bound (real adapter, the GPU the baseline was measured on) and run only with `PW_GPU_LOCAL_CHECKS=1` (set in the local direnv, not on the CI runners); without it they skip and name the variable. `test_teleport_zoo_then_altstetten` is an expected failure until #1748 (GC pauses after a teleport): XFAIL or XPASS, never a red run.

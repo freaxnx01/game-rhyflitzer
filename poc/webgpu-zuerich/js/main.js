@@ -1128,6 +1128,8 @@ async function initApp() {
       rail: (id) => layers.detail.get(id)?.userData.rail?.stats ?? null,
       /** #1719: the squares of tile `id` ({ count, area } in m²), or null without a squares mesh / not loaded. */
       squares: (id) => layers.detail.get(id)?.userData.squares ?? null,
+      /** #1903: the street lamps of tile `id` ({ real, posts, hanging }), or null where it is not loaded. */
+      lamps: (id) => layers.detail.get(id)?.userData.lamps ?? null,
       /** #1720: the fountains of tile `id` ({ count, byKind, water }), or null without one / not loaded. */
       fountains: (id) => layers.detail.get(id)?.userData.fountains ?? null,
       /** #1551: the renderer's live geometries and textures (a load -> unload -> reload cycle must come back to the same counts). */
