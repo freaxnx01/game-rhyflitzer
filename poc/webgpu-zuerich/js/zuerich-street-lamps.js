@@ -76,6 +76,9 @@ function placeOne(x, z, roads, buildings) {
   const { distance: d, fx, fz, dx, dz, road } = nearest;
   const hw = Math.max(road.w || 4, 2.5) / 2;
   const a = round4(Math.atan2(dz, dx));
+  // The wire mesh is centred on the lamp's own (x, z), not the carriageway centreline, so `+ d` only
+  // approximately re-covers both edges symmetrically -- it can overshoot the far edge for a lamp placed well
+  // off-centre.
   if (d < hw - HANG_INSET) return { dropped: false, row: [round1(x), round1(z), 1, a, round1(hw + WIRE_REACH + d)] };
   if (d < hw + POST_CLEARANCE) {
     const reach = hw + POST_CLEARANCE;
