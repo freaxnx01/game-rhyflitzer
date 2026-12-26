@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-26 01:30` Die schmalen **Gassen im Niederdorf** kippen nicht mehr seitlich gegen eine Hauswand: das Auto bleibt **aufrecht** und sinkt dort kaum noch in den Boden ein. Auch in anderen Altstadtgassen hängt die Fahrbahn seltener schief.
+  - en: The narrow **Niederdorf lanes** no longer tilt sideways towards a house wall: the car stays **upright** and hardly sinks into the ground there any more. Lanes elsewhere in the old town hang crooked less often, too.
 - `2026-12-25 23:25` Die **Auffahrrampe des Parkhauses Urania** sitzt nicht mehr im Boden: das Strassenbett lässt den Grund unter Brückendecks in Ruhe — die Zufahrt zur Oetenbachgasse trifft die Strasse wieder stufenlos, und ihre Pfeiler stehen voll und senkrecht. Auch andere Rampen und Decks treffen die Strasse wieder so, wie sie gebacken wurden.
   - en: The **Urania garage ramp** no longer sits in the ground: the road bed leaves the ground under bridge decks alone — the ramp down to the Oetenbachgasse meets the street without a step again, and its pillars stand full-height and plumb. Other ramps and decks meet the street the way they were baked again, too.
 

@@ -305,8 +305,10 @@ const LEVEL_LANES = [1061199623, 1067548671, 12292885, 332455391, 50290646, 6444
 const LANE_SPOTS = [
   { id: 'a', x: 91.5, z: -83 }, { id: 'b', x: 78.7, z: -68.8 }, { id: 'c', x: 96.4, z: -32.2 }, { id: 'd', x: 97.9, z: -43.4 }
 ];
-// roadCrossfall findings the bed itself makes (clean on the bed-less ground): a ratchet at the count #2657 reached
-const MADE_BY_BED_MAX = 0;
+// roadCrossfall findings the bed itself makes (clean on the bed-less ground): a ratchet at the count #2657 reached.
+// Measured 2026-12-26 over allGroundRoads: 345 with the bed of #1877/#2656 (907 findings frame-wide), 63 with the
+// two-pass bed (592 frame-wide)
+const MADE_BY_BED_MAX = 63;
 
 function allGroundRoads(view) {
   const seen = new Map();

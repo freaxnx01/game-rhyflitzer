@@ -52,7 +52,12 @@ export const ROAD_BED = Object.freeze({
                     // (zuerich-bridge-mesh.js), so checkPier keeps reading it as a column
   flat: 0.1,        // m per m of crossfall over which the bed has banked a carriageway (#2657): mirrors the patrol's
                     // THRESHOLDS.crossfall (zuerich-patrol-checks.js, not imported: it pulls in the page's world)
-  guard: 2,         // m past half a protected road's width where its own ground decides alone (#2657: half a grid step)
+  guard: 4,         // m past half a protected road's width where its own ground decides alone (#2657): one grid step, like
+                    // `hold`, so every triangle under the carriageway's edges has all its corners kept (at half a step,
+                    // the measured first bake, the corners past it still read the neighbour and 64442901 kept 0.15)
+  keepFade: 8,      // m past the guard over which a protected road's own ground fades back into the neighbours' terrace:
+                    // two grid steps (at 2 m the kept ground met a terrace 1.5 m lower within one cell, and the #1877
+                    // sweep sank the car 0.58 m at the Niederdorf spot 97.9, -43.4)
   guardPad: 6       // m along the road before and after a sample the bed banked that the protection runs on (#2657)
 });
 
@@ -303,19 +308,30 @@ function roadClaims(road, context) {
   return { mine, worst };
 }
 
+// Whether (x, z) lies past the start of a protected run (segment k opens it) or past its end (segment k closes it): the
+// keep claims reach sideways only, never along the road beyond the stretch guardPad already padded.
+function pastTheRun(line, flags, k, x, z) {
+  const [a, b] = [line[k - 1], line[k]];
+  const along = (from) => (x - from[0]) * (b[0] - a[0]) + (z - from[1]) * (b[1] - a[1]);
+  if (!flags[k - 1] && along(a) < 0) return true;
+  return !flags[k + 1] && along(b) > 0;
+}
+
 // #2657: one road's keep claims on its protected stretches (`flags`, bedBankedSegments): its nearest distance per lattice
-// point within its hold, with its half width and hold. They hold no height of their own: the blend reads the ground there.
+// point within its reach (half width + guard + keepFade) beside the stretch, with its half width. They hold no height of
+// their own: the blend reads the ground there.
 function keepClaims(road, flags, lattice, keep) {
   const line = densified(road.pts, ROAD_BED.sample);
   const half = halfWidth(road);
-  const hold = half + ROAD_BED.hold;
+  const reach = half + ROAD_BED.guard + ROAD_BED.keepFade;
   const zeros = line.map(() => 0);
   for (let k = 1; k < line.length; k++) {
     if (!flags[k]) continue;
-    eachPointNear({ pts: line, ys: zeros }, k, hold, lattice, (i, j, distance) => {
+    eachPointNear({ pts: line, ys: zeros }, k, reach, lattice, (i, j, distance) => {
+      if (pastTheRun(line, flags, k, lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step)) return;
       const key = `${i},${j}`;
       const found = keep.get(key);
-      if (!found || distance < found.distance) keep.set(key, { distance, half, hold });
+      if (!found || distance < found.distance) keep.set(key, { distance, half, id: road.id });
     });
   }
 }
@@ -355,14 +371,14 @@ function claimsOf(roads, context, protect) {
   return { claim, keep };
 }
 
-// The share a keep claim has at its point: whole under its road's carriageway and ROAD_BED.guard past it, fading to none at
-// its hold; none where the nearest other claim lies within its own road's carriageway and guard (that carriageway decides:
-// a lane's mouth keeps the street it opens onto level).
+// The share a keep claim has at its point: whole under its road's carriageway and ROAD_BED.guard past it, fading to none
+// over ROAD_BED.keepFade; none where the nearest claim of another road lies within that road's carriageway and guard (that
+// carriageway decides: a lane's mouth keeps the street it opens onto level). The road's own treated stretch next to the
+// protected one does not count: its strip's end cap would otherwise take back the stretch the protection starts on.
 function keepShare(kept, near) {
-  if (!kept || near.distance <= near.half + ROAD_BED.guard) return 0;
+  if (!kept || (near.id !== kept.id && near.distance <= near.half + ROAD_BED.guard)) return 0;
   const guard = kept.half + ROAD_BED.guard;
-  if (kept.distance <= guard) return 1;
-  return Math.max(0, (kept.hold - kept.distance) / Math.max(kept.hold - guard, 1e-9));
+  return Math.max(0, Math.min(1, 1 - (kept.distance - guard) / ROAD_BED.keepFade));
 }
 
 // The grid points the claims move, as [x, z, y]: the nearer claim's terrace blended into the second one's over
