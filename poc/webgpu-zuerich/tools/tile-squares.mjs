@@ -43,19 +43,32 @@ function grown(box, margin) {
 
 /**
  * Patches every tile JSON in `dir` with its clipped share of `doc` (a squares_osm.py document, `parseSquares`'s
- * input): a tile the clip reaches gets `squares` set to the clipped records, any other tile loses the key.
+ * input), minus the squares a tile already draws as a non-paved park: a tile the clip reaches gets `squares` set to the clipped records, any other tile loses the key.
  * `squareRoads` comes from `hiddenRoads` judged against the **unclipped** squares whose box meets the tile's box
  * grown by NEAR metres, so a square just outside a tile's own box still hides a road near its edge; empty removes
  * the key. Returns `{ tiles, squares, hiddenRoads }` (tile count carrying squares, total square records, total
  * hidden road ids across the tiles).
  */
+/** The ids of every park the tiles in `dir` draw on non-paved ground (grass, gravel, ...). */
+function unpavedParkIds(dir, names) {
+  const ids = new Set();
+  for (const name of names) {
+    const tile = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+    for (const park of tile.parks ?? []) if (park.ground !== 'paved') ids.add(park.id);
+  }
+  return ids;
+}
+
 export function patchTiles(dir, doc) {
-  const { squares } = parseSquares(doc);
+  const names = fs.readdirSync(dir).filter((entry) => entry.endsWith('.json'));
+  // a square whose way is already a grass or gravel park stays that park's ground (PR#2675: Blatterwiese)
+  const parkIds = unpavedParkIds(dir, names);
+  const squares = parseSquares(doc).squares.filter((square) => !square.ways.some((way) => parkIds.has(way)));
   const boxed = squares.map((square) => ({ square, box: ringBox(square.ring) }));
   let tiles = 0;
   let squareTotal = 0;
   let hiddenTotal = 0;
-  for (const name of fs.readdirSync(dir).filter((entry) => entry.endsWith('.json'))) {
+  for (const name of names) {
     const file = path.join(dir, name);
     const tile = JSON.parse(fs.readFileSync(file, 'utf8'));
     const cut = cutSquares(squares, tile.box);

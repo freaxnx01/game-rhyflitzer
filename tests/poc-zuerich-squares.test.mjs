@@ -155,6 +155,30 @@ test('patchTiles_squareCrossingTheTileEdge_hidesItsOutlineWayInBothTiles', () =>
   }
 });
 
+test('patchTiles_squareThatIsAGrassOrGravelPark_isLeftToThePark', () => {
+  // PR#2675 review: Blatterwiese (way 11567023) is a grass park in parks[] and came back as a paved square on top
+  // of it; a square whose way a tile already draws as non-paved park ground stays that park (the design's "a
+  // gravel/grass square stays the #1555 park ground")
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zh-squares-park-'));
+  try {
+    const tilesDir = path.join(dir, 'tiles');
+    fs.mkdirSync(tilesDir);
+    const file = path.join(tilesDir, '0_0.json');
+    const parks = [{ id: 11, kind: 'park', ground: 'grass', ring: sq(0, 0, 40), holes: [] },
+      { id: 12, kind: 'square', ground: 'paved', ring: sq(100, 0, 40), holes: [] }];
+    const roads = [road(11, 'pedestrian', [[0, 10], [0, 30]])];
+    fs.writeFileSync(file, JSON.stringify({ id: '0_0', box: { x0: 0, x1: 500, z0: 0, z1: 500 }, roads, parks }));
+    const doc = { version: 1, squares: [{ id: 'w11', ways: [11], tone: 'slabs', ring: sq(0, 0, 40), holes: [] },
+      { id: 'w12', ways: [12], tone: 'slabs', ring: sq(100, 0, 40), holes: [] }] };
+    patchTiles(tilesDir, doc);
+    const patched = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual(patched.squares.map((square) => square.id), ['w12']);
+    assert.equal(patched.squareRoads, undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('squareLift_liesUnderTheRoads', () => {
   assert.equal(SQUARE_LIFT, 0.04);
   assert.ok(SQUARE_LIFT < ROAD_LIFT);

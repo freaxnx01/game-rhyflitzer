@@ -153,26 +153,35 @@ function upness(positions, a, b, c) {
  * `(x, -z)`, a flat vertex colour from `SQUARE_COLOURS[square.tone]`.
  */
 export function squareSurface(square, groundAt, triangulate) {
-  const positions = [];
-  const indices = [];
-  const uvs = [];
-  const colors = [];
+  const out = { positions: [], indices: [], uvs: [], colors: [] };
   const colour = linearColour(SQUARE_COLOURS[square.tone]);
-  for (const piece of latticePieces(square)) {
-    const triangles = triangulate(piece.ring, piece.holes);
-    const points = [...piece.ring, ...piece.holes.flat()];
-    const base = positions.length / 3;
-    for (const [x, z] of points) {
-      positions.push(x, groundAt(x, z) + SQUARE_LIFT, z);
-      uvs.push(x, -z);
-      colors.push(colour.r, colour.g, colour.b);
-    }
-    for (const [a, b, c] of triangles) {
-      const up = upness(positions, base + a, base + b, base + c) > 0;
-      indices.push(...(up ? [base + a, base + b, base + c] : [base + a, base + c, base + b]));
-    }
+  for (const piece of latticePieces(square)) appendPiece(out, piece, colour, groundAt, triangulate);
+  return out;
+}
+
+/** The colour a square of `tone` is paved in (linear). */
+export function squareColour(tone) {
+  return linearColour(SQUARE_COLOURS[tone]);
+}
+
+/**
+ * Appends one lattice piece of a square to `out` ({ positions, indices, uvs, colors }), its vertices at
+ * `groundAt + SQUARE_LIFT`, every triangle wound up. Returns the vertex count it added (the ground samples it took).
+ */
+export function appendPiece(out, piece, colour, groundAt, triangulate) {
+  const triangles = triangulate(piece.ring, piece.holes);
+  const points = [...piece.ring, ...piece.holes.flat()];
+  const base = out.positions.length / 3;
+  for (const [x, z] of points) {
+    out.positions.push(x, groundAt(x, z) + SQUARE_LIFT, z);
+    out.uvs.push(x, -z);
+    out.colors.push(colour.r, colour.g, colour.b);
   }
-  return { positions, indices, uvs, colors };
+  for (const [a, b, c] of triangles) {
+    const up = upness(out.positions, base + a, base + b, base + c) > 0;
+    out.indices.push(...(up ? [base + a, base + b, base + c] : [base + a, base + c, base + b]));
+  }
+  return points.length;
 }
 
 function subdivide([ax, az], [bx, bz], maxLength) {

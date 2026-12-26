@@ -462,6 +462,28 @@ test('buildTile_squaresStage_stepsAreShortForABigSquare', () => {
   }
 });
 
+// PR#2675 review: the squares stage charged a square's ring length, not its work -- one big square was triangulated
+// and sampled whole in one step while the tally stayed small. Count the ground samples each step really takes.
+test('buildTile_squaresStage_groundSamplesPerStepBounded', () => {
+  const record = view.tile('2_2');
+  const { box } = record;
+  const x0 = box.x0 + 10;
+  const z0 = box.z0 + 10;
+  const bigSquare = { id: 'w-big', ways: [], tone: 'asphalt', ring: [[x0, z0], [x0 + 200, z0], [x0 + 200, z0 + 200], [x0, z0 + 200]], holes: [] };
+  const squared = { ...record, data: { ...record.data, squares: [bigSquare] } };
+  let samples = 0;
+  const counting = Object.create(view, { heightAt: { value: (x, z) => { samples++; return view.heightAt(x, z); } } });
+  const generator = buildTile(squared, counting, stubCache(), ['squares'], fakeLib);
+  let most = 0;
+  for (;;) {
+    samples = 0;
+    const step = generator.next();
+    most = Math.max(most, samples);
+    if (step.done) break;
+  }
+  assert.ok(most <= 2 * STEP_WORK.sample, `${most} ground samples in one step`);
+});
+
 // #1551: a tile's colours depend on its own file alone, so on every shared edge two tiles built each with nothing else loaded
 // colour the edge vertices exactly alike.
 test('buildTile_edgeColoursMatchBuiltAlone', () => {
