@@ -52,6 +52,9 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-25 23:17` Die **Dächer** in Zürich sitzen wieder auf den Mauern: bei rund 700 Häusern klaffte unter dem Dach ein Spalt (bis 3,9 m), die Wände steigen jetzt bis zum Dach.
+  - en: Zürich's **roofs** sit on the walls again: at around 700 houses a gap yawned under the roof (up to 3.9 m); the walls now rise up to the roof.
+
 - `2026-12-25 18:49` Am **Seilergraben** in Zürich liegt die Strasse wieder eben neben ihrer Stützmauer: der Boden der **Hirschengraben**-Strasse oben am Hang zog die Fahrbahn bis 4 m hoch, das Auto fuhr unter einer Geländeplatte. Und an der **Schipfe** steht keine Mauer mit Erdkeilen mehr quer über der Rampe, die von der Oetenbachgasse abzweigt.
   - en: At **Seilergraben** in Zürich the street lies level beside its retaining wall again: the ground of **Hirschengraben** up the slope pulled the carriageway up to 4 m high, and the car drove under a slab of terrain. And at the **Schipfe** no wall with earth wedges stands across the ramp branching off Oetenbachgasse any more.
 
