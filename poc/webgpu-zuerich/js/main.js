@@ -1017,6 +1017,20 @@ async function initApp() {
       });
   }
 
+  // #2685: a straight tram for look shots, standing on the ground at a pose; the model module loads on first use.
+  let tramPreview = null;
+  async function showTramPreview(pose, options) {
+    if (tramPreview) scene.remove(tramPreview);
+    tramPreview = null;
+    if (!pose) return null;
+    const { buildTramPreview } = await import('./zuerich-tram-model.js');
+    tramPreview = buildTramPreview(undefined, materials, options);
+    tramPreview.position.set(pose.x, view.bridges.groundAt(pose.x, pose.z, Infinity), pose.z);
+    tramPreview.rotation.y = -(pose.th ?? 0);
+    scene.add(tramPreview);
+    return tramPreview.userData.tram;
+  }
+
   // The PoC's test hook: the smoke test waits for `ready`, reads `state()` and drives the look for screenshots.
   window.__poc = {
     ready: false,
@@ -1104,6 +1118,9 @@ async function initApp() {
     parkTreeShadows: (on) => detailGroups().forEach((group) => group.getObjectByName('tile-trees')?.userData.setRealShadows(on)),
     /** Debug only: puts the car on a pose ({x, z, th}, the game's heading convention) through teleport; resolves once it stands there. */
     setPose: (pose) => teleport(pose),
+    /** Debug only (#2685): shows a straight tram at `pose` ({x, z, th}, front along the heading) for look shots and resolves to its
+     * { length, triangles }; null removes it. `options`: { display: { line, colour, destination }, doorSides, wireHeight }. */
+    tramPreview: (pose, options) => showTramPreview(pose, options),
     /** #1551: the terrain height the world answers at (x, z) (a loaded tile's 4 m grid, else the coarse one). */
     heightAt: (x, z) => view.heightAt(x, z),
     /** #1989: what a car standing at (x, z) would stand on -- a deck, a street cutting's floor or bench, else the terrain. */
