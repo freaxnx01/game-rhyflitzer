@@ -585,16 +585,15 @@ files, and it is loaded with its 500 m tile instead of all at once, like the roo
   is, so it shows until the church's own tile loads.
 - `window.__poc.churches.state()`: id -> `{ tile, status: 'idle' | 'loading' | 'loaded' | 'missing', triangles }`.
 
-**Placeholder.** `assets/landmarks/churches/index.json` (`{"landmarks": {}}`) and `replaces.json` (`{}`) are checked in empty so
-the page's optional fetches find a file instead of a 404 (Chrome logs every 404 as a console error, which fails the clean-console
-tests) before the set exists. The operator run below overwrites both; with the placeholders no church is loaded.
+**The set (run of 2026-12-26).** 96 churches selected from OSM, 62 exported: 40 068 triangles and about 289 KB in all,
+the largest model 4 809 triangles. 29 are in `skipped.json` because swissBUILDINGS3D does not class them as `Sakral`;
+5 have no swissBUILDINGS3D hit at all and stand only in the run's log (OSM 332759055, 34105149, 292437788, 326113484,
+352138956). All of these keep their OSM building. `landmarks.lock.json` is not checked in for this set: the export ran
+as parallel tile groups that overwrote each other's lock.
 
 ### Operator export run (agent-jobs)
 
 The heavy swissBUILDINGS3D export is an operator step, not part of the implementing PR (as #1661's roof shapes).
-**`fetch_landmarks.py`'s `--require-objektart-prefix` and `--max-triangles` flags (step 3) are not implemented yet**
-(`.claude/skills/ch-landmarks/scripts/fetch_landmarks.py` was read-only in the sandbox this PR was built in); add
-them there before the first real run, following churches_osm.py's `objektart_ok`-style check.
 
 1. `osmium extract -b "<frame bbox WGS84 + 1 km>" -s simple switzerland-latest.osm.pbf -o zuerich-churches.osm.pbf`
    from a current Geofabrik Switzerland extract.
