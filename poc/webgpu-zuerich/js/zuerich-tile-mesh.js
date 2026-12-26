@@ -86,7 +86,8 @@ export const STAGES = {
     // #2057: the lamps are placed against the view's roadsNear, so a spot beside this tile's road does not land on the
     // neighbour's ribbon at a tile edge (the tile's own cut roads cannot see it)
     const nearRoads = (x, z) => view.roadsNear(x, z, 12);
-    const { surface, lamps, spots, ribbon } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads);
+    const hidden = new Set(tile.data.squareRoads ?? []);
+    const { surface, lamps, spots, ribbon } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads, hidden);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
     context.ribbon = ribbon;

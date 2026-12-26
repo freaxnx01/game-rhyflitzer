@@ -263,6 +263,40 @@ test('buildTile_tileWithoutWalks_hasNoWalksMesh', () => {
   assert.equal(meshesOf(group).find((mesh) => mesh.name === 'walks'), undefined);
 });
 
+// #1719: a road named in the tile's `squareRoads` (set by tools/tile-squares.mjs: a square's own outline way, or a
+// path wholly inside one) stops being drawn by the roads stage -- its ribbon gone from the `roads` mesh, its lamps
+// gone from the spots the stage reports.
+function nearRoadRibbon(spot, road) {
+  let best = Infinity;
+  for (let i = 1; i < road.pts.length; i++) {
+    const [px, pz] = road.pts[i - 1];
+    const [qx, qz] = road.pts[i];
+    const dx = qx - px;
+    const dz = qz - pz;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((spot.x - px) * dx + (spot.z - pz) * dz) / len2));
+    best = Math.min(best, Math.hypot(spot.x - (px + dx * t), spot.z - (pz + dz * t)));
+  }
+  return best < Math.max(road.w || 4, 2.5) / 2 + 2;
+}
+
+test('buildTile_squareRoads_dropsItsRibbonAndLamps', () => {
+  const record = view.tile('2_2');
+  const before = build('2_2', stubCache(), ['roads']);
+  const beforeVerts = meshesOf(before).find((mesh) => mesh.name === 'roads').geometry.getAttribute('position').count;
+  const road = record.data.roads.find((r) => !r.bridge && before.userData.lampSpots.some((spot) => nearRoadRibbon(spot, r)));
+  assert.ok(road, 'no road in tile 2_2 has a lamp near it to test with');
+
+  const squared = { ...record, data: { ...record.data, squareRoads: [road.origId] } };
+  const steps = buildTile(squared, view, stubCache(), ['roads'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const after = step.value;
+  const afterVerts = meshesOf(after).find((mesh) => mesh.name === 'roads').geometry.getAttribute('position').count;
+  assert.ok(afterVerts < beforeVerts, `${afterVerts} >= ${beforeVerts}`);
+  assert.ok(!after.userData.lampSpots.some((spot) => nearRoadRibbon(spot, road)), 'a lamp still stands near the hidden road');
+});
+
 // #2378: the markings stage draws the Velostreifen lines after the crossings -- a `bike-lane` group on the ribbon the roads
 // stage drew, one `bike-lane-lines` mesh on the shared crossing material. A tile whose roads carry no cycle mark gets none.
 test('buildTile_cycleRoads_getABikeLaneGroup', () => {
