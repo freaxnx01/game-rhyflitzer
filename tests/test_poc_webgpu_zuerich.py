@@ -605,6 +605,27 @@ def test_rail_tracks_are_drawn_behind_the_hauptbahnhof(poc_page):
     assert errors == []
 
 
+@BOTH_BACKENDS
+def test_fountains_drawn_per_tile(poc_page):
+    """#1720: a tile whose data carries fountains draws exactly that many, split trough/column/figure and with the
+    water flag count the data gives. Skipped until data/fountains.json has been fetched and applied (Task 4 of the
+    implementation plan): the WFS is unreachable from this runner, see the PR description."""
+    open_rendered_page(poc_page)
+    loaded = poc_page.evaluate(f"{TILES}.loaded")
+    with_fountains = [t for t in loaded if tile_file(t).get("fountains")]
+    if not with_fountains:
+        pytest.skip("no tile carries fountains: data/fountains.json has not been fetched yet (#1720 Task 4)")
+    for t in with_fountains:
+        info = poc_page.evaluate(f"(id) => {TILES}.fountains(id)", t)
+        rows = tile_file(t)["fountains"]
+        assert info["count"] == len(rows), (t, info)
+        assert sum(info["byKind"]) == info["count"], info
+        assert info["water"] == sum(1 for r in rows if r[5] == 1), info
+    for t in loaded:
+        if not tile_file(t).get("fountains"):
+            assert poc_page.evaluate(f"(id) => {TILES}.fountains(id)", t) is None, t
+
+
 def test_look_keys_switch_time_and_wetness(poc_page):
     errors = watch_console_errors(poc_page)
     open_rendered_page(poc_page)
