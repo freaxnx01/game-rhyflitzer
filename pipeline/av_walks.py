@@ -64,9 +64,16 @@ def parse_gml(xml: bytes) -> tuple[list[dict], int, int]:
     returned = int(root.get("numberReturned"))
     features = []
     for member in root.findall("wfs:member/ms:LCSF", NS):
-        geometry = member.find("ms:msGeometry/gml:Polygon", NS)
-        art = member.find("ms:Art", NS)
-        features.append({"id": member.get(GML_ID), "art": art.text, "rings": _rings(geometry)})
+        art = member.find("ms:Art", NS).text
+        polygon = member.find("ms:msGeometry/gml:Polygon", NS)
+        if polygon is not None:
+            features.append({"id": member.get(GML_ID), "art": art, "rings": _rings(polygon)})
+            continue
+        # a gml:MultiSurface: one feature per surface member, `id~0`, `id~1`, ... (stable across squares, so the
+        # dedupe by id still drops the copies a neighbouring square returns)
+        parts = member.findall("ms:msGeometry/gml:MultiSurface/gml:surfaceMember/gml:Polygon", NS)
+        for index, part in enumerate(parts):
+            features.append({"id": f"{member.get(GML_ID)}~{index}", "art": art, "rings": _rings(part)})
     return features, matched, returned
 
 
@@ -100,7 +107,7 @@ def walks_from(features: list[dict], origin: dict, water_rings: list) -> list[di
     """The deduped (by id, first wins), water-cut, area-filtered walk records of `features`: `{id, kind, ring, holes}`
     in world metres. A feature split by the water cut becomes one record per surviving part, `id#0`, `id#1`, ...
     (plain `id` when exactly one part survives)."""
-    water = shapely.union_all([shapely.Polygon(ring) for ring in water_rings]) if water_rings else None
+    water = shapely.union_all([shapely.make_valid(shapely.Polygon(ring)) for ring in water_rings]) if water_rings else None
     seen = set()
     walks = []
     for feature in features:
