@@ -84,6 +84,7 @@ def parse_args(argv):
     ap.add_argument("--before", type=Path, default=None, help="data/cuttings.json as it was before #2404 (the pass)")
     ap.add_argument("--webgpu", action="store_true",
                     help="#1708: the WebGPU path on the routed https origin instead of the http ?webgl=1 one")
+    ap.set_defaults(game="zuerich", report_service=None)   # #2672: patrol_shots.open_page reads both; nothing is reported
     return ap.parse_args(argv)
 
 
