@@ -540,7 +540,11 @@ def test_landmark_models_stand_in_the_world_and_their_osm_buildings_are_not_draw
         assert model["bounds"]["max"][1] > ground["max"] + 15, (name, model["bounds"], ground)
     assert grounded >= 10, grounded
     # every building of the loaded tiles is drawn, except the ones a model stands in for
-    replaced = {i for ids in replaces.values() for i in ids} - {i for ids in wings.values() for i in ids}
+    # (a hand landmark, or a church of #1717's set, whose models come with their tile)
+    churches = json.loads((LANDMARK_DIR / "churches" / "replaces.json").read_text(encoding="utf-8"))
+    church_ids = {i for ids in churches.values() for i in ids}
+    assert loaded_building_ids(poc_page) & church_ids, "no church stands in the loaded tiles"
+    replaced = ({i for ids in replaces.values() for i in ids} - {i for ids in wings.values() for i in ids}) | church_ids
     expected = loaded_building_ids(poc_page) - replaced
     assert drawn == expected, len(drawn ^ expected)
     # the museum's 2016 wing: the rest of outline 4281153 beside the castle model is a building again
@@ -646,7 +650,9 @@ def test_church_glb_404_leaves_its_osm_building_standing(poc_page):
 @fresh_page
 def test_no_church_set_page_loads_clean(poc_page):
     errors = watch_console_errors(poc_page)
-    # the checked-in placeholder index.json/replaces.json (no church yet, before the operator export) must load without a 404
+    # an empty church set (the state before the operator export) must load clean, with every OSM church standing
+    poc_page.route("**/assets/landmarks/churches/index.json", lambda route: route.fulfill(json={"landmarks": {}}))
+    poc_page.route("**/assets/landmarks/churches/replaces.json", lambda route: route.fulfill(json={}))
     open_rendered_page(poc_page)
     assert poc_page.evaluate(f"{CHURCHES}.state()") == {}
     assert errors == []
