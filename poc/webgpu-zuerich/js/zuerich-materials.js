@@ -643,6 +643,17 @@ function createPortalConcreteMaterial() {
   return mat;
 }
 
+/** #1720: the stone of a fountain (trough, column or figure) -- the mesh's own vertex colour (material, figure block
+ * metal), plain (no wet-road darkening: a fountain basin is wet from its own water, not the rain). */
+function createFountainStoneMaterial() {
+  return new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 });
+}
+
+/** #1720: the still water sitting in a fountain's basin -- flat and dark, unlike the Rhine's moving waves. */
+function createFountainWaterMaterial() {
+  return new THREE.MeshStandardNodeMaterial({ color: 0x3d6f86, roughness: 0.08, metalness: 0 });
+}
+
 /**
  * #1940: the lining of a tube -- ceiling and side walls, double-sided (a tube is seen from inside, and from above where the
  * ground is open over it). It darkens over the first 20 m inside, so a mouth seen from the road reads as a dark opening rather
@@ -683,5 +694,7 @@ export {
   createStructureMaterial,
   createPilesMaterial,
   createPortalConcreteMaterial,
-  createTunnelLiningMaterial
+  createTunnelLiningMaterial,
+  createFountainStoneMaterial,
+  createFountainWaterMaterial
 };

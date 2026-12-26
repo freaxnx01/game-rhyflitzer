@@ -20,12 +20,13 @@ import { crossingTileSteps } from './zuerich-crossing-mesh.js';
 import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
 import { tramTileSteps } from './zuerich-tram-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
+import { fountainTileSteps } from './zuerich-fountain-mesh.js';
 import { makeGroundTexture } from './zuerich-ground-texture.js';
 import { coarseWeight } from './zuerich-ground-map.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it.
@@ -152,6 +153,15 @@ export const STAGES = {
   },
   *trees({ tile, view, materials, lib, group }) {
     group.add(yield* treeTileSteps(tile, view, materials, lib));
+  },
+  // #1720: a fountain stands on the ground its own centre reaches -- a deck, a sidewalk or square slab (view.bridges.groundAt
+  // includes the #1634 walk raise), or the bare terrain, so it never sinks into a raised slab.
+  *fountains(context) {
+    const { tile, view, materials, lib, group } = context;
+    const groundAt = (x, z) => view.bridges.groundAt(x, z, view.heightAt(x, z));
+    const { stone, water, info } = yield* fountainTileSteps(tile.data.fountains, groundAt, materials, tile.cell, lib);
+    for (const part of [stone, water]) if (part) group.add(part);
+    context.fountains = info;
   }
 };
 
@@ -189,13 +199,13 @@ function assignGroundColour(group, ground, materials) {
  * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
  * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), rail (the rail tile's
  * update, sleepersNear, stats …, or null), squares (#1719: { count, area } of the tile's squares mesh, or null without
- * one), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
+ * one), fountains (#1720: { count, byKind, water } of the tile's fountains, or null without one), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
  * or null), groundBitmap (its bitmap, closed with the tile) }.
  */
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = `tile ${tile.id}`;
-  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], rail: null, ribbon: null, squares: null };
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], rail: null, ribbon: null, squares: null, fountains: null };
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);
@@ -208,7 +218,7 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, lampSpots: context.lampSpots, rail: context.rail, squares: context.squares,
-    stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
+    fountains: context.fountains, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
 
