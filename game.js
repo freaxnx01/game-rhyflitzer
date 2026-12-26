@@ -12889,7 +12889,7 @@ window.__mm.patrol = {
   report: () => patrolReportText(), copy: () => copyPatrol(), clear: () => clearPatrol(),
 };
 window.__mm.patrolNote = (finding) => addFinding(finding);   // #2633 tests: a finding through the real path, queue and list both
-window.__mm.anomalyShot = async (finding) => { const entry = anomalyEntry(finding, 'patrol', { x: P.x, z: P.z, th: P.th, y: P.y }); return { png: await anomalySnapshot(entry), pose: entry.opts.pose, repro: entry.opts.repro, aimed: !!entry.shot }; };   // patrol tooling: the report a finding would send (shot, pose, repro), nothing posted
+window.__mm.anomalyShot = async (finding) => { const entry = anomalyEntry(finding, 'patrol', { x: P.x, z: P.z, th: P.th, y: P.y }); if (!entry.shot) renderer.render(scene, camera);   /* the chase view needs a frame drawn in this task: with no preserveDrawingBuffer the canvas is blank by now */ return { png: await anomalySnapshot(entry), pose: entry.opts.pose, repro: entry.opts.repro, aimed: !!entry.shot }; };   // patrol tooling: the report a finding would send (shot, pose, repro), nothing posted
 window.__mm.anomaly = () => ({ on: !!ANOMALY.reporter, queued: ANOMALY.queue.length, results: { ...ANOMALY.results } });   // #2633: never the token, never the service URL
 window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
 window.__mm.patrolRoadGaps = (x, z, r) => gapCells({ cx: x, cz: z }, r).map((cell) => checkRoadGap(cell, GGRID_H)).filter(Boolean);   // #2633: the roadGap cells within r of (x, z), measured now, nothing stored
