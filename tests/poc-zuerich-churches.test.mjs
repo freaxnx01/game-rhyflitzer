@@ -1,8 +1,11 @@
-// PoC Zürich: the shared church facade rule (#1717) -- poc/webgpu-zuerich/js/zuerich-church-look.js.
+// PoC Zürich: the shared church facade rule (#1717) -- poc/webgpu-zuerich/js/zuerich-church-look.js -- and the tile
+// homing and triangle budget of the church set -- poc/webgpu-zuerich/js/zuerich-church-plan.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { openingShape, churchLook, churchStyle } from '../poc/webgpu-zuerich/js/zuerich-church-look.js';
 import { landmarkGeometry } from '../poc/webgpu-zuerich/js/zuerich-landmark-plan.js';
+import { homeTile, churchesOfTile, budgetReport, churchTileFetch, BUDGET } from '../poc/webgpu-zuerich/js/zuerich-church-plan.js';
 
 test('openingShape_byYear_gothicNeoGothicModernRound', () => {
   assert.equal(openingShape(1240), 'pointed');
@@ -53,4 +56,48 @@ test('landmarkGeometry_withOverride_usesOverrideNotIdTable', () => {
 
 test('landmarkGeometry_handLandmarkWithoutOverride_unchanged', () => {
   assert.deepEqual(landmarkGeometry(RAW, 'grossmuenster', () => 0).openings, landmarkGeometry(RAW, 'grossmuenster', () => 0, null).openings);
+});
+
+// --- tile homing and budget (zuerich-church-plan.js) ------------------------------------------------------------------
+
+const IDX = { landmarks: {
+  'church-1': { file: 'church-1.glb', tile: '8_6', triangles: 3000, bounds: { min: [0, 0, 0], max: [10, 30, 10] } },
+  'church-2': { file: 'church-2.glb', bounds: { min: [-1500, 0, -2000], max: [-1480, 20, -1980] }, triangles: 2000 } } };
+
+test('churchesOfTile_explicitTile_returnsOnlyThatTilesChurches', () => {
+  assert.deepEqual(churchesOfTile(IDX, '8_6').map(([id]) => id), ['church-1']);
+  assert.deepEqual(churchesOfTile(IDX, '0_0'), []);
+});
+
+test('churchesOfTile_noTileField_homesByBoundsCentre', () => {
+  const home = homeTile(IDX.landmarks['church-2'].bounds);
+  assert.deepEqual(churchesOfTile(IDX, home).map(([id]) => id), ['church-2']);
+});
+
+test('churchTileFetch_glbFails_churchIsNullAndTileStillResolves', async () => {
+  const fetch = churchTileFetch(async () => ({ json: {}, zth: null }), async () => { throw new Error('404'); }, IDX);
+  const result = await fetch('8_6');
+  assert.equal(result.churches.get('church-1'), null);
+  assert.deepEqual(result.json, {});
+});
+
+test('churchTileFetch_noIndex_emptyMap', async () => {
+  const result = await churchTileFetch(async () => ({ json: {}, zth: null }), async () => ({}), {})('8_6');
+  assert.equal(result.churches.size, 0);
+});
+
+function readChurchIndexOrNull() {
+  try {
+    return JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/assets/landmarks/churches/index.json', import.meta.url), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+test('churchSet_checkedIn_withinBudget', () => {
+  // skips when assets/landmarks/churches/index.json is not there yet (before the operator export)
+  const index = readChurchIndexOrNull();
+  if (!index) return;
+  const report = budgetReport(index);
+  assert.ok(report.perModelMax <= BUDGET.perModel && report.total <= BUDGET.total && report.worstBlock.triangles <= BUDGET.block, JSON.stringify(report));
 });
