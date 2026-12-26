@@ -127,8 +127,8 @@ function worn(rgb, id) {
 
 const isHex = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
-/** How much of the photo colour a roof keeps: the scene's light lifts it by about a factor of two (#1630). */
-export const PHOTO_GAIN = 0.5;
+/** How much of the photo colour a roof keeps (#1630): the scene's light lifts it by a bit under a factor of two; the bake adds chroma, see `roof_photo.CHROMA_BOOST`. */
+export const PHOTO_GAIN = 0.8;
 /** The family a flat roof's measured material (`pm`) belongs to. */
 export const PHOTO_KIND = { green: 'green', gravel: 'gravel', tiles: 'clay', metal: 'sheet' };
 const PHOTO_WEATHER = 0.5;         // the photo already shows the soot and the moss: the material only adds its grain
