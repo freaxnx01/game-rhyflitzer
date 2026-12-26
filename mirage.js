@@ -6,10 +6,25 @@ import { JET, JET_STAND, jetCams, jetSide } from './jet.js';
 import { JET_GAUGE, cockpitAt } from './jetcockpit.js';
 import { looping, rolling } from './plane.js';
 
+// The model's frame (assets/mirage.glb, measured 2026-12-26): metres, +x to the nose, y up with the wheels on 0, z to
+// starboard, no node transforms. The origin lies 0.3 m ahead of the main wheels, not mid-length as on the other jets: the
+// nose angle below turns her about it, and pitched up by its full 0.2 rad the tail still clears the ground by 0.19 m.
+// The model's frame (assets/mirage.glb, measured 2026-12-26): metres, +x to the nose, y up with the wheels on 0, z to
+// starboard, no node transforms. The origin lies 0.3 m ahead of the main wheels, not mid-length as on the other jets: the
+// nose angle below turns her about it, and pitched up by its full 0.2 rad the tail still clears the ground by 0.19 m.
+// The model's frame (assets/mirage.glb, measured 2026-12-26): metres, +x to the nose, y up with the wheels on 0, z to
+// starboard, no node transforms. The origin lies 0.3 m ahead of the main wheels, not mid-length as on the other jets: the
+// nose angle below turns her about it, and pitched up by its full 0.2 rad the tail still clears the ground by 0.19 m.
 export const MIRAGE = {
-  length: 15.03, span: 8.22, top: 4.5,
-  head: [4.6, 2.5, 0],
-  wing: { lead: 2.1, trail: -4.6, top: 1.3, sweep: 4.6 },
+  length: 15.03, span: 8.2, top: 4.49,                // top = the fin's tip
+  nose: 9.49, tail: -5.54,                            // the pitot's tip and the fin's rear end, along x
+  canopy: { x0: 4.51, x1: 6.54 },                     // the glass, along x
+  head: [4.94, 2.45, 0],                              // the pilot figure's head centre, the eye's place
+  exhaust: { x: -4.5, y: 1.74, z: 0, r: 0.48 },       // the nozzle's centre
+  flame: { x: -5, y: 1.74 },                          // where the afterburner's cones start, just behind the nozzle's rim
+  colours: { body: '#565c62', red: '#c8302a' },       // what the drawn cabin takes from the airframe: its grey and the airspeed dial's redline
+  // the wing's top surface where a look sideways from the seat finds it, 0.8 m out; the leading edge goes back 3.8 m to 3 m out
+  wing: { lead: 3.1, trail: -3.39, top: 1.5, sweep: 3.8 },
 };
 
 // a delta: 234 m/s in level flight and over the speed of sound with N, but it needs more speed than any other jet to lift

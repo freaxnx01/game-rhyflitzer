@@ -141,3 +141,48 @@ test('mirageGlb_nodesAndFrame_areTheContractTheMeshReads', () => {
   assert.deepEqual(json.nodes.find((n) => n.name === 'gear').children.map((i) => json.nodes[i].name), ['gear_nose', 'gear_left', 'gear_right']);
   assert.ok(json.materials.some((m) => m.extras?.glass), 'the canopy is the glass material');
 });
+test('MIRAGE_sizes_makeADeltaTurningAheadOfHerMainWheels', () => {
+  close(MIRAGE.nose - MIRAGE.tail, MIRAGE.length, 0.01);
+  assert.ok(MIRAGE.length > 1.7 * MIRAGE.span, 'long and narrow');
+  assert.ok(MIRAGE.flame.x < MIRAGE.exhaust.x && MIRAGE.flame.x > MIRAGE.tail - 1, 'the flame starts at the nozzle');
+});
+test('MIRAGE_noseFullyUpOnTheGround_nozzleClearsIt', () => {
+  const { x, y, r } = MIRAGE.exhaust, a = MIRAGE_NOSE.max;
+  assert.ok((x - 0.3) * Math.sin(a) + (y - r) * Math.cos(a) > 0.1);   // the nozzle's rear rim, 0.3 m behind its centre
+});
+test('MIRAGE_EYE_sitsUnderTheGlass', () => {
+  assert.ok(MIRAGE_EYE.x > MIRAGE.canopy.x0 && MIRAGE_EYE.x < MIRAGE.canopy.x1);
+  assert.equal(MIRAGE_EYE.z, 0);
+  assert.equal(MIRAGE_FLYER.eye, MIRAGE_EYE);
+  assert.ok(MIRAGE_FLYER.cams.near.camDist > -MIRAGE.tail + 4, 'the near camera stays clear of the tail');
+});
+test('MIRAGE_sizes_makeADeltaTurningAheadOfHerMainWheels', () => {
+  assert.ok(Math.abs(MIRAGE.nose - MIRAGE.tail - MIRAGE.length) < 0.01);
+  assert.ok(MIRAGE.length > 1.7 * MIRAGE.span, 'long and narrow');
+  assert.ok(MIRAGE.flame.x < MIRAGE.exhaust.x && MIRAGE.flame.x > MIRAGE.tail - 1, 'the flame starts at the nozzle');
+});
+test('MIRAGE_noseFullyUpOnTheGround_nozzleClearsIt', () => {
+  const { x, y, r } = MIRAGE.exhaust, a = MIRAGE_NOSE.max;
+  assert.ok((x - 0.3) * Math.sin(a) + (y - r) * Math.cos(a) > 0.1);   // the nozzle's rear rim, 0.3 m behind its centre
+});
+test('MIRAGE_EYE_sitsUnderTheGlass', () => {
+  assert.ok(MIRAGE_EYE.x > MIRAGE.canopy.x0 && MIRAGE_EYE.x < MIRAGE.canopy.x1);
+  assert.equal(MIRAGE_EYE.z, 0);
+  assert.equal(MIRAGE_FLYER.eye, MIRAGE_EYE);
+  assert.ok(MIRAGE_FLYER.cams.near.camDist > -MIRAGE.tail + 4, 'the near camera stays clear of the tail');
+});
+test('MIRAGE_sizes_makeADeltaTurningAheadOfHerMainWheels', () => {
+  assert.ok(Math.abs(MIRAGE.nose - MIRAGE.tail - MIRAGE.length) < 0.01);
+  assert.ok(MIRAGE.length > 1.7 * MIRAGE.span, 'long and narrow');
+  assert.ok(MIRAGE.flame.x < MIRAGE.exhaust.x && MIRAGE.flame.x > MIRAGE.tail - 1, 'the flame starts at the nozzle');
+});
+test('MIRAGE_noseFullyUpOnTheGround_nozzleClearsIt', () => {
+  const { x, y, r } = MIRAGE.exhaust, a = MIRAGE_NOSE.max;
+  assert.ok((x - 0.3) * Math.sin(a) + (y - r) * Math.cos(a) > 0.1);   // the nozzle's rear rim, 0.3 m behind its centre
+});
+test('MIRAGE_EYE_sitsUnderTheGlass', () => {
+  assert.ok(MIRAGE_EYE.x > MIRAGE.canopy.x0 && MIRAGE_EYE.x < MIRAGE.canopy.x1);
+  assert.equal(MIRAGE_EYE.z, 0);
+  assert.equal(MIRAGE_FLYER.eye, MIRAGE_EYE);
+  assert.ok(MIRAGE_FLYER.cams.near.camDist > -MIRAGE.tail + 4, 'the near camera stays clear of the tail');
+});
