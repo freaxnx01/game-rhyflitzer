@@ -55,11 +55,11 @@ export async function fetchLamps({ meta, out }) {
 /**
  * Patches every tile JSON in `dataDir`/tiles with its real street lamps, classified against the 3 x 3
  * neighbourhood of committed roads and buildings: a tile the cut reaches gets `lamps` set to its rows, any other
- * tile loses the key. Returns `{ kept, ..., posts, hanging, facadeEnds, mastEnds, noPlaceEnds, roadsidePosts,
- * bareLamps, merged, thinned, tiles }`. #2725: `facadeEnds`/`mastEnds` count the wire ends of the written rows (a
- * mast end is what draws a mast); `noPlaceEnds` (at placement, before thinning) the mast ends still on a road or in
- * a building after searching LAMP_SEARCH; `roadsidePosts` the lamps with no facade either side made kind 0 posts,
- * `bareLamps` those with no place for one (hanging, no wire). #2734: `merged`/`thinned` points (thinLamps).
+ * tile loses the key. Returns `{ kept, ..., droppedNoPlace, posts, hanging, facadeEnds, mastEnds, roadsidePosts,
+ * merged, thinned, tiles }`. #2725: `facadeEnds`/`mastEnds` count the wire ends of the written rows (a mast end is
+ * what draws a mast); `roadsidePosts` the lamps with no facade either side made kind 0 posts; `droppedNoPlace` the
+ * lamps dropped because they would float (no place for a post, a single mast with no clear place, a pushed post with
+ * no place on either side). #2734: `merged`/`thinned` points (thinLamps).
  */
 export function applyLamps({ lampsFile, dataDir }) {
   const doc = JSON.parse(fs.readFileSync(lampsFile, 'utf8'));
@@ -76,7 +76,6 @@ export function applyLamps({ lampsFile, dataDir }) {
   let hanging = 0;
   let facadeEnds = 0;
   let mastEnds = 0;
-  let bareLamps = 0;
   for (const [id, tile] of tilesById) {
     const rows = byTile.get(id);
     if (rows && rows.length > 0) {
@@ -84,7 +83,6 @@ export function applyLamps({ lampsFile, dataDir }) {
       for (const row of rows) {
         if (row[2] !== 1) { posts++; continue; }
         hanging++;
-        if (row[6] === 0 && row[8] === 0) { bareLamps++; continue; }   // e0 = e1 = 0: hangs with no wire
         for (const [e, h] of [[row[6], row[7]], [row[8], row[9]]]) {
           if (h === 1) facadeEnds++;
           else if (e !== 0) mastEnds++;
@@ -96,11 +94,11 @@ export function applyLamps({ lampsFile, dataDir }) {
     fs.writeFileSync(path.join(tilesDir, `${id}.json`), JSON.stringify(tile));
   }
   const result = {
-    kept: lamps.length - dropped.inBuilding - dropped.onRoad, droppedInBuilding: dropped.inBuilding, droppedOnRoad: dropped.onRoad,
+    kept: lamps.length - dropped.inBuilding - dropped.onRoad - dropped.noPlace, droppedInBuilding: dropped.inBuilding, droppedOnRoad: dropped.onRoad, droppedNoPlace: dropped.noPlace,
     droppedInTunnel: doc.lamps.length - lamps.length, posts, hanging,
-    facadeEnds, mastEnds, noPlaceEnds: ends.noPlace, roadsidePosts: ends.toPost, bareLamps, merged: thin.merged, thinned: thin.thinned, tiles: byTile.size
+    facadeEnds, mastEnds, roadsidePosts: ends.toPost, merged: thin.merged, thinned: thin.thinned, tiles: byTile.size
   };
-  console.log(`${result.kept} kept, ${result.droppedInBuilding} dropped inBuilding, ${result.droppedOnRoad} posts on a road, ${result.droppedInTunnel} in a road tunnel, ${result.posts} posts, ${result.hanging} hanging, ${result.facadeEnds} facade ends, ${result.mastEnds} mast ends, ${result.noPlaceEnds} mast ends without a place (at placement), ${result.roadsidePosts} lamps made roadside posts, ${result.bareLamps} lamps hanging bare, ${result.merged} points merged, ${result.thinned} posts thinned, ${result.tiles} tiles`);
+  console.log(`${result.kept} kept, ${result.droppedInBuilding} dropped inBuilding, ${result.droppedOnRoad} posts on a road, ${result.droppedInTunnel} in a road tunnel, ${result.posts} posts, ${result.hanging} hanging, ${result.facadeEnds} facade ends, ${result.mastEnds} mast ends, ${result.droppedNoPlace} dropped for no place (would float), ${result.roadsidePosts} lamps made roadside posts, ${result.merged} points merged, ${result.thinned} posts thinned, ${result.tiles} tiles`);
   return result;
 }
 

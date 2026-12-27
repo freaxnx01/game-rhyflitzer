@@ -33,15 +33,10 @@ const round4 = (v) => Math.round(v * 10000) / 10000;
 const byXThenZ = (a, b) => a[0] - b[0] || a[1] - b[1];
 
 // #2725 Task 2: how `applyLamps` tallies every hanging lamp's two wire ends for its report.
-// #2725 (owner's rule): `toPost` counts lamps with no facade either side that became a roadside post, `bare` those
-// that found no place for one and hang with no wire.
-const ZERO_ENDS = Object.freeze({ facade: 0, mast: 0, noPlace: 0, toPost: 0, bare: 0 });
-const tallyEnd = (ends, h, noPlace) => ({
-  ...ends,
-  facade: ends.facade + (h === 1 ? 1 : 0),
-  mast: ends.mast + (h === 0 && !noPlace ? 1 : 0),
-  noPlace: ends.noPlace + (h === 0 && noPlace ? 1 : 0)
-});
+// #2725 (owner's rule): `toPost` counts lamps with no facade either side that became a roadside post. No lamp floats:
+// one with no place for a post, or whose single mast has no clear place, is dropped ('noPlace', see placeOne).
+const ZERO_ENDS = Object.freeze({ facade: 0, mast: 0, toPost: 0 });
+const tallyEnd = (ends, h) => ({ ...ends, facade: ends.facade + (h === 1 ? 1 : 0), mast: ends.mast + (h === 0 ? 1 : 0) });
 const addEnds = (a, b) => Object.fromEntries(Object.keys(ZERO_ENDS).map((key) => [key, a[key] + b[key]]));
 
 const cross = (ax, az, bx, bz) => ax * bz - az * bx;
@@ -186,9 +181,8 @@ function placeOne(x, z, roads, buildings) {
 
 // A lamp with no facade either side as an ordinary post (kind 0) beside the carriageway, POST_CLEARANCE past the
 // ribbon edge, on the side its `off` points to (the other side when that one is blocked: a ground carriageway
-// deeper than LAMP_ON_ROAD, or a building). With neither side free it stays a hanging lamp with no wire (e0 = e1 =
-// 0, h 0), counted as `bare`.
-function roadsidePost(x, z, a, half, off, foot, hw, roads, buildings) {
+// deeper than LAMP_ON_ROAD, or a building). With neither side free the lamp is dropped ('noPlace'): no floating head.
+function roadsidePost(a, off, foot, hw, roads, buildings) {
   const dirX = -Math.sin(a);
   const dirZ = Math.cos(a);
   const side = off >= 0 ? 1 : -1;
@@ -198,7 +192,7 @@ function roadsidePost(x, z, a, half, off, foot, hw, roads, buildings) {
     const pz = round1(foot.z + dirZ * reach);
     if (!blocked(px, pz, roads, buildings)) return { dropped: false, row: [px, pz, 0, a, 0], ends: { ...ZERO_ENDS, toPost: 1 } };
   }
-  return { dropped: false, row: [x, z, 1, a, half, off, 0, 0, 0, 0], ends: { ...ZERO_ENDS, bare: 1 } };
+  return { dropped: 'noPlace' };
 }
 
 function classifyOne(x, z, roads, buildings) {
@@ -217,33 +211,40 @@ function classifyOne(x, z, roads, buildings) {
     const off = round1((x - fx) * -Math.sin(a) + (z - fz) * Math.cos(a)) + 0;
     const half = round1(hw + WIRE_REACH);
     const { e0, h0, noPlace0, e1, h1, noPlace1 } = detailedEnds(rx, rz, a, half, off, roads, buildings);
-    // no facade on either side: no wire, no mast -- the lamp becomes an ordinary roadside post, or (no place for
-    // one) hangs bare
-    if (h0 === 0 && h1 === 0) return roadsidePost(rx, rz, a, half, off, { x: fx, z: fz }, hw, roads, buildings);
-    const ends = tallyEnd(tallyEnd(ZERO_ENDS, h0, noPlace0), h1, noPlace1);
+    // no facade on either side: no wire, no mast -- the lamp becomes an ordinary roadside post, or is dropped
+    if (h0 === 0 && h1 === 0) return roadsidePost(a, off, { x: fx, z: fz }, hw, roads, buildings);
+    // a single mast with no clear place would stand on a carriageway or in a building: drop the lamp
+    if (noPlace0 || noPlace1) return { dropped: 'noPlace' };
+    const ends = tallyEnd(tallyEnd(ZERO_ENDS, h0), h1);
     return { dropped: false, row: [rx, rz, 1, a, half, off, e0, h0, e1, h1], ends };
   }
   if (d < hw + POST_CLEARANCE) {
+    // pushed out by the clearance; in a building, the other side of the road, else dropped
     const reach = hw + POST_CLEARANCE;
-    const px = fx + ((x - fx) / d) * reach;
-    const pz = fz + ((z - fz) / d) * reach;
-    return { dropped: false, row: [round1(px), round1(pz), 0, a, 0], ends: ZERO_ENDS };
+    for (const s of [1, -1]) {
+      const px = round1(fx + ((x - fx) / d) * reach * s);
+      const pz = round1(fz + ((z - fz) / d) * reach * s);
+      const clear = s === 1 ? !buildings.some((building) => pointInRing(px, pz, building.ring)) : !blocked(px, pz, roads, buildings);
+      if (clear) return { dropped: false, row: [px, pz, 0, a, 0], ends: ZERO_ENDS };
+    }
+    return { dropped: 'noPlace' };
   }
   return { dropped: false, row: [round1(x), round1(z), 0, a, 0], ends: ZERO_ENDS };
 }
 
 /**
  * `points` ([x, z] pairs) classified against `roads` and `buildings`: `{ placed: [[x, z, kind, a, half], ...]
- * (sorted by x then z), dropped: { inBuilding, onRoad }, ends: { facade, mast, noPlace } }`. `kind` 1 is hanging
+ * (sorted by x then z), dropped: { inBuilding, onRoad, noPlace }, ends: { facade, mast, toPost } }`. `kind` 1 is hanging
  * (on a span wire): `half` its carriageway-based half-length and `off` its offset from the road's centre line
  * along the wire direction `(-sin a, cos a)` (both kept for old readers), then `e0, h0, e1, h1` (wireEnds) the
  * wire's actual ends and whether each is a facade (1) or a mast (0). `kind` 0 is a post (`half` always 0, no
- * further fields). `ends` tallies every hanging lamp's two wire ends across the whole batch (#2725 Task 2:
- * `noPlace` a mast end still blocked after searching LAMP_SEARCH).
+ * further fields). `ends` tallies every kept hanging lamp's two wire ends (and `toPost` the lamps made roadside
+ * posts). `noPlace` counts the lamps dropped for floating: no place for a roadside post, a single mast with no
+ * clear place, a pushed post with no place on either side of the road.
  */
 export function placeLamps(points, roads, buildings) {
   const placed = [];
-  const dropped = { inBuilding: 0, onRoad: 0 };
+  const dropped = { inBuilding: 0, onRoad: 0, noPlace: 0 };
   let ends = ZERO_ENDS;
   for (const [x, z] of points) {
     const result = placeOne(x, z, roads, buildings);
@@ -282,12 +283,12 @@ export function neighbourhood(i, j, tilesById, grid) {
  * neighbourhood of the tile it falls in, then assigned to the tile its *placed* position falls in (a post pushed
  * across a tile edge lands in the neighbour tile, placed against that neighbour's road). A point whose home tile,
  * or whose placed tile, is missing from `tilesById` contributes nothing. `{ byTile: Map<id, rows> (each sorted by
- * x then z), dropped: { inBuilding, onRoad }, ends: { facade, mast, noPlace } }` (`onRoad`: a post deeper than
+ * x then z), dropped: { inBuilding, onRoad, noPlace }, ends: { facade, mast, toPost } }` (`onRoad`: a post deeper than
  * LAMP_ON_ROAD in a drivable ribbon; `ends` as placeLamps, #2725 Task 2, tallied as placed, before thinning;
  * `thin` { merged, thinned } as thinLamps, #2734 -- applied to the placed rows of the whole city before the cut).
  */
 export function lampsForTiles(points, tilesById, grid) {
-  const dropped = { inBuilding: 0, onRoad: 0 };
+  const dropped = { inBuilding: 0, onRoad: 0, noPlace: 0 };
   let ends = ZERO_ENDS;
   const placedRows = [];
   for (const [x, z] of points) {

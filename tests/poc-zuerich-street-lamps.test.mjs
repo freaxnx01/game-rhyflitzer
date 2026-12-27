@@ -43,14 +43,14 @@ test('placeLamps_oneFacadeOnlyHangsFromItToOneMast', () => {
   const { placed, ends } = placeLamps([[0, 80]], [street], [EAST]);
   // wire direction is -x: the +x facade at 8 m is e0 = -8, the other side has no facade: a mast at the default reach
   assert.deepEqual(placed, [[0, 80, 1, A, 4, 0, -8, 1, 4, 0]]);
-  assert.deepEqual([ends.facade, ends.mast, ends.toPost, ends.bare], [1, 1, 0, 0]);
+  assert.deepEqual([ends.facade, ends.mast, ends.toPost], [1, 1, 0]);
 });
 
 test('placeLamps_noFacadeEitherSideBecomesARoadsidePostOnTheSideOfItsOffset', () => {
   // kind 0 beside the carriageway by POST_CLEARANCE (hw 3 + 0.4), on the side the lamp's offset points to
   const { placed, ends } = placeLamps([[0.5, 50], [-0.5, 70]], [street], []);
   assert.deepEqual(placed, [[3.4, 50, 0, A, 0], [-3.4, 70, 0, A, 0]].sort((p, q) => p[0] - q[0] || p[1] - q[1]));
-  assert.deepEqual([ends.facade, ends.mast, ends.toPost, ends.bare], [0, 0, 2, 0]);
+  assert.deepEqual([ends.facade, ends.mast, ends.toPost], [0, 0, 2]);
 });
 
 test('placeLamps_roadsidePostTakesTheOtherSideWhenItsOwnIsBlocked', () => {
@@ -65,13 +65,32 @@ test('placeLamps_roadsidePostNotOnAnotherCarriageway', () => {
   assert.deepEqual(placed.map((row) => row.slice(0, 3)), [[-3.4, 50, 0]]);
 });
 
-test('placeLamps_neitherSideHasAPlace_staysHangingBareAndIsCounted', () => {
-  // low houses (no facade, no clear spot) filling both sides of the road
+test('placeLamps_neitherSideHasAPlace_isDroppedNoPlace', () => {
+  // low houses (no facade, no clear spot) filling both sides of the road: no floating lamp is kept
   const left = { ring: [[-8, 0], [-3, 0], [-3, 400], [-8, 400]], h: LOW };
   const right = { ring: [[3, 0], [8, 0], [8, 400], [3, 400]], h: LOW };
-  const { placed, ends } = placeLamps([[0.5, 50]], [street], [left, right]);
-  assert.deepEqual(placed, [[0.5, 50, 1, A, 4, -0.5, 0, 0, 0, 0]]);
-  assert.deepEqual([ends.toPost, ends.bare], [0, 1]);
+  const { placed, dropped } = placeLamps([[0.5, 50]], [street], [left, right]);
+  assert.deepEqual(placed, []);
+  assert.deepEqual(dropped, { inBuilding: 0, onRoad: 0, noPlace: 1 });
+});
+
+test('placeLamps_oneFacadeButItsMastHasNoClearPlace_isDroppedNoPlace', () => {
+  // tall facade 8 m to the -x side, the other side a low house over the mast's whole 25 m search
+  const house = { ring: [[3, 0], [30, 0], [30, 400], [3, 400]], h: LOW };
+  const { placed, dropped } = placeLamps([[0, 80]], [street], [rect(-9, 0, -8, 400, TALL), house]);
+  assert.deepEqual(placed, []);
+  assert.equal(dropped.noPlace, 1);
+});
+
+test('placeLamps_postPushedIntoABuildingTriesTheOtherSideElseIsDropped', () => {
+  const east = { ring: [[3, 40], [6, 40], [6, 60], [3, 60]], h: LOW };
+  const west = { ring: [[-6, 40], [-3, 40], [-3, 60], [-6, 60]], h: LOW };
+  // (2.7, 60) is within the ribbon's post margin: pushed out to x 3.4, which is in the east house
+  const mirrored = placeLamps([[2.7, 50]], [street], [east]);
+  assert.deepEqual(mirrored.placed, [[-3.4, 50, 0, A, 0]]);
+  const none = placeLamps([[2.7, 50]], [street], [east, west]);
+  assert.deepEqual(none.placed, []);
+  assert.deepEqual(none.dropped, { inBuilding: 0, onRoad: 0, noPlace: 1 });
 });
 
 test('wireCentre_isTheFootPointOnTheRoad', () => {
@@ -106,7 +125,7 @@ test('placeLamps_dropsInsideBuildings', () => {
   const house = { ring: [[20, 20], [30, 20], [30, 30], [20, 30]] };
   const { placed, dropped } = placeLamps([[25, 25], [10, 100]], [street], [house]);
   assert.equal(placed.length, 1);
-  assert.deepEqual(dropped, { inBuilding: 1, onRoad: 0 });
+  assert.deepEqual(dropped, { inBuilding: 1, onRoad: 0, noPlace: 0 });
 });
 
 const grid = { x0: 0, z0: 0, size: 500, cols: 2, rows: 1 };
@@ -159,7 +178,7 @@ test('applyLamps_patchesTilesAndIsIdempotent_dropsTheKeyWhereNothingLands', () =
     fs.writeFileSync(lampsFile, JSON.stringify({ lamps: [[0.5, 50], [2.7, 60]] }));
 
     const result = applyLamps({ lampsFile, dataDir: dir });
-    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedOnRoad: 0, droppedInTunnel: 0, posts: 1, hanging: 1, facadeEnds: 2, mastEnds: 0, noPlaceEnds: 0, roadsidePosts: 0, bareLamps: 0, merged: 0, thinned: 0, tiles: 1 });
+    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedOnRoad: 0, droppedNoPlace: 0, droppedInTunnel: 0, posts: 1, hanging: 1, facadeEnds: 2, mastEnds: 0, roadsidePosts: 0, merged: 0, thinned: 0, tiles: 1 });
 
     const tile0 = JSON.parse(fs.readFileSync(path.join(tilesDir, '0_0.json'), 'utf8'));
     assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4, -0.5, -7.5, 1, 8.5, 1], [3.4, 60, 0, A, 0]]);
@@ -221,7 +240,7 @@ test('placeLamps_postOnASecondRoadsRibbon_isDroppedHangingKept', () => {
   const faces = [rect(-9, 0, -8, 400, TALL), rect(15, 0, 16, 400, TALL)];
   const { placed, dropped } = placeLamps([[3, 100], [-10, 30], [0.5, 100]], [street, beside], faces);
   assert.deepEqual(placed.map((row) => [row[0], row[1], row[2]]), [[-10, 30, 0], [0.5, 100, 1]]);
-  assert.deepEqual(dropped, { inBuilding: 0, onRoad: 1 });
+  assert.deepEqual(dropped, { inBuilding: 0, onRoad: 1, noPlace: 0 });
 });
 
 // #2725: the signed distance from (x, z) to the nearest edge of `ring`.
@@ -251,8 +270,6 @@ test('committedTiles_hangingLampWireEndsRestOnAFacadeOrAMast', { skip: hangingCo
   const grid = index.tile;
   const tilesById = new Map(tileFiles.map((file) => [file.slice(0, -'.json'.length), JSON.parse(fs.readFileSync(new URL(`tiles/${file}`, DATA), 'utf8'))]));
   let checked = 0;
-  let noPlace = 0;
-  let bare = 0;
   for (const [id, tile] of tilesById) {
     const [i, j] = id.split('_').map(Number);
     const { roads, buildings } = neighbourhood(i, j, tilesById, grid);
@@ -260,31 +277,13 @@ test('committedTiles_hangingLampWireEndsRestOnAFacadeOrAMast', { skip: hangingCo
     for (const row of tile.lamps ?? []) {
       if (row[2] !== 1) continue;
       assert.equal(row.length, 10, `${id}: hanging row ${JSON.stringify(row)} is missing its wire-end fields`);
-      const [x, z, , a, half, off, e0, h0, e1, h1] = row;
+      const [x, z, , a, , , e0, h0, e1, h1] = row;
       // a facade can round to exactly 0.0 (0.1 m grid) when it stands within 5 cm of the lamp itself
       assert.ok(e0 <= 0 && 0 <= e1, `${id}: wire must contain the lamp (e0 ${e0}, e1 ${e1})`);
       const dirX = -Math.sin(a);
       const dirZ = Math.cos(a);
-      if (e0 === 0 && e1 === 0) {
-        // owner's rule: no facade either side and no place for a roadside post -- the lamp hangs bare, no wire, no
-        // mast. Both post spots (POST_CLEARANCE past the ribbon edge, either side of the centre line) are blocked.
-        const hw = half - 1;
-        const footX = x - dirX * off;
-        const footZ = z - dirZ * off;
-        for (const s of [1, -1]) {
-          const px = footX + dirX * s * (hw + 0.4);
-          const pz = footZ + dirZ * s * (hw + 0.4);
-          // the lamp's foot point is re-derived from its rounded `off` (0.1 m), so a spot only counts as free here
-          // when it is clear by that rounding margin
-          const free = !buildings.some((b) => pointInRing(px, pz, b.ring)) && (lampDepth({ x: px, z: pz }, groundRoads)?.depth ?? -Infinity) <= LAMP_ON_ROAD - 0.1;
-          assert.equal(free, false, `${id}: bare lamp (${x}, ${z}) has a free post spot at (${px}, ${pz})`);
-        }
-        bare++;
-        continue;
-      }
-      // the end's own default reach absent a facade or a clear mast spot (wireEnds): `-(half + off)` for e0,
-      // `half - off` for e1 -- the one place a still-blocked mast (#2725 Task 1's "no place" fallback) may stand.
-      for (const [e, h, reach] of [[e0, h0, half + off], [e1, h1, half - off]]) {
+      assert.ok(e0 < 0 && e1 > 0, `${id}: lamp (${x}, ${z}) hangs with no wire`);   // no floating lamp
+      for (const [e, h] of [[e0, h0], [e1, h1]]) {
         const px = x + dirX * e;
         const pz = z + dirZ * e;
         if (h === 1) {
@@ -294,39 +293,29 @@ test('committedTiles_hangingLampWireEndsRestOnAFacadeOrAMast', { skip: hangingCo
         } else {
           const inBuilding = buildings.some((b) => pointInRing(px, pz, b.ring));
           const onRoad = (lampDepth({ x: px, z: pz }, groundRoads)?.depth ?? -Infinity) > LAMP_ON_ROAD;
-          if (inBuilding || onRoad) {
-            // the search found no clear spot by LAMP_SEARCH: the only place this is allowed to still happen is
-            // exactly at the untouched carriageway-based default, never at an arbitrary stepped position
-            assert.ok(Math.abs(Math.abs(e) - reach) < 1e-6, `${id}: mast end (${px}, ${pz}) is blocked but not at its default reach`);
-            noPlace++;
-          }
+          assert.ok(!inBuilding && !onRoad, `${id}: mast end (${px}, ${pz}) stands in a building or on a carriageway`);
         }
         checked++;
       }
     }
   }
   assert.ok(checked > 1000, `${checked} wire ends checked`);
-  // #2725: measured 807 of 23386 ends (~3.4%) still blocked after the search -- a known, reported residual
-  // (tools/street-lamps.mjs apply), not a silent majority
-  assert.ok(noPlace / checked < 0.05, `${noPlace} of ${checked} wire ends are still blocked`);
-  assert.ok(bare < 600, `${bare} lamps hang bare`);   // measured 464 of 7582: a post spot is free almost everywhere
 });
 
 // every committed lamp row of the city, with the tile it sits in
 const cityRows = () => tileFiles.flatMap((file) => (JSON.parse(fs.readFileSync(new URL(`tiles/${file}`, DATA), 'utf8')).lamps ?? []));
 
-// (A post in a building is not checked here: a post pushed out by POST_CLEARANCE may enter a building, as it did
-// before; the converted lamps are checked against buildings in placeLamps_roadsidePostTakesTheOtherSide...)
-test('committedTiles_roadsidePostsStandOnNoCarriageway', { skip: hangingCount === 0 && 'apply the real lamps first' }, () => {
+test('committedTiles_postsStandInNoBuildingAndOnNoCarriageway', { skip: hangingCount === 0 && 'apply the real lamps first' }, () => {
   const index = JSON.parse(fs.readFileSync(new URL('index.json', DATA), 'utf8'));
   const tilesById = new Map(tileFiles.map((file) => [file.slice(0, -'.json'.length), JSON.parse(fs.readFileSync(new URL(`tiles/${file}`, DATA), 'utf8'))]));
   let checked = 0;
   for (const [id, tile] of tilesById) {
     const [i, j] = id.split('_').map(Number);
-    const { roads } = neighbourhood(i, j, tilesById, index.tile);
+    const { roads, buildings } = neighbourhood(i, j, tilesById, index.tile);
     const groundRoads = roads.filter((road) => (road.layer ?? 0) >= 0);
     for (const [x, z, kind] of tile.lamps ?? []) {
       if (kind !== 0) continue;
+      assert.equal(buildings.some((b) => pointInRing(x, z, b.ring)), false, `${id}: post (${x}, ${z}) stands in a building`);
       const depth = lampDepth({ x, z }, groundRoads)?.depth ?? -Infinity;
       assert.ok(depth <= LAMP_ON_ROAD, `${id}: post (${x}, ${z}) stands ${depth} m deep in a carriageway`);
       checked++;
@@ -449,12 +438,11 @@ test('wireSpan_rowWithoutEndsKeepsTheCarriagewayWire', () => {
   assert.deepEqual(wireSpan(spot), { ...wireCentre(spot), length: 8 });
 });
 
-test('mastSpots_oneAtEveryMastEndNoneAtAFacadeOrABareLamp', () => {
+test('mastSpots_oneAtEveryMastEndNoneAtAFacade', () => {
   const spots = realLampSpots([
     [0, 0, 1, 0, 4, 0, -3, 0, 9, 1],   // mast at e0 only
     [20, 0, 1, 0, 4, 0, -4, 0, 4, 0],  // two masts
     [40, 0, 1, 0, 4, 0, -4, 1, 4, 1],  // facade both
-    [60, 0, 1, 0, 4, 0, 0, 0, 0, 0],   // bare: no wire, no mast
     [80, 0, 0, 0, 0]                   // a post
   ]);
   const masts = mastSpots(spots).map((m) => [m.x, m.z]);
@@ -462,11 +450,11 @@ test('mastSpots_oneAtEveryMastEndNoneAtAFacadeOrABareLamp', () => {
 });
 
 test('buildRoadTile_drawsTheWireFromE0ToE1AndOneInstancedMastPerMastEnd', () => {
-  const rows = [[10, 20, 1, 0, 4, 0, -3, 0, 9, 1], [40, 20, 1, 0, 4, 0, -4, 1, 4, 1], [70, 20, 1, 0, 4, 0, 0, 0, 0, 0]];
+  const rows = [[10, 20, 1, 0, 4, 0, -3, 0, 9, 1], [40, 20, 1, 0, 4, 0, -4, 1, 4, 1]];
   const { lamps } = buildRoadTile([], slope, noBridges, plainMaterials, null, fakeLib, undefined, undefined, rows);
   const byName = Object.fromEntries(lamps.children.map((child) => [child.name, child]));
   assert.equal(byName['lamp-masts'].count, 1, 'one mast end (the first lamp\'s e0)');
-  assert.equal(byName['lamp-wires'].count, 2, 'the bare lamp draws no wire');
+  assert.equal(byName['lamp-wires'].count, 2);
   const wire = byName['lamp-wires'].instanceMatrix.array;
   // first wire: centre (10, y, 23), length 12 along z (column 0 = x axis scaled by the length)
   assert.ok(Math.abs(wire[12] - 10) < 1e-4 && Math.abs(wire[14] - 23) < 1e-4, `wire centre ${wire[12]}, ${wire[14]}`);

@@ -100,7 +100,7 @@ export function wireCentre(spot) {
 /**
  * #2725: a hanging lamp's span wire as { x, z, length }: its centre and full length. With wire ends (`spot.ends`)
  * it runs from `e0` to `e1` along the wire direction (-sin a, cos a) from the lamp; without, the carriageway-based
- * wire centred on the road. A lamp with no wire at all (e0 = e1 = 0: no facade, no place for a post) has length 0.
+ * wire centred on the road.
  */
 export function wireSpan(spot) {
   if (!spot.ends) return { ...wireCentre(spot), length: 2 * spot.half };
@@ -109,11 +109,11 @@ export function wireSpan(spot) {
   return { x: spot.x - Math.sin(spot.a) * mid, z: spot.z + Math.cos(spot.a) * mid, length: e1 - e0 };
 }
 
-/** #2725: the masts of the hanging `spots`: one { x, z, lamp } at every wire end held by a mast (h 0, and the wire has length). */
+/** #2725: the masts of the hanging `spots`: one { x, z, lamp } at every wire end held by a mast (h 0). */
 export function mastSpots(spots) {
   const masts = [];
   for (const spot of spots) {
-    if (spot.kind !== 1 || !spot.ends || spot.ends.e1 - spot.ends.e0 <= 0) continue;
+    if (spot.kind !== 1 || !spot.ends) continue;
     for (const [e, h] of [[spot.ends.e0, spot.ends.h0], [spot.ends.e1, spot.ends.h1]]) {
       if (h === 0) masts.push({ x: spot.x - Math.sin(spot.a) * e, z: spot.z + Math.cos(spot.a) * e, lamp: spot });
     }
@@ -185,13 +185,12 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
     spots, (spot) => instanceRow(spot.x, spot.y, spot.z, -spot.a), lib
   ));
 
-  const wired = hanging.filter((spot) => wireSpan(spot).length > 0);
-  if (wired.length > 0) {
+  if (hanging.length > 0) {
     const wireGeometry = new THREE.BoxGeometry(1, 0.03, 0.03);
     if (cell !== null) addTileCell(wireGeometry, cell, lib);
     group.add(buildInstancedMesh(
       'lamp-wires', wireGeometry, materials.get('lamp/wire', 'detail', () => city.createStructureMaterial(0x2b2d30, 0.6)),
-      wired, (spot) => { const w = wireSpan(spot); return instanceRow(w.x, spot.y + WIRE_LIFT, w.z, -(spot.a + Math.PI / 2), w.length); }, lib
+      hanging, (spot) => { const w = wireSpan(spot); return instanceRow(w.x, spot.y + WIRE_LIFT, w.z, -(spot.a + Math.PI / 2), w.length); }, lib
     ));
   }
 
