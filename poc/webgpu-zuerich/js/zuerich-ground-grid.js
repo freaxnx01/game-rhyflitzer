@@ -150,6 +150,7 @@ export function createGroundGrid({ view, scene, lib = threeLib, budgetMs = Infin
   let lastBuildMs = 0;
   let maxSliceMs = 0;
 
+  let lastAt = null;  // { x, z } of the last update, to tell a jump from driving
   let job = null;     // the running rebuild: { iterator, target: { at, tilesVersion }, ms }, or null
 
   function hide() {
@@ -235,10 +236,12 @@ export function createGroundGrid({ view, scene, lib = threeLib, budgetMs = Infin
     },
     update(at, tilesVersion) {
       if (!on) return;
-      // a build under way is finished while the car drives on, or a fast car would restart it for ever; only a jump out of its
-      // reach or a tile change makes it worthless
+      // a build under way is finished while the car drives on, or a fast car would restart it for ever; only a jump (more than
+      // RADIUS since the last frame) or a tile change makes it worthless
+      const jumped = lastAt !== null && Math.hypot(at.x - lastAt.x, at.z - lastAt.z) > RADIUS;
+      lastAt = { x: at.x, z: at.z };
       const stale = job
-        ? job.target.tilesVersion !== tilesVersion || Math.hypot(at.x - job.target.x, at.z - job.target.z) > RADIUS
+        ? job.target.tilesVersion !== tilesVersion || jumped
         : !built || moved(at, built) || built.tilesVersion !== tilesVersion;
       if (stale) {
         job = { iterator: buildSteps(at, tilesVersion), target: { x: at.x, z: at.z, y: at.y, tilesVersion }, ms: 0 };
