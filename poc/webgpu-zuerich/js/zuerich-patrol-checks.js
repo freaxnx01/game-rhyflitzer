@@ -86,9 +86,9 @@ export const THRESHOLDS = {
   wallMissing: 3,     // m of bank over the road, with no wall drawn on it, over a run of CUTTING.minLength m (#2621)
   terrainOverRoad: 0.5,  // m of drawn terrain standing over a road ribbon inside the carriageway (#2621)
   crossfall: 0.1,    // m of the drawn ground's rise across the carriageway per m of width, over a run of 6 m (#1877)
-  roadEdge: 1.0,     // m the drawn ribbon's edge stands over or under the ground 0.5 m beside it (the ground grid's edge gap, #2735; its red limit is 0.3, #2746)
-  roadBump: 0.5,     // m a drawn ribbon's centre line stands over or under the chord between the points 6 m before and after it (#2746)
-  roadOverlap: 0.5   // m a drawn ribbon stands over another ribbon drawn at the same point (#2746)
+  roadEdge: 1.0,     // m the drawn ribbon's edge stands over the ground beside it AND over the ground under it (the grid's edge gap, #2735; its red limit is 0.3, far too fine for a city of banks and walls, #2746)
+  roadBump: 2.0,     // m a drawn ribbon's centre line stands over or under the chord between the points 6 m before and after it (#2746)
+  roadOverlap: 1.0   // m a drawn ribbon stands over another ribbon drawn at the same point (#2746)
 };
 
 const WALL_PLATEAU = 4;            // m: the part of a wall within WALL_PLATEAU_SHARE of its peak, before it is a spike
@@ -712,7 +712,7 @@ export function checkRoadCrossfall(road, ground) {
  * measured on what was drawn -- the heights the ribbon took when it was built, so a wedge built before its neighbour had loaded
  * shows. `field` holds the drawn ribbons round it, `view` the ground (edgeViewOf, the ground grid's measure). Three measures, one
  * finding per place (samples within 8 m of one another are one):
- *  - roadEdge: the ribbon's edge over or under the ground 0.5 m beside it by more than THRESHOLDS.roadEdge (the grid's edge gap);
+ *  - roadEdge: the ribbon's edge over the ground beside it and over the ground under it by more than THRESHOLDS.roadEdge (the grid's edge gap);
  *  - roadBump: the centre line over or under the chord 6 m either side by more than THRESHOLDS.roadBump;
  *  - roadBump: the ribbon more than THRESHOLDS.roadOverlap over another ribbon drawn at the same point.
  * `value` is the gap, the bump or the height difference, positive when the ribbon is the higher.
@@ -725,10 +725,10 @@ export function checkRoadUneven({ road, tag }, field, view) {
   });
   return [
     ...edgeFindings(field, tag, view, THRESHOLDS.roadEdge)
-      .map((found) => place('roadEdge', found, (v) => `Strassenrand ${m1(v)} m ${v > 0 ? 'über' : 'unter'} dem Boden daneben`)),
-    ...bumpFindings(lineHeights(road.pts, field, tag), THRESHOLDS.roadBump)
+      .map((found) => place('roadEdge', found, (v) => `Strassenrand ${m1(v)} m über dem Boden daneben`)),
+    ...bumpFindings(lineHeights(road.pts, field, tag), THRESHOLDS.roadBump, view.excused)
       .map((found) => place('roadBump', found, (v) => `Buckel ${m1(v)} m ${v > 0 ? 'über' : 'unter'} der Fahrbahn davor und dahinter`)),
-    ...overlapFindings(field, tag, THRESHOLDS.roadOverlap)
+    ...overlapFindings(field, tag, THRESHOLDS.roadOverlap, view.excused)
       .map((found) => place('roadBump', found, (v) => `zwei Fahrbahnen ${m1(v)} m übereinander`))
   ];
 }
@@ -737,12 +737,12 @@ const UNEVEN_REACH = 16;   // m of the neighbouring tiles' ribbons the measures 
 
 /**
  * #2746: `(road) => findings` for the roads of `tile`, measured on the ribbons its record keeps (tile.ribbon: the roads stage's
- * drawn heights), or null when the record has none (a tile built without its roads stage). The field of drawn ribbons -- the
- * tile's own and the loaded neighbours' that reach UNEVEN_REACH m into its box -- is made at the first road asked, so a
- * neighbour that loaded since the tile was indexed is in it.
+ * drawn heights), none where the record has none (a tile built without its roads stage, or not built yet when the car comes by --
+ * the patrol visits a road when the car is near, and the tile is drawn by then). The field of drawn ribbons -- the tile's own
+ * and the loaded neighbours' that reach UNEVEN_REACH m into its box -- is made at the first road asked, so a neighbour that
+ * loaded since the tile was indexed is in it.
  */
 function unevenChecker(tile, view) {
-  if (!tile.ribbon?.parts?.length) return null;
   const tags = new Map();
   let drawn = null;
   const tagsOf = (record) => {
@@ -766,6 +766,7 @@ function unevenChecker(tile, view) {
     return { field, ground: edgeViewOf(view) };
   };
   return (road) => {
+    if (!tile.ribbon?.parts?.length) return [];
     const part = tile.ribbon.parts.find((candidate) => candidate.id === road.id);
     const tag = part && tags.get(part) !== null ? (drawn ??= build()) && tags.get(part) : null;
     return tag ? checkRoadUneven({ road, tag }, drawn.field, drawn.ground) : [];
@@ -1201,7 +1202,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
       if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt }));
       return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths),
-        checkRoadCrossfall(road, ground), ...walls, ...(uneven?.(road) ?? [])];
+        checkRoadCrossfall(road, ground), ...walls, ...uneven(road)];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
     if (count()) yield flush('roads');

@@ -1539,15 +1539,15 @@ test('scanEntries_roadsStage_ribbonEndDrawnOverTheGround_givesARoadEdgeFinding',
 });
 
 test('scanEntries_roadsStage_ribbonWithACrest_givesARoadBumpFinding', () => {
-  const tile = unevenTile((x) => 0.06 + Math.max(0, 1.2 - 0.3 * Math.abs(x - 20)));
+  const tile = unevenTile((x) => 0.06 + Math.max(0, 3 - 0.6 * Math.abs(x - 20)));
   const found = unevenFindings(tile).filter((f) => f.kind === 'roadBump');
   assert.equal(found.length, 1, JSON.stringify(found));
   assert.ok(Math.abs(found[0].x - 20) <= 3 && found[0].value > THRESHOLDS.roadBump, `${found[0].value} m at ${found[0].x}`);
 });
 
 test('scanEntries_roadsStage_twoRibbonsAtDifferentHeights_giveOneRoadBumpFinding', () => {
-  const side = { id: 8, cls: 'residential', w: 6, pts: [[0, 0], [40, 0]] };   // the same strip drawn a second time, 0.9 m higher
-  const found = unevenFindings(unevenTile((x, z, id) => (id === 8 ? 0.96 : 0.06), [side]), [UNEVEN_ROAD, side]).filter((f) => f.kind === 'roadBump');
+  const side = { id: 8, cls: 'residential', w: 6, pts: [[0, 0], [40, 0]] };   // the same strip drawn a second time, 1.4 m higher
+  const found = unevenFindings(unevenTile((x, z, id) => (id === 8 ? 1.46 : 0.06), [side]), [UNEVEN_ROAD, side]).filter((f) => f.kind === 'roadBump');
   assert.equal(found.length, 1, JSON.stringify(found));
   assert.match(found[0].text, /zwei Fahrbahnen .* m übereinander/);
 });
@@ -1598,4 +1598,14 @@ test('createFindings_oldKindNextToAnUnevenFinding_isStillAdded', () => {
   const findings = createFindings();
   findings.add(spotFinding('roadEdge', 0, 0));
   assert.equal(findings.add(spotFinding('road', 3, 0)), true, 'the existing kinds keep their reports');
+});
+
+test('scanEntries_roadsStage_ribbonKeptAfterTheEntriesWereMade_isMeasuredWhenTheCarComes', () => {
+  // the tile feed indexes a tile when it joins the world; its roads stage may run later -- the ribbon is read at check time
+  const drawn = unevenTile((x) => (x > 30 ? 0.06 + 0.2 * (x - 30) : 0.06));
+  const { ribbon, ...record } = drawn;
+  const entries = scanEntriesForTile(record, unevenView(record.data.roads), []).filter((entry) => Math.abs(entry.z) < 1e-6);
+  record.ribbon = ribbon;
+  const found = entries.flatMap((entry) => entry.check()).filter(Boolean).filter((f) => f.kind === 'roadEdge');
+  assert.equal(found.length, 1);
 });

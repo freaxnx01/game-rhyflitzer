@@ -151,13 +151,19 @@ export function edgeSamples(field, tag, view) {
 }
 
 /**
- * The places where the edge of `tag`'s ribbon stands over or under the ground beside it by more than `limit` m, one per
- * MERGE m: { x, z, value: the gap }.
+ * The places where the edge of `tag`'s ribbon stands more than `limit` m OVER the ground beside it, one per MERGE m:
+ * { x, z, value }. The value is the smaller of two measures, the gap the grid shows (ribbon edge against the ground beside it)
+ * and the lift off the ground under the edge point itself -- a ribbon that follows its own ground along an embankment has a
+ * big gap and no lift, and is no defect; one drawn off its ground (the wedge) has both. A ribbon under the ground beside it is
+ * not reported: that is a trench, an underpass or a street between walls, which the pictures of #2746 showed to be real far
+ * more often than a defect. An edge a deck, a cutting or a tunnel floor explains (view.excused) is not measured.
  */
 export function edgeFindings(field, tag, view, limit) {
+  const excused = view.excused ?? (() => false);
   return mergePlaces(edgeSamples(field, tag, view)
-    .filter((edge) => Math.abs(edge.gap) > limit)
-    .map((edge) => ({ x: edge.x, z: edge.z, value: edge.gap })));
+    .filter((edge) => edge.gap > limit && !excused(edge.x, edge.z, edge.top))
+    .map((edge) => ({ x: edge.x, z: edge.z, value: Math.min(edge.gap, edge.top - view.ground(edge.x, edge.z)) }))
+    .filter((place) => place.value > limit));
 }
 
 /**
@@ -178,7 +184,7 @@ export function bumpSamples(line) {
   for (let k = reach; k < line.length - reach; k++) {
     const [before, here, after] = [line[k - reach], line[k], line[k + reach]];
     if (![before.y, here.y, after.y].every(Number.isFinite)) continue;
-    out.push({ x: here.x, z: here.z, value: here.y - (before.y + after.y) / 2 });
+    out.push({ x: here.x, z: here.z, y: here.y, value: here.y - (before.y + after.y) / 2 });
   }
   return out;
 }
@@ -196,7 +202,7 @@ export function overlapSamples(field, tag) {
       const mine = field.topAt(x, z, tag);
       if (!Number.isFinite(mine)) continue;
       for (const other of field.heightsAt(x, z)) {
-        if (other.tag !== tag) out.push({ x, z, value: mine - other.y, other: other.tag });
+        if (other.tag !== tag) out.push({ x, z, top: mine, value: mine - other.y, other: other.tag });
       }
     }
   }
@@ -207,14 +213,14 @@ export function overlapSamples(field, tag) {
  * The places where the drawn centre line `line` (lineHeights) bumps more than `limit` m against its chord, one per MERGE m:
  * { x, z, value: the bump, positive a crest }.
  */
-export function bumpFindings(line, limit) {
-  return mergePlaces(bumpSamples(line).filter((sample) => Math.abs(sample.value) > limit));
+export function bumpFindings(line, limit, excused = () => false) {
+  return mergePlaces(bumpSamples(line).filter((sample) => Math.abs(sample.value) > limit && !excused(sample.x, sample.z, sample.y)));
 }
 
 /**
  * The places where `tag`'s ribbon is drawn more than `limit` m over another ribbon at the same point (the wedge: the other
  * lies the same distance under it and is reported from its own side only, as a lower ribbon is not the one that is off).
  */
-export function overlapFindings(field, tag, limit) {
-  return mergePlaces(overlapSamples(field, tag).filter((sample) => sample.value > limit));
+export function overlapFindings(field, tag, limit, excused = () => false) {
+  return mergePlaces(overlapSamples(field, tag).filter((sample) => sample.value > limit && !excused(sample.x, sample.z, sample.top)));
 }

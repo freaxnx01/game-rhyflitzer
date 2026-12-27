@@ -123,7 +123,11 @@ export function edgeViewOf(view) {
   return {
     ground: (x, z) => groundAt(view, x, z),
     beside: (x, z, top) => besideAt(view, x, z, top),
-    onRoad: (x, z) => view.nearestRoad(x, z).gap < 0
+    onRoad: (x, z) => view.nearestRoad(x, z).gap < 0,
+    // a deck over the point, a cutting or a tunnel floor under it: the road is meant to differ from the terrain there
+    excused: (x, z, top) => view.bridges.surfaceAt(x, z, top + 0.5) !== null
+      || (view.cuttings.groundAt(x, z, view.heightAt) ?? null) !== null
+      || Math.abs(view.tunnels.roadFloorAt(x, z, view.heightAt(x, z)) - view.heightAt(x, z)) > 0.01
   };
 }
 

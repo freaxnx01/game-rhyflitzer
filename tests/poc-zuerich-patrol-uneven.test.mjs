@@ -62,11 +62,21 @@ test('edgeFindings_ribbonStandingOverTheGroundBesideIt_oneFindingAtItsWorstPlace
   assert.ok(found[0].value > 0.8 && found[0].x > 38, `worst at ${found[0].x}: ${found[0].value}`);
 });
 
-test('edgeFindings_groundStandingOverTheEdge_isANegativeGap', () => {
+test('edgeFindings_groundStandingOverTheEdgeBesideARibbonOnItsOwnGround_isABankNotADefect', () => {
+  // a bank or a wall beside the road: the grid shows a gap of -1 m, but the ribbon lies on the ground under it (#2746 pictures)
   const { field, tag } = fieldOf(drawn([ROAD], () => 0.06));
-  const found = edgeFindings(field, tag(1), flatView((x, z) => (Math.abs(z) > 3 ? 1 : 0)), 0.3);
-  assert.equal(found.length, 1);
-  assert.ok(found[0].value < -0.9);
+  assert.deepEqual(edgeFindings(field, tag(1), flatView((x, z) => (Math.abs(z) > 3 ? 1 : 0)), 0.3), []);
+});
+
+test('edgeFindings_ribbonLyingUnderTheGround_isATrenchNotADefect', () => {
+  const { field, tag } = fieldOf(drawn([ROAD], () => -1));
+  assert.deepEqual(edgeFindings(field, tag(1), flatView(() => 0), 0.3), []);
+});
+
+test('edgeFindings_edgeAnExcuseCovers_isNotMeasured', () => {
+  const { field, tag } = fieldOf(drawn([ROAD], () => 1));
+  const view = { ...flatView(() => 0), excused: () => true };
+  assert.deepEqual(edgeFindings(field, tag(1), view, 0.3), []);
 });
 
 test('edgeFindings_edgeInsideAnotherRoad_isNotAnEdge', () => {
