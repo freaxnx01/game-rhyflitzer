@@ -300,3 +300,14 @@ test('groundGrid_teleportMidBuild_startsOverAtTheNewPlace', () => {
   assert.equal(grid.builds, 1);
   assert.ok(grid.stats.n > 0, 'the build stands at the new place, where the road is');
 });
+
+test('heightsOf_crownedGround_theRibbonFollowsItAcrossTheWidth', () => {
+  // #2741: a wide road is drawn with rows across its width, so its middle lies on the crown, not on a line between the edges
+  const crown = (x, z) => 0.3 * (1 - Math.min(1, Math.abs(z) / 5));
+  const view = {
+    ...fakeView({ ground: crown }), roadsNear: () => [{ pts: [[0, 0], [20, 0]], w: 10, bridge: false }],
+    nearestRoad: (x, z) => ({ gap: Math.abs(z) <= 5 ? -1 : 1, bridge: false })
+  };
+  const h = heightsOf(view, { x: 10, z: 0, y: 0 });
+  assert.ok(Math.abs(h.top(10, 0) - 0.06 - crown(10, 0)) < 0.02, `ribbon ${h.top(10, 0)} over a crown of ${crown(10, 0)}`);
+});

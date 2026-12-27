@@ -18,6 +18,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-27 14:53` Auf breiten **Strassen** schaut in der Mitte kaum noch **Boden** durch den Asphalt, zum Beispiel in der **Stampfenbachstrasse**: die Fahrbahn folgt dem Gelände jetzt auch quer.
+  - en: On wide **streets** hardly any **ground** shows through the middle of the asphalt any more, for example in the **Stampfenbachstrasse**: the road now follows the terrain across its width too.
 - `2026-12-27 13:35` Der **Aqui-Brunnen** am Hürlimannplatz ist jetzt die **grüne Betonwand** mit vier Wassernischen, die dort wirklich steht, und kein Trog mehr.
   - en: The **Aqui-Brunnen** at Hürlimannplatz is now the **green concrete wall** with four water niches that really stands there, no longer a trough.
 - `2026-12-27 13:05` Am **Central** läuft die untere **Weinbergstrasse** wieder glatt in die Kreuzung, und über die Kreuzung an der **Wasserwerkstrasse** ragt kein Keil aus Fahrbahn mehr: hinter dem Ende einer Stützmauer entsteht keine Stufe mehr im Boden, und Strassen am Rand einer Kartenkachel liegen nicht mehr bis zu mehreren Metern zu hoch.

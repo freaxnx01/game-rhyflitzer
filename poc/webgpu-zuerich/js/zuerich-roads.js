@@ -3,7 +3,7 @@
 // the shared cache, every geometry stamped with the tile's cell); buildRoads keeps the whole-slice page and its lamp lights.
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
-import { heightAt, roadRibbon, lampSpots, pickLampLights, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
+import { heightAt, roadRibbon, ribbonStrips, lampSpots, pickLampLights, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
 import { HANG_HEIGHT } from './zuerich-street-lamps.js';
 export { HANG_HEIGHT };
 import { profileAlong } from './zuerich-bridges.js';
@@ -25,45 +25,57 @@ const LAMP_LIGHT_DISTANCE = 42;
 // Moving 16 lights every frame is wasted work: the car covers under 13 m in half a second at top speed.
 const LAMP_REFRESH_SECONDS = 0.5;
 
+// #2741: ribbon vertices lifted between two reports to the step budget -- a wide road's rows make one road more work than a step.
+const LIFT_CHUNK = 500;
+
 // The ribbon of a bridge follows its deck profile (the uv's v is the arc length along it); any other road lies on the ground.
-function liftRibbon(ribbon, piece, groundAt) {
-  for (let v = 0; v < ribbon.positions.length / 3; v++) {
-    const i = v * 3;
-    const ground = piece
-      ? profileAlong(piece, ribbon.uvs[v * 2 + 1])
-      : groundAt(ribbon.positions[i], ribbon.positions[i + 2]);
-    ribbon.positions[i + 1] = ground + ROAD_LIFT;
+// #2741: a generator -- the lift works in chunks, so a long wide road cannot fill a step in one report.
+function* liftRibbonSteps(ribbon, piece, groundAt) {
+  const count = ribbon.positions.length / 3;
+  for (let start = 0; start < count; start += LIFT_CHUNK) {
+    const end = Math.min(count, start + LIFT_CHUNK);
+    for (let v = start; v < end; v++) {
+      const i = v * 3;
+      const ground = piece
+        ? profileAlong(piece, ribbon.uvs[v * 2 + 1])
+        : groundAt(ribbon.positions[i], ribbon.positions[i + 2]);
+      ribbon.positions[i + 1] = ground + ROAD_LIFT;
+    }
+    if (spend('sample', end - start)) yield;
   }
 }
 
 /**
  * The road surface of `roads` as one plain surface ({ positions, uvs, indices }, zuerich-surface.js): a ribbon per road on
- * `groundAt` or on its bridge deck (`bridges.pieceFor`); #1545: a square over the water (the Rathausbrücke, `bridges.areaFor`)
- * is paved all over at its deck height, not drawn as a ribbon on its outline. A generator: it yields between roads once a step
- * is full (zuerich-step-work.js: a road's vertices count as ground samples). #1719: a road whose `origId` is in
+ * `groundAt` or on its bridge deck (`bridges.pieceFor`) -- a ground road's ribbon in rows at least every 3 m across, so crowned
+ * ground cannot show through its middle (#2741); #1545: a square over the water (the Rathausbrücke, `bridges.areaFor`)
+ * is paved all over at its deck height, not drawn as a ribbon on its outline. A generator: it yields once a step
+ * is full (zuerich-step-work.js: a road's lifted vertices, a paved area's vertices, count as ground samples). #1719: a road whose `origId` is in
  * `hidden` is left out entirely -- the outline ribbon of a square, or a path drawn as its paving instead.
  */
 export function* roadSurfaceSteps(roads, groundAt, bridges, lib = threeLib, hidden = new Set()) {
   const surface = emptySurface();
   for (const road of roads) {
     if (hidden.has(road.origId)) continue;
-    const before = surface.positions.length;
-    addRoad(surface, road, groundAt, bridges, lib);
-    if (spend('sample', (surface.positions.length - before) / 3)) yield;
+    yield* addRoadSteps(surface, road, groundAt, bridges, lib);
   }
   return surface;
 }
 
-function addRoad(surface, road, groundAt, bridges, lib) {
+// One road onto `surface`; a half-lifted ribbon is never appended, so the surface always holds whole roads.
+function* addRoadSteps(surface, road, groundAt, bridges, lib) {
   const area = bridges.areaFor(road);
   if (area) {
+    const before = surface.positions.length;
     appendSurface(surface, capSurface(area.ring, (x, z) => area.heightAt(x, z) + ROAD_LIFT, lib));
+    if (spend('sample', (surface.positions.length - before) / 3)) yield;
     return;
   }
   const piece = bridges.pieceFor(road);
-  const ribbon = roadRibbon(piece ? piece.pts : road.pts, Math.max(road.w || 4, 2.5));
+  const width = Math.max(road.w || 4, 2.5);
+  const ribbon = roadRibbon(piece ? piece.pts : road.pts, width, piece ? 1 : ribbonStrips(width));
   if (ribbon.indices.length === 0) return;
-  liftRibbon(ribbon, piece, groundAt);
+  yield* liftRibbonSteps(ribbon, piece, groundAt);
   appendSurface(surface, ribbon);
 }
 
