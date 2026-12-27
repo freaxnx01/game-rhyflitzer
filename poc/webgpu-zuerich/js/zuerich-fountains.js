@@ -355,3 +355,24 @@ export function fountainsForTiles(list, tilesById, grid) {
   for (const rows of byTile.values()) rows.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   return { byTile, dropped };
 }
+
+/**
+ * #2686: `list` (`fountains.json` rows `[x, z, kind, mat, water, number]`) placed one by one against its own tile's
+ * 3 x 3 neighbourhood (`tilesById`, keyed like `fountainsForTiles`), each kept under its own city `number` -- unlike
+ * `fountainsForTiles`, which only files placed rows by tile and loses the number. A row that places nothing (outside
+ * `grid`) is dropped. `kreisOf(x, z)` gives the placed point's Kreis (0 for none). Returns
+ * `[[number, x, z, kind, mat, water, kreis], ...]`.
+ */
+export function fountainIndex(list, tilesById, grid, kreisOf) {
+  const rows = [];
+  for (const [x, z, kind, mat, water, number] of list) {
+    const spot = tileOfPoint(x, z, grid);
+    if (!inGrid(spot, grid)) continue;
+    const { roads, buildings } = neighbourhood(spot.i, spot.j, tilesById, grid);
+    const { placed } = placeFountains([[x, z, kind, mat, water]], roads, buildings);
+    if (!placed.length) continue;
+    const [px, pz, , pkind, pmat, pwater] = placed[0];
+    rows.push([number, px, pz, pkind, pmat, pwater, kreisOf(px, pz)]);
+  }
+  return rows;
+}
