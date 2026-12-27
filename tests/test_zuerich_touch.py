@@ -16,7 +16,7 @@ READY_TIMEOUT = 180000
 T = 60000
 TABLET = {"width": 1280, "height": 800}
 CONTROLS = ["#tStick", "#tG", "#tB", "#tR"]
-HUD = ["#map-mini", ".cluster", "#credit", "#debug"]
+HUD = ["#map-mini", ".cluster", "#credit", "#debug", "#fountain-btn", "#fountain-panel"]
 # two synthetic pointers at once are a pair of thumbs; Playwright's own tap cannot hold two
 PTR = """([sel, type, id, dx]) => { const el = document.querySelector(sel), r = el.getBoundingClientRect();
   el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', bubbles: true, cancelable: true,
@@ -82,10 +82,12 @@ def test_brake_reverses_and_the_reset_button_stops_the_car(touch_page):
 @pytest.mark.parametrize("size", [(1280, 800), (390, 844), (844, 390)])
 def test_controls_cover_nothing(touch_page, size):
     page = touch_page
+    page.evaluate("() => window.__poc.fountainHunt.toggle()")   # #2686: the chip and panel must cover nothing either
     page.set_viewport_size({"width": size[0], "height": size[1]})
     boxes = page.evaluate(BOXES, CONTROLS + HUD)
     hint = page.evaluate("getComputedStyle(document.querySelector('.hud-bottom-center')).display")
     page.set_viewport_size(TABLET)
+    page.evaluate("() => window.__poc.fountainHunt.toggle()")   # leave the mode as the test found it
     assert hint == "none"
     for i, a in enumerate(CONTROLS):
         assert boxes[a] is not None, a
