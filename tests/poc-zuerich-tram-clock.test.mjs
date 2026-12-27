@@ -45,3 +45,39 @@ test('tramsWanted_onlyTrams0_isFalse', () => {
   assert.equal(tramsWanted('?foo=bar'), true);
   assert.equal(tramsWanted('?trams=0'), false);
 });
+
+// ---------------------------------------------------------------------------
+// #2723: the weekday
+// ---------------------------------------------------------------------------
+
+const SAT = Date.UTC(2027, 0, 16, 10, 0, 0);
+
+test('day_noOverride_isTheZurichWeekday', () => {
+  assert.equal(createTramClock('', SAT).day(SAT), 6);
+  const lateUtc = Date.UTC(2027, 0, 16, 23, 30, 0);   // Sunday 00:30 in Zürich
+  assert.equal(createTramClock('', lateUtc).day(lateUtc), 7);
+});
+
+test('day_tOverMidnight_movesOn', () => {
+  const clock = createTramClock('?t=23:59&day=7', 0);
+  assert.equal(clock.day(0), 7);
+  assert.equal(clock.day(70000), 1);
+});
+
+test('day_override_withoutT_followsTheWallClock', () => {
+  const clock = createTramClock('?day=2', SAT);
+  assert.equal(clock.day(SAT), 2);
+  assert.equal(clock.day(SAT + 86400000), 3);
+});
+
+test('day_badOverride_isIgnored', () => {
+  for (const bad of ['0', '8', 'x', '']) assert.equal(createTramClock(`?day=${bad}`, SAT).day(SAT), 6);
+});
+
+test('freeze_withDay_holdsBoth', () => {
+  const clock = createTramClock('?t=08:00&day=1', 0);
+  clock.freeze(600, 6);
+  assert.deepEqual([clock.seconds(5000), clock.day(5000)], [600, 6]);
+  clock.freeze(null);
+  assert.equal(clock.day(5000), 1);
+});
