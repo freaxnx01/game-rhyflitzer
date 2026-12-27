@@ -3,6 +3,7 @@
 // geometry carries the tile's cell (the fade reads it); every material comes from the shared cache (zuerich-material-cache.js).
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
+import { heightAt } from './zuerich-geom.js';
 import { bridgesFromPieces } from './zuerich-bridges.js';
 import { withSkirts, frameEdgeSkirts } from './zuerich-terrain.js';
 import { coarseSurface } from './zuerich-terrain-field.js';
@@ -59,12 +60,19 @@ const bridgesOf = (context) => {
   return context.bridges;
 };
 
+// The terrain under what a tile draws: the loaded tiles' 4 m heights, and past the tile's own edge, where the neighbour may not
+// be loaded yet, the height of the nearest point on that edge. A ribbon beside an edge reaches up to 7 m past it, and the view's
+// answer there is the 20 m coarse grid, metres off next to a wall -- and the mesh kept it once the neighbour had come (#2726).
+const tileTerrainAt = ({ heights, box }, view) => (x, z) => view.detailAt(x, z)
+  ?? heightAt(heights, Math.max(box.x0, Math.min(box.x1, x)), Math.max(box.z0, Math.min(box.z1, z)));
+
 // The ground the road ribbon and its markings lie on (#1940, #1989): the tunnel floor and its apron, the cutting
 // floor, else the terrain -- made once and shared by the roads and the markings stage.
 const roadGroundOf = (context) => {
-  const { view } = context;
+  const { tile, view } = context;
+  const terrainAt = tileTerrainAt(tile, view);
   context.roadGroundAt ??= (x, z) =>
-    view.tunnels.roadFloorAt(x, z, view.cuttings.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z));
+    view.tunnels.roadFloorAt(x, z, view.cuttings.groundAt(x, z, terrainAt) ?? terrainAt(x, z));
   return context.roadGroundAt;
 };
 

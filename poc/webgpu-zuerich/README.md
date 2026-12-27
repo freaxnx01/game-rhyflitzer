@@ -344,6 +344,11 @@ stretch, whose transition is its own terrace. Frame-wide `roadCrossfall` finding
 591 (61 made by the bed), measured over each road's first tile fragment on 2026-12-26. 50290646 still banks 0.14: it banks 0.15 on
 the raw ground already (its T junction with 64442901), so the bed did not make it.
 
+In front of a cutting's wall the grid points take the cutting's floor (#2654), but only beside its run: a point whose nearest place on
+the **whole** run is one of its ends, and that lies beyond it, has no floor (#2726). Asking each 2 m step of the run by itself let the inner
+samples reach up to `hold` past the end. At Central and at the Wasserwerkstrasse that made a plateau 0.3 to 0.5 m over the road and a
+crest behind it; 772 of the 1328 run ends in the frame were affected.
+
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
 the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
 `tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
@@ -418,11 +423,35 @@ otherwise be closer; a point inside a building outline (facade lamps, arcades, c
 dropped. Tunnels (`layer < 0`) are not a carriageway a lamp classifies against; a bridge deck and a pedestrian zone
 are. The classification is pure (`js/zuerich-street-lamps.js`, node-tested) and does not know about three.js.
 
+**Span wire ends (#2725).** A hanging lamp's wire is tied at both ends, `wireEnds`: each way along the wire the
+nearest **facade** within 25 m (`LAMP_SEARCH`) of a building drawn at least `HANG_HEIGHT + 0.5` m high carries it
+(`h` 1); a lower building is skipped and the ray goes on. Where there is none, a **mast** (`h` 0) stands at the
+carriageway edge + `WIRE_REACH`, stepped out in 0.5 m while it would stand on a ground carriageway (deeper than
+`LAMP_ON_ROAD`) or in a building. The rule for the lamp as a whole:
+
+- facade at both ends: the wire runs from facade to facade, no mast;
+- facade at one end: the wire runs from the facade to **one** mast; a mast with no clear place (on a carriageway or in
+  a building all along the 25 m search) drops the lamp;
+- no facade on either side: **no wire**. The lamp becomes an ordinary roadside **post** (kind 0), POST_CLEARANCE
+  beside the carriageway on the side its `off` points to (the other side if that one is in a building or on another
+  carriageway). If neither side has a place, the lamp is **dropped**.
+
+**No lamp floats:** a lamp that would hang without a wire is dropped (`dropped: 'noPlace'`, counted by `apply`: 619
+points on the committed data: no place for a post, a blocked mast, or a pushed post with no place on either side of
+the road). A post pushed out by the clearance into a building takes the other side of the road, else it is dropped too.
+
+**Thinning (#2734).** The city's list has one point per luminaire, not per mast (railings, several heads on one
+mast). `thinLamps` runs over the placed rows of the whole city **before** they are cut into tiles: points of the same
+kind within 1.5 m give one; then, for posts only, a group of three or more linked at 5 m keeps posts at least 20 m
+apart, the group's two ends included where that spacing allows. A lone post and a pair stay; hanging lamps only get
+the 1.5 m merge. `apply` prints how many points were merged and thinned. At the Rudolf-Brun-Brücke 46 + 45 points
+become a few posts per side.
+
 The points come as a **committed list `data/street-lamps.json`** (fetched from the WFS, CC0, never shipped with
-secrets) and are cut into the committed tiles' own **`lamps` key** (`[[x, z, kind, a, half, off], ...]`, x/z world
+secrets) and are cut into the committed tiles' own **`lamps` key** (`[[x, z, kind, a, half, off, e0, h0, e1, h1], ...]`, x/z world
 metres at 0.1 m, `kind` 0 post / 1 hanging, `a` the road axis radians, `half` the span wire's half-length for a
-hanging lamp, `off` a hanging lamp's offset from the road's centre line, so the wire is centred on the road, not on
-the lamp) by `tools/street-lamps.mjs`. A lamp inside a road tunnel (`data/tunnels.json`) is dropped: the tiles
+hanging lamp, `off` a hanging lamp's offset from the road's centre line, `e0 < 0 < e1` the wire's ends as signed
+distances from the lamp along (-sin a, cos a), `h0`/`h1` 1 for a facade and 0 for a mast; a post is `[x, z, 0, a, 0]`) by `tools/street-lamps.mjs`. A lamp inside a road tunnel (`data/tunnels.json`) is dropped: the tiles
 know no tube floor, and on the terrain it would stand on the hill over the tube:
 
 ```bash
@@ -436,10 +465,12 @@ changes nothing. **A tile without the `lamps` key keeps today's procedural lamp 
 is an empty array draws no lamps at all (the data reached it but placed none there) — so the code ships before
 the data does, as with the street trees above.
 
-The roads stage draws real lamps as up to three instanced meshes per tile (`js/zuerich-roads.js`,
+The roads stage draws real lamps as up to four instanced meshes per tile (`js/zuerich-roads.js`,
 `js/zuerich-tile-mesh.js`): `lamp-posts` (post spots only, the same 7.2 m post as the procedural grid),
-`lamp-heads` (every spot, rotated to face its road) and `lamp-wires` (hanging spots only, a thin steel bar
-reaching 1 m past each ribbon edge, material `lamp/wire`). The 16 real-time night lights (`createLampLights`) use
+`lamp-heads` (every spot, rotated to face its road), `lamp-wires` (hanging spots with a wire: a thin steel bar from
+`e0` to `e1`, material `lamp/wire`; a row without the end fields draws the old carriageway wire) and `lamp-masts`
+(one post-material mast at every wire end with `h` 0, standing on its own ground and reaching the wire, whose
+height comes from the lamp's ground). All of them sit in the tile's `lamps` group and fade with it. The 16 real-time night lights (`createLampLights`) use
 whichever spots are loaded, real or procedural, unchanged. `window.__poc.tiles.lamps(id)` reports
 `{ real, posts, hanging }` for a loaded tile, `null` where it is not loaded.
 
@@ -473,7 +504,34 @@ node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich
 `__poc.tiles.fountains(id)` reports `{ count, byKind: [trough, column, figure], water }` of a loaded tile, or `null`
 without one.
 
+`tools/fountains.mjs index` must also run after every `apply` — see Brunnen-Sammler below.
+
 #2681: the fountains are car obstacles. `fountainFootprint` (zuerich-fountains.js) gives each row's drawn basin as a ring (trough and column: the box, figure: the octagon) from the same `FOUNTAIN_SIZE` constants the shapes use; the view's `fountainRingsNear` (built per loaded tile, so unloaded tiles cost nothing) feeds them to the car's wall response like building footprints.
+
+### Brunnen-Sammler (#2686)
+
+A game mode: `C` or a tap on the ⛲ chip switches it on and off (default off, remembered in `zh-fountains-on`).
+Undiscovered fountains are grey dots on the minimap; driving the car's centre within 5 m of a fountain's own centre
+finds it — flying, a patrol or a scripted `__poc.drive` run never finds anything. A find turns its dot the colour of
+its kind (trough, column) or a larger gold star (figure), updates the chip and the panel, and shows a 2.5 s toast
+naming the kind, the material (where the city's data names one) and whether the water is on. The panel shows
+found / total for the whole city, the figure fountains and each Stadtkreis (the six fountains in no Kreis as
+"Ausserhalb" / "Outside"); found numbers persist in `zh-fountains` (a JSON array of city numbers), empty on broken
+or blocked storage.
+
+`data/fountain-index.json` (`{ format: 'FTI1', fountains: [[number, x, z, kind, mat, water, kreis], ...] }`) is the
+baked index every drawn fountain reads from: unlike `apply`'s per-tile placement, `tools/fountains.mjs index` places
+each fountain row alone against its own tile neighbourhood (`zuerich-fountains.js`'s `fountainIndex`), so its city
+`number` (`brunnennummer`) stays attached, and tags it with its Kreis from `data/jump.json`'s already-prepared
+`districts`. **Must be run after every `apply`** (a node test checks the committed file against the tiles):
+
+```bash
+node poc/webgpu-zuerich/tools/fountains.mjs index --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/fountain-index.json
+```
+
+`js/zuerich-fountain-hunt.js` (pure: finds, counts, storage, minimap dot positions, player text),
+`js/zuerich-fountain-ui.js` (the chip/panel/toast DOM layer), `js/zuerich-map.js`'s `paintFountainDots` (the minimap
+dots). `window.__poc.fountainHunt` reports `{ toggle, state }` for the tests.
 
 ## Landmarks
 
@@ -672,9 +730,13 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
 | Schürze über Fahrbahn | a terrain tile's skirt (`withSkirts`) top edge over the road ribbon where a drivable road or its corridor crosses the tile edge, sampled every 1 m along each tile edge inside the carriageway and kerb | 0.5 m over the ribbon | Weinbergstrasse wedge (the skirt of tiles 15_5 / 15_6 hung off the grid edge through the cutting's corridor at the tile corner (124, -628), 9.9 m over the kerb) |
 | Trottoir schwebt / versinkt | a sidewalk or traffic-island slab's top (`walkAt` + `WALK_TOP`) against the drawn ground beside it at the kerb, sampled every 2 m along the outline | over 0.35 m above or 0.05 m below | PR#2671 (the slab took the terrain under a cutting floor and a bridge ramp) |
 | Lampe über Tunnel | a street lamp post (`lamps` key) whose foot lies inside a road tunnel's footprint (`data/tunnels.json`, half its width) | any | PR#2677 (563 city lamps stood on the hill over the Uetlibergtunnel and others) |
+  | Spannseil in der Luft | a hanging lamp's wire end (`e0`, `e1`) farther than 0.3 m from a tall-enough facade outline and from every mast the tile draws | 0.3 m | #2725 (a lamp's wire hung in the air on Weinbergstrasse: neither end held by anything) |
+  | Lampenwald | more than 3 lamp posts (`lamps` key, kind 0) within 10 m of each other | over 3 | #2734 (a dense row of full-height posts along both footways of the Rudolf-Brun-Brücke: the city lists one point per luminaire) |
   | Tram knickt | slope between two neighbouring modules of a drawn tram (height difference over distance), `__poc.trams.modules()` with trams on | 0.12 | PR#2717 (deck or ground was picked by the OSM span alone, so trams dived up to 5 m where a deck ran on past its span or had a gap) |
   | Spannseil zu lang | a span wire's ends against the kerbs of the road it hangs over: either end beyond the ribbon edge + `WIRE_REACH` | 1 m | PR#2677 (the wire was centred on the lamp, the far end 3 m past the kerb on median, up to 17.8 m) |
   | Einschnittstrasse ohne Bett (`cuttingRoadUnbedded`, proposed) | a `roadCrossfall` or `sinking` finding on a road listed in `data/cuttings.json` at a point farther than `ROAD_BED.cutHold` (3 m) from all of its runs | any | #2684 (the Oetenbachgasse below the Urania helix: its neighbours' strips and fades banked the open stretch past the cutting's run, the car sank 0.44-0.62 m) |
+  | Bett hinter Einschnittende (`floorPastCutting`, proposed) | the graded ground against the bed-less ground on a cutting road's centre line, over the first 8 m past a run's end | 0.2 m higher | #2726 (the cutting's inner floor samples claimed two grid rows of the junctions at Central and the Wasserwerkstrasse) |
+  | Fahrbahn springt an Kachelkante (`ribbonAtTileEdge`, proposed) | the drawn road ribbon's vertices past their tile's box against the neighbour's 4 m heights, once both tiles are loaded | 0.3 m | #2726 (the ribbon kept the coarse grid's height: a 2.4 m wedge of the Stampfenbachstrasse across the Wasserwerkstrasse junction) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
@@ -857,18 +919,25 @@ node poc/webgpu-zuerich/tools/street-lamps.mjs fetch --meta poc/webgpu-zuerich/d
 node poc/webgpu-zuerich/tools/street-lamps.mjs apply --lamps poc/webgpu-zuerich/data/street-lamps.json --data poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/fountains.json
 node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data
+node poc/webgpu-zuerich/tools/fountains.mjs index --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/fountain-index.json
 ```
 
 Run both squares commands after every `tile-world.mjs` run (it does not carry `squares`/`squareRoads`, #1719): a tile the
 world build touched loses those keys until `tile-squares.mjs` patches it again. The same goes for `fountains.mjs apply`
 (#1720) and `street-lamps.mjs apply` (#1903): a tile the world build touched loses its `fountains`/`lamps` key until
-`apply` patches it again.
+`apply` patches it again. `fountains.mjs index` (#2686, the Brunnen-Sammler game mode) must run after every `apply` in
+turn, or a node test fails against the (now stale) committed `fountain-index.json`.
 
 The aerial bake reads about 3.2 GB of ranges off `data.geo.admin.ch` and takes 40-90 minutes; it skips tiles whose
 maps are already there (and whose roofs are sampled), so a stopped run resumes with the same command (`--force` bakes
 them again, `--ids 8_6 9_6` bakes single tiles, `--only ground` or `--only roofs` one half of the bake).
 
 The tiler needs about 1.2 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes about two and a half minutes (raw 64.77 MB, gzip 22.05 MB). It prints the tile count, the building count (40,489) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
+
+**A ribbon past its tile's edge** (#2726): a road beside a tile edge has up to 7 m of its ribbon in the next tile, which may not be
+loaded when the ribbon is built. The road's ground (`tileTerrainAt`, `js/zuerich-tile-mesh.js`) is then the height of the nearest point on
+the tile's own edge, never the 20 m coarse grid: that stood 2.4 m too high at the Wasserwerkstrasse and 1.7 m at Central, and the mesh
+kept it after the neighbour had loaded. Over the frame, ribbon vertices more than 0.3 m off went from 2496 to 183.
 
 ## The data
 

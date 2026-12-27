@@ -25,6 +25,8 @@ import { createTouchControls, NO_TOUCH, touchStrings } from './zuerich-touch.js'
 import { spotPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
 import { createMaps } from './zuerich-map.js';
+import { createFountainHunt } from './zuerich-fountain-ui.js';
+import { huntStrings } from './zuerich-fountain-hunt.js';
 import { beamTarget, resetPose, ROAD_REACH } from './zuerich-beam.js';
 import { frontPose, indexFromJumpData } from './zuerich-jump.js';
 import { tunnelEntries } from './zuerich-jump-tunnels.js';
@@ -598,10 +600,35 @@ async function initApp() {
     }
   });
 
+  // #2686: the Brunnen-Sammler mode -- chip, panel and toast; its dots feed the minimap below
+  const hunt = createFountainHunt({
+    chip: document.getElementById('fountain-btn'),
+    panel: {
+      root: document.getElementById('fountain-panel'),
+      title: document.getElementById('fountain-title'),
+      total: document.getElementById('fountain-total'),
+      figuresLabel: document.getElementById('fountain-figures-label'),
+      figures: document.getElementById('fountain-figures'),
+      summary: document.getElementById('fountain-kreise'),
+      list: document.getElementById('fountain-list')
+    },
+    toast: document.getElementById('fountain-toast'),
+    storage: window.localStorage,
+    fetchIndex: () => fetchOk(`${DATA_URL}fountain-index.json`).then((response) => response.json()),
+    lang: currentLang
+  });
+  const fountainHint = document.getElementById('hint-fountains');
+  function applyFountainStrings() {
+    hunt.applyStrings();
+    if (fountainHint) fountainHint.querySelector('span').textContent = huntStrings(currentLang()).title;
+  }
+  applyFountainStrings();
+  window.addEventListener('gg-langchange', applyFountainStrings);
+
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
     onBeam: beamTo, view, world, frame: index.frame, far, fetchMap: () => fetchOk(`${DATA_URL}map.json`).then((response) => response.json()), mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
-    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels
+    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels, dots: hunt.dots
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
@@ -897,6 +924,7 @@ async function initApp() {
       event.preventDefault();   // the J must not be typed into the search field it opens
       return jump.open();
     } else if (isGridKey(event)) return setMetreGrid(!gridOn);
+    else if (event.code === 'KeyC') { hunt.toggle(); return; }
     else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
@@ -1042,6 +1070,7 @@ async function initApp() {
     while (car.cameraLabel !== startCameraLabel) car.cycleCamera();
     if (elCamera) elCamera.textContent = startCameraLabel;
     sound.reset();
+    hunt.reset();   // #2686: before the zh- key wipe below, so a restore() just after never sees stale state
     for (const key of Object.keys(window.localStorage)) if (key.startsWith('zh-')) window.localStorage.removeItem(key);
     streamer.resetMaxBuildMs();
   }
@@ -1150,6 +1179,8 @@ async function initApp() {
       poseFor: (entry) => entry.pose ?? (entry.ref.kind === 'building' ? houseFrontPose(entry.ref) : streetEntryPose(entry.ref.street)),
       get open() { return jump.isOpen; }
     },
+    /** #2686: the Brunnen-Sammler mode -- toggle() switches it, state() reads the counts the panel shows. */
+    fountainHunt: { toggle: hunt.toggle, state: hunt.state },
     get facadeMode() {
       return look.facade;
     },
@@ -1483,6 +1514,7 @@ async function initApp() {
     else trams.update(flight.on ? flight.eye : car.root.position, tramClock.seconds(Date.now()));
     const pilot = patrol.drive ?? (driving ? drivePilot : null);
     car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1), carTouch());
+    if (!flight.on && !pilot) hunt.step(car.root.position.x, car.root.position.z);   // #2686
     if (car.tramHits > shownTramHits) showSpotLabel(tramHitText(currentLang(), car.tramHits));   // #2685
     shownTramHits = car.tramHits;
     patrol.observe(dt);
@@ -1530,6 +1562,7 @@ async function initApp() {
       window.__poc.ready = true;
       if (loadingOverlay) loadingOverlay.classList.add('hidden');
       loadHorizon();   // #1657: after the first frame, never holding the overlay for it
+      hunt.restore();   // #2686: whether the Brunnen-Sammler mode was left on
     }
 
     frames++;
