@@ -24,6 +24,9 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-27 14:20` Im Debug-Fenster (F3) gibt es das **Bodengitter**: ein Drahtgitter auf dem Boden und ein **farbiger Pfosten** an jedem Strassenrand zeigen, wo Boden und Strasse nicht zusammenpassen (grün bis 10 cm, gelb bis 30 cm, rot darüber, blau wo der Boden über der Strasse steht); das Fenster nennt die Lücke am nächsten Rand. Standardmässig aus, wird gemerkt.
+  - en: The debug window (F3) has the **ground grid**: a wire lattice on the ground and a **coloured post** at every road edge show where ground and road do not fit (green up to 10 cm, yellow up to 30 cm, red beyond, blue where the ground stands over the road); the window gives the gap at the nearest edge. Off by default, remembered.
+
 - `2026-12-26 22:10` **Trams** fahren jetzt sichtbar auf ihren Linien (30 Fahrten auf 15 Linien, alle 7,5 Minuten, 20 Sekunden Halt an jeder Haltestelle) und das Auto prallt an ihnen ab; auf **Brücken** bleiben sie auf der Fahrbahn und tauchen an den Brückenenden nicht mehr ab (`?t=08:00` stellt die Uhrzeit, `?trams=0` schaltet sie aus).
   - en: **Trams** now visibly drive on their lines (30 runs on 15 lines, every 7.5 minutes, 20 seconds at each stop) and the car bounces off them; on **bridges** they stay on the deck and no longer dip at the bridge ends (`?t=08:00` sets the time of day, `?trams=0` turns them off).
 
