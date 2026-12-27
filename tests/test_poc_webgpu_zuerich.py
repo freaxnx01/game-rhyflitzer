@@ -2311,6 +2311,8 @@ def test_trams_drive_and_stop_the_car(poc_page):
     a car set onto one is pushed out and counted as a hit."""
     lines = tram_lines_near_start()
     poc_page.route("**/data/tram-lines.json", lambda route: route.fulfill(json=lines))
+    requested = []
+    poc_page.on("request", lambda request: requested.append(request.url))
     errors = watch_console_errors(poc_page)
     load_rendered_page(poc_page, "&trams=1&t=08:00")
     frames = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
@@ -2337,4 +2339,41 @@ def test_trams_drive_and_stop_the_car(poc_page):
     module = modules_at(seconds)[0]
     poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": module["x"], "z": module["z"], "th": module["th"]})
     poc_page.wait_for_function("() => window.__poc.trams.hits >= 1", timeout=60000)
+    assert not any(url.endswith("tram-timetable.json") for url in requested), "its lines file names no timetable (#2723)"
+    assert poc_page.evaluate("() => window.__poc.trams.timetable") is False
+    assert errors == [], errors
+
+
+@BOTH_BACKENDS
+@fresh_page
+def test_trams_follow_the_timetable(poc_page):
+    """#2723: a lines file that names a timetable makes the page ask for it, and only the timetable's trips are drawn -- one trip
+    on a Tuesday at 08:05 shows then, not on a Saturday and not at 09:00."""
+    lines = tram_lines_near_start()
+    line = lines["lines"][0]
+    length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(line["pts"], line["pts"][1:]))
+    line["stops"] = [{"node": 1, "uic": "1", "name": "A", "s": 1.0}, {"node": 2, "uic": "2", "name": "B", "s": round(length - 1, 1)}]
+    lines["timetable"] = "tram-timetable.json"
+    timetable = {"format": "TTT1", "days": [{"iso": [1, 2, 3, 4]}, {"iso": [5]}, {"iso": [6]}, {"iso": [7]}],
+                 "lines": [{"id": "test-1", "uics": ["1", "2"],
+                            "patterns": [{"stops": [0, 1], "in": 0, "out": 0, "gaps": [2], "starts": [[485], [], [], []]}]}]}
+    poc_page.route("**/data/tram-lines.json", lambda route: route.fulfill(json=lines))
+    poc_page.route("**/data/tram-timetable.json", lambda route: route.fulfill(json=timetable))
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&trams=1&t=08:00&day=2")
+    frames = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    assert poc_page.evaluate("() => window.__poc.trams.timetable") is True
+
+    def drawn_during(first, day):
+        for seconds in range(first, first + 140, 10):    # the tram is on its way for about two minutes
+            poc_page.evaluate("([t, d]) => window.__poc.trams.freeze(t, d)", [seconds, day])
+            poc_page.evaluate(frames)
+            poc_page.evaluate(frames)
+            if poc_page.evaluate("() => window.__poc.trams.visible") > 0:
+                return True
+        return False
+
+    assert drawn_during(29100, 2), "the 08:05 trip on a Tuesday was not drawn"
+    assert not drawn_during(29100, 6), "a Tuesday trip ran on a Saturday"
+    assert not drawn_during(32400, 2), "the trip ran at 09:00"
     assert errors == [], errors

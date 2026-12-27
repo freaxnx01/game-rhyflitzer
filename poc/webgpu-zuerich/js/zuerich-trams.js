@@ -8,6 +8,7 @@ import { TRAM } from './zuerich-tram-marks.js';
 import { ROAD_LIFT } from './zuerich-crossing-mesh.js';
 import { createLine, jointsAt, modulePoses } from './zuerich-tram-line.js';
 import { TRAM_CFG, runTimeline, tramsAt } from './zuerich-tram-run.js';
+import { createTimetable } from './zuerich-tram-timetable.js';
 
 const SAMPLE_STEP = 3;    // m between the samples a bridge's height profile is read at
 const WINDOW = 90;        // m of line read beyond the tram's front and rear joint, so a gap is bridged from both sides
@@ -113,11 +114,12 @@ function writeModuleMatrix(elements, front, frontY, rear, rearY, moduleLength) {
  * `lines`: the raw `data/tram-lines.json` (TRL1) line records, or `[]` when trams are off/not loaded -- then
  * nothing at all is added to `scene` and `update`/`hide` do nothing. `view`: the world view (`railHeights`'
  * `bridges`/`tunnels`/`cuttings`/`heightAt`). `materials`: the tile material cache (`tramMaterial`). `lib`: the
- * three.js wrapper (`tramModules`, `THREE.InstancedMesh`).
+ * three.js wrapper (`tramModules`, `THREE.InstancedMesh`). `timetable`: the raw `data/tram-timetable.json` (TTT1, #2723) or
+ * null; when it is usable every tram runs by it, else the fixed headway of the first cut.
  */
-export function createTrams({ lines, view, materials, scene, lib }) {
+export function createTrams({ lines, timetable = null, view, materials, scene, lib }) {
   if (!lines || lines.length === 0) {
-    return { update() {}, hide() {}, get visible() { return 0; }, get modules() { return []; } };
+    return { update() {}, hide() {}, get visible() { return 0; }, get modules() { return []; }, get timetable() { return false; } };
   }
 
   const THREE = lib.THREE;
@@ -148,6 +150,7 @@ export function createTrams({ lines, view, materials, scene, lib }) {
     const line = createLine(raw);
     return { raw, line, timeline: runTimeline(line.stopS, line.length, TRAM_CFG) };
   });
+  const real = createTimetable(timetable, runs.map((run) => run.line));
 
   const matrix = new THREE.Matrix4();
   let visible = 0;
@@ -159,11 +162,11 @@ export function createTrams({ lines, view, materials, scene, lib }) {
     modulesOut = [];
   }
 
-  function update(focus, seconds) {
+  function update(focus, seconds, day = 1) {
     const candidates = [];
     for (const run of runs) {
       if (boxDistance(run.line.box, focus.x, focus.z) > TRAM_CFG.radius) continue;
-      for (const active of tramsAt(run.line, run.timeline, seconds, TRAM_CFG)) {
+      for (const active of real ? real.tramsAt(run.line.id, seconds, day) : tramsAt(run.line, run.timeline, seconds, TRAM_CFG)) {
         const front = run.line.at(active.s);
         const dist = Math.hypot(front.x - focus.x, front.z - focus.z);
         if (dist > TRAM_CFG.radius) continue;
@@ -210,5 +213,6 @@ export function createTrams({ lines, view, materials, scene, lib }) {
     hide,
     get visible() { return visible; },
     get modules() { return modulesOut; },
+    get timetable() { return real !== null; },
   };
 }

@@ -255,3 +255,38 @@ test('update_nearTram_marksEveryFilledMeshForUpload', () => {
   assert.ok(trams.visible >= 1);
   for (const mesh of scene.children) assert.equal(mesh.instanceMatrix.needsUpdate, true, `${mesh.name} matrices reach the GPU`);
 });
+
+// ---------------------------------------------------------------------------
+// #2723: the real timetable, or the fixed headway without it
+// ---------------------------------------------------------------------------
+
+const DAY_TYPES = [{ iso: [1, 2, 3, 4] }, { iso: [5] }, { iso: [6] }, { iso: [7] }];
+const oneTripAt0800 = () => ({
+  format: 'TTT1', days: DAY_TYPES,
+  lines: [{ id: 1, uics: [], patterns: [{ stops: [0, 1], in: 0, out: 0, gaps: [1], starts: [[480], [], [], []] }] }]
+});
+
+test('update_withTimetable_drawsOnlyItsTrips', () => {
+  const scene = new FakeScene();
+  const trams = createTrams({ lines: [busyLine(1, 0)], timetable: oneTripAt0800(), view: flatView(), materials: stubMaterials(), scene, lib: fakeLib });
+  trams.update({ x: 0, z: 0 }, 28800, 2);
+  assert.equal(trams.visible, 1);
+  trams.update({ x: 0, z: 0 }, 28800, 6);
+  assert.equal(trams.visible, 0);
+  trams.update({ x: 0, z: 0 }, 36000, 2);
+  assert.equal(trams.visible, 0);
+});
+
+test('update_unusableTimetable_runsTheHeadway', () => {
+  const make = (timetable) => createTrams({ lines: [busyLine(1, 0)], timetable, view: flatView(), materials: stubMaterials(), scene: new FakeScene(), lib: fakeLib });
+  const plain = make(undefined);
+  const unusable = make({});
+  let drawn = 0;
+  for (let seconds = NOON_ISH; seconds < NOON_ISH + TRAM_CFG.headway; seconds += 30) {
+    plain.update({ x: 0, z: 0 }, seconds, 2);
+    unusable.update({ x: 0, z: 0 }, seconds, 2);
+    assert.deepEqual(unusable.modules, plain.modules);
+    drawn += plain.visible;
+  }
+  assert.ok(drawn > 0, 'the headway fixture must show a tram');
+});
