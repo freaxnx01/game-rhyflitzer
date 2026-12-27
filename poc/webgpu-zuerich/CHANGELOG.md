@@ -28,6 +28,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-27 13:46` Neu: der **Brunnen-Sammler**. <kbd>C</kbd> oder ein Tipp auf ⛲ schaltet ihn ein: unentdeckte **Brunnen** sind graue Punkte auf der Minikarte, und wer nahe genug heranfährt, hat sie gefunden. Der Zähler läuft für die ganze Stadt und je **Stadtkreis**, Figurenbrunnen zählen als besondere Funde, und der Stand bleibt gespeichert.
+  - en: New: the **fountain hunt**. <kbd>C</kbd> or a tap on ⛲ switches it on: undiscovered **fountains** are grey dots on the minimap, and driving close enough finds them. The counter runs for the whole city and per **district**, figure fountains count as special finds, and your progress is kept.
 - `2026-12-26 22:10` **Trams** fahren jetzt sichtbar auf ihren Linien (30 Fahrten auf 15 Linien, alle 7,5 Minuten, 20 Sekunden Halt an jeder Haltestelle) und das Auto prallt an ihnen ab; auf **Brücken** bleiben sie auf der Fahrbahn und tauchen an den Brückenenden nicht mehr ab (`?t=08:00` stellt die Uhrzeit, `?trams=0` schaltet sie aus).
   - en: **Trams** now visibly drive on their lines (30 runs on 15 lines, every 7.5 minutes, 20 seconds at each stop) and the car bounces off them; on **bridges** they stay on the deck and no longer dip at the bridge ends (`?t=08:00` sets the time of day, `?trams=0` turns them off).
 
