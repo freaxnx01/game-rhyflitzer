@@ -2,6 +2,7 @@
 // iOS / low-memory default, in that order.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { pickProfile, profileSettings, pixelOverride, spareTier, spareSettings, GFX_STORE, openGuard, withSpare, shownProfile } from '../gfxprofile.js';
 
 const DESK = { query: '', stored: null, loadingLeft: false, ua: 'Mozilla/5.0 (X11; Linux x86_64)', platform: 'Linux x86_64', maxTouchPoints: 0, deviceMemory: 8 };
@@ -168,4 +169,10 @@ test('shownProfile_forcedLightHidesTheChoice', () => {
   assert.equal(shown({ choice: 'full', crash: 'held', running: 'light' }), 'light');
   assert.equal(shown({ choice: 'full', spare: '1', running: 'light' }), 'light');
   assert.equal(shown({ choice: 'full', crash: 'retry', running: 'light' }), 'full');
+});
+
+test('game_onlySettingsWritesTheChoice', () => {
+  const writes = readFileSync(new URL('../game.js', import.meta.url), 'utf8').split('\n').filter((l) => l.includes('setItem(GFX_STORE.choice'));
+  assert.equal(writes.length, 1);
+  assert.ok(writes[0].startsWith("$('setgfx').onchange"));
 });

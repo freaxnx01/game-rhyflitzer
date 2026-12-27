@@ -27,6 +27,19 @@ def boot(p, server, query="", user_agent=None, viewport=(1280, 720)):
     return b, page, errors
 
 
+# a kill leaves the tab's token behind; the game's own pagehide clears it, so this later listener puts it back
+KILL = """() => { const t = sessionStorage.getItem('mm.gfxTab');
+  addEventListener('pagehide', () => localStorage.setItem('mm.worldLoading', t)); }"""
+STATE = """() => ({ gfx: window.__mm.gfx(), stored: localStorage.getItem('mm.gfx'), crash: localStorage.getItem('mm.gfxCrash'),
+  toast: document.getElementById('toast').textContent })"""
+
+
+def reload_ready(page):
+    page.reload()
+    page.wait_for_function(READY, timeout=T)
+    page.wait_for_function("() => window.__mm.gfx().loading === null", timeout=10000)
+
+
 def test_query_light_and_full(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server, query="?gfx=light")
@@ -69,19 +82,45 @@ def test_light_fog_scaled_in_smooth_style(server):
     assert errors == []
 
 
-def test_flag_left_loads_light_with_hint(server):
+def test_flag_left_loads_light_once_with_hint(server):
     with sync_playwright() as p:
         b, page, errors = boot(p, server)
-        # #2161: the flag's value is this tab's own token (sessionStorage mm.gfxTab), not a plain '1' -- writing the
-        # tab's own token back simulates *this* tab's previous load never clearing it, same as a real crash would
-        page.evaluate("() => localStorage.setItem('mm.worldLoading', sessionStorage.getItem('mm.gfxTab'))")
+        page.wait_for_function("() => window.__mm.gfx().loading === null", timeout=10000)
+        page.evaluate(KILL)
+        reload_ready(page)
+        crashed = page.evaluate(STATE)
+        reload_ready(page)                          # the light run was clean: the default again
+        after = page.evaluate(STATE)
+        b.close()
+    assert crashed["gfx"]["reason"] == "crash" and crashed["gfx"]["profile"] == "light", crashed
+    assert crashed["stored"] is None and crashed["crash"] == "light", crashed      # #2748: never the player's key
+    assert "did not finish" in crashed["toast"], crashed
+    assert after["gfx"]["reason"] == "default" and after["gfx"]["profile"] == "full", after
+    assert after["stored"] is None and after["crash"] == "retry", after
+    assert "did not finish" not in after["toast"], after
+    assert errors == []
+
+
+def test_reload_during_the_load_is_no_crash(server):
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS)
+        page = b.new_context(viewport={"width": 1280, "height": 720}, locale="en-US").new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route("**/data/terrain_*.mmh", lambda r: r.fulfill(status=404, body=""))
+        page.route("**/data/world_hochrhein.json", lambda r: r.fulfill(status=404, body=""))
+        held = []                                   # the build awaits this texture, so the load cannot finish
+        page.route("**/textures/asphalt_sisseln.jpg", lambda r: held.append(r))
+        page.goto(f"{server}/index.html", wait_until="commit")
+        page.wait_for_function("""() => localStorage.getItem('mm.worldLoading') !== null
+          && localStorage.getItem('mm.worldLoading') === sessionStorage.getItem('mm.gfxTab')""", timeout=T)
+        page.unroute("**/textures/asphalt_sisseln.jpg")
         page.reload()
         page.wait_for_function(READY, timeout=T)
-        state = page.evaluate("() => ({ gfx: window.__mm.gfx(), stored: localStorage.getItem('mm.gfx'), toast: document.getElementById('toast').textContent })")
+        state = page.evaluate(STATE)
         b.close()
-    assert state["gfx"]["reason"] == "crash" and state["gfx"]["profile"] == "light", state
-    assert state["stored"] == "light", state      # #A10: sticky -- the crash flips the stored choice too
-    assert "did not finish" in state["toast"], state
+    assert state["gfx"]["profile"] == "full" and state["gfx"]["reason"] == "default", state
+    assert state["stored"] is None and state["crash"] is None, state
     assert errors == []
 
 
