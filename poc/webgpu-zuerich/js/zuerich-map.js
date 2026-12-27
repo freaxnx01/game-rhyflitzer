@@ -177,6 +177,57 @@ function paintMapRoads(ctx, roads, layout, pxPerMetre = BIG_PX_PER_M) {
   }
 }
 
+// #2686: Brunnen-Sammler minimap dot colours -- grey for every undiscovered fountain regardless of kind, then
+// found trough/column by kind, found figures drawn last and larger as a star so they always sit on top.
+const FOUNTAIN_UNFOUND_COLOUR = '#c3c8cf';
+const FOUNTAIN_FOUND_COLOURS = { 0: '#4da3ff', 1: '#35d0c0' };
+const FOUNTAIN_FIGURE_COLOUR = '#ffd34d';
+const FOUNTAIN_EDGE_UNFOUND = '#0b0d12';
+const FOUNTAIN_EDGE_FOUND = '#ffffff';
+
+function paintFountainCircle(ctx, x, y, r, fill, edge) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = edge;
+  ctx.stroke();
+}
+
+function paintFountainStar(ctx, x, y, outerR, fill, edge) {
+  const innerR = outerR * 0.4;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+    const px = x + r * Math.cos(angle);
+    const py = y + r * Math.sin(angle);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = edge;
+  ctx.stroke();
+}
+
+/** #2686: the Brunnen-Sammler's minimap dots (zuerich-fountain-hunt.js's `miniDots`), grey undiscovered first,
+ * then found trough/column coloured by kind, found figures last as a larger gold star. */
+export function paintFountainDots(ctx, dots, pixels) {
+  const r = pixels * 0.018;
+  const starR = pixels * 0.04;
+  for (const dot of dots) {
+    if (!dot.found) paintFountainCircle(ctx, dot.x, dot.y, r, FOUNTAIN_UNFOUND_COLOUR, FOUNTAIN_EDGE_UNFOUND);
+  }
+  for (const dot of dots) {
+    if (dot.found && dot.kind !== 2) paintFountainCircle(ctx, dot.x, dot.y, r, FOUNTAIN_FOUND_COLOURS[dot.kind], FOUNTAIN_EDGE_FOUND);
+  }
+  for (const dot of dots) {
+    if (dot.found && dot.kind === 2) paintFountainStar(ctx, dot.x, dot.y, starR, FOUNTAIN_FIGURE_COLOUR, FOUNTAIN_EDGE_FOUND);
+  }
+}
+
 function drawArrow(ctx, px, py, th, size) {
   const [tip, left, right] = arrowPoints(px, py, th, size);
   ctx.beginPath();
@@ -276,7 +327,7 @@ export function paintSharpView({ ctx, box, w, h, view, far, map, green, tunnels 
  * data/tunnels.json's list (#1590), drawn dashed over the roads on both maps. The canvases `mini` and `big` are in the page;
  * `onBeam({ x, z })` is called on a double-click.
  */
-export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big, tunnels = [], onBeam = () => {} }) {
+export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big, tunnels = [], onBeam = () => {}, dots = () => [] }) {
   const aspect = (frame.x1 - frame.x0) / (frame.z1 - frame.z0);
   const rolling = rollingLayer({ span: ROLLING_SPAN, recentre: ROLLING_RECENTRE });
   let rollingPaint = null;   // the finished layer being shown: { layer, layout }
@@ -380,6 +431,7 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
       const src = blitRect(miniView(car, MINI_SPAN), rollingPaint.layout);
       miniCtx.drawImage(rollingPaint.layer, src.sx, src.sy, src.sw, src.sh, 0, 0, pixels, pixels);
     }
+    paintFountainDots(miniCtx, dots(miniView(car, MINI_SPAN), pixels), pixels);
     drawArrow(miniCtx, pixels / 2, pixels / 2, car.th, pixels * 0.07);
     miniCtx.fillStyle = COLORS.ink;
     miniCtx.font = `bold ${Math.round(pixels * 0.08)}px system-ui, sans-serif`;
