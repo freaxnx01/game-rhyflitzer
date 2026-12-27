@@ -1,4 +1,4 @@
-// #1720: the `fountains` mesh of one tile -- the stone (trough, column and figure shapes, vertex-coloured) and its
+// #1720: the `fountains` mesh of one tile -- the stone (trough, column, figure and wall shapes, vertex-coloured) and its
 // `fountain-water` mesh (the still water, where any fountain has it), standing level on the ground at each
 // fountain's own centre. At most two meshes; a tile without fountains adds nothing. three.js is not installed in
 // node: the node tests inject fakes through the trailing `lib`.
@@ -24,7 +24,7 @@ function liftY(positions, ground) {
  * The `fountains` (stone) and `fountain-water` meshes of one tile's `rows` (its `fountains` tile key, Task 3's
  * placed rows), or `{ stone: null, water: null, info: null }` without any. Each fountain's shape stands on
  * `groundAt(x, z)` (the fountain's own centre) -- a deck, a sidewalk or square slab, or the bare terrain, whichever
- * the tile's own ground reaches there. `info` is `{ count, byKind: [trough, column, figure], water }`. A generator
+ * the tile's own ground reaches there. `info` is `{ count, byKind: [trough, column, figure, wall], water }`. A generator
  * (#1551 Task 20b): yields between bounded steps.
  */
 export function* fountainTileSteps(rows, groundAt, materials, cell, lib = threeLib) {
@@ -33,7 +33,7 @@ export function* fountainTileSteps(rows, groundAt, materials, cell, lib = threeL
   const stoneSurface = emptySurface();
   const stoneColours = [];
   const waterSurface = emptySurface();
-  const byKind = [0, 0, 0];
+  const byKind = [0, 0, 0, 0];
   let waterCount = 0;
 
   for (const row of rows) {
