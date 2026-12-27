@@ -4,16 +4,17 @@
 // visual) and from #2472's zuerich-road-gap.js (its own, separate reimplementation, tied to the K grid and left alone).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heightsOf, createGroundGrid } from '../poc/webgpu-zuerich/js/zuerich-ground-grid.js';
+import { heightsOf, createGroundGrid, tileChangeNear } from '../poc/webgpu-zuerich/js/zuerich-ground-grid.js';
 import { gapColor, GAP_OK } from '../groundgap.js';
 
 // a fake tiled-world `view`: a flat road along x from (0,0) to (20,0), 4 m wide (edges at z = +-2), flat ground at `ground`
 // everywhere except where `step` says otherwise; `bridgeDeck(x, z)` answers view.bridges.surfaceAt, null off a deck.
-function fakeView({ ground = () => 0, bridgeDeck = () => null, bridge = false } = {}) {
+function fakeView({ ground = () => 0, bridgeDeck = () => null, bridge = false, floor = (x, z, terrain) => terrain } = {}) {
   return {
+    roadsNear: () => [{ pts: [[0, 0], [20, 0]], w: 4, bridge }],
     heightAt: (x, z) => ground(x, z),
     cuttings: { groundAt: (x, z, heightAt) => heightAt(x, z) },
-    tunnels: { roadFloorAt: (x, z, terrain) => terrain },
+    tunnels: { roadFloorAt: floor },
     bridges: { surfaceAt: (x, z, y) => bridgeDeck(x, z, y) },
     nearestRoad: (x, z) => (Math.abs(z) <= 2 && x >= 0 && x <= 20 ? { gap: -1, bridge } : { gap: 1, bridge: false })
   };
@@ -79,7 +80,7 @@ test('groundGrid_setOn_buildsLatticeAndPostsWithinRadius', () => {
   assert.ok(posts.geometry.attributes.color.array.length > 0);
   const stats = grid.stats;
   assert.ok(stats.n > 0);
-  assert.ok(Math.abs(stats.near - 0.06) < 1e-9, 'flat road over flat ground: the lift only, well under GAP_OK');
+  assert.ok(Math.abs(stats.near - 0.06) < 1e-6, 'flat road over flat ground: the lift only (the drawn ribbon is float32), well under GAP_OK');
   assert.ok(stats.near < GAP_OK);
   // #2735 Task 2: __poc.groundGrid reads these without reaching into the drawn meshes itself
   assert.equal(grid.posts, stats.n);
@@ -133,9 +134,62 @@ test('groundGrid_setOff_hidesAndStatsNull', () => {
 });
 
 test('groundGrid_noRoadNear_statsEmptyButNoThrow', () => {
-  const view = { heightAt: () => 0, cuttings: { groundAt: (x, z, h) => h(x, z) }, tunnels: { roadFloorAt: (x, z, t) => t }, bridges: { surfaceAt: () => null }, nearestRoad: () => ({ gap: 1, bridge: false }) };
+  const view = { roadsNear: () => [], heightAt: () => 0, cuttings: { groundAt: (x, z, h) => h(x, z) }, tunnels: { roadFloorAt: (x, z, t) => t }, bridges: { surfaceAt: () => null }, nearestRoad: () => ({ gap: 1, bridge: false }) };
   const grid = createGroundGrid({ view, scene: fakeScene(), lib: fakeLib });
   grid.set(true);
   grid.update({ x: 1000, z: 1000 }, 1);
   assert.deepEqual(grid.stats, { n: 0, mean: null, max: null, near: null });
+});
+
+// the drawn road is a ribbon with a vertex every 2 m, lifted onto the ground there and straight between them -- NOT the
+// ground's height at every point. A terrain peak between two vertices pokes through the ribbon: the edge must read blue.
+test('groundGrid_terrainPeakBetweenRibbonVertices_edgeReadsBlue', () => {
+  const peak = (x) => 0.5 * Math.max(0, 1 - Math.abs(x - 11));   // 0.5 m tent at x = 11, zero at the vertices x = 10 and 12
+  const grid = createGroundGrid({ view: fakeView({ ground: peak }), scene: fakeScene(), lib: fakeLib });
+  grid.set(true);
+  grid.update({ x: 11, z: 2 }, 1);
+  assert.ok(grid.stats.near < -0.3, `the ribbon is 0.06 over zero there, the ground 0.5: gap ${grid.stats.near}`);
+});
+
+test('groundGrid_ribbonOnSlope_edgeStaysGreen', () => {
+  const grid = createGroundGrid({ view: fakeView({ ground: (x) => x * 0.1 }), scene: fakeScene(), lib: fakeLib });
+  grid.set(true);
+  grid.update({ x: 11, z: 2 }, 1);
+  assert.ok(Math.abs(grid.stats.near - 0.06) < 1e-6, `a straight slope: ribbon and ground agree, gap ${grid.stats.near}`);
+});
+
+test('heightsOf_tunnelOrCuttingFloor_isTheGroundAndTheRoadLiesOnIt', () => {
+  const h = heightsOf(fakeView({ floor: (x, z, terrain) => terrain - 3 }));
+  assert.equal(h.ground(10, 5), -3);
+  assert.ok(Math.abs(h.top(10, 2) - (-3 + 0.06)) < 1e-9);
+});
+
+test('heightsOf_latticeOnDeckOnlyWhereTheViewpointHeightReachesIt', () => {
+  const deck = (x, z, y) => (y >= 11.5 ? 12 : null);
+  const view = fakeView({ ground: () => -20, bridgeDeck: deck });
+  assert.equal(heightsOf(view, { y: 12.3 }).lattice(10, 5), 12, 'on the deck: the lattice lies on it');
+  assert.equal(heightsOf(view, { y: -19 }).lattice(10, 5), -20, 'under the deck: on the ground');
+  assert.equal(heightsOf(view).lattice(10, 5), -20, 'no height known: the ground');
+});
+
+test('groundGrid_viewpointRisesOntoDeck_rebuilds', () => {
+  let builds = 0;
+  const base = fakeView();
+  const view = { ...base, nearestRoad: (x, z) => { builds++; return base.nearestRoad(x, z); } };
+  const grid = createGroundGrid({ view, scene: fakeScene(), lib: fakeLib });
+  grid.set(true);
+  grid.update({ x: 10, z: 0, y: 0 }, 1);
+  const after = builds;
+  grid.update({ x: 10, z: 0, y: 0.5 }, 1);
+  assert.equal(builds, after, 'a small height change is no reason');
+  grid.update({ x: 10, z: 0, y: 3 }, 1);
+  assert.ok(builds > after, 'rising 3 m (a ramp onto a bridge) rebuilds');
+});
+
+test('tileChangeNear_onlyTilesWithinRadiusCount', () => {
+  const grid = { x0: 0, z0: 0, size: 100, cols: 10, rows: 10 };
+  const at = { x: 50, z: 50 };
+  assert.equal(tileChangeNear({ added: ['0_0'], removed: [] }, at, grid, 40), true);
+  assert.equal(tileChangeNear({ added: [], removed: ['5_5'] }, at, grid, 40), false);
+  assert.equal(tileChangeNear({ added: ['5_5'], removed: ['0_0'] }, at, grid, 40), true, 'the nearby one is enough');
 });
