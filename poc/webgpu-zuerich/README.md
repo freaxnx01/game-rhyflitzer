@@ -672,6 +672,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
 | Schürze über Fahrbahn | a terrain tile's skirt (`withSkirts`) top edge over the road ribbon where a drivable road or its corridor crosses the tile edge, sampled every 1 m along each tile edge inside the carriageway and kerb | 0.5 m over the ribbon | Weinbergstrasse wedge (the skirt of tiles 15_5 / 15_6 hung off the grid edge through the cutting's corridor at the tile corner (124, -628), 9.9 m over the kerb) |
 | Trottoir schwebt / versinkt | a sidewalk or traffic-island slab's top (`walkAt` + `WALK_TOP`) against the drawn ground beside it at the kerb, sampled every 2 m along the outline | over 0.35 m above or 0.05 m below | PR#2671 (the slab took the terrain under a cutting floor and a bridge ramp) |
 | Lampe über Tunnel | a street lamp post (`lamps` key) whose foot lies inside a road tunnel's footprint (`data/tunnels.json`, half its width) | any | PR#2677 (563 city lamps stood on the hill over the Uetlibergtunnel and others) |
+  | Tram knickt | slope between two neighbouring modules of a drawn tram (height difference over distance), `__poc.trams.modules()` with trams on | 0.12 | PR#2717 (deck or ground was picked by the OSM span alone, so trams dived up to 5 m where a deck ran on past its span or had a gap) |
   | Spannseil zu lang | a span wire's ends against the kerbs of the road it hangs over: either end beyond the ribbon edge + `WIRE_REACH` | 1 m | PR#2677 (the wire was centred on the lamp, the far end 3 m past the kerb on median, up to 17.8 m) |
   | Einschnittstrasse ohne Bett (`cuttingRoadUnbedded`, proposed) | a `roadCrossfall` or `sinking` finding on a road listed in `data/cuttings.json` at a point farther than `ROAD_BED.cutHold` (3 m) from all of its runs | any | #2684 (the Oetenbachgasse below the Urania helix: its neighbours' strips and fades banked the open stretch past the cutting's run, the car sank 0.44-0.62 m) |
 
@@ -1176,7 +1177,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 
 - Demo code: <https://github.com/mrdoob/slop-newyork>, MIT, © Mr.doob (see `LICENSE`), via `poc/webgpu-sisseln/`.
 - three.js 0.187.0 from jsDelivr via the import map (MIT).
-- Map data: © OpenStreetMap contributors, ODbL.
+- Map data, including the tram rails, lines and stops: © OpenStreetMap contributors, ODbL.
 - Terrain and building heights: swissALTI3D, swissSURFACE3D, swissTLM3D © swisstopo, Open Government Data.
 - Horizon heights and the Alps ridges: swissALTI3D © swisstopo and Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014,
   (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA (adapted data);
@@ -1206,9 +1207,31 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
 
+## Trams (#2685)
+
+Trams drive on the real lines, stop 20 s at each stop and are obstacles for the car. 30 runs (15 lines in both
+directions) are in `data/tram-lines.json`, baked from OSM on 2026-12-26 (42 relations, 0 chain breaks).
+
+- **Data:** `pipeline/tram_lines_osm.py` turns the OSM `route=tram` relations into `data/tram-lines.json` (`TRL1`: per line and
+  direction the points in driving direction, the stops and the bridge/tunnel spans). Longest variant per direction, 500 m
+  minimum in the frame. `python pipeline/tram_lines_osm.py --fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/tram-lines.json`
+  (one Overpass request); `--in FILE` reads a saved answer instead.
+- **Time:** a tram's place is a pure function of line and Zürich wall time, a fixed 7.5 min headway between 05:30 and 00:30.
+  `?t=HH:MM` starts the clock there and lets it run on; `?trams=0` switches the trams off. A patrol or a scripted drive never
+  sees trams (their findings must not depend on the time of day).
+- **Drawing:** the trams within 600 m of the car (or the flight camera), at most 32, one instanced mesh per module shape
+  (`zuerich-trams.js`). Each module sits on the rail height: the road ground in the street. Near a bridge span (the OSM span
+  plus 20 m) it follows the drawn deck, and what is not known there (a gap in the deck, a span without a deck, the abutment where the
+  terrain falls to the river) is interpolated between the known heights, so the tram neither dives nor kinks at the span ends. A module
+  in a tunnel span is not drawn.
+- **Car:** the drawn modules are boxes (2.4 m wide) in the car's wall response, like the fountains. The tram is never pushed;
+  a contact counts as one hit per 2 s, shown as a toast (`Kollision mit Tram (3)`).
+- **Test hook:** `__poc.trams` = `{ visible, modules(), hits, freeze(seconds | null) }`.
+- **Not in yet:** the real timetable (GTFS), signals, braking for the car, overhead line, stop islands, rails on bridge decks.
+
 ## Not in the PoC
 
-No real roof shapes (swissBUILDINGS3D, LoD2) except on the nineteen landmarks, no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
+No real roof shapes (swissBUILDINGS3D, LoD2) except on the nineteen landmarks, no Zürich 3D mesh, no traffic, pedestrians, horn and crash sounds,
 races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.
 
 ## Jump directory (J, #1538)

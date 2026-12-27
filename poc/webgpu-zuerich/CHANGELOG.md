@@ -24,6 +24,9 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-26 22:10` **Trams** fahren jetzt sichtbar auf ihren Linien (30 Fahrten auf 15 Linien, alle 7,5 Minuten, 20 Sekunden Halt an jeder Haltestelle) und das Auto prallt an ihnen ab; auf **Brücken** bleiben sie auf der Fahrbahn und tauchen an den Brückenenden nicht mehr ab (`?t=08:00` stellt die Uhrzeit, `?trams=0` schaltet sie aus).
+  - en: **Trams** now visibly drive on their lines (30 runs on 15 lines, every 7.5 minutes, 20 seconds at each stop) and the car bounces off them; on **bridges** they stay on the deck and no longer dip at the bridge ends (`?t=08:00` sets the time of day, `?trams=0` turns them off).
+
 - `2026-12-26 11:34` Die **Brunnen** sind jetzt **Hindernisse**: wer mit dem Auto auf ein Trottoir oder einen Platz fährt, prallt an Trog, Säule und Figur ab wie an einem Haus, statt hindurchzufahren.
   - en: The **fountains** are **obstacles** now: a car driving onto a sidewalk or square bounces off the trough, column or figure like off a building instead of driving through.
 - `2026-12-26 21:00` **62 Kirchen** in ganz Zürich stehen jetzt als echte 3D-Modelle mit Turm und Kirchenfenstern in der Stadt, zum Beispiel die **Kreuzkirche** mit ihrer Kuppel, **St. Anton** und die Kirchen in Altstetten, Wipkingen und Zollikon — nicht mehr nur die 6 von Hand ausgewählten.
