@@ -33,13 +33,16 @@ const round4 = (v) => Math.round(v * 10000) / 10000;
 const byXThenZ = (a, b) => a[0] - b[0] || a[1] - b[1];
 
 // #2725 Task 2: how `applyLamps` tallies every hanging lamp's two wire ends for its report.
-const ZERO_ENDS = Object.freeze({ facade: 0, mast: 0, noPlace: 0 });
+// #2725 (owner's rule): `toPost` counts lamps with no facade either side that became a roadside post, `bare` those
+// that found no place for one and hang with no wire.
+const ZERO_ENDS = Object.freeze({ facade: 0, mast: 0, noPlace: 0, toPost: 0, bare: 0 });
 const tallyEnd = (ends, h, noPlace) => ({
+  ...ends,
   facade: ends.facade + (h === 1 ? 1 : 0),
   mast: ends.mast + (h === 0 && !noPlace ? 1 : 0),
   noPlace: ends.noPlace + (h === 0 && noPlace ? 1 : 0)
 });
-const addEnds = (a, b) => ({ facade: a.facade + b.facade, mast: a.mast + b.mast, noPlace: a.noPlace + b.noPlace });
+const addEnds = (a, b) => Object.fromEntries(Object.keys(ZERO_ENDS).map((key) => [key, a[key] + b[key]]));
 
 const cross = (ax, az, bx, bz) => ax * bz - az * bx;
 
@@ -181,6 +184,23 @@ function placeOne(x, z, roads, buildings) {
   return (lampDepth({ x: px, z: pz }, groundRoads)?.depth ?? -Infinity) > LAMP_ON_ROAD ? { dropped: 'onRoad' } : result;
 }
 
+// A lamp with no facade either side as an ordinary post (kind 0) beside the carriageway, POST_CLEARANCE past the
+// ribbon edge, on the side its `off` points to (the other side when that one is blocked: a ground carriageway
+// deeper than LAMP_ON_ROAD, or a building). With neither side free it stays a hanging lamp with no wire (e0 = e1 =
+// 0, h 0), counted as `bare`.
+function roadsidePost(x, z, a, half, off, foot, hw, roads, buildings) {
+  const dirX = -Math.sin(a);
+  const dirZ = Math.cos(a);
+  const side = off >= 0 ? 1 : -1;
+  for (const s of [side, -side]) {
+    const reach = s * (hw + POST_CLEARANCE);
+    const px = round1(foot.x + dirX * reach);
+    const pz = round1(foot.z + dirZ * reach);
+    if (!blocked(px, pz, roads, buildings)) return { dropped: false, row: [px, pz, 0, a, 0], ends: { ...ZERO_ENDS, toPost: 1 } };
+  }
+  return { dropped: false, row: [x, z, 1, a, half, off, 0, 0, 0, 0], ends: { ...ZERO_ENDS, bare: 1 } };
+}
+
 function classifyOne(x, z, roads, buildings) {
   if (buildings.some((building) => pointInRing(x, z, building.ring))) return { dropped: 'inBuilding' };
   const nearest = nearestRoadPoint(x, z, roads);
@@ -197,6 +217,9 @@ function classifyOne(x, z, roads, buildings) {
     const off = round1((x - fx) * -Math.sin(a) + (z - fz) * Math.cos(a)) + 0;
     const half = round1(hw + WIRE_REACH);
     const { e0, h0, noPlace0, e1, h1, noPlace1 } = detailedEnds(rx, rz, a, half, off, roads, buildings);
+    // no facade on either side: no wire, no mast -- the lamp becomes an ordinary roadside post, or (no place for
+    // one) hangs bare
+    if (h0 === 0 && h1 === 0) return roadsidePost(rx, rz, a, half, off, { x: fx, z: fz }, hw, roads, buildings);
     const ends = tallyEnd(tallyEnd(ZERO_ENDS, h0, noPlace0), h1, noPlace1);
     return { dropped: false, row: [rx, rz, 1, a, half, off, e0, h0, e1, h1], ends };
   }
@@ -260,12 +283,13 @@ export function neighbourhood(i, j, tilesById, grid) {
  * across a tile edge lands in the neighbour tile, placed against that neighbour's road). A point whose home tile,
  * or whose placed tile, is missing from `tilesById` contributes nothing. `{ byTile: Map<id, rows> (each sorted by
  * x then z), dropped: { inBuilding, onRoad }, ends: { facade, mast, noPlace } }` (`onRoad`: a post deeper than
- * LAMP_ON_ROAD in a drivable ribbon; `ends` as placeLamps, #2725 Task 2).
+ * LAMP_ON_ROAD in a drivable ribbon; `ends` as placeLamps, #2725 Task 2, tallied as placed, before thinning;
+ * `thin` { merged, thinned } as thinLamps, #2734 -- applied to the placed rows of the whole city before the cut).
  */
 export function lampsForTiles(points, tilesById, grid) {
-  const byTile = new Map();
   const dropped = { inBuilding: 0, onRoad: 0 };
   let ends = ZERO_ENDS;
+  const placedRows = [];
   for (const [x, z] of points) {
     const home = tileOf(x, z, grid);
     if (!home) continue;
@@ -275,17 +299,22 @@ export function lampsForTiles(points, tilesById, grid) {
       dropped[result.dropped]++;
       continue;
     }
-    const [px, pz] = result.row;
-    const target = tileOf(px, pz, grid);
+    placedRows.push(result.row);
+    ends = addEnds(ends, result.ends);
+  }
+  // #2734: thinned over the whole city, before the cut, so a row crossing a tile edge is thinned once
+  const { rows, merged, thinned } = thinLamps(placedRows);
+  const byTile = new Map();
+  for (const row of rows) {
+    const target = tileOf(row[0], row[1], grid);
     if (!target) continue;
     const id = tileId(target.i, target.j);
     if (!tilesById.has(id)) continue;
     if (!byTile.has(id)) byTile.set(id, []);
-    byTile.get(id).push(result.row);
-    ends = addEnds(ends, result.ends);
+    byTile.get(id).push(row);
   }
-  for (const rows of byTile.values()) rows.sort(byXThenZ);
-  return { byTile, dropped, ends };
+  for (const list of byTile.values()) list.sort(byXThenZ);
+  return { byTile, dropped, ends, thin: { merged, thinned } };
 }
 
 /**
@@ -309,4 +338,103 @@ function nearPolyline(x, z, pts, reach) {
     if (Math.hypot(x - (ax + dx * t), z - (az + dz * t)) <= reach) return true;
   }
   return false;
+}
+
+// m: points closer than this are one lamp (several heads on one mast, #2734).
+export const MERGE_DISTANCE = 1.5;
+// m: posts closer than this are linked into one group for thinning.
+export const LINK_DISTANCE = 5;
+// m: posts of a group of three or more stand at least this far apart after thinning.
+export const THIN_SPACING = 20;
+
+const compareRows = (a, b) => byXThenZ(a, b) || (JSON.stringify(a) < JSON.stringify(b) ? -1 : JSON.stringify(a) > JSON.stringify(b) ? 1 : 0);
+const cellKey = (i, j) => `${i},${j}`;
+
+// A grid of `rows` with cells `cell` m wide: `near(row)` lists the indices (into `rows`) within `radius` of `row`.
+function gridIndex(rows, radius) {
+  const cells = new Map();
+  rows.forEach((row, index) => {
+    const key = cellKey(Math.floor(row[0] / radius), Math.floor(row[1] / radius));
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(index);
+  });
+  return (row) => {
+    const ci = Math.floor(row[0] / radius);
+    const cj = Math.floor(row[1] / radius);
+    const found = [];
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) {
+        for (const index of cells.get(cellKey(ci + di, cj + dj)) ?? []) {
+          if (Math.hypot(rows[index][0] - row[0], rows[index][1] - row[1]) <= radius) found.push(index);
+        }
+      }
+    }
+    return found.sort((p, q) => p - q);
+  };
+}
+
+// Of `rows` (sorted), the first not yet taken swallows every untaken row within MERGE_DISTANCE; returns the survivors.
+function mergeClose(rows) {
+  const near = gridIndex(rows, MERGE_DISTANCE);
+  const taken = new Array(rows.length).fill(false);
+  const kept = [];
+  rows.forEach((row, index) => {
+    if (taken[index]) return;
+    kept.push(row);
+    for (const other of near(row)) taken[other] = true;
+  });
+  return kept;
+}
+
+// The posts of `rows` (sorted) linked at LINK_DISTANCE, as arrays of rows (each in the sorted order).
+function linkedGroups(rows) {
+  const near = gridIndex(rows, LINK_DISTANCE);
+  const parent = rows.map((_, index) => index);
+  const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  rows.forEach((row, index) => {
+    for (const other of near(row)) parent[find(other)] = find(index);
+  });
+  const groups = new Map();
+  rows.forEach((row, index) => {
+    const root = find(index);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(row);
+  });
+  return [...groups.values()];
+}
+
+const farthestFrom = (origin, rows) => rows.reduce((best, row) => (Math.hypot(row[0] - origin[0], row[1] - origin[1]) > Math.hypot(best[0] - origin[0], best[1] - origin[1]) ? row : best));
+
+// A group of three or more posts thinned: its two ends (the farthest-apart pair; the second only if THIN_SPACING
+// allows it), then the others from the first end outwards, each kept if THIN_SPACING from every kept post.
+function thinGroup(group) {
+  const first = farthestFrom(group[0], group);
+  const second = farthestFrom(first, group);
+  const [a, b] = compareRows(first, second) <= 0 ? [first, second] : [second, first];
+  const kept = [a];
+  if (Math.hypot(a[0] - b[0], a[1] - b[1]) >= THIN_SPACING) kept.push(b);
+  const rest = group
+    .filter((row) => row !== a && row !== b)
+    .map((row) => [Math.hypot(row[0] - a[0], row[1] - a[1]), row])
+    .sort((p, q) => p[0] - q[0] || compareRows(p[1], q[1]));
+  for (const [, row] of rest) {
+    if (kept.every((other) => Math.hypot(row[0] - other[0], row[1] - other[1]) >= THIN_SPACING)) kept.push(row);
+  }
+  return kept;
+}
+
+/**
+ * #2734: the city's list has one point per luminaire, not per mast. `rows` (placed lamp rows, whole city) thinned:
+ * points within MERGE_DISTANCE of each other (same kind) give one -- the first in sorted order; then, among the
+ * posts (kind 0) only, a group of three or more linked at LINK_DISTANCE keeps posts at least THIN_SPACING apart,
+ * its two ends included where that allows. A lone post, a pair and every hanging lamp (kind 1, only the merge)
+ * stay. `{ rows (sorted), merged, thinned }`; the result does not depend on the order of `rows`.
+ */
+export function thinLamps(rows) {
+  const sorted = [...rows].sort(compareRows);
+  const posts = mergeClose(sorted.filter((row) => row[2] !== 1));
+  const hanging = mergeClose(sorted.filter((row) => row[2] === 1));
+  const merged = rows.length - posts.length - hanging.length;
+  const keptPosts = linkedGroups(posts).flatMap((group) => (group.length >= 3 ? thinGroup(group) : group));
+  return { rows: [...keptPosts, ...hanging].sort(compareRows), merged, thinned: posts.length - keptPosts.length };
 }

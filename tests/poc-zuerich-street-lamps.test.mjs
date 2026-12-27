@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lampsInFrame, placeLamps, lampsForTiles, wireEnds, neighbourhood } from '../poc/webgpu-zuerich/js/zuerich-street-lamps.js';
+import { lampsInFrame, placeLamps, lampsForTiles, wireEnds, neighbourhood, thinLamps } from '../poc/webgpu-zuerich/js/zuerich-street-lamps.js';
 import { applyLamps } from '../poc/webgpu-zuerich/tools/street-lamps.mjs';
 import { realLampSpots, wireCentre, HANG_HEIGHT } from '../poc/webgpu-zuerich/js/zuerich-roads.js';
 import { pointInRing, lampDepth, LAMP_ON_ROAD } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
@@ -27,16 +27,55 @@ test('lampsInFrame_transformsRoundsDropsAndSorts', () => {
   assert.deepEqual(dropped, { outside: 1 });
 });
 
+// two tall facades either side of `street`, 8 m from its centre line, over z 0..400
+const WEST = rect(-9, 0, -8, 400, TALL);
+const EAST = rect(8, 0, 9, 400, TALL);
+
 test('placeLamps_overTheCarriagewayHangs', () => {
-  const { placed } = placeLamps([[0.5, 50], [0, 80]], [street], []);
+  const { placed } = placeLamps([[0.5, 50], [0, 80]], [street], [WEST, EAST]);
   // PR#2677 review: the wire spans the carriageway kerb to kerb (+ WIRE_REACH), centred on the road, not on the lamp;
-  // the sixth field is the lamp's signed offset from the centre line along the wire. #2725: with no buildings and
-  // no second road nearby, both ends land unblocked at that carriageway-based default -- a mast each (h 0).
-  assert.deepEqual(placed, [[0, 80, 1, A, 4, 0, -4, 0, 4, 0], [0.5, 50, 1, A, 4, -0.5, -3.5, 0, 4.5, 0]]);
+  // the sixth field is the lamp's signed offset from the centre line along the wire. #2725: with a facade on both
+  // sides the wire runs facade to facade (h 1, no mast); the lamp's x sits at -off along the wire (-sin a, cos a).
+  assert.deepEqual(placed, [[0, 80, 1, A, 4, 0, -8, 1, 8, 1], [0.5, 50, 1, A, 4, -0.5, -7.5, 1, 8.5, 1]]);
+});
+
+test('placeLamps_oneFacadeOnlyHangsFromItToOneMast', () => {
+  const { placed, ends } = placeLamps([[0, 80]], [street], [EAST]);
+  // wire direction is -x: the +x facade at 8 m is e0 = -8, the other side has no facade: a mast at the default reach
+  assert.deepEqual(placed, [[0, 80, 1, A, 4, 0, -8, 1, 4, 0]]);
+  assert.deepEqual([ends.facade, ends.mast, ends.toPost, ends.bare], [1, 1, 0, 0]);
+});
+
+test('placeLamps_noFacadeEitherSideBecomesARoadsidePostOnTheSideOfItsOffset', () => {
+  // kind 0 beside the carriageway by POST_CLEARANCE (hw 3 + 0.4), on the side the lamp's offset points to
+  const { placed, ends } = placeLamps([[0.5, 50], [-0.5, 70]], [street], []);
+  assert.deepEqual(placed, [[3.4, 50, 0, A, 0], [-3.4, 70, 0, A, 0]].sort((p, q) => p[0] - q[0] || p[1] - q[1]));
+  assert.deepEqual([ends.facade, ends.mast, ends.toPost, ends.bare], [0, 0, 2, 0]);
+});
+
+test('placeLamps_roadsidePostTakesTheOtherSideWhenItsOwnIsBlocked', () => {
+  const house = { ring: [[3, 40], [6, 40], [6, 60], [3, 60]], h: LOW };   // low: no facade, but blocks the +x post spot
+  const { placed } = placeLamps([[0.5, 50]], [street], [house]);
+  assert.deepEqual(placed, [[-3.4, 50, 0, A, 0]]);
+});
+
+test('placeLamps_roadsidePostNotOnAnotherCarriageway', () => {
+  const beside = { cls: 'residential', w: 6, bridge: false, layer: 0, pts: [[6.05, 0], [6.05, 400]] };
+  const { placed } = placeLamps([[0.5, 50]], [street, beside], []);
+  assert.deepEqual(placed.map((row) => row.slice(0, 3)), [[-3.4, 50, 0]]);
+});
+
+test('placeLamps_neitherSideHasAPlace_staysHangingBareAndIsCounted', () => {
+  // low houses (no facade, no clear spot) filling both sides of the road
+  const left = { ring: [[-8, 0], [-3, 0], [-3, 400], [-8, 400]], h: LOW };
+  const right = { ring: [[3, 0], [8, 0], [8, 400], [3, 400]], h: LOW };
+  const { placed, ends } = placeLamps([[0.5, 50]], [street], [left, right]);
+  assert.deepEqual(placed, [[0.5, 50, 1, A, 4, -0.5, 0, 0, 0, 0]]);
+  assert.deepEqual([ends.toPost, ends.bare], [0, 1]);
 });
 
 test('wireCentre_isTheFootPointOnTheRoad', () => {
-  const { placed } = placeLamps([[0.5, 50], [-1.2, 90]], [street], []);
+  const { placed } = placeLamps([[0.5, 50], [-1.2, 90]], [street], [WEST, EAST]);
   for (const spot of realLampSpots(placed)) {
     const c = wireCentre(spot);
     assert.ok(Math.abs(c.x) < 1e-3 && Math.abs(c.z - spot.z) < 1e-3, `wire centre (${c.x}, ${c.z}) for a lamp at (${spot.x}, ${spot.z})`);
@@ -58,8 +97,9 @@ test('placeLamps_tunnelsIgnoredBridgesAndPedestrianZonesCount', () => {
   const tunnel = { ...street, layer: -1 };
   const deck = { ...street, bridge: true, layer: 1, pts: [[300, 0], [300, 400]] };
   const zone = { ...street, cls: 'pedestrian', pts: [[600, 0], [600, 400]] };
-  const { placed } = placeLamps([[0.5, 50], [300, 50], [600, 50]], [tunnel, deck, zone], []);
-  assert.deepEqual(placed, [[0.5, 50, 0, 0, 0], [300, 50, 1, A, 4, 0, -4, 0, 4, 0], [600, 50, 1, A, 4, 0, -4, 0, 4, 0]]);
+  const faces = [300, 600].flatMap((x) => [rect(x - 9, 0, x - 8, 400, TALL), rect(x + 8, 0, x + 9, 400, TALL)]);
+  const { placed } = placeLamps([[0.5, 50], [300, 50], [600, 50]], [tunnel, deck, zone], faces);
+  assert.deepEqual(placed, [[0.5, 50, 0, 0, 0], [300, 50, 1, A, 4, 0, -8, 1, 8, 1], [600, 50, 1, A, 4, 0, -8, 1, 8, 1]]);
 });
 
 test('placeLamps_dropsInsideBuildings', () => {
@@ -112,17 +152,17 @@ test('applyLamps_patchesTilesAndIsIdempotent_dropsTheKeyWhereNothingLands', () =
     const tilesDir = path.join(dir, 'tiles');
     fs.mkdirSync(tilesDir);
     fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({ tile: grid }));
-    fs.writeFileSync(path.join(tilesDir, '0_0.json'), JSON.stringify({ id: '0_0', roads: [street], buildings: [] }));
+    fs.writeFileSync(path.join(tilesDir, '0_0.json'), JSON.stringify({ id: '0_0', roads: [street], buildings: [WEST, EAST] }));
     // a `lamps` key left over from an earlier run, over a tile the lamps file no longer reaches
     fs.writeFileSync(path.join(tilesDir, '1_0.json'), JSON.stringify({ id: '1_0', roads: [], buildings: [], lamps: [[999, 999, 0, 0, 0]] }));
     const lampsFile = path.join(dir, 'street-lamps.json');
     fs.writeFileSync(lampsFile, JSON.stringify({ lamps: [[0.5, 50], [2.7, 60]] }));
 
     const result = applyLamps({ lampsFile, dataDir: dir });
-    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedOnRoad: 0, droppedInTunnel: 0, posts: 1, hanging: 1, facadeEnds: 0, mastEnds: 2, noPlaceEnds: 0, tiles: 1 });
+    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedOnRoad: 0, droppedInTunnel: 0, posts: 1, hanging: 1, facadeEnds: 2, mastEnds: 0, noPlaceEnds: 0, roadsidePosts: 0, bareLamps: 0, merged: 0, thinned: 0, tiles: 1 });
 
     const tile0 = JSON.parse(fs.readFileSync(path.join(tilesDir, '0_0.json'), 'utf8'));
-    assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4, -0.5, -3.5, 0, 4.5, 0], [3.4, 60, 0, A, 0]]);
+    assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4, -0.5, -7.5, 1, 8.5, 1], [3.4, 60, 0, A, 0]]);
     const tile1 = JSON.parse(fs.readFileSync(path.join(tilesDir, '1_0.json'), 'utf8'));
     assert.equal('lamps' in tile1, false);
 
@@ -178,7 +218,8 @@ test('placeLamps_postOnASecondRoadsRibbon_isDroppedHangingKept', () => {
   // one's carriageway); the procedural grid already drops those (LAMP_ON_ROAD), the real data now does too
   // a parallel road 6.05 m off: (3, 100) is nearest the street, pushed out to x 3.4 it stands 0.35 m inside the other
   const beside = { cls: 'residential', w: 6, bridge: false, layer: 0, pts: [[6.05, 0], [6.05, 400]] };
-  const { placed, dropped } = placeLamps([[3, 100], [-10, 30], [0.5, 100]], [street, beside], []);
+  const faces = [rect(-9, 0, -8, 400, TALL), rect(15, 0, 16, 400, TALL)];
+  const { placed, dropped } = placeLamps([[3, 100], [-10, 30], [0.5, 100]], [street, beside], faces);
   assert.deepEqual(placed.map((row) => [row[0], row[1], row[2]]), [[-10, 30, 0], [0.5, 100, 1]]);
   assert.deepEqual(dropped, { inBuilding: 0, onRoad: 1 });
 });
@@ -250,4 +291,57 @@ test('committedTiles_hangingLampWireEndsRestOnAFacadeOrAMast', { skip: hangingCo
   // #2725: measured 807 of 23386 ends (~3.4%) still blocked after the search -- a known, reported residual
   // (tools/street-lamps.mjs apply), not a silent majority
   assert.ok(noPlace / checked < 0.05, `${noPlace} of ${checked} wire ends are still blocked`);
+});
+
+// #2734: thinning
+const post = (x, z) => [x, z, 0, A, 0];
+const hang = (x, z) => [x, z, 1, A, 4, 0, -4, 0, 4, 0];
+const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+
+test('thinLamps_manyPointsOnOneSpotGiveOne', () => {
+  const rows = Array.from({ length: 36 }, (_, k) => post(10 + (k % 3) * 0.2, 20 + (k % 5) * 0.2));
+  const { rows: out, merged, thinned } = thinLamps(rows);
+  assert.equal(out.length, 1);
+  assert.deepEqual([merged, thinned], [35, 0]);
+});
+
+test('thinLamps_aRowAt3mGivesPostsAtLeast20mApartEndsIncluded', () => {
+  const rows = Array.from({ length: 46 }, (_, k) => post(k * 3, 0));
+  const { rows: out, thinned } = thinLamps(rows);
+  const xs = out.map((r) => r[0]).sort((a, b) => a - b);
+  for (let k = 1; k < xs.length; k++) assert.ok(xs[k] - xs[k - 1] >= 20, `gap ${xs[k] - xs[k - 1]}`);
+  assert.equal(xs[0], 0);
+  assert.equal(xs[xs.length - 1], 135);
+  assert.equal(thinned, 46 - out.length);
+});
+
+test('thinLamps_aLonePostAndA4mPairAreUnchanged', () => {
+  const rows = [post(0, 0), post(100, 0), post(104, 0)];
+  const { rows: out, merged, thinned } = thinLamps(rows);
+  assert.deepEqual(out, rows);
+  assert.deepEqual([merged, thinned], [0, 0]);
+});
+
+test('thinLamps_resultDoesNotDependOnInputOrder', () => {
+  const rows = [...Array.from({ length: 30 }, (_, k) => post(k * 3, (k % 2) * 0.5)), ...Array.from({ length: 12 }, (_, k) => post(200 + k * 0.4, 5)), hang(500, 500)];
+  const shuffled = [...rows].sort((p, q) => Math.sin(p[0] * 7.1 + p[1]) - Math.sin(q[0] * 7.1 + q[1]));
+  assert.deepEqual(thinLamps(shuffled), thinLamps([...rows].reverse()));
+  assert.deepEqual(thinLamps(shuffled), thinLamps(rows));
+});
+
+test('thinLamps_hangingLampsOnlyMergeWithin1p5m', () => {
+  const rows = [hang(0, 0), hang(1, 0), ...Array.from({ length: 10 }, (_, k) => hang(100 + k * 3, 0))];
+  const { rows: out, merged, thinned } = thinLamps(rows);
+  assert.equal(out.length, 11);
+  assert.deepEqual([merged, thinned], [1, 0]);
+});
+
+test('lampsForTiles_thinsOverTheWholeCityBeforeCuttingIntoTiles', () => {
+  // a 3 m row of posts crossing the tile edge x 500: thinned as one row, not once per tile
+  const tiles = new Map([['0_0', { roads: [], buildings: [] }], ['1_0', { roads: [], buildings: [] }]]);
+  const pts = Array.from({ length: 30 }, (_, k) => [440 + k * 3, 100]);
+  const { byTile, thin } = lampsForTiles(pts, tiles, grid);
+  const xs = [...byTile.values()].flat().map((r) => r[0]).sort((a, b) => a - b);
+  for (let k = 1; k < xs.length; k++) assert.ok(xs[k] - xs[k - 1] >= 20, `gap ${xs[k] - xs[k - 1]} at ${xs[k]}`);
+  assert.equal(thin.merged + thin.thinned, 30 - xs.length);
 });
