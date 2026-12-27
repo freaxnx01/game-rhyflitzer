@@ -34,6 +34,7 @@ import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
 import { isGridKey, gridStrings } from './zuerich-metre-grid.js';
 import { loadGrid, saveGrid, createRoadGapPosts } from './zuerich-road-gap.js';
+import { createGroundGrid, tileChangeNear, loadGroundGrid, saveGroundGrid, groundGridStrings } from './zuerich-ground-grid.js';
 import { streetViewTarget, isStreetViewKey, streetViewStrings, currentLang } from './zuerich-streetview.js';
 import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
@@ -297,6 +298,7 @@ async function initApp() {
 
   const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, tramLines, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
   const grid = index.tile;
+  const GROUND_GRID_TILE_REACH = 60;   // m: a tile this near the viewpoint reaches the Bodengitter's 40 m round it
   // #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
   // #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too.
   const fetchTileBase = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null });
@@ -639,7 +641,10 @@ async function initApp() {
     landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base),
     onGrid: setMetreGrid,
     // #2472: the road-edge line's numbers -- null with the grid off, so the window shows no line
-    roadGap: () => (gridOn ? posts.stats() : null)
+    roadGap: () => (gridOn ? posts.stats() : null),
+    // #2735: the Bodengitter's checkbox and its nearest-edge line (null while it is off or the window shut)
+    onGroundGrid: (on) => setGroundGridOn(on),
+    groundGap: () => (groundGrid.on ? groundGrid.stats : null)
   });
   // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
   // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
@@ -659,12 +664,35 @@ async function initApp() {
   setMetreGrid(loadGrid(window.localStorage), { silent: true });   // remembered from the last visit, no label at load
   // #2472: the posts on the road edges -- one instanced mesh, rebuilt as the car moves, hidden while the grid is off
   const posts = createRoadGapPosts({ scene });
+  // #2735: the Bodengitter -- a wire lattice on the drawn ground and a post per road edge within 40 m of the viewpoint, in the
+  // debug window only: wanted while its switch is on AND the window is open, otherwise nothing is drawn or computed.
+  // Its own switch and key (zh-ground-grid); the K grid above is a different, purely visual pattern. Like K, the remembered
+  // state is written only on a real toggle, not by the silent startup application.
+  const groundGrid = createGroundGrid({ view, scene });
+  let groundGridOn = false;
+  let groundGridTiles = 0;   // bumped when a tile near the viewpoint loads or unloads: the grid rebuilds
+  world.onChange((change) => {
+    const at = flight.viewpoint.root.position;
+    if (tileChangeNear(change, at, grid, GROUND_GRID_TILE_REACH)) groundGridTiles++;
+  });
+  function setGroundGridOn(on, { silent = false } = {}) {
+    groundGridOn = Boolean(on);
+    debug.setGroundGrid(groundGridOn);
+    if (!silent) saveGroundGrid(window.localStorage, groundGridOn);
+  }
+  function updateGroundGrid() {
+    const wanted = groundGridOn && debug.on;
+    if (groundGrid.on !== wanted) groundGrid.set(wanted);
+    if (wanted) groundGrid.update(flight.viewpoint.root.position, groundGridTiles);
+  }
+  setGroundGridOn(loadGroundGrid(window.localStorage), { silent: true });
   const gridHint = document.getElementById('hint-grid');
   const gridLabel = document.getElementById('debug-grid-label');
   function applyGridStrings() {
     const strings = gridStrings(currentLang());
     if (gridHint) gridHint.querySelector('span').textContent = strings.hint;
     if (gridLabel) gridLabel.textContent = strings.label;
+    document.getElementById('debug-ground-grid-label').textContent = groundGridStrings(currentLang()).label;
   }
   applyGridStrings();
   window.addEventListener('gg-langchange', applyGridStrings);
@@ -1296,6 +1324,17 @@ async function initApp() {
       samples: () => posts.samples(),
       colours: () => posts.colours()
     },
+    /** #2735: the Bodengitter in the debug window -- its switch (`on`, remembered), what is drawn now (segments and posts, both 0
+     * while it is off or the window shut), the nearest edges' gap stats, and how many rebuilds ran and how long the last took. */
+    groundGrid: {
+      get on() { return groundGridOn; },
+      set on(value) { setGroundGridOn(value); },
+      get segments() { return groundGrid.segments; },
+      get posts() { return groundGrid.posts; },
+      get stats() { return groundGrid.stats; },
+      get builds() { return groundGrid.builds; },
+      get lastBuildMs() { return groundGrid.lastBuildMs; }
+    },
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
@@ -1464,6 +1503,7 @@ async function initApp() {
     streamer.update(focusAhead(flight.on ? flight.eye : car.root.position, focusVelocity(dt)));
     streamer.tick(buildBudget.budgetMs());
     debug.tick(now);
+    updateGroundGrid();
     if (gridOn) posts.update(car.root.position.x, car.root.position.z, view);
     else posts.hide();
     sound.update(dt);

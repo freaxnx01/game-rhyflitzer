@@ -144,6 +144,8 @@ export function createGroundGrid({ view, scene, lib = threeLib }) {
   let edges = [];
   let built = null;   // { x, z, y, tilesVersion } of the last build, or null before the first one / while hidden
   let stats = null;
+  let builds = 0;
+  let lastBuildMs = 0;
 
   function hide() {
     grid.visible = posts.visible = false;
@@ -152,6 +154,7 @@ export function createGroundGrid({ view, scene, lib = threeLib }) {
   }
 
   function build(at, tilesVersion) {
+    const started = performance.now();
     const { x, z } = at;
     const h = heightsOf(view, at);
     edges = edgeGaps(x, z, RADIUS, EDGE_STEP, h);
@@ -164,6 +167,8 @@ export function createGroundGrid({ view, scene, lib = threeLib }) {
       .setAttribute('color', new THREE.BufferAttribute(stilts.col, 3));
     built = { x, z, y: at.y, tilesVersion };
     grid.visible = posts.visible = true;
+    builds++;
+    lastBuildMs = performance.now() - started;
   }
 
   return {
@@ -181,6 +186,13 @@ export function createGroundGrid({ view, scene, lib = threeLib }) {
     },
     get stats() {
       return stats;
+    },
+    /** How many rebuilds ran, and how long the last one took (ms), for the page's timing checks. */
+    get builds() {
+      return builds;
+    },
+    get lastBuildMs() {
+      return lastBuildMs;
     },
     /** The lattice's own line-segment count (0 while off or not yet built). */
     get segments() {
@@ -201,4 +213,32 @@ export function createGroundGrid({ view, scene, lib = threeLib }) {
   };
 }
 
-export { gapLine };
+export const GROUND_GRID_KEY = 'zh-ground-grid';
+
+/** Whether the Bodengitter was on at the last visit: absent or blocked storage means off. */
+export function loadGroundGrid(storage) {
+  try {
+    return storage.getItem(GROUND_GRID_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Remembers the state; a full or blocked storage must not break the toggle. */
+export function saveGroundGrid(storage, on) {
+  try {
+    storage.setItem(GROUND_GRID_KEY, on ? '1' : '0');
+  } catch { /* the toggle works without being remembered */ }
+}
+
+const STRINGS = {
+  de: { label: 'Bodengitter (Lücke Strasse–Boden)' },
+  en: { label: 'Ground grid (road-to-ground gap)' }
+};
+
+export const groundGridStrings = (lang) => (lang === 'de' ? STRINGS.de : STRINGS.en);
+
+/** The F3 window's line for the nearest road edges: the game's gap line, or a German note when none is near. */
+export function groundGapLine(stats) {
+  return stats.n ? `Bodengitter ${gapLine(stats)}` : 'Bodengitter: keine Fahrbahnränder in der Nähe';
+}

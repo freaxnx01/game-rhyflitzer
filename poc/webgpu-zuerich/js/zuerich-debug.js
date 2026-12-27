@@ -7,6 +7,7 @@ import { buildingFacts, buildingLines, nearestBuilding, ringCentre, directionWor
 import { createBuildingMark } from './zuerich-building-mark.js';
 import { STREET_REACH, streetAt, placeLines, frameAreaLine, nearbyLandmarks } from './zuerich-debug-place.js';
 import { roadGapLine } from './zuerich-road-gap.js';
+import { groundGapLine } from './zuerich-ground-grid.js';
 import { createLandmarkLabels } from './zuerich-landmark-labels.js';
 
 const REFRESH_MS = 250;
@@ -26,8 +27,9 @@ export function tileLine(info) {
  * Quartiere (null until loaded), `loadDistricts()` starts loading them, `landmarks` is [{ name, x, y, z }] the labels hang on.
  * #2472: `roadGap()` gives the metre grid's road-edge stats ({ n, mean, max, near }, or null with the grid off) -- a line
  * after the tile line when it is non-null.
+ * #2735: `groundGap()` is the Bodengitter's nearest-edge stats (null while it is off), `onGroundGrid(on)` its checkbox's change.
  */
-export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [], onGrid = () => {}, roadGap = () => null }) {
+export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [], onGrid = () => {}, roadGap = () => null, onGroundGrid = () => {}, groundGap = () => null }) {
   const panel = document.getElementById('debug');
   const text = document.getElementById('debugtext');
   const links = document.getElementById('debuglinks');
@@ -68,6 +70,7 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
     const position = debugPosition(origin, spot.x, spot.z);
     landmarkLabels.set(nearbyLandmarks(landmarks, spot.x, spot.z));
     const gap = roadGap();   // #2472: null with the grid off -- no line at all
+    const groundStats = groundGap();   // #2735: null with the Bodengitter off
     lines = [
       ...positionLines(position, car.root.position.y, bearingDeg(car.heading)),
       ...placeLines({ street: streetAt(view.roadsNear(spot.x, spot.z, STREET_REACH), spot.x, spot.z), x: spot.x, z: spot.z, districts: districts() }),
@@ -75,6 +78,7 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
       ...buildingSection(spot),
       tileLine(tileInfo()),
       ...(gap ? [roadGapLine(gap)] : []),
+      ...(groundStats ? [groundGapLine(groundStats)] : []),
       ...renderSection()
     ];
     text.replaceChildren(...lines.map((line) => {
@@ -127,6 +131,10 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
   const gridBox = document.getElementById('debug-grid');
   gridRow.addEventListener('click', (event) => event.stopPropagation());
   gridBox.addEventListener('change', () => onGrid(gridBox.checked));
+  // #2735: the Bodengitter's switch, the same way: its row does not copy the lines, main.js owns the state
+  const groundGridBox = document.getElementById('debug-ground-grid');
+  groundGridBox.closest('label').addEventListener('click', (event) => event.stopPropagation());
+  groundGridBox.addEventListener('change', () => onGroundGrid(groundGridBox.checked));
 
   function set(value) {
     on = value;
@@ -147,6 +155,8 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
     toggle: () => set(!on),
     /** #2418: the metre grid's checkbox -- K's toggles arrive here, so the switch follows the key. */
     setGrid: (on) => { if (gridBox) gridBox.checked = Boolean(on); },
+    /** #2735: the Bodengitter's checkbox, so a state set from outside (__poc.groundGrid, storage) shows. */
+    setGroundGrid: (on) => { groundGridBox.checked = Boolean(on); },
     /** The building the window describes and marks: its id, whether the outline is drawn, and the label's text. */
     get building() {
       return { id: mark.id, outline: mark.visible, label: mark.label };

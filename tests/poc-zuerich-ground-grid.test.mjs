@@ -4,7 +4,7 @@
 // visual) and from #2472's zuerich-road-gap.js (its own, separate reimplementation, tied to the K grid and left alone).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heightsOf, createGroundGrid, tileChangeNear } from '../poc/webgpu-zuerich/js/zuerich-ground-grid.js';
+import { heightsOf, createGroundGrid, tileChangeNear, loadGroundGrid, saveGroundGrid, groundGridStrings, groundGapLine, GROUND_GRID_KEY } from '../poc/webgpu-zuerich/js/zuerich-ground-grid.js';
 import { gapColor, GAP_OK } from '../groundgap.js';
 
 // a fake tiled-world `view`: a flat road along x from (0,0) to (20,0), 4 m wide (edges at z = +-2), flat ground at `ground`
@@ -192,4 +192,47 @@ test('tileChangeNear_onlyTilesWithinRadiusCount', () => {
   assert.equal(tileChangeNear({ added: ['0_0'], removed: [] }, at, grid, 40), true);
   assert.equal(tileChangeNear({ added: [], removed: ['5_5'] }, at, grid, 40), false);
   assert.equal(tileChangeNear({ added: ['5_5'], removed: ['0_0'] }, at, grid, 40), true, 'the nearby one is enough');
+});
+
+const memoryStorage = () => { const data = new Map(); return { data, getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)) }; };
+const blockedStorage = { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('QuotaExceededError'); } };
+
+test('loadGroundGrid_firstVisit_off', () => {
+  assert.equal(loadGroundGrid(memoryStorage()), false);
+});
+
+test('saveGroundGrid_thenLoad_remembersUnderZhGroundGrid', () => {
+  const storage = memoryStorage();
+  saveGroundGrid(storage, true);
+  assert.equal(GROUND_GRID_KEY, 'zh-ground-grid');
+  assert.equal(storage.data.get('zh-ground-grid'), '1');
+  assert.equal(loadGroundGrid(storage), true);
+  saveGroundGrid(storage, false);
+  assert.equal(loadGroundGrid(storage), false);
+});
+
+test('groundGridStorage_blocked_toleratedAndOff', () => {
+  assert.equal(loadGroundGrid(blockedStorage), false);
+  assert.doesNotThrow(() => saveGroundGrid(blockedStorage, true));
+});
+
+test('groundGridStrings_deAndEn_labelThe', () => {
+  assert.match(groundGridStrings('de').label, /^Bodengitter/);
+  assert.match(groundGridStrings('en').label, /^Ground grid/);
+  assert.equal(groundGridStrings('fr').label, groundGridStrings('en').label);
+});
+
+test('groundGapLine_withEdges_isTheGamesGapLineUnderTheNewName', () => {
+  assert.equal(groundGapLine({ n: 3, mean: 0.1, max: 0.3, near: 0.06 }), 'Bodengitter gap near 0.06 m · mean 0.10 · max 0.30 · n 3');
+  assert.equal(groundGapLine({ n: 0, mean: null, max: null, near: null }), 'Bodengitter: keine Fahrbahnränder in der Nähe');
+});
+
+test('groundGrid_builds_countedAndTimed', () => {
+  const grid = createGroundGrid({ view: FLAT_ROAD(), scene: fakeScene(), lib: fakeLib });
+  assert.equal(grid.builds, 0);
+  grid.set(true);
+  grid.update({ x: 10, z: 0 }, 1);
+  grid.update({ x: 11, z: 0 }, 1);
+  assert.equal(grid.builds, 1, 'the second update moved 1 m: no rebuild');
+  assert.ok(grid.lastBuildMs >= 0);
 });
