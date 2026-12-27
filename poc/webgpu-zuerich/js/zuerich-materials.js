@@ -674,7 +674,7 @@ function createTramBodyMaterial() {
   return mat;
 }
 
-const TRAM_DISPLAY = Object.freeze({ ledGlow: 2.4, badgeGlow: 0.55, dotInner: 0.3, dotOuter: 0.47, farShare: 0.55 });
+const TRAM_DISPLAY = Object.freeze({ ledGlow: 2.4, badgeGlow: 0.35, dotInner: 0.3, dotOuter: 0.47, farShare: 0.55 });
 
 /**
  * #2766: the trams' displays, drawn from the display atlas (zuerich-tram-display.js): `atlas` the texture, `grid` its
@@ -684,9 +684,11 @@ const TRAM_DISPLAY = Object.freeze({ ledGlow: 2.4, badgeGlow: 0.55, dotInner: 0.
  * as printed, lit from behind a little.
  */
 function createTramDisplayMaterial(atlas, grid) {
-  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0.0 });
+  // matt: a sheen of sky on the panel would grey the black the dots stand on
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0.0 });
   const rect = attribute('displayRect', 'vec4');
-  const at = uv().mul(rect.zw).add(rect.xy);
+  // a hair inside the window: at its very edge the nearest texel is the neighbouring display's
+  const at = clamp(uv(), 0.002, 0.998).mul(rect.zw).add(rect.xy);
   const texel = texture(atlas, at);
   const cell = at.mul(vec2(grid.cols, atlas.image.height));
   const led = texel.a;

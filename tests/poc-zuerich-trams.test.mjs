@@ -300,7 +300,7 @@ test('update_unusableTimetable_runsTheHeadway', () => {
 // #2766: the displays -- line number and destination, on the front, the tail and the sides
 // ---------------------------------------------------------------------------
 
-const DISPLAYS_PER_TRAM = 8;   // front, tail, and both sides of the two heads and the middle module
+const DISPLAYS_PER_TRAM = 10;   // front, tail, and both sides of the two heads and the two short modules
 const namedLine = (extra = {}) => ({
   id: 1, ref: '13', colour: '#F6C828', to: 'Zürich, Albisgütli', pts: [[0, 0], [100, 0]], spans: [],
   stops: [{ s: 4, name: 'Central' }, { s: 60, name: 'Paradeplatz' }, { s: 96, name: 'Zürich, Laubegg' }], ...extra
@@ -314,7 +314,7 @@ const tramsOf = (line, timetable) => {
   return { scene, trams: createTrams({ lines: [line], timetable, view: flatView(), materials: stubMaterials(), scene, lib: fakeLib }) };
 };
 
-test('update_nearTram_draws8DisplaysPerTramInOneMesh', () => {
+test('update_nearTram_draws10DisplaysPerTramInOneMesh', () => {
   const { scene, trams } = tramsOf(busyLine(1, 0));
   trams.update({ x: 0, z: 0 }, NOON_ISH);
   assert.ok(trams.visible >= 1);
@@ -368,7 +368,7 @@ test('update_display_tailShowsTheBadgeAloneAndTheFrontTheWholeRow', () => {
   trams.update({ x: 0, z: 0 }, 28800, 2);
   const mesh = displayMesh(scene);
   const widths = Array.from({ length: mesh.count }, (_, k) => mesh.geometry.attributes.displayRect.array[k * 4 + 2]);
-  assert.equal(widths.filter((width) => width === 1).length, 7, 'front and six side displays show number and destination');
+  assert.equal(widths.filter((width) => width === 1).length, 9, 'front and eight side displays show number and destination');
   assert.equal(widths.filter((width) => width < 0.25).length, 1, 'the tail shows the number alone');
 });
 

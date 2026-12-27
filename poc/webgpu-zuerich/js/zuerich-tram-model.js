@@ -454,9 +454,9 @@ export const tramTriangles = (modules) => modules.reduce((sum, module) => sum + 
 // The head's display: on the dark strip over the windscreen, which leans back with the screen.
 const HEAD_DISPLAY = Object.freeze({ top: 2.71, bottom: 2.41, half: 0.7, proud: 0.015 });
 const TAIL_BADGE_WIDTH = 0.44;
-// A side display hangs in the top of a window: `x` its middle on a head (mirrored on the tail) and on a long module.
-const SIDE_DISPLAY = Object.freeze({ width: 0.96, top: 2.29, proud: 0.02, head: -1.875, long: 0 });
-const SIDE_MODULES = Object.freeze([[0, SIDE_DISPLAY.head], [3, SIDE_DISPLAY.long], [6, -SIDE_DISPLAY.head]]);
+// A side display fills the top of a window: `x` its middle on a head (mirrored on the tail) and on a short module.
+const SIDE_DISPLAY = Object.freeze({ width: 1.26, top: 2.29, proud: 0.02, head: -1.875, short: -0.7 });
+const SIDE_MODULES = Object.freeze([[0, SIDE_DISPLAY.head], [2, SIDE_DISPLAY.short], [4, SIDE_DISPLAY.short], [6, -SIDE_DISPLAY.head]]);
 
 // The Matrix4 (column-major) that lays the unit quad (x right, y up, both 0..1, facing +z) at `origin` with its
 // bottom edge along `right` and its left edge along `up` (both as long as the quad is wide and high).
@@ -487,7 +487,7 @@ function sideSlot(module, x, side) {
  * Where a tram wears its displays: `[{ module, part, matrix }]`. `module` is the index into tramModuleShapes, `matrix`
  * a column-major Matrix4 in that module's frame that lays the unit display quad (tramDisplayQuad) onto the body, and
  * `part` what it shows: 'full' the line number and the destination (the front, and both sides of the two heads and the
- * middle module), 'badge' the number alone (the tail).
+ * two short modules), 'badge' the number alone (the tail).
  */
 export function tramDisplaySlots() {
   const sides = SIDE_MODULES.flatMap(([module, x]) => [sideSlot(module, x, 1), sideSlot(module, x, -1)]);

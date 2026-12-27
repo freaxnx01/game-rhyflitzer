@@ -124,10 +124,10 @@ test('tramDisplaySlots_frontAndRear_sitOnTheirOwnEnds', () => {
 });
 
 test('tramDisplaySlots_sides_showNumberAndDestinationOnBothWalls', () => {
-  assert.equal(sideSlots.length, 6);
+  assert.equal(sideSlots.length, 8);
   for (const side of [1, -1]) {
     const wall = sideSlots.filter((slot) => Math.sign(normalOf(slot)[2]) === side);
-    assert.deepEqual(wall.map((slot) => slot.module), [0, 3, 6], 'both heads and the middle module');
+    assert.deepEqual(wall.map((slot) => slot.module), [0, 2, 4, 6], 'both heads and the two short modules');
   }
   for (const slot of sideSlots) {
     assert.equal(slot.part, 'full');

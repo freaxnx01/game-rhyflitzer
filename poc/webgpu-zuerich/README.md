@@ -1339,10 +1339,25 @@ directions) are in `data/tram-lines.json`, baked from OSM on 2026-12-26 (42 rela
   plus 20 m) it follows the drawn deck, and what is not known there (a gap in the deck, a span without a deck, the abutment where the
   terrain falls to the river) is interpolated between the known heights, so the tram neither dives nor kinks at the span ends. A module
   in a tunnel span is not drawn.
+- **Livery (#2766):** blue skirt, white band under the windows, blue over the windows and the windscreen, no logo, wordmark or
+  coat of arms. The blue is chosen by what the page draws, not by the paint constant, because tone mapping shifts it: paint
+  `#469abc` (`PAINT.blue`, `zuerich-tram-model.js`) comes out as `#1483c1` on a sunlit skirt at midday and `#003a7a` on the
+  shaded side, the same on WebGL2 and WebGPU. Photos of the real cars (Wikimedia Commons) give `#1484c1` in the sun and
+  `#043d6b` to `#014a73` in shade. The old paint `#2a74d8` came out as `#0034cd` (WebGL2) and `#2548de` (WebGPU), ultramarine.
+- **Displays (#2766):** every tram shows its line number on the line's colour (dark digits on the light colours of 13 and 8)
+  and its destination in amber LED letters: on the front, on both sides of the two heads and the two short modules, and the
+  number alone on the tail. The destination is the stop the trip really ends at; a trip that runs on past the line's end in
+  the frame shows the line's `to`. "Zürich, " is left out (`Zürich, Auzelg` reads `Auzelg`, `Zürich Flughafen, Fracht` reads
+  `Flughafen, Fracht`). A display is 144 x 18 cells (`zuerich-tram-display.js`): short names in double width, longer ones in
+  single width, the longest on two lines; the 5 x 7 font is the shared `busdisplay.js`, which already has ä, ö and ü. All
+  displays are **one** instanced mesh of quads (10 per tram, `zuerich-tram-displays.js`) reading one atlas texture
+  (144 x 2304 texels, a row per line and destination, written when it is first shown), so a line or a destination more costs
+  neither geometry nor a draw call. Measured at the Bahnhofquai with 20 trams in view (GPU browser, 1920 x 1080): PERF_PLACEHOLDER
 - **Car:** the drawn modules are boxes (2.4 m wide) in the car's wall response, like the fountains. The tram is never pushed;
   a contact counts as one hit per 2 s, shown as a toast (`Kollision mit Tram (3)`).
-- **Test hook:** `__poc.trams` = `{ visible, modules(), hits, timetable, freeze(seconds | null, day) }`; `timetable` is true when
-  the real timetable drives the trams.
+- **Test hook:** `__poc.trams` = `{ visible, modules(), displays(), hits, timetable, freeze(seconds | null, day) }`; `timetable`
+  is true when the real timetable drives the trams, `displays()` lists what every drawn tram shows (`{ tram, line, colour,
+  destination }`). `__poc.tramPreview(pose, { display: { line, colour, destination } })` stands a straight tram for look shots.
 - **Not in yet:** live delays, signals, braking for the car, overhead line, stop islands, rails on bridge decks.
 
 ## Not in the PoC
