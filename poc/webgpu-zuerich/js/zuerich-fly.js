@@ -7,16 +7,20 @@ export const FLY_INSET = 40;   // m: the machine turns back this far inside the 
 
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 
-/** heliInput over the held-key Set: W/S speed, A/D turn, Space climbs, Shift sinks, N is nitro. */
+// m over the ground the take-off climbs to: just above the roofs (the game's helicopter goes to 120)
+export const FLY_TAKEOFF_AGL = 30;
+const FLY = Object.freeze({ ...HELI, takeoffAgl: FLY_TAKEOFF_AGL });
+
+/** heliInput over the held-key Set: W/S speed, A/D turn, Q/E slide sideways, Space climbs, Alt or Shift sinks, N is nitro. */
 export function flyInput(down) {
   const keys = {};
-  for (const code of down) keys[code] = true;
+  for (const code of down) keys[code === 'AltLeft' ? 'ShiftLeft' : code] = true;
   return heliInput(keys, {});
 }
 
-/** The flight state at the parked car's pose, with the game's take-off climb armed. `groundAt(x, z)` is the terrain height. */
+/** The flight state at the parked car's pose, with the take-off climb to FLY_TAKEOFF_AGL armed. `groundAt(x, z)` is the terrain height. */
 export function takeOff({ x, z, y, th }, groundAt) {
-  return heliStart(x, z, y, th, groundAt(x, z));
+  return heliStart(x, z, y, th, groundAt(x, z), FLY);
 }
 
 /** #1781: the flight state after a jump (J) to `pose` ({ x, z, th? }): the take-off state on the ground there, kept inside the box. */
