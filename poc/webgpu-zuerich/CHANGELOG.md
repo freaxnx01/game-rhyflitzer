@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-27 13:05` Am **Central** läuft die untere **Weinbergstrasse** wieder glatt in die Kreuzung, und über die Kreuzung an der **Wasserwerkstrasse** ragt kein Keil aus Fahrbahn mehr: hinter dem Ende einer Stützmauer entsteht keine Stufe mehr im Boden, und Strassen am Rand einer Kartenkachel liegen nicht mehr bis zu mehreren Metern zu hoch.
+  - en: At **Central** the lower **Weinbergstrasse** runs smoothly into the junction again, and no wedge of road sticks up across the **Wasserwerkstrasse** junction any more: the ground no longer steps behind the end of a retaining wall, and streets at the edge of a map tile no longer sit up to several metres too high.
 - `2026-12-27 12:06` Die hellen **Linien in der Luft** über der Stadt sind weg: sie kamen von falsch gebauten **Säulen- und Figurenbrunnen**, deren Deckel quer durch Zürich ragte.
   - en: The bright **lines in the air** over the city are gone: they came from badly built **column and figure fountains** whose top stretched right across Zürich.
 - `2026-12-26 16:57` Die untere **Oetenbachgasse** unter der Rampe des Parkhauses Urania verschluckt die Räder des Autos nicht mehr: Strassen mit einer **Stützmauer** bekommen ihr eigenes Strassenbett auch jenseits der Mauer, wo ihr Einschnitt nicht mehr läuft -- vorher nahmen dort die Nachbarn mit ihren Bett-Flächen die Fahrbahn weg und kippten sie quer, und das Auto versank bis 0.6 m im Boden (an der Helix-Fußstelle gemessen; ohne das Bett 0.00 m).

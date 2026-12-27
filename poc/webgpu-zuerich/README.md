@@ -344,6 +344,11 @@ stretch, whose transition is its own terrace. Frame-wide `roadCrossfall` finding
 591 (61 made by the bed), measured over each road's first tile fragment on 2026-12-26. 50290646 still banks 0.14: it banks 0.15 on
 the raw ground already (its T junction with 64442901), so the bed did not make it.
 
+In front of a cutting's wall the grid points take the cutting's floor (#2654), but only beside its run: a point whose nearest place on
+the **whole** run is one of its ends, and that lies beyond it, has no floor (#2726). Asking each 2 m step of the run by itself let the inner
+samples reach up to `hold` past the end. At Central and at the Wasserwerkstrasse that made a plateau 0.3 to 0.5 m over the road and a
+crest behind it; 772 of the 1328 run ends in the frame were affected.
+
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
 the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
 `tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
@@ -675,6 +680,8 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Tram knickt | slope between two neighbouring modules of a drawn tram (height difference over distance), `__poc.trams.modules()` with trams on | 0.12 | PR#2717 (deck or ground was picked by the OSM span alone, so trams dived up to 5 m where a deck ran on past its span or had a gap) |
   | Spannseil zu lang | a span wire's ends against the kerbs of the road it hangs over: either end beyond the ribbon edge + `WIRE_REACH` | 1 m | PR#2677 (the wire was centred on the lamp, the far end 3 m past the kerb on median, up to 17.8 m) |
   | Einschnittstrasse ohne Bett (`cuttingRoadUnbedded`, proposed) | a `roadCrossfall` or `sinking` finding on a road listed in `data/cuttings.json` at a point farther than `ROAD_BED.cutHold` (3 m) from all of its runs | any | #2684 (the Oetenbachgasse below the Urania helix: its neighbours' strips and fades banked the open stretch past the cutting's run, the car sank 0.44-0.62 m) |
+  | Bett hinter Einschnittende (`floorPastCutting`, proposed) | the graded ground against the bed-less ground on a cutting road's centre line, over the first 8 m past a run's end | 0.2 m higher | #2726 (the cutting's inner floor samples claimed two grid rows of the junctions at Central and the Wasserwerkstrasse) |
+  | Fahrbahn springt an Kachelkante (`ribbonAtTileEdge`, proposed) | the drawn road ribbon's vertices past their tile's box against the neighbour's 4 m heights, once both tiles are loaded | 0.3 m | #2726 (the ribbon kept the coarse grid's height: a 2.4 m wedge of the Stampfenbachstrasse across the Wasserwerkstrasse junction) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
@@ -867,6 +874,11 @@ maps are already there (and whose roofs are sampled), so a stopped run resumes w
 them again, `--ids 8_6 9_6` bakes single tiles, `--only ground` or `--only roofs` one half of the bake).
 
 The tiler needs about 1.2 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes about two and a half minutes (raw 64.77 MB, gzip 22.05 MB). It prints the tile count, the building count (40,489) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
+
+**A ribbon past its tile's edge** (#2726): a road beside a tile edge has up to 7 m of its ribbon in the next tile, which may not be
+loaded when the ribbon is built. The road's ground (`tileTerrainAt`, `js/zuerich-tile-mesh.js`) is then the height of the nearest point on
+the tile's own edge, never the 20 m coarse grid: that stood 2.4 m too high at the Wasserwerkstrasse and 1.7 m at Central, and the mesh
+kept it after the neighbour had loaded. Over the frame, ribbon vertices more than 0.3 m off went from 2496 to 183.
 
 ## The data
 
