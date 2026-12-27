@@ -18,8 +18,8 @@ const REBUILD_HEIGHT = 2;   // m: a viewpoint that rose or sank this far (a ramp
 const RIBBON_REACH = RADIUS + 20;   // m of roads asked from the view: a longer road still reaches into the radius
 const RIBBON_CELL = 4;      // m: the cells of the drawn-ribbon triangle index
 const DECK_REACH = 0.5;     // m a deck may stand over the viewpoint's height and still carry the lattice
-const BLOCK = 10;           // m: the post raster is scanned in squares of this size, one step each
-const LATTICE_BLOCK = 20;   // m: and the lattice in squares of this size
+const BLOCK = 5;            // m: the post raster is scanned in squares of this size, one step each
+const LATTICE_BLOCK = 8;    // m: and the lattice in squares of this size
 const RENDER_ORDER = 9;     // drawn over the scene, like the K grid and its posts (#2418, #2472)
 
 // The drawn ground at (x, z): the tunnel floor and the cutting floor (behind a wall, its top) win over the terrain
