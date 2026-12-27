@@ -349,9 +349,24 @@ test('buildTile_fountainsStageBuildsStoneAndWaterMeshes', () => {
     assert.equal(named('fountain-water').length, 1);
     assert.equal(named('fountains')[0].geometry.getAttribute('position').count, 60 + 102 + 216);
     assert.equal(named('fountain-water')[0].geometry.getAttribute('position').count, 6 + 24);
-    assert.deepEqual(group.userData.fountains, { count: 3, byKind: [1, 1, 1], water: 2 });
+    assert.deepEqual(group.userData.fountains, { count: 3, byKind: [1, 1, 1, 0], water: 2 });
     const y = named('fountains')[0].geometry.getAttribute('position').array[1];
     assert.ok(y >= view.heightAt(x, z) - 0.01 && y <= view.heightAt(x, z) + 1.3);
+  } finally {
+    delete tile.data.fountains;
+  }
+});
+
+// #2732: the Aqui-Brunnen's wall is the fourth kind.
+test('buildTile_wallFountain_isCountedAndDrawn', () => {
+  const tile = view.tile('2_2');
+  tile.data.fountains = [[tile.box.x0 + 100, tile.box.z0 + 100, 0, 3, 2, 1]];
+  try {
+    const group = build('2_2');
+    const named = (name) => meshesOf(group).filter((mesh) => mesh.name === name);
+    assert.equal(named('fountains')[0].geometry.getAttribute('position').count, 324);
+    assert.equal(named('fountain-water')[0].geometry.getAttribute('position').count, 24);
+    assert.deepEqual(group.userData.fountains, { count: 1, byKind: [0, 0, 0, 1], water: 1 });
   } finally {
     delete tile.data.fountains;
   }

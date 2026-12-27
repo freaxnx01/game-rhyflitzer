@@ -87,8 +87,8 @@ export function miniDots(rows, found, box, pixels) {
 }
 
 const KIND_NAMES = {
-  de: ['Trogbrunnen', 'Säulenbrunnen', 'Figurenbrunnen'],
-  en: ['Trough fountain', 'Column fountain', 'Figure fountain']
+  de: ['Trogbrunnen', 'Säulenbrunnen', 'Figurenbrunnen', 'Wandbrunnen'],
+  en: ['Trough fountain', 'Column fountain', 'Figure fountain', 'Wall fountain']
 };
 
 const MATERIAL_NAMES = {

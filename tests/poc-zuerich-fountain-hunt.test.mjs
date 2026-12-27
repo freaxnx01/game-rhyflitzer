@@ -49,3 +49,9 @@ test('findText_KindMaterialWater', () => {
   assert.equal(findText([rows[2], rows[0]], 'de'), '⛲ Säulenbrunnen · Naturstein · Wasser aus · +1');
   assert.equal(findText([['d', 0, 0, 0, 0, 1, 1]], 'en'), '⛲ Trough fountain · water on');
 });
+
+test('findText_wallFountain_namesItsKind', () => {
+  const wall = ['1237', 0, 0, 3, 2, 1, 2];   // #2732: the Aqui-Brunnen
+  assert.equal(findText([wall], 'de'), '⛲ Wandbrunnen · Beton · Wasser an');
+  assert.equal(findText([wall], 'en'), '⛲ Wall fountain · concrete · water on');
+});

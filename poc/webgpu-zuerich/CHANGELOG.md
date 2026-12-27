@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-27 13:35` Der **Aqui-Brunnen** am Hürlimannplatz ist jetzt die **grüne Betonwand** mit vier Wassernischen, die dort wirklich steht, und kein Trog mehr.
+  - en: The **Aqui-Brunnen** at Hürlimannplatz is now the **green concrete wall** with four water niches that really stands there, no longer a trough.
 - `2026-12-27 13:05` Am **Central** läuft die untere **Weinbergstrasse** wieder glatt in die Kreuzung, und über die Kreuzung an der **Wasserwerkstrasse** ragt kein Keil aus Fahrbahn mehr: hinter dem Ende einer Stützmauer entsteht keine Stufe mehr im Boden, und Strassen am Rand einer Kartenkachel liegen nicht mehr bis zu mehreren Metern zu hoch.
   - en: At **Central** the lower **Weinbergstrasse** runs smoothly into the junction again, and no wedge of road sticks up across the **Wasserwerkstrasse** junction any more: the ground no longer steps behind the end of a retaining wall, and streets at the edge of a map tile no longer sit up to several metres too high.
 - `2026-12-27 13:03` Die **Spannseile** der Strassenlampen hängen nicht mehr in der Luft: jedes Ende ist an einer **Hausfassade** festgemacht, oder die Lampe steht als **Mast** am Strassenrand. Wo keine Fassade in der Nähe ist, gibt es kein Seil mehr, **keine Lampe schwebt** mehr in der Luft (619 solche Leuchten entfallen), und mehrere Leuchten auf einem Mast oder in einem Geländer ergeben nur noch **einen Mast** (mindestens 20 m Abstand), der **Lampenwald** an der Rudolf-Brun-Brücke ist weg.
