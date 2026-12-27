@@ -283,3 +283,20 @@ test('groundGrid_setOffMidBuild_dropsTheBuild', () => {
   assert.equal(grid.builds, 0);
   assert.equal(grid.segments, 0);
 });
+
+test('groundGrid_drivingFasterThanItBuilds_stillFinishesABuild', () => {
+  // 1 m per frame: the 8 m rebuild distance passes long before a build of many slices ends
+  const grid = createGroundGrid({ view: FLAT_ROAD(), scene: fakeScene(), lib: fakeLib, budgetMs: 0 });
+  grid.set(true);
+  for (let k = 0; k < 1500; k++) grid.update({ x: k, z: 0 }, 1);
+  assert.ok(grid.builds >= 2, `${grid.builds} builds over 1500 m`);
+});
+
+test('groundGrid_teleportMidBuild_startsOverAtTheNewPlace', () => {
+  const grid = createGroundGrid({ view: FLAT_ROAD(), scene: fakeScene(), lib: fakeLib, budgetMs: 0 });
+  grid.set(true);
+  grid.update({ x: 5000, z: 0 }, 1);
+  runToEnd(grid, { x: 10, z: 0 });
+  assert.equal(grid.builds, 1);
+  assert.ok(grid.stats.n > 0, 'the build stands at the new place, where the road is');
+});

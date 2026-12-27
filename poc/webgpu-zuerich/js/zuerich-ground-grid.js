@@ -235,8 +235,12 @@ export function createGroundGrid({ view, scene, lib = threeLib, budgetMs = Infin
     },
     update(at, tilesVersion) {
       if (!on) return;
-      const target = job ? job.target : built;   // a build under way is what the next one is measured against
-      if (!target || moved(at, target) || target.tilesVersion !== tilesVersion) {
+      // a build under way is finished while the car drives on, or a fast car would restart it for ever; only a jump out of its
+      // reach or a tile change makes it worthless
+      const stale = job
+        ? job.target.tilesVersion !== tilesVersion || Math.hypot(at.x - job.target.x, at.z - job.target.z) > RADIUS
+        : !built || moved(at, built) || built.tilesVersion !== tilesVersion;
+      if (stale) {
         job = { iterator: buildSteps(at, tilesVersion), target: { x: at.x, z: at.z, y: at.y, tilesVersion }, ms: 0 };
       }
       advance();
