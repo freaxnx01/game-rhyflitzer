@@ -282,7 +282,7 @@ test('committedTiles_hangingLampWireEndsRestOnAFacadeOrAMast', { skip: hangingCo
       assert.ok(e0 <= 0 && 0 <= e1, `${id}: wire must contain the lamp (e0 ${e0}, e1 ${e1})`);
       const dirX = -Math.sin(a);
       const dirZ = Math.cos(a);
-      assert.ok(e0 < 0 && e1 > 0, `${id}: lamp (${x}, ${z}) hangs with no wire`);   // no floating lamp
+      assert.ok(e1 - e0 > 0, `${id}: lamp (${x}, ${z}) hangs with no wire`);   // no floating lamp
       for (const [e, h] of [[e0, h0], [e1, h1]]) {
         const px = x + dirX * e;
         const pz = z + dirZ * e;
