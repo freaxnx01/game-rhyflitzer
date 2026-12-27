@@ -2644,7 +2644,7 @@ function drawPage(g, page, date, local = 0) {
   if (kind === 'advent') { drawAdventPage(g, width, height, adventWeek(date), tr('infoAdvent'), pageColors(kind)); return; }
   if (kind === 'art') { drawLedArt(g, width, height, custom.art, pageColors(kind, custom)); return; }
   const colors = pageColors(kind, custom);
-  if (custom?.scroll) {
+  if (kind === 'custom' && custom?.scroll) {
     custom.scrollW = drawLedScroll(g, width, height, pageLines(page, date, custom)[0] ?? '', colors,
       Math.floor(local * SCROLL.stepsPerSecond) * SCROLL.cell);
     return;
@@ -6898,7 +6898,7 @@ window.__mm.auto = () => ({ on: AUTOP.on, dest: AUTOP.dest ? AUTOP.dest.n : null
 window.__mm.busStops = () => POSTAUTO.stops;   // #712: the laid-out stops, for the test
 window.__mm.stopSignFaces = () => { ERA.group.updateMatrixWorld(true); const n = new THREE.Vector3(); return ERA.group.children.map((g) => ({ x: g.position.x, z: g.position.z, faces: g.children.filter((m) => m.userData.signFace).map((m) => { n.set(0, 0, 1).transformDirection(m.matrixWorld); return { nx: n.x, nz: n.z, side: m.material.side }; }) })).filter((s) => s.faces.length); };   // #795: read-only, the built sign faces, for the test
 window.__mm.speedDisplay = (dt = 0) => { stepSpeedDisplay(dt); return SPEEDSIGN ? { x: SPEEDSIGN.x, z: SPEEDSIGN.z, yaw: SPEEDSIGN.yaw, key: SPEEDSIGN.key, state: SPEEDSIGN.state, redraws: SPEEDSIGN.redraws } : null; };   // #745: steps first (headless draws under 1 fps); dt advances the panel's lag clock
-window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards.map(infoBoardProbe), page: INFOBOARDS.page, pages: pagesFor(new Date(), INFOBOARDS.custom).length, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws, custom: INFOBOARDS.custom?.lines ?? null, art: INFOBOARDS.custom?.art ?? null, scroll: !!INFOBOARDS.custom?.scroll } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock; #2126: pages follows the date; #2129: with the SisselnOS page, when one is set; #2753: art and scroll report the new custom content
+window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards.map(infoBoardProbe), page: INFOBOARDS.page, pages: pagesFor(new Date(), INFOBOARDS.custom).length, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws, custom: INFOBOARDS.custom?.lines ?? null, art: INFOBOARDS.custom?.art ?? null, scroll: !!INFOBOARDS.custom?.scroll, scrollW: INFOBOARDS.custom?.scrollW ?? null } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock; #2126: pages follows the date; #2129: with the SisselnOS page, when one is set; #2753: art, scroll and the measured scrollW report the new custom content
 // #2126: what a test needs of one stele -- where it really stands, which way its screen hangs, and whether it is on screen at all
 function infoBoardProbe(b) {
   let shown = true; for (let o = b.group; o; o = o.parent) if (!o.visible) shown = false;
@@ -11077,7 +11077,7 @@ function infoPcOpenApp(id) {
 // text is already up behind the dialog on the beamer, not only after Schliessen.
 function infoPcSend() {
   const lines = cleanLines([$('icline0').value, $('icline1').value, $('icline2').value].map(filterText));
-  const art = artIsEmpty(INFOPC.art) ? null : INFOPC.art;
+  const art = artIsEmpty(INFOPC.art) ? null : INFOPC.art.slice();   // a copy: later strokes in the editor must not silently repaint the published board
   const scroll = !!lines.length && $('icscroll').checked;   // nothing to scroll without text
   if (!lines.length && !art) { infoPcReset(); return; }
   INFOBOARDS.custom = { lines, color: INFOPC.color, art, scroll };
