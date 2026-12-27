@@ -20,7 +20,7 @@ in speed. #2752 is the collection. Each aircraft becomes its own issue when it i
 ## What the game has today (checked 2026-12-27)
 
 - **One flight model with a table per aircraft.** `stepPlane(s, input, dt, ground, cfg)` (`plane.js:228`) takes its
-  numbers from `FLYERS` (`jet.js:66`); lazily loaded aircraft register in `LAZY_FLYERS` (`game.js:10284`).
+  numbers from `FLYERS` (`jet.js:67`); lazily loaded aircraft register in `LAZY_FLYERS` (`game.js:10284`).
 - **It can glide, if the values are right.** Trial values through `stepPlane`, hands off, from 300 m:
 
   | | Distance per metre of height | Speed at the end |
@@ -34,7 +34,7 @@ in speed. #2752 is the collection. Each aircraft becomes its own issue when it i
   Glider values: `accel` 0, `drag` 0.0085, `vStall` 16, `vFull` 20. The nose has to rest slightly down. Otherwise it
   slows below `vFull` and the missing lift makes it sink quickly. The result is sensitive to trim, so tests must pin it.
 - **It cannot start by itself.** With `accel` 0 it never rolls (`plane.js:77`). The carrier's catapult already pulls an
-  aircraft from outside the flight model (`stepCatapult`, `game.js:10384`), which is the pattern for a winch.
+  aircraft from outside the flight model (`stepCatapult`, `game.js:10382`), which is the pattern for a winch.
 - **The air stands still.** #2183 rejected wind in flight. The live wind at Schupfart drives the windsock, the wind
   board, the HUD line and the choice of runway end. Offline there is no reading (`WIND.cur` is null).
 - **There is a ceiling 600 m above the ground** (`maxAgl`, `plane.js:10`). In a steady 2 m/s of rising air the trial
