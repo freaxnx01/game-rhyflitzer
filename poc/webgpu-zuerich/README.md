@@ -344,6 +344,11 @@ stretch, whose transition is its own terrace. Frame-wide `roadCrossfall` finding
 591 (61 made by the bed), measured over each road's first tile fragment on 2026-12-26. 50290646 still banks 0.14: it banks 0.15 on
 the raw ground already (its T junction with 64442901), so the bed did not make it.
 
+In front of a cutting's wall the grid points take the cutting's floor (#2654), but only beside its run: a point whose nearest place on
+the **whole** run is one of its ends, and that lies beyond it, has no floor (#2726). Asking each 2 m step of the run by itself let the inner
+samples reach up to `hold` past the end. At Central and at the Wasserwerkstrasse that made a plateau 0.3 to 0.5 m over the road and a
+crest behind it; 772 of the 1328 run ends in the frame were affected.
+
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
 the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
 `tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
@@ -499,7 +504,34 @@ node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich
 `__poc.tiles.fountains(id)` reports `{ count, byKind: [trough, column, figure], water }` of a loaded tile, or `null`
 without one.
 
+`tools/fountains.mjs index` must also run after every `apply` — see Brunnen-Sammler below.
+
 #2681: the fountains are car obstacles. `fountainFootprint` (zuerich-fountains.js) gives each row's drawn basin as a ring (trough and column: the box, figure: the octagon) from the same `FOUNTAIN_SIZE` constants the shapes use; the view's `fountainRingsNear` (built per loaded tile, so unloaded tiles cost nothing) feeds them to the car's wall response like building footprints.
+
+### Brunnen-Sammler (#2686)
+
+A game mode: `C` or a tap on the ⛲ chip switches it on and off (default off, remembered in `zh-fountains-on`).
+Undiscovered fountains are grey dots on the minimap; driving the car's centre within 5 m of a fountain's own centre
+finds it — flying, a patrol or a scripted `__poc.drive` run never finds anything. A find turns its dot the colour of
+its kind (trough, column) or a larger gold star (figure), updates the chip and the panel, and shows a 2.5 s toast
+naming the kind, the material (where the city's data names one) and whether the water is on. The panel shows
+found / total for the whole city, the figure fountains and each Stadtkreis (the six fountains in no Kreis as
+"Ausserhalb" / "Outside"); found numbers persist in `zh-fountains` (a JSON array of city numbers), empty on broken
+or blocked storage.
+
+`data/fountain-index.json` (`{ format: 'FTI1', fountains: [[number, x, z, kind, mat, water, kreis], ...] }`) is the
+baked index every drawn fountain reads from: unlike `apply`'s per-tile placement, `tools/fountains.mjs index` places
+each fountain row alone against its own tile neighbourhood (`zuerich-fountains.js`'s `fountainIndex`), so its city
+`number` (`brunnennummer`) stays attached, and tags it with its Kreis from `data/jump.json`'s already-prepared
+`districts`. **Must be run after every `apply`** (a node test checks the committed file against the tiles):
+
+```bash
+node poc/webgpu-zuerich/tools/fountains.mjs index --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/fountain-index.json
+```
+
+`js/zuerich-fountain-hunt.js` (pure: finds, counts, storage, minimap dot positions, player text),
+`js/zuerich-fountain-ui.js` (the chip/panel/toast DOM layer), `js/zuerich-map.js`'s `paintFountainDots` (the minimap
+dots). `window.__poc.fountainHunt` reports `{ toggle, state }` for the tests.
 
 ## Landmarks
 
@@ -675,7 +707,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Gelände über Fahrbahn | the drawn terrain (the tile's own cut surface, `surfaceHeightAt`) standing over the road ribbon inside the carriageway (lat -hw … hw, every 2 m); a point the surface does not cover -- a tube, a corridor -- is skipped (#2621) | 0.5 m |
   | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621); or both ends free and the peak over 0.4 of the plan length (`CUTTING.freeRatio`, #2635) | peak ≥ 6 m and the plateau < 4 m, or peak / length > 0.4 |
   | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |
-  | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621) | 2 m per m |
+  | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621); proposed: name what stopped the run -- house, road, tube or road end | 2 m per m |
   | Strasse hängt quer | per ground road, every 2 m: the drawn ground's height difference between the two carriageway edges over the width | 0.1 per m over 6 m (#1877) |
 
   **Planned kinds** — not checked yet. Each comes from a bug found by hand and goes into the table above once it is implemented:
@@ -704,6 +736,8 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Spannseil zu lang | a span wire's ends against the kerbs of the road it hangs over: either end beyond the ribbon edge + `WIRE_REACH` | 1 m | PR#2677 (the wire was centred on the lamp, the far end 3 m past the kerb on median, up to 17.8 m) |
   | Einschnittstrasse ohne Bett (`cuttingRoadUnbedded`, proposed) | a `roadCrossfall` or `sinking` finding on a road listed in `data/cuttings.json` at a point farther than `ROAD_BED.cutHold` (3 m) from all of its runs | any | #2684 (the Oetenbachgasse below the Urania helix: its neighbours' strips and fades banked the open stretch past the cutting's run, the car sank 0.44-0.62 m) |
   | Boden durch Fahrbahn (`groundThroughRibbon`, proposed) | the drawn ground over the drawn road ribbon, sampled inside its triangles, cutting corridors and tubes left out | over 0.02 m in three sections in a row | #2741 (ribbons had vertices at their edges only: ground showed through the Stampfenbachstrasse) |
+  | Bett hinter Einschnittende (`floorPastCutting`, proposed) | the graded ground against the bed-less ground on a cutting road's centre line, over the first 8 m past a run's end | 0.2 m higher | #2726 (the cutting's inner floor samples claimed two grid rows of the junctions at Central and the Wasserwerkstrasse) |
+  | Fahrbahn springt an Kachelkante (`ribbonAtTileEdge`, proposed) | the drawn road ribbon's vertices past their tile's box against the neighbour's 4 m heights, once both tiles are loaded | 0.3 m | #2726 (the ribbon kept the coarse grid's height: a 2.4 m wedge of the Stampfenbachstrasse across the Wasserwerkstrasse junction) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
@@ -789,6 +823,8 @@ the roof (`1924 · bldg 285940485`, or `Baujahr ? · …`) kept on screen with t
 direction from the car (`bldg 89973398 · links, 9.2 m`). All of it hides when the window closes.
 
 #1783 adds `Strasse:` (the nearest named road within 40 m of the car or the flying camera), the Kreis and Quartier (`Kreis 1 · Rathaus`, from the districts in `data/jump.json`, which the first open of the window fetches), `PLZ: nicht in den Daten` (the PoC's data carries no postcode: tiles, jump.json, districts and the GWR rows have none, so none is guessed), and `Fläche 11.5 × 7.5 km = 86.25 km²` (the drawn frame, from `index.json`, so it grows with the frame). The names of the up to six landmarks within 500 m hang over them as cyan labels (`js/zuerich-landmark-labels.js`; `__poc.state().debugLandmarks` = `{ near, visible }`). The pure parts are `js/zuerich-debug-place.js`.
+
+**Bodengitter / Ground grid** (#2735): the second checkbox of the window, beside the `K` grid's (which stays: a flat 1 m / 10 m pattern painted on the surfaces). It is the Hochrhein game's ground grid (`groundgap.js`, #2422) on the PoC's world, for driving up to a broken road or slope and seeing at once where the ground and the road edges do not fit. On, with the window open, it draws a wire lattice of 2 m cells and a post at every road edge within 40 m of the car (or the flying camera): the lattice lies on the ground the page draws (terrain, cutting and tunnel floors) and on a bridge deck the viewpoint's height reaches; a post stands from the road edge to the ground beside it, coloured by the gap exactly as in the game (green up to 10 cm, yellow up to 30 cm, red beyond, blue where the ground stands over the road). The road's height is the **drawn ribbon's** (`roadRibbon`'s vertices every 2 m lifted onto the ground, straight in between), not the ground's height at each point, so a hill or kerb between two vertices shows. The window adds the line `Bodengitter gap near 0.06 m · mean … · max … · n …` for the nearest edges. Off at a first visit; remembered in `localStorage` `zh-ground-grid` (blocked storage tolerated). Rebuilt only after the viewpoint moved 8 m (or rose or sank 2 m), or when a tile within reach loads or unloads, in slices of about 3 ms per frame with the old picture drawn until the new one is ready; with the switch off or the window shut nothing is drawn or computed. `__poc.groundGrid`: `on` (settable), `segments`, `posts`, `stats`, `builds`, `lastBuildMs`, `maxSliceMs`. `js/zuerich-ground-grid.js`, `tests/poc-zuerich-ground-grid.test.mjs`, the page test `test_debug_ground_grid_*`.
 
 ## Tiles (#1551)
 
@@ -884,18 +920,25 @@ node poc/webgpu-zuerich/tools/street-lamps.mjs fetch --meta poc/webgpu-zuerich/d
 node poc/webgpu-zuerich/tools/street-lamps.mjs apply --lamps poc/webgpu-zuerich/data/street-lamps.json --data poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/fountains.json
 node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data
+node poc/webgpu-zuerich/tools/fountains.mjs index --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/fountain-index.json
 ```
 
 Run both squares commands after every `tile-world.mjs` run (it does not carry `squares`/`squareRoads`, #1719): a tile the
 world build touched loses those keys until `tile-squares.mjs` patches it again. The same goes for `fountains.mjs apply`
 (#1720) and `street-lamps.mjs apply` (#1903): a tile the world build touched loses its `fountains`/`lamps` key until
-`apply` patches it again.
+`apply` patches it again. `fountains.mjs index` (#2686, the Brunnen-Sammler game mode) must run after every `apply` in
+turn, or a node test fails against the (now stale) committed `fountain-index.json`.
 
 The aerial bake reads about 3.2 GB of ranges off `data.geo.admin.ch` and takes 40-90 minutes; it skips tiles whose
 maps are already there (and whose roofs are sampled), so a stopped run resumes with the same command (`--force` bakes
 them again, `--ids 8_6 9_6` bakes single tiles, `--only ground` or `--only roofs` one half of the bake).
 
 The tiler needs about 1.2 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes about two and a half minutes (raw 64.77 MB, gzip 22.05 MB). It prints the tile count, the building count (40,489) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
+
+**A ribbon past its tile's edge** (#2726): a road beside a tile edge has up to 7 m of its ribbon in the next tile, which may not be
+loaded when the ribbon is built. The road's ground (`tileTerrainAt`, `js/zuerich-tile-mesh.js`) is then the height of the nearest point on
+the tile's own edge, never the 20 m coarse grid: that stood 2.4 m too high at the Wasserwerkstrasse and 1.7 m at Central, and the mesh
+kept it after the neighbour had loaded. Over the frame, ribbon vertices more than 0.3 m off went from 2496 to 183.
 
 ## The data
 

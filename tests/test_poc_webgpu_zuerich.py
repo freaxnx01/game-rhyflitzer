@@ -1591,6 +1591,43 @@ def test_debug_window_shows_street_kreis_plz_area_and_landmark_labels(poc_page):
     assert errors == []
 
 
+def test_debug_ground_grid_draws_lattice_and_posts_only_while_on_and_open(poc_page):
+    """#2735: the Bodengitter -- off at a first visit; on, with the debug window open, it draws the lattice and the road-edge
+    posts and the window shows its gap line; shut window or switch off: nothing drawn, and the choice is remembered."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    try:
+        assert poc_page.evaluate("window.__poc.groundGrid.on") is False
+        assert poc_page.evaluate("window.__poc.groundGrid.segments") == 0
+        poc_page.keyboard.press("F3")
+        poc_page.check("#debug-ground-grid")   # the checkbox beside the K grid's, not the K grid itself
+        poc_page.wait_for_function("() => window.__poc.groundGrid.posts > 0", timeout=120000)
+        grid = poc_page.evaluate("({ on: window.__poc.groundGrid.on, segments: window.__poc.groundGrid.segments, posts: window.__poc.groundGrid.posts, n: window.__poc.groundGrid.stats.n })")
+        assert grid["on"] is True and grid["segments"] > 0 and grid["n"] == grid["posts"], grid
+        assert poc_page.evaluate("window.__poc.grid") is False   # the K grid is untouched
+        assert poc_page.evaluate("localStorage.getItem('zh-ground-grid')") == "1"
+        poc_page.wait_for_function("() => /Bodengitter gap near/.test(document.getElementById('debugtext').textContent)", timeout=60000)
+        poc_page.keyboard.press("F3")   # the window shut: nothing drawn, nothing computed
+        wait_frames_after(poc_page, 3)
+        assert poc_page.evaluate("window.__poc.groundGrid.segments") == 0 and poc_page.evaluate("window.__poc.groundGrid.posts") == 0
+        poc_page.keyboard.press("F3")
+        poc_page.wait_for_function("() => window.__poc.groundGrid.posts > 0", timeout=120000)
+        poc_page.uncheck("#debug-ground-grid")
+        wait_frames_after(poc_page, 3)
+        assert poc_page.evaluate("window.__poc.groundGrid.segments") == 0
+        assert poc_page.evaluate("localStorage.getItem('zh-ground-grid')") == "0"
+    finally:
+        poc_page.evaluate("window.__poc.groundGrid.on = false")
+        if poc_page.evaluate("window.__poc.state().debug"):
+            poc_page.keyboard.press("F3")
+    assert errors == []
+
+
+def wait_frames_after(page, count):
+    frames = page.evaluate("window.__poc.frames")
+    page.wait_for_function(f"(n) => window.__poc.frames > n + {count}", arg=frames, timeout=60000)
+
+
 def test_debug_key_toggles_the_panel(poc_page):
     errors = watch_console_errors(poc_page)
     assert open_rendered_page(poc_page)["debug"] is False

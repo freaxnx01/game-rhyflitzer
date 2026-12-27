@@ -211,6 +211,40 @@ test('buildTile_roadRibbonEndsMeetAtEdge', () => {
   }
 });
 
+// #2726: a road beside a tile edge has half its ribbon past the edge. Built before the neighbour is loaded, those vertices took
+// the 20 m coarse grid -- 2.4 m over the Stampfenbachstrasse, a wedge of road across the Wasserwerkstrasse junction.
+test('buildTile_ribbonPastTheEdge_neighbourNotLoaded_liesAtTheTilesOwnEdgeHeight', () => {
+  const [id, files] = [...out.tiles].find(([key]) => key === '1_0');
+  const alone = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID });
+  alone.addTile(id, files);
+  const tile = alone.tile(id);
+  const past = roadVerticesPastTheEdge(tile, alone).filter(([x, y, z]) => Math.abs(alone.heightAt(x, z) - ownEdgeHeight(tile, x, z)) > 0.3);
+  assert.ok(past.length >= 3, `${past.length} vertices past the edge where the coarse grid disagrees`);
+  for (const [x, y, z] of past) {
+    assert.ok(Math.abs(y - RIBBON_LIFT - ownEdgeHeight(tile, x, z)) < 1e-3, `(${x}, ${z}): ribbon ${y}, the tile's edge ${ownEdgeHeight(tile, x, z)}`);
+  }
+});
+
+test('buildTile_ribbonPastTheEdge_neighbourLoaded_liesOnTheNeighboursGround', () => {
+  const past = roadVerticesPastTheEdge(view.tile('1_0'), view).filter(([x, y, z]) => view.detailAt(x, z) !== null);
+  assert.ok(past.length >= 3, `${past.length} vertices past the edge`);
+  for (const [x, y, z] of past) assert.ok(Math.abs(y - RIBBON_LIFT - view.detailAt(x, z)) < 1e-3, `(${x}, ${z}): ribbon ${y}`);
+});
+
+const clampTo = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+const ownEdgeHeight = ({ heights, box }, x, z) => heightAt(heights, clampTo(x, box.x0, box.x1), clampTo(z, box.z0, box.z1));
+
+// The road ribbon vertices of `tile`, built over `world`, that lie past the tile's box (ground roads only).
+function roadVerticesPastTheEdge(tile, world) {
+  const ground = { ...tile, data: { ...tile.data, roads: tile.data.roads.filter((road) => !road.bridge) } };
+  const steps = buildTile(ground, world, stubCache(), ['roads'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const { box } = tile;
+  return vertices(meshesOf(step.value).find((mesh) => mesh.name === 'roads'))
+    .filter(([x, , z]) => x < box.x0 - 0.01 || x > box.x1 + 0.01 || z < box.z0 - 0.01 || z > box.z1 + 0.01);
+}
+
 test('buildTile_everyGeometryHasTileCell', () => {
   let meshes = 0;
   for (const id of out.tiles.keys()) {

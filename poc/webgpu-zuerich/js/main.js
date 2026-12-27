@@ -25,6 +25,8 @@ import { createTouchControls, NO_TOUCH, touchStrings } from './zuerich-touch.js'
 import { spotPose } from './zuerich-start.js';
 import { SPOTS, spotForCode, spotForStreet, spotHints } from './zuerich-spots.js';
 import { createMaps } from './zuerich-map.js';
+import { createFountainHunt } from './zuerich-fountain-ui.js';
+import { huntStrings } from './zuerich-fountain-hunt.js';
 import { beamTarget, resetPose, ROAD_REACH } from './zuerich-beam.js';
 import { frontPose, indexFromJumpData } from './zuerich-jump.js';
 import { tunnelEntries } from './zuerich-jump-tunnels.js';
@@ -34,6 +36,7 @@ import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
 import { isGridKey, gridStrings } from './zuerich-metre-grid.js';
 import { loadGrid, saveGrid, createRoadGapPosts } from './zuerich-road-gap.js';
+import { createGroundGrid, tileChangeNear, loadGroundGrid, saveGroundGrid, groundGridStrings } from './zuerich-ground-grid.js';
 import { streetViewTarget, isStreetViewKey, streetViewStrings, currentLang } from './zuerich-streetview.js';
 import { landmarkAnchors } from './zuerich-debug-place.js';
 import { createPatrol } from './zuerich-patrol.js';
@@ -297,6 +300,8 @@ async function initApp() {
 
   const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, tramLines, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
   const grid = index.tile;
+  const GROUND_GRID_SLICE_MS = 3;   // ms a frame may spend rebuilding the Bodengitter
+  const GROUND_GRID_TILE_REACH = 60;   // m: a tile this near the viewpoint reaches the Bodengitter's 40 m round it
   // #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
   // #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too.
   const fetchTileBase = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null });
@@ -595,10 +600,35 @@ async function initApp() {
     }
   });
 
+  // #2686: the Brunnen-Sammler mode -- chip, panel and toast; its dots feed the minimap below
+  const hunt = createFountainHunt({
+    chip: document.getElementById('fountain-btn'),
+    panel: {
+      root: document.getElementById('fountain-panel'),
+      title: document.getElementById('fountain-title'),
+      total: document.getElementById('fountain-total'),
+      figuresLabel: document.getElementById('fountain-figures-label'),
+      figures: document.getElementById('fountain-figures'),
+      summary: document.getElementById('fountain-kreise'),
+      list: document.getElementById('fountain-list')
+    },
+    toast: document.getElementById('fountain-toast'),
+    storage: window.localStorage,
+    fetchIndex: () => fetchOk(`${DATA_URL}fountain-index.json`).then((response) => response.json()),
+    lang: currentLang
+  });
+  const fountainHint = document.getElementById('hint-fountains');
+  function applyFountainStrings() {
+    hunt.applyStrings();
+    if (fountainHint) fountainHint.querySelector('span').textContent = huntStrings(currentLang()).title;
+  }
+  applyFountainStrings();
+  window.addEventListener('gg-langchange', applyFountainStrings);
+
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
     onBeam: beamTo, view, world, frame: index.frame, far, fetchMap: () => fetchOk(`${DATA_URL}map.json`).then((response) => response.json()), mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
-    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels
+    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels, dots: hunt.dots
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
@@ -639,7 +669,10 @@ async function initApp() {
     landmarks: landmarkAnchors(landmarksInBox(landmarkIndex, index.frame), (landmarkIndex.origin?.h ?? index.base) - index.base),
     onGrid: setMetreGrid,
     // #2472: the road-edge line's numbers -- null with the grid off, so the window shows no line
-    roadGap: () => (gridOn ? posts.stats() : null)
+    roadGap: () => (gridOn ? posts.stats() : null),
+    // #2735: the Bodengitter's checkbox and its nearest-edge line (null while it is off or the window shut)
+    onGroundGrid: (on) => setGroundGridOn(on),
+    groundGap: () => (groundGrid.on ? groundGrid.stats : null)
   });
   // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
   // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
@@ -659,12 +692,35 @@ async function initApp() {
   setMetreGrid(loadGrid(window.localStorage), { silent: true });   // remembered from the last visit, no label at load
   // #2472: the posts on the road edges -- one instanced mesh, rebuilt as the car moves, hidden while the grid is off
   const posts = createRoadGapPosts({ scene });
+  // #2735: the Bodengitter -- a wire lattice on the drawn ground and a post per road edge within 40 m of the viewpoint, in the
+  // debug window only: wanted while its switch is on AND the window is open, otherwise nothing is drawn or computed.
+  // Its own switch and key (zh-ground-grid); the K grid above is a different, purely visual pattern. Like K, the remembered
+  // state is written only on a real toggle, not by the silent startup application.
+  const groundGrid = createGroundGrid({ view, scene, budgetMs: GROUND_GRID_SLICE_MS });
+  let groundGridOn = false;
+  let groundGridTiles = 0;   // bumped when a tile near the viewpoint loads or unloads: the grid rebuilds
+  world.onChange((change) => {
+    const at = flight.viewpoint.root.position;
+    if (tileChangeNear(change, at, grid, GROUND_GRID_TILE_REACH)) groundGridTiles++;
+  });
+  function setGroundGridOn(on, { silent = false } = {}) {
+    groundGridOn = Boolean(on);
+    debug.setGroundGrid(groundGridOn);
+    if (!silent) saveGroundGrid(window.localStorage, groundGridOn);
+  }
+  function updateGroundGrid() {
+    const wanted = groundGridOn && debug.on;
+    if (groundGrid.on !== wanted) groundGrid.set(wanted);
+    if (wanted) groundGrid.update(flight.viewpoint.root.position, groundGridTiles);
+  }
+  setGroundGridOn(loadGroundGrid(window.localStorage), { silent: true });
   const gridHint = document.getElementById('hint-grid');
   const gridLabel = document.getElementById('debug-grid-label');
   function applyGridStrings() {
     const strings = gridStrings(currentLang());
     if (gridHint) gridHint.querySelector('span').textContent = strings.hint;
     if (gridLabel) gridLabel.textContent = strings.label;
+    document.getElementById('debug-ground-grid-label').textContent = groundGridStrings(currentLang()).label;
   }
   applyGridStrings();
   window.addEventListener('gg-langchange', applyGridStrings);
@@ -868,6 +924,7 @@ async function initApp() {
       event.preventDefault();   // the J must not be typed into the search field it opens
       return jump.open();
     } else if (isGridKey(event)) return setMetreGrid(!gridOn);
+    else if (event.code === 'KeyC') { hunt.toggle(); return; }
     else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
     else if (event.code === 'KeyH') return document.body.classList.toggle('clean-view');
@@ -1013,6 +1070,7 @@ async function initApp() {
     while (car.cameraLabel !== startCameraLabel) car.cycleCamera();
     if (elCamera) elCamera.textContent = startCameraLabel;
     sound.reset();
+    hunt.reset();   // #2686: before the zh- key wipe below, so a restore() just after never sees stale state
     for (const key of Object.keys(window.localStorage)) if (key.startsWith('zh-')) window.localStorage.removeItem(key);
     streamer.resetMaxBuildMs();
   }
@@ -1121,6 +1179,8 @@ async function initApp() {
       poseFor: (entry) => entry.pose ?? (entry.ref.kind === 'building' ? houseFrontPose(entry.ref) : streetEntryPose(entry.ref.street)),
       get open() { return jump.isOpen; }
     },
+    /** #2686: the Brunnen-Sammler mode -- toggle() switches it, state() reads the counts the panel shows. */
+    fountainHunt: { toggle: hunt.toggle, state: hunt.state },
     get facadeMode() {
       return look.facade;
     },
@@ -1296,6 +1356,18 @@ async function initApp() {
       samples: () => posts.samples(),
       colours: () => posts.colours()
     },
+    /** #2735: the Bodengitter in the debug window -- its switch (`on`, remembered), what is drawn now (segments and posts, both 0
+     * while it is off or the window shut), the nearest edges' gap stats, and how many rebuilds ran and how long the last took. */
+    groundGrid: {
+      get on() { return groundGridOn; },
+      set on(value) { setGroundGridOn(value); },
+      get segments() { return groundGrid.segments; },
+      get posts() { return groundGrid.posts; },
+      get stats() { return groundGrid.stats; },
+      get builds() { return groundGrid.builds; },
+      get lastBuildMs() { return groundGrid.lastBuildMs; },
+      get maxSliceMs() { return groundGrid.maxSliceMs; }
+    },
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
     patrol,
     /** Debug only: the water surface (null on land) and the terrain under it at (x, z); the river test uses it. */
@@ -1442,6 +1514,7 @@ async function initApp() {
     else trams.update(flight.on ? flight.eye : car.root.position, tramClock.seconds(Date.now()));
     const pilot = patrol.drive ?? (driving ? drivePilot : null);
     car.update(dt, flight.on ? flight.idle : input, pilot, patrol.drive ? patrolOptions.warp : (driving?.warp ?? 1), carTouch());
+    if (!flight.on && !pilot) hunt.step(car.root.position.x, car.root.position.z);   // #2686
     if (car.tramHits > shownTramHits) showSpotLabel(tramHitText(currentLang(), car.tramHits));   // #2685
     shownTramHits = car.tramHits;
     patrol.observe(dt);
@@ -1464,6 +1537,7 @@ async function initApp() {
     streamer.update(focusAhead(flight.on ? flight.eye : car.root.position, focusVelocity(dt)));
     streamer.tick(buildBudget.budgetMs());
     debug.tick(now);
+    updateGroundGrid();
     if (gridOn) posts.update(car.root.position.x, car.root.position.z, view);
     else posts.hide();
     sound.update(dt);
@@ -1488,6 +1562,7 @@ async function initApp() {
       window.__poc.ready = true;
       if (loadingOverlay) loadingOverlay.classList.add('hidden');
       loadHorizon();   // #1657: after the first frame, never holding the overlay for it
+      hunt.restore();   // #2686: whether the Brunnen-Sammler mode was left on
     }
 
     frames++;

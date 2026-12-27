@@ -79,6 +79,40 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 /* #2162: the Street View button opens the panorama at the car's position in one named tab */
 .streetview-btn { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 13px; line-height: 1; padding: 6px 10px; white-space: nowrap; }
 .streetview-btn:hover { border-color: #8fd8e8; }
+/* #2686: the Brunnen-Sammler switch -- the chip shows just the icon while off, the count once on */
+.fountain-btn { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 15px; line-height: 1; padding: 6px 10px; white-space: nowrap; }
+.fountain-btn:hover { border-color: #8fd8e8; }
+/* #2686: found / total for the city, the figure fountains and each Kreis */
+.fountain-panel {
+  position: fixed;
+  top: 116px;
+  left: 12px;
+  z-index: 25;
+  width: 200px;
+  max-height: calc(100vh - 380px);
+  overflow-y: auto;
+  pointer-events: auto;
+  font-size: 12px;
+}
+.fountain-panel[hidden] { display: none; }
+.fountain-row { display: flex; justify-content: space-between; gap: 8px; }
+.fountain-row + .fountain-row { margin-top: 2px; }
+#fountain-list { white-space: pre; tab-size: 104px; font-variant-numeric: tabular-nums; margin-top: 4px; color: #9aa6b6; }
+#fountain-kreise { cursor: pointer; }
+/* #2686: a small toast naming the find -- kind, material (if known) and water, shown for 2.5 s */
+.fountain-toast {
+  position: fixed;
+  bottom: 150px;   /* clear of the three-line key bar */
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  font-size: 14px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.fountain-toast.show { opacity: 1; }
 .hud-bottom-center { bottom: 34px; left: 50%; transform: translateX(-50%); }
 .hud-bottom-right { bottom: 34px; right: 12px; }
 .hud-bottom-left { bottom: 34px; left: 12px; }
@@ -234,6 +268,8 @@ kbd {
   .hud-bottom-left { bottom: 120px; }
   .map-mini { width: 120px; height: 120px; }
   #credit { font-size: 9px; }
+  /* #2686: one more chip than the row has room for */
+  .hud-top-right { flex-wrap: wrap; justify-content: flex-end; }
 }
 
 /* #1535: the patrol panel, right edge below the state panel; it takes clicks (Hin, Pause, Ende) */
@@ -399,8 +435,14 @@ body:has(#jump:not([hidden])) #poc-hint { display: none; }
   .cluster { align-items: center; padding: 4px 8px; white-space: nowrap; }
   #credit { left: 0; right: 0; transform: none; }
   .debug, .patrol { max-height: calc(100vh - 236px); overflow-y: auto; }
+  /* #2686: the minimap sits higher on a coarse pointer (top: 96px above), so the panel starts lower too */
+  .fountain-panel { max-height: calc(100vh - 560px); }
 }
 /* the minimap is 200 px (MINI_CSS in zuerich-map.js): no room above the stick on a phone in landscape */
 @media (pointer: coarse) and (max-height: 500px) {
   .hud-bottom-left { display: none; }
+}
+/* #2686: no room for the panel either -- the chip (no keyboard on a touch device) alone counts */
+@media (max-height: 500px) {
+  .fountain-panel { display: none; }
 }
