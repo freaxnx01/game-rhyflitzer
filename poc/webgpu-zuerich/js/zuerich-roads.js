@@ -57,7 +57,10 @@ export function* roadSurfaceSteps(roads, groundAt, bridges, lib = threeLib, hidd
   const surface = emptySurface();
   for (const road of roads) {
     if (hidden.has(road.origId)) continue;
+    const from = surface.positions.length / 3;
     yield* addRoadSteps(surface, road, groundAt, bridges, lib);
+    const to = surface.positions.length / 3;
+    if (to > from) (surface.parts ??= []).push({ id: road.id, from, to });   // #2746: the patrol reads one road's vertices
   }
   return surface;
 }

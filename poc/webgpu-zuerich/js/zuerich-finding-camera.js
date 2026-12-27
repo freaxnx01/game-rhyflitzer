@@ -8,7 +8,7 @@
 export const CHASE_KINDS = new Set([
   'road', 'terrainOverRoad', 'tunnelRoad', 'lamp',
   'fall', 'sunk', 'sinking', 'stuck',
-  'waterOverRail', 'terrainOverRail', 'wallMissing', 'roadCrossfall'
+  'waterOverRail', 'terrainOverRail', 'wallMissing', 'roadCrossfall', 'roadEdge', 'roadBump'
 ]);
 
 /** Metres the target is lifted over the drawn ground at the finding, per kind (the findings carry no height). */
