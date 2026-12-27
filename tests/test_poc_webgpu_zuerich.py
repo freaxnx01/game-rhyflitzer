@@ -2141,7 +2141,9 @@ def test_poc_shots(poc_page, tmp_path):
     # #1536 / #1537: a flight over the Limmat at about 80 m, and the REC light
     poc_page.keyboard.press("Digit1")
     poc_page.keyboard.press("KeyF")
+    poc_page.keyboard.down("Space")   # the take-off alone stops at 30 m
     poc_page.wait_for_function("window.__poc.state().eye.agl >= 80", timeout=60000)
+    poc_page.keyboard.up("Space")
     shot = out_dir / "zuerich-fly-80m.png"
     poc_page.screenshot(path=str(shot))
     shots.append(shot)

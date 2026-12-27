@@ -216,8 +216,8 @@ function octagonPrismShape(cx, cz, angle, r, y0, h, colour) {
   }
   const centre = [cx, y1, cz];
   for (let k = 0; k < OCTAGON_SIDES; k++) {
-    const [x0, , z0] = pts[k];
-    const [x1, , z1] = pts[(k + 1) % OCTAGON_SIDES];
+    const [x0, z0] = pts[k];
+    const [x1, z1] = pts[(k + 1) % OCTAGON_SIDES];
     appendTri(out, centre, [x0, y1, z0], [x1, y1, z1], [0, 1, 0], colour);
   }
   return out;
