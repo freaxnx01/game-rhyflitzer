@@ -378,8 +378,8 @@ street at the crossing reaches (the car's 1.5 m deck reach, from the centre's gr
 each piece lies on its triangle's plane, so the stripes lie exactly 0.04 m over the road and **end at the road's edge** — a merged
 crossing or a node on a way the tiler simplified no longer runs onto the pavement, and no corner drops to the ground under the
 higher edge of the ribbon (-500.9/3141.4 was shredded there). A piece whose middle lies under a higher reachable triangle (the
-street under a deck that runs over its bank) is left out. The ribbon is a plane over each cross-section's edge samples, so over a
-dip it lies a chord above the ground (0.17 m at 269.4/445.0), and at a bridgehead the deck piece runs over the bank (Rudolf-Brun-
+street under a deck that runs over its bank) is left out. The ribbon is flat between its vertices (2 m along, at most 3 m across, #2741), so over a
+dip it can still lie a little above the ground, and at a bridgehead the deck piece runs over the bank (Rudolf-Brun-
 Brücke, 20.9/-270.8: the deck 1 m over the ground) — on the ground the stripes lay under the drawn surface there, cut up or out of
 sight. A bridge overhead is out of reach, so a crossing under it stays on its street. The ribbon is the ground the road lies on — in a
 street cutting its floor, in front of a portal its apron; a tile built without its roads stage lays each bar as one quad on that
@@ -689,7 +689,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
 - **Checks** (`js/zuerich-patrol-checks.js`, each node-tested against a real case in `world.json` and a clean one), for every
   house, water sample, deck end and road within 60 m of the car; a house's roof in the facade mode on screen. They measure what is drawn: since #1541 the terrain mesh is
   the 4 m data's own triangles (`js/zuerich-terrain.js`) and `heightAt` samples exactly those, so the drawn ground is the
-  ground buildings, roads and the car are placed on; road ribbons get a vertex every 2 m so they follow it.
+  ground buildings, roads and the car are placed on; road ribbons get a cross-section every 2 m along and, on the ground, a row at least every 3 m across (#2741), so they follow it.
 
   | Kind (panel) | Measured | Threshold |
   |---|---|---|
@@ -739,6 +739,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Tram knickt | slope between two neighbouring modules of a drawn tram (height difference over distance), `__poc.trams.modules()` with trams on | 0.12 | PR#2717 (deck or ground was picked by the OSM span alone, so trams dived up to 5 m where a deck ran on past its span or had a gap) |
   | Spannseil zu lang | a span wire's ends against the kerbs of the road it hangs over: either end beyond the ribbon edge + `WIRE_REACH` | 1 m | PR#2677 (the wire was centred on the lamp, the far end 3 m past the kerb on median, up to 17.8 m) |
   | Einschnittstrasse ohne Bett (`cuttingRoadUnbedded`, proposed) | a `roadCrossfall` or `sinking` finding on a road listed in `data/cuttings.json` at a point farther than `ROAD_BED.cutHold` (3 m) from all of its runs | any | #2684 (the Oetenbachgasse below the Urania helix: its neighbours' strips and fades banked the open stretch past the cutting's run, the car sank 0.44-0.62 m) |
+  | Boden durch Fahrbahn (`groundThroughRibbon`, proposed) | the drawn ground over the drawn road ribbon, sampled inside its triangles, cutting corridors and tubes left out | over 0.02 m in three sections in a row | #2741 (ribbons had vertices at their edges only: ground showed through the Stampfenbachstrasse) |
   | Bett hinter Einschnittende (`floorPastCutting`, proposed) | the graded ground against the bed-less ground on a cutting road's centre line, over the first 8 m past a run's end | 0.2 m higher | #2726 (the cutting's inner floor samples claimed two grid rows of the junctions at Central and the Wasserwerkstrasse) |
   | Fahrbahn springt an Kachelkante (`ribbonAtTileEdge`, proposed) | the drawn road ribbon's vertices past their tile's box against the neighbour's 4 m heights, once both tiles are loaded | 0.3 m | #2726 (the ribbon kept the coarse grid's height: a 2.4 m wedge of the Stampfenbachstrasse across the Wasserwerkstrasse junction) |
 
