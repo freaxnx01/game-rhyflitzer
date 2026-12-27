@@ -1352,7 +1352,9 @@ directions) are in `data/tram-lines.json`, baked from OSM on 2026-12-26 (42 rela
   single width, the longest on two lines; the 5 x 7 font is the shared `busdisplay.js`, which already has ä, ö and ü. All
   displays are **one** instanced mesh of quads (10 per tram, `zuerich-tram-displays.js`) reading one atlas texture
   (144 x 2304 texels, a row per line and destination, written when it is first shown), so a line or a destination more costs
-  neither geometry nor a draw call. Measured at the Bahnhofquai with 20 trams in view (GPU browser, 1920 x 1080): PERF_PLACEHOLDER
+  neither geometry nor a draw call. Measured at the Bahnhofquai with 20 trams in view (GPU browser, 1920 x 1080): 1069 draw
+  calls against 1068 before and 400 triangles more on 3.75 million; the frame time did not move beyond the noise of the shared
+  browser (WebGL2, 10 s means, main and branch alternating in one session: 65 to 114 ms before, 62 to 71 ms after).
 - **Car:** the drawn modules are boxes (2.4 m wide) in the car's wall response, like the fountains. The tram is never pushed;
   a contact counts as one hit per 2 s, shown as a toast (`Kollision mit Tram (3)`).
 - **Test hook:** `__poc.trams` = `{ visible, modules(), displays(), hits, timetable, freeze(seconds | null, day) }`; `timetable`
