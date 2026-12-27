@@ -19,6 +19,9 @@ import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
 import { CUTTING, DRIVABLE, tubeOwnsGround, wallPoint, standsFree } from './zuerich-cuttings.js';
 import { groundOverSeat } from './zuerich-rail-bed.js';
 import { isDrivable } from './zuerich-patrol-route.js';
+import { createRibbonField, edgeFindings, bumpFindings, overlapFindings, lineHeights } from './zuerich-patrol-uneven.js';
+import { edgeViewOf } from './zuerich-ground-grid.js';
+import { parseTileId, tileId } from './zuerich-tile-grid.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
 export const KIND_LABELS = {
@@ -49,7 +52,9 @@ export const KIND_LABELS = {
   wallFree: 'Mauer steht frei',
   wallGap: 'Mauer hat Lücke',
   wallEndJump: 'Mauerende springt',
-  roadCrossfall: 'Strasse hängt quer'
+  roadCrossfall: 'Strasse hängt quer',
+  roadEdge: 'Strassenrand passt nicht zum Boden',
+  roadBump: 'Buckel in der Fahrbahn'
 };
 
 export const THRESHOLDS = {
@@ -80,7 +85,10 @@ export const THRESHOLDS = {
   wallEndJump: 2,     // m of bench top over the ground per m along the first CUTTING_END_WINDOW m of a DEAD end (#2621)
   wallMissing: 3,     // m of bank over the road, with no wall drawn on it, over a run of CUTTING.minLength m (#2621)
   terrainOverRoad: 0.5,  // m of drawn terrain standing over a road ribbon inside the carriageway (#2621)
-  crossfall: 0.1     // m of the drawn ground's rise across the carriageway per m of width, over a run of 6 m (#1877)
+  crossfall: 0.1,    // m of the drawn ground's rise across the carriageway per m of width, over a run of 6 m (#1877)
+  roadEdge: 1.0,     // m the drawn ribbon's edge stands over or under the ground 0.5 m beside it (the ground grid's edge gap, #2735; its red limit is 0.3, #2746)
+  roadBump: 0.5,     // m a drawn ribbon's centre line stands over or under the chord between the points 6 m before and after it (#2746)
+  roadOverlap: 0.5   // m a drawn ribbon stands over another ribbon drawn at the same point (#2746)
 };
 
 const WALL_PLATEAU = 4;            // m: the part of a wall within WALL_PLATEAU_SHARE of its peak, before it is a spike
@@ -699,6 +707,71 @@ export function checkRoadCrossfall(road, ground) {
   };
 }
 
+/**
+ * #2746: a ground road's drawn ribbon (`tag.road`, its part of the tile's `ribbon`, zuerich-patrol-uneven.js) for uneven spots,
+ * measured on what was drawn -- the heights the ribbon took when it was built, so a wedge built before its neighbour had loaded
+ * shows. `field` holds the drawn ribbons round it, `view` the ground (edgeViewOf, the ground grid's measure). Three measures, one
+ * finding per place (samples within 8 m of one another are one):
+ *  - roadEdge: the ribbon's edge over or under the ground 0.5 m beside it by more than THRESHOLDS.roadEdge (the grid's edge gap);
+ *  - roadBump: the centre line over or under the chord 6 m either side by more than THRESHOLDS.roadBump;
+ *  - roadBump: the ribbon more than THRESHOLDS.roadOverlap over another ribbon drawn at the same point.
+ * `value` is the gap, the bump or the height difference, positive when the ribbon is the higher.
+ */
+export function checkRoadUneven({ road, tag }, field, view) {
+  if (road.bridge || road.area || !isDrivable(road) || (road.pts?.length ?? 0) < 2) return [];
+  const name = road.n ? `${road.n}: ` : '';
+  const place = (kind, found, text) => ({
+    kind, id: `${kind}:${found.x.toFixed(1)},${found.z.toFixed(1)}`, x: found.x, z: found.z, value: found.value, text: `${name}${text(found.value)}`
+  });
+  return [
+    ...edgeFindings(field, tag, view, THRESHOLDS.roadEdge)
+      .map((found) => place('roadEdge', found, (v) => `Strassenrand ${m1(v)} m ${v > 0 ? 'über' : 'unter'} dem Boden daneben`)),
+    ...bumpFindings(lineHeights(road.pts, field, tag), THRESHOLDS.roadBump)
+      .map((found) => place('roadBump', found, (v) => `Buckel ${m1(v)} m ${v > 0 ? 'über' : 'unter'} der Fahrbahn davor und dahinter`)),
+    ...overlapFindings(field, tag, THRESHOLDS.roadOverlap)
+      .map((found) => place('roadBump', found, (v) => `zwei Fahrbahnen ${m1(v)} m übereinander`))
+  ];
+}
+
+const UNEVEN_REACH = 16;   // m of the neighbouring tiles' ribbons the measures see past a tile's box: the 7 m a ribbon reaches over its edge, and more
+
+/**
+ * #2746: `(road) => findings` for the roads of `tile`, measured on the ribbons its record keeps (tile.ribbon: the roads stage's
+ * drawn heights), or null when the record has none (a tile built without its roads stage). The field of drawn ribbons -- the
+ * tile's own and the loaded neighbours' that reach UNEVEN_REACH m into its box -- is made at the first road asked, so a
+ * neighbour that loaded since the tile was indexed is in it.
+ */
+function unevenChecker(tile, view) {
+  if (!tile.ribbon?.parts?.length) return null;
+  const tags = new Map();
+  let drawn = null;
+  const tagsOf = (record) => {
+    const roads = new Map(record.data.roads.map((road) => [road.id, road]));
+    return (part) => {
+      if (!tags.has(part)) {
+        const road = roads.get(part.id);
+        tags.set(part, !road || road.bridge || road.area ? null : { road });
+      }
+      return tags.get(part);
+    };
+  };
+  const build = () => {
+    const field = createRibbonField().add(tile.ribbon, tagsOf(tile));
+    const { i, j } = tile.id ? parseTileId(tile.id) : { i: NaN, j: NaN };
+    const reach = { x0: tile.box.x0 - UNEVEN_REACH, x1: tile.box.x1 + UNEVEN_REACH, z0: tile.box.z0 - UNEVEN_REACH, z1: tile.box.z1 + UNEVEN_REACH };
+    for (const [di, dj] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
+      const next = view.tile?.(tileId(i + di, j + dj));
+      if (next?.ribbon?.parts?.length) field.add(next.ribbon, tagsOf(next), reach);
+    }
+    return { field, ground: edgeViewOf(view) };
+  };
+  return (road) => {
+    const part = tile.ribbon.parts.find((candidate) => candidate.id === road.id);
+    const tag = part && tags.get(part) !== null ? (drawn ??= build()) && tags.get(part) : null;
+    return tag ? checkRoadUneven({ road, tag }, drawn.field, drawn.ground) : [];
+  };
+}
+
 /** #1590: the mouths of the tunnels -- the end of every tube with a real portal. An "edge" end (the frame box cut the tunnel
  * there) and a joint with the next tunnel are no mouths: a line drawn there is inside the tube.
  */
@@ -906,7 +979,13 @@ export function stuckFinding({ x, z, th }) {
   return { kind: 'stuck', id: cellId(x, z), x, z, value: 0, text: 'Auto kommt nicht weiter', view: { x, z, th } };
 }
 
-/** The findings so far: `add` keeps the first per object and kind (true if new); `list` is newest first; `counts` per kind. */
+// #2746: the kinds that report the road ribbon and what lies on it -- a place they reported is not reported again as an uneven
+// road (roadEdge, roadBump), nor is one uneven finding beside another of its own kind (a road cut at a tile edge is checked per piece)
+const UNEVEN_KINDS = new Set(['roadEdge', 'roadBump']);
+const ROAD_SPOT_KINDS = new Set(['road', 'terrainOverRoad', 'roadCrossfall', 'bridgeStep', 'tunnelRoad', 'cuttingEnd', 'wallEndJump', 'wallMissing']);
+const SAME_PLACE = 10;   // m
+
+/** The findings so far: `add` keeps the first per object and kind (true if new; an uneven road not where one was reported); `list` is newest first; `counts` per kind. */
 export function createFindings() {
   const items = [];
   const seen = new Set();
@@ -915,6 +994,8 @@ export function createFindings() {
     add(finding) {
       const key = `${finding.kind}:${finding.id}`;
       if (seen.has(key)) return false;
+      if (UNEVEN_KINDS.has(finding.kind) && items.some((item) => (ROAD_SPOT_KINDS.has(item.kind) || item.kind === finding.kind)
+        && Math.hypot(item.x - finding.x, item.z - finding.z) <= SAME_PLACE)) return false;
       seen.add(key);
       items.push({ ...finding, key, label: KIND_LABELS[finding.kind] ?? finding.kind });
       counts[finding.kind] = (counts[finding.kind] ?? 0) + 1;
@@ -1109,6 +1190,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   const ribbonAt = (x, z) => view.tunnels?.roadFloorAt(x, z,
     view.cuttings?.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z)) ?? view.heightAt(x, z);
   const checkedRoads = new Set();
+  const uneven = unevenChecker(tile, view);
   for (const road of data.roads) {
     const check = () => {
       if (checkedRoads.has(road)) return [];
@@ -1119,7 +1201,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
       if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt }));
       return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths),
-        checkRoadCrossfall(road, ground), ...walls];
+        checkRoadCrossfall(road, ground), ...walls, ...(uneven?.(road) ?? [])];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
     if (count()) yield flush('roads');

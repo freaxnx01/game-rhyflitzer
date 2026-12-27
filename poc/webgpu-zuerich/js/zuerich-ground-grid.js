@@ -115,6 +115,18 @@ export function heightsOf(view, at = null) {
   };
 }
 
+/**
+ * #2746: the grid's measure of a road edge without the grid -- the drawn ground, what a car leaving a ribbon drives onto (a deck or
+ * the ground) and whether any road's ribbon lies at a point -- for the patrol's edge check (zuerich-patrol-uneven.js).
+ */
+export function edgeViewOf(view) {
+  return {
+    ground: (x, z) => groundAt(view, x, z),
+    beside: (x, z, top) => besideAt(view, x, z, top),
+    onRoad: (x, z) => view.nearestRoad(x, z).gap < 0
+  };
+}
+
 /** Whether a tile in `change` ({ added, removed } ids) lies within `radius` of `at` -- one that does can change what the grid shows. */
 export function tileChangeNear(change, at, grid, radius) {
   return [...change.added, ...change.removed].some((id) => {

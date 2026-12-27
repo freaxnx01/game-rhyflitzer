@@ -117,6 +117,8 @@ export const STAGES = {
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
     context.ribbon = ribbon;
+    // #2746: the patrol measures what was drawn, at the heights the ribbon took when it was built (typed copies: the record outlives the build)
+    tile.ribbon = { positions: Float32Array.from(ribbon.positions), indices: Uint32Array.from(ribbon.indices), parts: ribbon.parts ?? [] };
     context.lampInfo = info;
   },
   // #1634: the AV sidewalks and traffic islands of the tile -- a raised slab with a kerb down to the road, on the road's

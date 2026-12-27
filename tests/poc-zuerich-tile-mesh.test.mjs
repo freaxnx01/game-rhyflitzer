@@ -1395,3 +1395,29 @@ test('outerSkirt_detailTile_onFrameEdge_is25m', () => {
     near(skirtAt(positions, columns, rows, 's', j), at((rows - 1) * columns + columns - 1 - j) - skirt, `south skirt ${j}`);
   }
 });
+
+// #2746: the patrol reads what the roads stage drew: the tile record keeps the ribbon, with the vertex range of every road in it.
+test('buildTile_roadsStage_keepsTheDrawnRibbonWithAPartPerRoad', () => {
+  const id = '1_0';
+  const alone = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID });
+  alone.addTile(id, out.tiles.get(id));
+  const tile = alone.tile(id);
+  const steps = buildTile(tile, alone, stubCache(), ['roads'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const drawn = vertices(meshesOf(step.value).find((mesh) => mesh.name === 'roads'));
+  const { ribbon } = tile;
+  assert.ok(ribbon, 'the record has the ribbon');
+  assert.equal(ribbon.positions.length, drawn.length * 3);
+  drawn.forEach(([x, y, z], v) => assert.ok(Math.abs(ribbon.positions[v * 3 + 1] - y) < 1e-6 && Math.abs(ribbon.positions[v * 3] - x) < 1e-6 && Math.abs(ribbon.positions[v * 3 + 2] - z) < 1e-6, `vertex ${v}`));
+  assert.ok(ribbon.parts.length >= 5, `${ribbon.parts.length} parts`);
+  let next = 0;
+  for (const part of ribbon.parts) {
+    assert.equal(part.from, next, 'parts follow one another');
+    assert.ok(part.to > part.from && Number.isInteger(part.to - part.from));
+    assert.ok(tile.data.roads.some((road) => road.id === part.id), `road ${part.id} is the tile's`);
+    next = part.to;
+  }
+  assert.equal(next, drawn.length, 'the parts cover every vertex');
+  assert.ok(ribbon.indices.every((index) => index < drawn.length));
+});

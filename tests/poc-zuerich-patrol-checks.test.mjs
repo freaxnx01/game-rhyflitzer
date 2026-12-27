@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { sliceWorld, SLICE, MARGIN, expandBox } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
-import { heightAt, lampRoads, lampSpots, lampDepth, pickLampLights, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { heightAt, roadRibbon, lampRoads, lampSpots, lampDepth, pickLampLights, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, levelWaterBodies, createKeepIndex, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
@@ -1232,10 +1232,10 @@ test('checkCuttingEnd_handMadeCuttingWithoutFreeFlags_fallsBackToTheGroundTest',
 
 test('kindLabels_cuttingEnd_isFollowedByTheWallKinds', () => {
   assert.equal(KIND_LABELS.cuttingEnd, 'Einschnitt endet mit Stufe');
-  // #2621: the five wall kinds follow cuttingEnd, wallEndJump last; #1877: the crossfall kind after them
+  // #2621: the five wall kinds follow cuttingEnd, wallEndJump last; #1877: the crossfall kind after them; #2746: the two uneven-road kinds last
   const kinds = Object.keys(KIND_LABELS);
   assert.deepEqual(kinds.slice(kinds.indexOf('cuttingEnd')),
-    ['cuttingEnd', 'wallMissing', 'terrainOverRoad', 'wallFree', 'wallGap', 'wallEndJump', 'roadCrossfall']);
+    ['cuttingEnd', 'wallMissing', 'terrainOverRoad', 'wallFree', 'wallGap', 'wallEndJump', 'roadCrossfall', 'roadEdge', 'roadBump']);
   assert.deepEqual(kinds.slice(kinds.indexOf('tunnelRoad'), kinds.indexOf('tunnelRoad') + 2), ['tunnelRoad', 'lamp']);
   assert.equal(THRESHOLDS.wallMissing, 3);
   assert.equal(THRESHOLDS.terrainOverRoad, 0.5);
@@ -1489,4 +1489,113 @@ test('checkRoadCrossfall_scanEntries_measuresItPerRoad', () => {
   assert.ok(roadEntries.length > 0, 'the road gives entries');
   const findings = roadEntries[0].check().filter(Boolean);
   assert.ok(findings.some((f) => f.kind === 'roadCrossfall'), JSON.stringify(findings.map((f) => f.kind)));
+});
+
+// #2746: the roads stage measures the drawn ribbon the tile record keeps (`tile.ribbon`, zuerich-tile-mesh.js): a road whose
+// drawn ribbon stands over the ground beside it, and two ribbons drawn over one another, are findings of the two new kinds.
+const UNEVEN_ROAD = { id: 7, cls: 'residential', w: 6, pts: [[0, 0], [40, 0]] };
+const unevenTile = (lift, extraRoads = []) => {
+  const roads = [UNEVEN_ROAD, ...extraRoads];
+  const ribbon = { positions: [], indices: [], parts: [] };
+  for (const road of roads) {
+    const drawn = roadRibbon(road.pts, road.w, 2);
+    const base = ribbon.positions.length / 3;
+    for (let v = 0; v < drawn.positions.length; v += 3) ribbon.positions.push(drawn.positions[v], lift(drawn.positions[v], drawn.positions[v + 2], road.id), drawn.positions[v + 2]);
+    for (const index of drawn.indices) ribbon.indices.push(base + index);
+    ribbon.parts.push({ id: road.id, from: base, to: ribbon.positions.length / 3 });
+  }
+  return {
+    id: '1_1', box: { x0: -10, x1: 60, z0: -30, z1: 30 }, data: { buildings: [], roads, rail: { tracks: [] } },
+    ribbon: { positions: Float32Array.from(ribbon.positions), indices: Uint32Array.from(ribbon.indices), parts: ribbon.parts }
+  };
+};
+const unevenView = (roads) => ({
+  ...handMadeView(roads),
+  tunnels: createTunnelIndex([]),
+  cuttings: createCuttingIndex([]),
+  bridges: { pieceFor: () => null, areaFor: () => null, pieces: [], surfaceAt: () => null },
+  nearestRoad: (x, z) => ({ gap: roads.some((r) => !r.bridge && Math.abs(z - r.pts[0][1]) <= r.w / 2 && x >= r.pts[0][0] && x <= r.pts[r.pts.length - 1][0]) ? -1 : 1, bridge: false })
+});
+const unevenFindings = (tile, roads = tile.data.roads) => scanEntriesForTile(tile, unevenView(roads), [])
+  .flatMap((entry) => entry.check()).filter(Boolean).filter((f) => f.kind === 'roadEdge' || f.kind === 'roadBump');
+
+test('kindLabels_unevenKinds_followRoadCrossfall', () => {
+  const kinds = Object.keys(KIND_LABELS);
+  assert.deepEqual(kinds.slice(kinds.indexOf('roadCrossfall')), ['roadCrossfall', 'roadEdge', 'roadBump']);
+  assert.equal(KIND_LABELS.roadEdge, 'Strassenrand passt nicht zum Boden');
+  assert.equal(KIND_LABELS.roadBump, 'Buckel in der Fahrbahn');
+});
+
+test('scanEntries_roadsStage_ribbonDrawnOnTheGround_givesNoUnevenFinding', () => {
+  assert.deepEqual(unevenFindings(unevenTile(() => 0.06)), []);
+});
+
+test('scanEntries_roadsStage_ribbonEndDrawnOverTheGround_givesARoadEdgeFinding', () => {
+  const tile = unevenTile((x) => (x > 30 ? 0.06 + 0.2 * (x - 30) : 0.06));
+  const found = unevenFindings(tile).filter((f) => f.kind === 'roadEdge');
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.ok(found[0].value > THRESHOLDS.roadEdge && found[0].x > 36, `${found[0].value} m at ${found[0].x}`);
+  assert.match(found[0].text, /Strassenrand .* m über dem Boden daneben/);
+});
+
+test('scanEntries_roadsStage_ribbonWithACrest_givesARoadBumpFinding', () => {
+  const tile = unevenTile((x) => 0.06 + Math.max(0, 1.2 - 0.3 * Math.abs(x - 20)));
+  const found = unevenFindings(tile).filter((f) => f.kind === 'roadBump');
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.ok(Math.abs(found[0].x - 20) <= 3 && found[0].value > THRESHOLDS.roadBump, `${found[0].value} m at ${found[0].x}`);
+});
+
+test('scanEntries_roadsStage_twoRibbonsAtDifferentHeights_giveOneRoadBumpFinding', () => {
+  const side = { id: 8, cls: 'residential', w: 6, pts: [[0, 0], [40, 0]] };   // the same strip drawn a second time, 0.9 m higher
+  const found = unevenFindings(unevenTile((x, z, id) => (id === 8 ? 0.96 : 0.06), [side]), [UNEVEN_ROAD, side]).filter((f) => f.kind === 'roadBump');
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.match(found[0].text, /zwei Fahrbahnen .* m übereinander/);
+});
+
+test('scanEntries_roadsStage_noRibbonOnTheRecord_measuresNoUnevenKind', () => {
+  const { ribbon, ...bare } = unevenTile(() => 5);
+  assert.deepEqual(unevenFindings(bare), []);
+});
+
+test('scanEntries_roadsStage_aRoadIsMeasuredOnceNoMatterHowManyEntriesVisitIt', () => {
+  const tile = unevenTile((x) => (x > 30 ? 0.06 + 0.2 * (x - 30) : 0.06));
+  const entries = scanEntriesForTile(tile, unevenView(tile.data.roads), []).filter((entry) => Math.abs(entry.z) < 1e-6);
+  const all = entries.flatMap((entry) => entry.check()).filter(Boolean).filter((f) => f.kind === 'roadEdge');
+  assert.equal(all.length, 1);
+});
+
+// #2746: one finding per place -- an uneven-road finding is not added where an existing kind already reported the same spot
+// (the road ribbon and what lies on it), nor beside another of its own kind (the neighbour tile's piece of the same road).
+const spotFinding = (kind, x, z, id = `${kind}:${x},${z}`) => ({ kind, id, x, z, value: 1, text: kind });
+
+test('createFindings_unevenKindNextToAnExistingKindOfTheSameSpot_isNotAddedTwice', () => {
+  for (const old of ['road', 'terrainOverRoad', 'roadCrossfall', 'bridgeStep', 'tunnelRoad', 'cuttingEnd', 'wallEndJump', 'wallMissing']) {
+    const findings = createFindings();
+    assert.equal(findings.add(spotFinding(old, 100, 50)), true);
+    assert.equal(findings.add(spotFinding('roadEdge', 106, 54)), false, `${old}: 7.2 m away is the same spot`);
+    assert.equal(findings.add(spotFinding('roadBump', 100, 58)), false, `${old}: 8 m away is the same spot`);
+    assert.equal(findings.size, 1);
+    assert.equal(findings.counts.roadEdge, 0);
+  }
+});
+
+test('createFindings_unevenKindFarFromEveryOtherFinding_isAdded', () => {
+  const findings = createFindings();
+  findings.add(spotFinding('road', 100, 50));
+  assert.equal(findings.add(spotFinding('roadEdge', 112, 50)), true, '12 m away is another place');
+  assert.equal(findings.add(spotFinding('roadBump', 100, 70)), true);
+  assert.deepEqual([findings.counts.roadEdge, findings.counts.roadBump], [1, 1]);
+});
+
+test('createFindings_unevenKindNextToItsOwnKind_isOnePlace', () => {
+  const findings = createFindings();
+  assert.equal(findings.add(spotFinding('roadEdge', 0, 0)), true);
+  assert.equal(findings.add(spotFinding('roadEdge', 5, 5)), false, 'the neighbour tile\'s piece of the same road');
+  assert.equal(findings.add(spotFinding('roadEdge', 30, 0)), true);
+});
+
+test('createFindings_oldKindNextToAnUnevenFinding_isStillAdded', () => {
+  const findings = createFindings();
+  findings.add(spotFinding('roadEdge', 0, 0));
+  assert.equal(findings.add(spotFinding('road', 3, 0)), true, 'the existing kinds keep their reports');
 });
