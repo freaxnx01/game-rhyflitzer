@@ -6,9 +6,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lampsInFrame, placeLamps, lampsForTiles, wireEnds } from '../poc/webgpu-zuerich/js/zuerich-street-lamps.js';
+import { lampsInFrame, placeLamps, lampsForTiles, wireEnds, neighbourhood } from '../poc/webgpu-zuerich/js/zuerich-street-lamps.js';
 import { applyLamps } from '../poc/webgpu-zuerich/tools/street-lamps.mjs';
 import { realLampSpots, wireCentre, HANG_HEIGHT } from '../poc/webgpu-zuerich/js/zuerich-roads.js';
+import { pointInRing, lampDepth, LAMP_ON_ROAD } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { drawnHeight } from '../poc/webgpu-zuerich/js/zuerich-building-facts.js';
 
 const origin = { E: 2683000, N: 1247000 };
 const frame = { x0: -1000, x1: 1000, z0: -1000, z1: 1000 };
@@ -117,7 +119,7 @@ test('applyLamps_patchesTilesAndIsIdempotent_dropsTheKeyWhereNothingLands', () =
     fs.writeFileSync(lampsFile, JSON.stringify({ lamps: [[0.5, 50], [2.7, 60]] }));
 
     const result = applyLamps({ lampsFile, dataDir: dir });
-    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedOnRoad: 0, droppedInTunnel: 0, posts: 1, hanging: 1, tiles: 1 });
+    assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedOnRoad: 0, droppedInTunnel: 0, posts: 1, hanging: 1, facadeEnds: 0, mastEnds: 2, noPlaceEnds: 0, tiles: 1 });
 
     const tile0 = JSON.parse(fs.readFileSync(path.join(tilesDir, '0_0.json'), 'utf8'));
     assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4, -0.5, -3.5, 0, 4.5, 0], [3.4, 60, 0, A, 0]]);
@@ -179,4 +181,73 @@ test('placeLamps_postOnASecondRoadsRibbon_isDroppedHangingKept', () => {
   const { placed, dropped } = placeLamps([[3, 100], [-10, 30], [0.5, 100]], [street, beside], []);
   assert.deepEqual(placed.map((row) => [row[0], row[1], row[2]]), [[-10, 30, 0], [0.5, 100, 1]]);
   assert.deepEqual(dropped, { inBuilding: 0, onRoad: 1 });
+});
+
+// #2725: the signed distance from (x, z) to the nearest edge of `ring`.
+function ringEdgeDistance(x, z, ring) {
+  let best = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, az] = ring[j];
+    const [bx, bz] = ring[i];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+  }
+  return best;
+}
+
+const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
+const tileFiles = fs.readdirSync(new URL('tiles/', DATA)).filter((file) => file.endsWith('.json'));
+const hangingCount = tileFiles.reduce((total, file) => {
+  const tile = JSON.parse(fs.readFileSync(new URL(`tiles/${file}`, DATA), 'utf8'));
+  return total + (tile.lamps ?? []).filter((row) => row[2] === 1).length;
+}, 0);
+
+test('committedTiles_hangingLampWireEndsRestOnAFacadeOrAMast', { skip: hangingCount === 0 && 'apply the real lamps first (tools/street-lamps.mjs apply)' }, () => {
+  const index = JSON.parse(fs.readFileSync(new URL('index.json', DATA), 'utf8'));
+  const grid = index.tile;
+  const tilesById = new Map(tileFiles.map((file) => [file.slice(0, -'.json'.length), JSON.parse(fs.readFileSync(new URL(`tiles/${file}`, DATA), 'utf8'))]));
+  let checked = 0;
+  let noPlace = 0;
+  for (const [id, tile] of tilesById) {
+    const [i, j] = id.split('_').map(Number);
+    const { roads, buildings } = neighbourhood(i, j, tilesById, grid);
+    const groundRoads = roads.filter((road) => (road.layer ?? 0) >= 0);
+    for (const row of tile.lamps ?? []) {
+      if (row[2] !== 1) continue;
+      assert.equal(row.length, 10, `${id}: hanging row ${JSON.stringify(row)} is missing its wire-end fields`);
+      const [x, z, , a, half, off, e0, h0, e1, h1] = row;
+      // a facade can round to exactly 0.0 (0.1 m grid) when it stands within 5 cm of the lamp itself
+      assert.ok(e0 <= 0 && 0 <= e1, `${id}: wire must contain the lamp (e0 ${e0}, e1 ${e1})`);
+      const dirX = -Math.sin(a);
+      const dirZ = Math.cos(a);
+      // the end's own default reach absent a facade or a clear mast spot (wireEnds): `-(half + off)` for e0,
+      // `half - off` for e1 -- the one place a still-blocked mast (#2725 Task 1's "no place" fallback) may stand.
+      for (const [e, h, reach] of [[e0, h0, half + off], [e1, h1, half - off]]) {
+        const px = x + dirX * e;
+        const pz = z + dirZ * e;
+        if (h === 1) {
+          assert.ok(Math.abs(e) <= 25, `${id}: facade end ${e} m is further than LAMP_SEARCH`);
+          const onFacade = buildings.some((b) => drawnHeight(b) >= HANG_HEIGHT + 0.5 && ringEdgeDistance(px, pz, b.ring) <= 0.2);
+          assert.ok(onFacade, `${id}: facade end (${px}, ${pz}) is not within 0.2 m of a tall-enough building outline`);
+        } else {
+          const inBuilding = buildings.some((b) => pointInRing(px, pz, b.ring));
+          const onRoad = (lampDepth({ x: px, z: pz }, groundRoads)?.depth ?? -Infinity) > LAMP_ON_ROAD;
+          if (inBuilding || onRoad) {
+            // the search found no clear spot by LAMP_SEARCH: the only place this is allowed to still happen is
+            // exactly at the untouched carriageway-based default, never at an arbitrary stepped position
+            assert.ok(Math.abs(Math.abs(e) - reach) < 1e-6, `${id}: mast end (${px}, ${pz}) is blocked but not at its default reach`);
+            noPlace++;
+          }
+        }
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 1000, `${checked} wire ends checked`);
+  // #2725: measured 807 of 23386 ends (~3.4%) still blocked after the search -- a known, reported residual
+  // (tools/street-lamps.mjs apply), not a silent majority
+  assert.ok(noPlace / checked < 0.05, `${noPlace} of ${checked} wire ends are still blocked`);
 });

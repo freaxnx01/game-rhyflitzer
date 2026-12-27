@@ -32,6 +32,15 @@ const round4 = (v) => Math.round(v * 10000) / 10000;
 
 const byXThenZ = (a, b) => a[0] - b[0] || a[1] - b[1];
 
+// #2725 Task 2: how `applyLamps` tallies every hanging lamp's two wire ends for its report.
+const ZERO_ENDS = Object.freeze({ facade: 0, mast: 0, noPlace: 0 });
+const tallyEnd = (ends, h, noPlace) => ({
+  facade: ends.facade + (h === 1 ? 1 : 0),
+  mast: ends.mast + (h === 0 && !noPlace ? 1 : 0),
+  noPlace: ends.noPlace + (h === 0 && noPlace ? 1 : 0)
+});
+const addEnds = (a, b) => ({ facade: a.facade + b.facade, mast: a.mast + b.mast, noPlace: a.noPlace + b.noPlace });
+
 const cross = (ax, az, bx, bz) => ax * bz - az * bx;
 
 // The positive distances t (lamp to ring edge) where the ray from (x, z) in direction (dirX, dirZ) (unit length)
@@ -78,15 +87,28 @@ function blocked(x, z, roads, buildings) {
 }
 
 // One wire end, `reach` the carriageway-edge-plus-WIRE_REACH default distance from the lamp in direction (dirX,
-// dirZ): a facade within LAMP_SEARCH shortens or lengthens the wire to meet it (`h` 1); failing that, a mast at
-// `reach`, stepped outwards by MAST_STEP while blocked, up to LAMP_SEARCH; if no clear spot turns up, the mast
-// keeps `reach` regardless (`h` 0 either way).
+// dirZ): a facade within LAMP_SEARCH shortens or lengthens the wire to meet it (`h` 1, `noPlace` false); failing
+// that, a mast at `reach`, stepped outwards by MAST_STEP while blocked, up to LAMP_SEARCH (`h` 0, `noPlace`
+// false); if no clear spot turns up by then, the mast keeps `reach` regardless, `noPlace` true (#2725 Task 2: the
+// apply report counts these separately from a clear mast).
 function oneEnd(x, z, dirX, dirZ, reach, roads, buildings) {
   const facade = facadeHit(x, z, dirX, dirZ, buildings);
-  if (facade !== null) return [facade, 1];
+  if (facade !== null) return [facade, 1, false];
   let s = reach;
   while (s <= LAMP_SEARCH && blocked(x + dirX * s, z + dirZ * s, roads, buildings)) s += MAST_STEP;
-  return [s <= LAMP_SEARCH ? s : reach, 0];
+  return s <= LAMP_SEARCH ? [s, 0, false] : [reach, 0, true];
+}
+
+// The two ends of a hanging lamp's span wire, with the facade/mast/noPlace detail `wireEnds` trims for its plain
+// 4-tuple contract: `{ e0, h0, noPlace0, e1, h1, noPlace1 }`, signed distances along the wire direction
+// `(-sin a, cos a)` (`e0 < 0 < e1`). `half`/`off` are the lamp row's carriageway-based wire: `oneEnd`'s default
+// `reach` on each side absent a facade or a clear mast spot (see wireEnds for how that maps to `-off -+ half`).
+function detailedEnds(x, z, a, half, off, roads, buildings) {
+  const dirX = -Math.sin(a);
+  const dirZ = Math.cos(a);
+  const [t0, h0, noPlace0] = oneEnd(x, z, -dirX, -dirZ, half + off, roads, buildings);
+  const [t1, h1, noPlace1] = oneEnd(x, z, dirX, dirZ, half - off, roads, buildings);
+  return { e0: round1(-t0), h0, noPlace0, e1: round1(t1), h1, noPlace1 };
 }
 
 /**
@@ -97,11 +119,8 @@ function oneEnd(x, z, dirX, dirZ, reach, roads, buildings) {
  * blocked mast spot.
  */
 export function wireEnds(x, z, a, half, off, roads, buildings) {
-  const dirX = -Math.sin(a);
-  const dirZ = Math.cos(a);
-  const [t0, h0] = oneEnd(x, z, -dirX, -dirZ, half + off, roads, buildings);
-  const [t1, h1] = oneEnd(x, z, dirX, dirZ, half - off, roads, buildings);
-  return [round1(-t0), h0, round1(t1), h1];
+  const d = detailedEnds(x, z, a, half, off, roads, buildings);
+  return [d.e0, d.h0, d.e1, d.h1];
 }
 
 /**
@@ -165,7 +184,7 @@ function placeOne(x, z, roads, buildings) {
 function classifyOne(x, z, roads, buildings) {
   if (buildings.some((building) => pointInRing(x, z, building.ring))) return { dropped: 'inBuilding' };
   const nearest = nearestRoadPoint(x, z, roads);
-  if (!nearest) return { dropped: false, row: [round1(x), round1(z), 0, 0, 0] };
+  if (!nearest) return { dropped: false, row: [round1(x), round1(z), 0, 0, 0], ends: ZERO_ENDS };
   const { distance: d, fx, fz, dx, dz, road } = nearest;
   const hw = Math.max(road.w || 4, 2.5) / 2;
   const a = round4(Math.atan2(dz, dx));
@@ -177,39 +196,48 @@ function classifyOne(x, z, roads, buildings) {
     const rz = round1(z);
     const off = round1((x - fx) * -Math.sin(a) + (z - fz) * Math.cos(a)) + 0;
     const half = round1(hw + WIRE_REACH);
-    const [e0, h0, e1, h1] = wireEnds(rx, rz, a, half, off, roads, buildings);
-    return { dropped: false, row: [rx, rz, 1, a, half, off, e0, h0, e1, h1] };
+    const { e0, h0, noPlace0, e1, h1, noPlace1 } = detailedEnds(rx, rz, a, half, off, roads, buildings);
+    const ends = tallyEnd(tallyEnd(ZERO_ENDS, h0, noPlace0), h1, noPlace1);
+    return { dropped: false, row: [rx, rz, 1, a, half, off, e0, h0, e1, h1], ends };
   }
   if (d < hw + POST_CLEARANCE) {
     const reach = hw + POST_CLEARANCE;
     const px = fx + ((x - fx) / d) * reach;
     const pz = fz + ((z - fz) / d) * reach;
-    return { dropped: false, row: [round1(px), round1(pz), 0, a, 0] };
+    return { dropped: false, row: [round1(px), round1(pz), 0, a, 0], ends: ZERO_ENDS };
   }
-  return { dropped: false, row: [round1(x), round1(z), 0, a, 0] };
+  return { dropped: false, row: [round1(x), round1(z), 0, a, 0], ends: ZERO_ENDS };
 }
 
 /**
  * `points` ([x, z] pairs) classified against `roads` and `buildings`: `{ placed: [[x, z, kind, a, half], ...]
- * (sorted by x then z), dropped: { inBuilding, onRoad } }`. `kind` 1 is hanging (on a span wire): `half` its
- * carriageway-based half-length and `off` its offset from the road's centre line along the wire direction
- * `(-sin a, cos a)` (both kept for old readers), then `e0, h0, e1, h1` (wireEnds) the wire's actual ends and
- * whether each is a facade (1) or a mast (0). `kind` 0 is a post (`half` always 0, no further fields).
+ * (sorted by x then z), dropped: { inBuilding, onRoad }, ends: { facade, mast, noPlace } }`. `kind` 1 is hanging
+ * (on a span wire): `half` its carriageway-based half-length and `off` its offset from the road's centre line
+ * along the wire direction `(-sin a, cos a)` (both kept for old readers), then `e0, h0, e1, h1` (wireEnds) the
+ * wire's actual ends and whether each is a facade (1) or a mast (0). `kind` 0 is a post (`half` always 0, no
+ * further fields). `ends` tallies every hanging lamp's two wire ends across the whole batch (#2725 Task 2:
+ * `noPlace` a mast end still blocked after searching LAMP_SEARCH).
  */
 export function placeLamps(points, roads, buildings) {
   const placed = [];
   const dropped = { inBuilding: 0, onRoad: 0 };
+  let ends = ZERO_ENDS;
   for (const [x, z] of points) {
     const result = placeOne(x, z, roads, buildings);
     if (result.dropped) dropped[result.dropped]++;
-    else placed.push(result.row);
+    else {
+      placed.push(result.row);
+      ends = addEnds(ends, result.ends);
+    }
   }
   placed.sort(byXThenZ);
-  return { placed, dropped };
+  return { placed, dropped, ends };
 }
 
 // Every tile reachable from (i, j)'s 3 x 3 neighbourhood, present in `tilesById`: their roads and buildings combined.
-function neighbourhood(i, j, tilesById, grid) {
+// Exported for the #2725 data test, which re-checks a committed lamp's wire ends against the exact roads/buildings
+// it was classified against.
+export function neighbourhood(i, j, tilesById, grid) {
   const roads = [];
   const buildings = [];
   for (let dj = -1; dj <= 1; dj++) {
@@ -231,11 +259,13 @@ function neighbourhood(i, j, tilesById, grid) {
  * neighbourhood of the tile it falls in, then assigned to the tile its *placed* position falls in (a post pushed
  * across a tile edge lands in the neighbour tile, placed against that neighbour's road). A point whose home tile,
  * or whose placed tile, is missing from `tilesById` contributes nothing. `{ byTile: Map<id, rows> (each sorted by
- * x then z), dropped: { inBuilding, onRoad } }` (`onRoad`: a post deeper than LAMP_ON_ROAD in a drivable ribbon).
+ * x then z), dropped: { inBuilding, onRoad }, ends: { facade, mast, noPlace } }` (`onRoad`: a post deeper than
+ * LAMP_ON_ROAD in a drivable ribbon; `ends` as placeLamps, #2725 Task 2).
  */
 export function lampsForTiles(points, tilesById, grid) {
   const byTile = new Map();
   const dropped = { inBuilding: 0, onRoad: 0 };
+  let ends = ZERO_ENDS;
   for (const [x, z] of points) {
     const home = tileOf(x, z, grid);
     if (!home) continue;
@@ -252,9 +282,10 @@ export function lampsForTiles(points, tilesById, grid) {
     if (!tilesById.has(id)) continue;
     if (!byTile.has(id)) byTile.set(id, []);
     byTile.get(id).push(result.row);
+    ends = addEnds(ends, result.ends);
   }
   for (const rows of byTile.values()) rows.sort(byXThenZ);
-  return { byTile, dropped };
+  return { byTile, dropped, ends };
 }
 
 /**

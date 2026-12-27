@@ -55,7 +55,9 @@ export async function fetchLamps({ meta, out }) {
 /**
  * Patches every tile JSON in `dataDir`/tiles with its real street lamps, classified against the 3 x 3
  * neighbourhood of committed roads and buildings: a tile the cut reaches gets `lamps` set to its rows, any other
- * tile loses the key. Returns `{ kept, droppedInBuilding, posts, hanging, tiles }`.
+ * tile loses the key. Returns `{ kept, droppedInBuilding, posts, hanging, facadeEnds, mastEnds, noPlaceEnds, tiles }`
+ * (#2725 Task 2: `facadeEnds`/`mastEnds`/`noPlaceEnds` count every hanging lamp's two wire ends by how each was
+ * placed -- `noPlaceEnds` a mast end still standing on a road or in a building after searching LAMP_SEARCH).
  */
 export function applyLamps({ lampsFile, dataDir }) {
   const doc = JSON.parse(fs.readFileSync(lampsFile, 'utf8'));
@@ -67,7 +69,7 @@ export function applyLamps({ lampsFile, dataDir }) {
   const tunnelsFile = path.join(dataDir, 'tunnels.json');
   const tunnels = fs.existsSync(tunnelsFile) ? JSON.parse(fs.readFileSync(tunnelsFile, 'utf8')).tunnels : [];
   const lamps = outsideRoadTunnels(doc.lamps, tunnels);
-  const { byTile, dropped } = lampsForTiles(lamps, tilesById, index.tile);
+  const { byTile, dropped, ends } = lampsForTiles(lamps, tilesById, index.tile);
   let posts = 0;
   let hanging = 0;
   for (const [id, tile] of tilesById) {
@@ -80,8 +82,12 @@ export function applyLamps({ lampsFile, dataDir }) {
     }
     fs.writeFileSync(path.join(tilesDir, `${id}.json`), JSON.stringify(tile));
   }
-  const result = { kept: lamps.length - dropped.inBuilding - dropped.onRoad, droppedInBuilding: dropped.inBuilding, droppedOnRoad: dropped.onRoad, droppedInTunnel: doc.lamps.length - lamps.length, posts, hanging, tiles: byTile.size };
-  console.log(`${result.kept} kept, ${result.droppedInBuilding} dropped inBuilding, ${result.droppedOnRoad} posts on a road, ${result.droppedInTunnel} in a road tunnel, ${result.posts} posts, ${result.hanging} hanging, ${result.tiles} tiles`);
+  const result = {
+    kept: lamps.length - dropped.inBuilding - dropped.onRoad, droppedInBuilding: dropped.inBuilding, droppedOnRoad: dropped.onRoad,
+    droppedInTunnel: doc.lamps.length - lamps.length, posts, hanging,
+    facadeEnds: ends.facade, mastEnds: ends.mast, noPlaceEnds: ends.noPlace, tiles: byTile.size
+  };
+  console.log(`${result.kept} kept, ${result.droppedInBuilding} dropped inBuilding, ${result.droppedOnRoad} posts on a road, ${result.droppedInTunnel} in a road tunnel, ${result.posts} posts, ${result.hanging} hanging, ${result.facadeEnds} facade ends, ${result.mastEnds} mast ends, ${result.noPlaceEnds} ends without a place, ${result.tiles} tiles`);
   return result;
 }
 
