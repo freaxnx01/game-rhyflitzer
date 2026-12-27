@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-27 14:53` Auf breiten **Strassen** schaut in der Mitte kaum noch **Boden** durch den Asphalt, zum Beispiel in der **Stampfenbachstrasse**: die Fahrbahn folgt dem Gelände jetzt auch quer.
+  - en: On wide **streets** hardly any **ground** shows through the middle of the asphalt any more, for example in the **Stampfenbachstrasse**: the road now follows the terrain across its width too.
 - `2026-12-27 13:03` Die **Spannseile** der Strassenlampen hängen nicht mehr in der Luft: jedes Ende ist an einer **Hausfassade** festgemacht, oder die Lampe steht als **Mast** am Strassenrand. Wo keine Fassade in der Nähe ist, gibt es kein Seil mehr, **keine Lampe schwebt** mehr in der Luft (619 solche Leuchten entfallen), und mehrere Leuchten auf einem Mast oder in einem Geländer ergeben nur noch **einen Mast** (mindestens 20 m Abstand), der **Lampenwald** an der Rudolf-Brun-Brücke ist weg.
   - en: The **span wires** of the street lamps no longer hang in the air: each end is tied to a **building facade**, or the lamp stands as a **post** at the roadside. Where no facade is near there is no wire any more, **no lamp floats** in the air any more (619 such lights are gone), and several lights on one mast or in a railing now give just **one post** (at least 20 m apart): the **forest of lamp posts** at the Rudolf-Brun-Brücke is gone.
 - `2026-12-27 12:06` Die hellen **Linien in der Luft** über der Stadt sind weg: sie kamen von falsch gebauten **Säulen- und Figurenbrunnen**, deren Deckel quer durch Zürich ragte.
