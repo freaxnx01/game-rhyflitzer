@@ -298,6 +298,7 @@ async function initApp() {
 
   const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, tramLines, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
   const grid = index.tile;
+  const GROUND_GRID_SLICE_MS = 4;   // ms a frame may spend rebuilding the Bodengitter
   const GROUND_GRID_TILE_REACH = 60;   // m: a tile this near the viewpoint reaches the Bodengitter's 40 m round it
   // #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
   // #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too.
@@ -668,7 +669,7 @@ async function initApp() {
   // debug window only: wanted while its switch is on AND the window is open, otherwise nothing is drawn or computed.
   // Its own switch and key (zh-ground-grid); the K grid above is a different, purely visual pattern. Like K, the remembered
   // state is written only on a real toggle, not by the silent startup application.
-  const groundGrid = createGroundGrid({ view, scene });
+  const groundGrid = createGroundGrid({ view, scene, budgetMs: GROUND_GRID_SLICE_MS });
   let groundGridOn = false;
   let groundGridTiles = 0;   // bumped when a tile near the viewpoint loads or unloads: the grid rebuilds
   world.onChange((change) => {
@@ -1333,7 +1334,8 @@ async function initApp() {
       get posts() { return groundGrid.posts; },
       get stats() { return groundGrid.stats; },
       get builds() { return groundGrid.builds; },
-      get lastBuildMs() { return groundGrid.lastBuildMs; }
+      get lastBuildMs() { return groundGrid.lastBuildMs; },
+      get maxSliceMs() { return groundGrid.maxSliceMs; }
     },
     /** #1535: the patrol -- running, paused, progress, findings (newest first), counts; start, stop, pause, resume, show. */
     patrol,

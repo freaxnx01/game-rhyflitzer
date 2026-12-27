@@ -18,6 +18,8 @@ const REBUILD_HEIGHT = 2;   // m: a viewpoint that rose or sank this far (a ramp
 const RIBBON_REACH = RADIUS + 20;   // m of roads asked from the view: a longer road still reaches into the radius
 const RIBBON_CELL = 4;      // m: the cells of the drawn-ribbon triangle index
 const DECK_REACH = 0.5;     // m a deck may stand over the viewpoint's height and still carry the lattice
+const BLOCK = 10;           // m: the post raster is scanned in squares of this size, one step each
+const LATTICE_BLOCK = 20;   // m: and the lattice in squares of this size
 const RENDER_ORDER = 9;     // drawn over the scene, like the K grid and its posts (#2418, #2472)
 
 // The drawn ground at (x, z): the tunnel floor and the cutting floor (behind a wall, its top) win over the terrain
@@ -125,12 +127,12 @@ const moved = (at, built) => !(Math.hypot(at.x - built.x, at.z - built.z) < REBU
 
 /**
  * `createGroundGrid({ view, scene, lib })`: the Bodengitter's lattice and posts, hidden and computing nothing until
- * `set(true)`. `update(at, tilesVersion)` rebuilds when `at` ({ x, z, y }) has moved REBUILD_METRES (or REBUILD_HEIGHT up or down) since the last build,
+ * `set(true)`. `update(at, tilesVersion)` rebuilds -- in slices of at most `budgetMs` per call, the old picture drawn until the new one is ready -- when `at` ({ x, z, y }) has moved REBUILD_METRES (or REBUILD_HEIGHT up or down) since the last build,
  * or `tilesVersion` differs from it (a tile loaded or unloaded near the viewpoint) -- `stats` (groundgap's gapStats)
  * always follows `at`, even between rebuilds. `segments`/`posts` are the drawn counts (both 0 while off), for the
  * page's own `__poc.groundGrid` debug hook. `dispose()` removes the meshes from the scene.
  */
-export function createGroundGrid({ view, scene, lib = threeLib }) {
+export function createGroundGrid({ view, scene, lib = threeLib, budgetMs = Infinity }) {
   const { THREE } = lib;
   const grid = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x8fd8e8, transparent: true, opacity: 0.55 }));
   const posts = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true }));
@@ -146,29 +148,81 @@ export function createGroundGrid({ view, scene, lib = threeLib }) {
   let stats = null;
   let builds = 0;
   let lastBuildMs = 0;
+  let maxSliceMs = 0;
+
+  let job = null;     // the running rebuild: { iterator, target: { at, tilesVersion }, ms }, or null
 
   function hide() {
     grid.visible = posts.visible = false;
     built = null;
     stats = null;
+    job = null;
+    edges = [];
   }
 
-  function build(at, tilesVersion) {
-    const started = performance.now();
-    const { x, z } = at;
+  // The rebuild as steps, so a frame only pays for a few of them: the ribbons, then BLOCK-sized squares of the post raster
+  // (edgeGaps on each, their rasters abutting exactly) and of the lattice (gridSegments on each, a shared border line is
+  // drawn twice), then the buffers. The old picture stays until the last step swaps the new one in.
+  function* buildSteps(at, tilesVersion) {
     const h = heightsOf(view, at);
-    edges = edgeGaps(x, z, RADIUS, EDGE_STEP, h);
-    const stilts = stiltSegments(edges);
+    yield;
+    const found = [];
+    const x0 = at.x - RADIUS;
+    const z0 = at.z - RADIUS;
+    const half = BLOCK / 2;
+    const blocks = Math.round((2 * RADIUS) / BLOCK);
+    for (let a = 0; a < blocks; a++) {
+      for (let b = 0; b < blocks; b++) {
+        found.push(...edgeGaps(x0 + a * BLOCK + half - EDGE_STEP / 4, z0 + b * BLOCK + half - EDGE_STEP / 4, half - EDGE_STEP / 4, EDGE_STEP, h));
+        yield;
+      }
+    }
+    const lines = [];
+    const cell = Math.round(at.x / CELL) * CELL;
+    const cellZ = Math.round(at.z / CELL) * CELL;
+    const span = LATTICE_BLOCK / 2;
+    for (let a = 0; a < RADIUS * 2 / LATTICE_BLOCK; a++) {
+      for (let b = 0; b < RADIUS * 2 / LATTICE_BLOCK; b++) {
+        lines.push(gridSegments(cell - RADIUS + span + a * LATTICE_BLOCK, cellZ - RADIUS + span + b * LATTICE_BLOCK, span, CELL, h.lattice));
+        yield;
+      }
+    }
+    const stilts = stiltSegments(found);
+    const lattice = new Float32Array(lines.reduce((sum, part) => sum + part.length, 0));
+    let offset = 0;
+    for (const part of lines) {
+      lattice.set(part, offset);
+      offset += part.length;
+    }
     grid.geometry.dispose();
-    grid.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(gridSegments(x, z, RADIUS, CELL, h.lattice), 3));
+    grid.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(lattice, 3));
     posts.geometry.dispose();
     posts.geometry = new THREE.BufferGeometry()
       .setAttribute('position', new THREE.BufferAttribute(stilts.pos, 3))
       .setAttribute('color', new THREE.BufferAttribute(stilts.col, 3));
-    built = { x, z, y: at.y, tilesVersion };
+    edges = found;
+    built = { x: at.x, z: at.z, y: at.y, tilesVersion };
     grid.visible = posts.visible = true;
     builds++;
-    lastBuildMs = performance.now() - started;
+  }
+
+  // Runs the job's steps until `budgetMs` is spent (at least one step per call), counting the time in lastBuildMs/maxSliceMs.
+  function advance() {
+    const started = performance.now();
+    let slice = 0;
+    while (job) {
+      if (job.iterator.next().done) {
+        lastBuildMs = job.ms + (performance.now() - started);
+        job = null;
+        break;
+      }
+      slice = performance.now() - started;
+      if (slice >= budgetMs) {
+        job.ms += slice;
+        break;
+      }
+    }
+    maxSliceMs = Math.max(maxSliceMs, performance.now() - started);
   }
 
   return {
@@ -181,8 +235,12 @@ export function createGroundGrid({ view, scene, lib = threeLib }) {
     },
     update(at, tilesVersion) {
       if (!on) return;
-      if (!built || moved(at, built) || built.tilesVersion !== tilesVersion) build(at, tilesVersion);
-      stats = gapStats(edges, at.x, at.z);
+      const target = job ? job.target : built;   // a build under way is what the next one is measured against
+      if (!target || moved(at, target) || target.tilesVersion !== tilesVersion) {
+        job = { iterator: buildSteps(at, tilesVersion), target: { x: at.x, z: at.z, y: at.y, tilesVersion }, ms: 0 };
+      }
+      advance();
+      stats = built ? gapStats(edges, at.x, at.z) : null;
     },
     get stats() {
       return stats;
@@ -193,6 +251,10 @@ export function createGroundGrid({ view, scene, lib = threeLib }) {
     },
     get lastBuildMs() {
       return lastBuildMs;
+    },
+    /** The longest a single update() spent building so far (ms): the hitch a frame can see. */
+    get maxSliceMs() {
+      return maxSliceMs;
     },
     /** The lattice's own line-segment count (0 while off or not yet built). */
     get segments() {

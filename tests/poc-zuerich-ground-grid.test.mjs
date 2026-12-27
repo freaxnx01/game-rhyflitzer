@@ -236,3 +236,50 @@ test('groundGrid_builds_countedAndTimed', () => {
   assert.equal(grid.builds, 1, 'the second update moved 1 m: no rebuild');
   assert.ok(grid.lastBuildMs >= 0);
 });
+
+// a rebuild must not hitch a frame: with a time budget it runs in slices over several update() calls and swaps in at the end
+const runToEnd = (grid, at, version = 1, limit = 500) => {
+  let calls = 0;
+  const before = grid.builds;
+  while (grid.builds === before && calls < limit) { grid.update(at, version); calls++; }
+  return calls;
+};
+
+test('groundGrid_zeroBudget_spreadsTheBuildOverCallsAndGivesTheSameResult', () => {
+  const whole = createGroundGrid({ view: FLAT_ROAD(), scene: fakeScene(), lib: fakeLib });
+  whole.set(true);
+  whole.update({ x: 10, z: 0 }, 1);
+  const sliced = createGroundGrid({ view: FLAT_ROAD(), scene: fakeScene(), lib: fakeLib, budgetMs: 0 });
+  sliced.set(true);
+  sliced.update({ x: 10, z: 0 }, 1);
+  assert.equal(sliced.builds, 0, 'one slice is not the whole build');
+  assert.equal(sliced.segments, 0, 'nothing is shown before the first build completes');
+  const calls = runToEnd(sliced, { x: 10, z: 0 });
+  assert.ok(calls > 3 && calls < 500, `calls ${calls}`);
+  assert.equal(sliced.posts, whole.posts);
+  assert.equal(sliced.stats.n, whole.stats.n);
+  assert.ok(Math.abs(sliced.stats.near - whole.stats.near) < 1e-9);
+  assert.ok(sliced.segments >= whole.segments && sliced.segments > 0);
+});
+
+test('groundGrid_rebuildInSlices_keepsTheOldPictureUntilTheNewOneIsReady', () => {
+  const grid = createGroundGrid({ view: FLAT_ROAD(), scene: fakeScene(), lib: fakeLib, budgetMs: 0 });
+  grid.set(true);
+  runToEnd(grid, { x: 10, z: 0 });
+  const posts = grid.posts;
+  grid.update({ x: 19, z: 0 }, 1);   // moved 9 m: a rebuild starts
+  assert.equal(grid.builds, 1);
+  assert.equal(grid.posts, posts, 'the old posts stay drawn meanwhile');
+  runToEnd(grid, { x: 19, z: 0 });
+  assert.equal(grid.builds, 2);
+});
+
+test('groundGrid_setOffMidBuild_dropsTheBuild', () => {
+  const grid = createGroundGrid({ view: FLAT_ROAD(), scene: fakeScene(), lib: fakeLib, budgetMs: 0 });
+  grid.set(true);
+  grid.update({ x: 10, z: 0 }, 1);
+  grid.set(false);
+  grid.update({ x: 10, z: 0 }, 1);
+  assert.equal(grid.builds, 0);
+  assert.equal(grid.segments, 0);
+});
