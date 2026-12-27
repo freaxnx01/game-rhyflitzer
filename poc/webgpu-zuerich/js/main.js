@@ -18,7 +18,8 @@ import { churchLook, churchStyle } from './zuerich-church-look.js';
 import { churchesOfTile, churchTileFetch, homeTile, settleChurchTile, failChurchTile } from './zuerich-church-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { createFacadeSwitch } from './zuerich-facade-switch.js';
-import { createCar, createDriveInput } from './zuerich-car.js';
+import { createCar } from './zuerich-car.js';
+import { createDriveInput } from './zuerich-drive-input.js';
 import { createTouchControls, NO_TOUCH, touchStrings } from './zuerich-touch.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
 import { spotPose } from './zuerich-start.js';
@@ -681,7 +682,7 @@ async function initApp() {
   function toggleFly() {
     const on = flight.toggle(camera);
     if (elCamera) elCamera.textContent = on ? 'Flug' : car.cameraLabel;
-    showSpotLabel(on ? 'Flug: Leertaste steigen · Shift sinken · F landen' : 'Gelandet');
+    showSpotLabel(on ? 'Flug: Leertaste steigen · Alt sinken · Q/E seitwärts · F landen' : 'Gelandet');
   }
   // #1537: § (the key left of 1) records the canvas as the game does (record.js); REC and the time show top left of the state panel
   const recorder = createRecorder({ canvas: renderer.domElement, indicator: document.getElementById('rec'), say: showSpotLabel });

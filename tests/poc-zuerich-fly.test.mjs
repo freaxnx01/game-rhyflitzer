@@ -18,13 +18,13 @@ test('flyInput_spaceAndShift_climbAndSink', () => {
 test('takeOff_armsTheGamesAssistClimbFromTheCar', () => {
   const s = takeOff({ x: 5, z: 6, y: 12, th: 1 }, flat);
   assert.deepEqual([s.x, s.z, s.y, s.th, s.v], [5, 6, 12, 1, 0]);
-  assert.equal(s.assist, 10 + HELI.takeoffAgl);
+  assert.equal(s.assist, 10 + FLY_TAKEOFF_AGL);
 });
 
 test('flyStep_assistClimbs_untilTheGoalIsNear', () => {
   let s = takeOff({ x: 0, z: 0, y: 10, th: 0 }, flat);
   for (let i = 0; i < 20 * 20; i++) s = flyStep(s, new Set(), 0.05, flat);
-  assert.ok(s.y > 10 + HELI.takeoffAgl - 20, `climbed to ${s.y}`);
+  assert.ok(s.y > 10 + FLY_TAKEOFF_AGL - 20, `climbed to ${s.y}`);
   assert.equal(s.assist, null);
 });
 
@@ -72,7 +72,7 @@ test('flyTo_pose_startsTheTakeOffClimbOnTheGroundThere', () => {
   const ground = (x) => 100 + x / 10;
   const s = flyTo({ x: 50, z: 20, th: 2 }, ground, { x0: -1000, x1: 1000, z0: -1000, z1: 1000 });
   assert.deepEqual([s.x, s.z, s.y, s.th, s.v], [50, 20, 105, 2, 0]);
-  assert.equal(s.assist, 105 + HELI.takeoffAgl);
+  assert.equal(s.assist, 105 + FLY_TAKEOFF_AGL);
 });
 
 test('flyTo_poseWithoutHeading_keepsTheGivenHeading', () => {
@@ -83,4 +83,41 @@ test('flyTo_poseOutsideTheFrame_isKeptInsideTheFlightBounds', () => {
   const box = { x0: -100, x1: 100, z0: -100, z1: 100 };
   const s = flyTo({ x: 500, z: -500, th: 0 }, flat, box);
   assert.deepEqual([s.x, s.z], [100 - FLY_INSET, -100 + FLY_INSET]);
+});
+
+// Owner, 2026-12-27: a lower take-off, Q/E sideways, Alt sinks
+import { FLY_TAKEOFF_AGL } from '../poc/webgpu-zuerich/js/zuerich-fly.js';
+import { createDriveInput } from '../poc/webgpu-zuerich/js/zuerich-drive-input.js';
+
+test('flyInput_altSinks_andQESlide', () => {
+  assert.equal(flyInput(new Set(['AltLeft'])).lift, -1);
+  assert.equal(flyInput(new Set(['Space', 'AltLeft'])).lift, 0);
+  assert.equal(flyInput(new Set(['KeyQ'])).side, -1);
+  assert.equal(flyInput(new Set(['KeyE'])).side, 1);
+});
+
+test('flyStep_takeOff_settlesJustAboveTheRoofs', () => {
+  let s = takeOff({ x: 0, z: 0, y: 10, th: 0 }, flat);
+  for (let i = 0; i < 20 * 20; i++) s = flyStep(s, new Set(), 0.05, flat);
+  assert.ok(s.y > 10 + FLY_TAKEOFF_AGL - 6 && s.y <= 10 + FLY_TAKEOFF_AGL + 1, `settled at ${s.y}`);
+  assert.ok(FLY_TAKEOFF_AGL <= 35);
+});
+
+test('createDriveInput_holdsTheFlightKeys_andKeepsAltFromTheBrowser', () => {
+  const handlers = {};
+  const down = createDriveInput({ addEventListener: (name, handler) => { handlers[name] = handler; } });
+  const press = (code, extra = {}) => {
+    let prevented = false;
+    handlers.keydown({ code, ...extra, preventDefault: () => { prevented = true; } });
+    return prevented;
+  };
+  assert.equal(press('KeyQ'), false);
+  press('KeyE');
+  assert.equal(press('AltLeft', { altKey: true }), true);
+  assert.equal(press('KeyD', { altKey: true }), true);   // Alt+D is the address bar
+  assert.deepEqual([...down], ['KeyQ', 'KeyE', 'AltLeft', 'KeyD']);
+  let released = false;
+  handlers.keyup({ code: 'AltLeft', preventDefault: () => { released = true; } });
+  assert.equal(released, true);   // a lone Alt focuses the browser menu on release
+  assert.equal(down.has('AltLeft'), false);
 });

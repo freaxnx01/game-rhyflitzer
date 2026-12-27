@@ -96,3 +96,17 @@ test('fountainsForTiles_isDeterministic', () => {
   const b = JSON.stringify([...fountainsForTiles([...rows].reverse(), tiles, grid).byTile]);
   assert.equal(a, b);
 });
+
+// 2026-12-27: the octagon's top fan read its points' angle as z, so every column and figure fountain shot triangles
+// from its top to z = 0, kilometres away: bright lines in the air over the city.
+test('fountainShape_farFromTheOrigin_everyVertexStaysAtTheFountain', () => {
+  for (const kind of [0, 1, 2]) {
+    const { stone, water } = fountainShape([-1070, 1628.7, 2.0275, kind, 1, 1]);
+    for (const positions of [stone.positions, water.positions]) {
+      for (let i = 0; i < positions.length; i += 3) {
+        const reach = Math.hypot(positions[i] + 1070, positions[i + 2] - 1628.7);
+        assert.ok(reach < 3, `kind ${kind}: a vertex ${reach.toFixed(1)} m off`);
+      }
+    }
+  }
+});

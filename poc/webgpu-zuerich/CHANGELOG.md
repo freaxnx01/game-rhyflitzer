@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-27 12:06` Die hellen **Linien in der Luft** über der Stadt sind weg: sie kamen von falsch gebauten **Säulen- und Figurenbrunnen**, deren Deckel quer durch Zürich ragte.
+  - en: The bright **lines in the air** over the city are gone: they came from badly built **column and figure fountains** whose top stretched right across Zürich.
 - `2026-12-26 16:57` Die untere **Oetenbachgasse** unter der Rampe des Parkhauses Urania verschluckt die Räder des Autos nicht mehr: Strassen mit einer **Stützmauer** bekommen ihr eigenes Strassenbett auch jenseits der Mauer, wo ihr Einschnitt nicht mehr läuft -- vorher nahmen dort die Nachbarn mit ihren Bett-Flächen die Fahrbahn weg und kippten sie quer, und das Auto versank bis 0.6 m im Boden (an der Helix-Fußstelle gemessen; ohne das Bett 0.00 m).
   - en: The lower **Oetenbachgasse** below the Urania garage ramp no longer swallows the car's wheels: streets with a **retaining wall** get their own road bed past the wall too, where their cutting no longer runs -- before, the neighbours' bed strips and fades took the carriageway there and banked it across, and the car sank up to 0.6 m into the ground (measured at the helix foot; 0.00 m without the bed).
 - `2026-12-26 12:20` Die schmalen **Gassen im Niederdorf** kippen nicht mehr seitlich gegen eine Hauswand: das Auto bleibt **aufrecht** und sinkt dort nicht mehr in den Boden ein. Auch in anderen Altstadtgassen hängt die Fahrbahn seltener schief.
@@ -57,6 +59,8 @@ older entries written before this rule show unchanged in both languages.
 
 - `2026-12-27 12:16` Der **Dunst** über Zürich ist rund halb so dicht: die Stadt bleibt bis an den Rand sichtbar, und die **Hügel am Horizont** schweben nicht mehr über einem leeren Streifen und leuchten nachts nicht mehr grün.
   - en: The **haze** over Zürich is about half as thick: the city stays visible to its edge, and the **hills on the horizon** no longer float above an empty band or glow green at night.
+- `2026-12-27 12:06` **Fliegen** mit <kbd>F</kbd> beginnt tiefer: rund **30 m** über dem Boden statt 120 m. <kbd>Q</kbd> und <kbd>E</kbd> fliegen seitwärts, <kbd>Leertaste</kbd> steigt, <kbd>Alt</kbd> sinkt (<kbd>Shift</kbd> geht weiterhin).
+  - en: **Flying** with <kbd>F</kbd> starts lower: about **30 m** over the ground instead of 120 m. <kbd>Q</kbd> and <kbd>E</kbd> fly sideways, <kbd>Space</kbd> climbs, <kbd>Alt</kbd> sinks (<kbd>Shift</kbd> still works).
 - `2026-12-26 11:36` Wo ein **Trottoir** oder eine **Verkehrsinsel** auf einen **Platz** trifft, gewinnt der Platz: der Gehsteig endet an der Platzkante, und keine **Randsteinkante** läuft mehr quer über den Platz.
   - en: Where a **sidewalk** or **traffic island** meets a **square**, the square wins: the sidewalk stops at the square's edge and no **kerb edge** runs across the square any more.
 - `2026-12-25 23:08` Die **Schnappschüsse** der Patrouille schauen jetzt auf den **Fund**: Bei einem Defekt abseits der Strasse — ein schiefer **Pfeiler** unter einem Deck, ein schwebendes **Dach**, eine **Brückenstufe** — blickt die Kamera für ein einziges Bild auf die Stelle, danach ist die Verfolgungskamera wieder da. Funde auf der Fahrbahn behalten die Sicht hinter dem Auto, und das Auto kann ausserhalb des Bildes liegen — gezeigt wird, was gefunden wurde.
