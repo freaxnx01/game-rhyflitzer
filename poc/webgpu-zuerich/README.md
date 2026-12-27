@@ -473,7 +473,34 @@ node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich
 `__poc.tiles.fountains(id)` reports `{ count, byKind: [trough, column, figure], water }` of a loaded tile, or `null`
 without one.
 
+`tools/fountains.mjs index` must also run after every `apply` — see Brunnen-Sammler below.
+
 #2681: the fountains are car obstacles. `fountainFootprint` (zuerich-fountains.js) gives each row's drawn basin as a ring (trough and column: the box, figure: the octagon) from the same `FOUNTAIN_SIZE` constants the shapes use; the view's `fountainRingsNear` (built per loaded tile, so unloaded tiles cost nothing) feeds them to the car's wall response like building footprints.
+
+### Brunnen-Sammler (#2686)
+
+A game mode: `C` or a tap on the ⛲ chip switches it on and off (default off, remembered in `zh-fountains-on`).
+Undiscovered fountains are grey dots on the minimap; driving the car's centre within 5 m of a fountain's own centre
+finds it — flying, a patrol or a scripted `__poc.drive` run never finds anything. A find turns its dot the colour of
+its kind (trough, column) or a larger gold star (figure), updates the chip and the panel, and shows a 2.5 s toast
+naming the kind, the material (where the city's data names one) and whether the water is on. The panel shows
+found / total for the whole city, the figure fountains and each Stadtkreis (the six fountains in no Kreis as
+"Ausserhalb" / "Outside"); found numbers persist in `zh-fountains` (a JSON array of city numbers), empty on broken
+or blocked storage.
+
+`data/fountain-index.json` (`{ format: 'FTI1', fountains: [[number, x, z, kind, mat, water, kreis], ...] }`) is the
+baked index every drawn fountain reads from: unlike `apply`'s per-tile placement, `tools/fountains.mjs index` places
+each fountain row alone against its own tile neighbourhood (`zuerich-fountains.js`'s `fountainIndex`), so its city
+`number` (`brunnennummer`) stays attached, and tags it with its Kreis from `data/jump.json`'s already-prepared
+`districts`. **Must be run after every `apply`** (a node test checks the committed file against the tiles):
+
+```bash
+node poc/webgpu-zuerich/tools/fountains.mjs index --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/fountain-index.json
+```
+
+`js/zuerich-fountain-hunt.js` (pure: finds, counts, storage, minimap dot positions, player text),
+`js/zuerich-fountain-ui.js` (the chip/panel/toast DOM layer), `js/zuerich-map.js`'s `paintFountainDots` (the minimap
+dots). `window.__poc.fountainHunt` reports `{ toggle, state }` for the tests.
 
 ## Landmarks
 
@@ -855,12 +882,14 @@ node poc/webgpu-zuerich/tools/street-lamps.mjs fetch --meta poc/webgpu-zuerich/d
 node poc/webgpu-zuerich/tools/street-lamps.mjs apply --lamps poc/webgpu-zuerich/data/street-lamps.json --data poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/fountains.json
 node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data
+node poc/webgpu-zuerich/tools/fountains.mjs index --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/fountain-index.json
 ```
 
 Run both squares commands after every `tile-world.mjs` run (it does not carry `squares`/`squareRoads`, #1719): a tile the
 world build touched loses those keys until `tile-squares.mjs` patches it again. The same goes for `fountains.mjs apply`
 (#1720) and `street-lamps.mjs apply` (#1903): a tile the world build touched loses its `fountains`/`lamps` key until
-`apply` patches it again.
+`apply` patches it again. `fountains.mjs index` (#2686, the Brunnen-Sammler game mode) must run after every `apply` in
+turn, or a node test fails against the (now stale) committed `fountain-index.json`.
 
 The aerial bake reads about 3.2 GB of ranges off `data.geo.admin.ch` and takes 40-90 minutes; it skips tiles whose
 maps are already there (and whose roofs are sampled), so a stopped run resumes with the same command (`--force` bakes
