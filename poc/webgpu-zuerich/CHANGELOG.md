@@ -60,6 +60,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-27 12:16` Der **Dunst** über Zürich ist rund halb so dicht: die Stadt bleibt bis an den Rand sichtbar, und die **Hügel am Horizont** schweben nicht mehr über einem leeren Streifen und leuchten nachts nicht mehr grün.
+  - en: The **haze** over Zürich is about half as thick: the city stays visible to its edge, and the **hills on the horizon** no longer float above an empty band or glow green at night.
 - `2026-12-27 12:06` **Fliegen** mit <kbd>F</kbd> beginnt tiefer: rund **30 m** über dem Boden statt 120 m. <kbd>Q</kbd> und <kbd>E</kbd> fliegen seitwärts, <kbd>Leertaste</kbd> steigt, <kbd>Alt</kbd> sinkt (<kbd>Shift</kbd> geht weiterhin).
   - en: **Flying** with <kbd>F</kbd> starts lower: about **30 m** over the ground instead of 120 m. <kbd>Q</kbd> and <kbd>E</kbd> fly sideways, <kbd>Space</kbd> climbs, <kbd>Alt</kbd> sinks (<kbd>Shift</kbd> still works).
 - `2026-12-26 11:36` Wo ein **Trottoir** oder eine **Verkehrsinsel** auf einen **Platz** trifft, gewinnt der Platz: der Gehsteig endet an der Platzkante, und keine **Randsteinkante** läuft mehr quer über den Platz.
