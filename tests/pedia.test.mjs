@@ -46,6 +46,7 @@ test('pediaStart_flying_opensAtTheAircraftsEntry', () => {
   const ids = list().map(e => e.id);
   assert.equal(pediaStart({ kind: 'venom', last: 'blitz', ids }), 'venomhud');
   assert.equal(pediaStart({ kind: 'hunter', last: 'blitz', ids }), 'venomhud');   // #2691
+  assert.equal(pediaStart({ kind: 'mirage', last: 'blitz', ids }), 'venomhud');   // #2695
   assert.equal(pediaStart({ kind: 'cub', last: 'blitz', ids }), 'takeoff');
   assert.equal(pediaStart({ kind: null, last: 'blitz', ids }), 'blitz');
   assert.equal(pediaStart({ kind: null, last: 'gone', ids }), 'venomhud');

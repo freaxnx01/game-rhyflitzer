@@ -368,6 +368,30 @@ function inGrid({ i, j }, grid) {
   return i >= 0 && j >= 0 && i < grid.cols && j < grid.rows;
 }
 
+/**
+ * #2686: `list` (Task 1 rows `[x, z, kind, mat, water, number]`) placed one at a time against its own tile's 3 x 3
+ * neighbourhood (`tilesById`, `grid`), so its city `number` stays attached to its placed point -- unlike
+ * `fountainsForTiles`, which places a whole tile's rows together and discards the number. Rows that place nothing
+ * (drawn geometry, not a game row, so `placeFountains` never drops a single-row list) or whose placed point falls
+ * outside the grid are skipped. Returns `[[number, x, z, kind, mat, water, kreis], ...]`, `kreisOf(x, z)` giving the
+ * Kreis (0 for none).
+ */
+export function fountainIndex(list, tilesById, grid, kreisOf) {
+  const rows = [];
+  for (const row of list) {
+    const [x, z, , , , number] = row;
+    const spot = tileOfPoint(x, z, grid);
+    if (!inGrid(spot, grid)) continue;
+    const { roads, buildings } = neighbourhood(spot.i, spot.j, tilesById, grid);
+    const { placed } = placeFountains([row.slice(0, 5)], roads, buildings);
+    if (!placed.length) continue;
+    const [px, pz, , kind, mat, water] = placed[0];
+    if (!inGrid(tileOfPoint(px, pz, grid), grid)) continue;
+    rows.push([number, px, pz, kind, mat, water, kreisOf(px, pz)]);
+  }
+  return rows;
+}
+
 /** The roads and buildings of the tile `(i, j)` itself and its eight neighbours, from `tilesById` (a missing
  * neighbour contributes nothing). */
 function neighbourhood(i, j, tilesById, grid) {

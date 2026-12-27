@@ -166,6 +166,24 @@ test('roadBedPoints_beyondACuttingsRunEnd_noFloorClaim', () => {
   assert.equal(heightOf(points, 4, 0), null, 'a point past the run end keeps its ground');
 });
 
+test('roadBedPoints_beyondASampledCuttingRunsEnd_noFloorClaimFromItsInnerSamples', () => {
+  // #2726: a baked run has a sample every 2 m, and the hold (7.5 m) reaches past its end from the inner samples too -- the
+  // Weinbergstrasse's floor 2 m inside its run stood on two grid rows of the Central junction past it, a 0.9 m crest.
+  // The run rises 0.2 per m here, so any floor claimed past the end lies over the ground.
+  const cuttingRoad = { id: 1, cls: 'tertiary', w: 7, pts: [[-41, 0], [41, 0]] };
+  const floor = (x) => 0.2 * Math.abs(x);
+  for (const inward of [-1, 1]) {
+    const pts = Array.from({ length: 20 }, (_, k) => [inward * (1 + 2 * k), 0, floor(1 + 2 * k), floor(1 + 2 * k) + 6]);
+    for (const run of [pts, [...pts].reverse()]) {
+      const cutting = { road: 1, hw: 3.5, side: 1, pts: run };
+      const points = roadBedPoints([cuttingRoad], () => -1, LATTICE, { cuttingRoads: new Set([1]), cuttings: [cutting] });
+      assert.ok(points.length > 0, 'the run itself claims its floor');
+      const past = points.filter(([x]) => x * inward < 1);
+      assert.deepEqual(past, [], `grid points past the run's open end took its floor (run towards ${inward})`);
+    }
+  }
+});
+
 test('roadBedPoints_cuttingRoadPastItsRun_levelsItsOwnStrip', () => {
   // #2684: a cutting road keeps its ground along its run, and gets the bed of its own beyond it -- Oetenbachgasse's
   // lower 40 m below the Urania helix had no claim, so the neighbours' strips and fades banked it (sinking 0.44-0.62 m)
