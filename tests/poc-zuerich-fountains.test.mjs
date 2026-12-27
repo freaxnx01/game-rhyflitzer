@@ -110,3 +110,77 @@ test('fountainShape_farFromTheOrigin_everyVertexStaysAtTheFountain', () => {
     }
   }
 });
+
+// #2732: the Aqui-Brunnen (no. 1237) is a free-standing green concrete wall with four slots, not a trough.
+import { FOUNTAIN_SIZE } from '../poc/webgpu-zuerich/js/zuerich-fountains.js';
+
+test('fountainKind_wallInTheTroughMaterial_isAWallUnlessFigureOrColumn', () => {
+  assert.equal(fountainKind({ material_trog: 'grüne Betonwand' }), 3);
+  assert.equal(fountainKind({ material_trog: 'grüne Betonwand', material_saeule: 'Granit' }), 1);
+  assert.equal(fountainKind({ material_trog: 'grüne Betonwand', material_figur: 'Bronze' }), 2);
+  assert.equal(fountainKind({ material_trog: 'Beton, grün eingefärbt' }), 0);
+  assert.equal(fountainKind({ material_trog: null }), 0);
+  assert.equal(fountainMaterial({ material_trog: 'grüne Betonwand' }), 2);
+});
+
+test('placeFountains_measuredWall_keepsThePointAndItsOwnAngle', () => {
+  const { placed } = placeFountains([[1, 50, 3, 2, 1, '1237']], [street], []);
+  assert.deepEqual(placed, [[1, 50, -0.171, 3, 2, 1]]);          // 1 m from the centreline, still not pushed
+});
+
+test('placeFountains_unmeasuredWall_isPlacedLikeATrough', () => {
+  const { placed } = placeFountains([[1, 50, 3, 2, 1, 'x']], [street], []);
+  assert.deepEqual(placed, [[4.2, 50, 1.5708, 3, 2, 1]]);
+});
+
+test('fountainShape_wall_hasFourOpenSlotsWithWater', () => {
+  const { stone, water } = fountainShape([0, 0, 0, 3, 2, 1]);
+  assert.equal(stone.positions.length / 3, 324);                 // slab 30, 5 piers 150, 4 sills 120, 4 slot tops 24
+  assert.equal(stone.colours.length, stone.positions.length);
+  assert.equal(water.positions.length / 3, 24);                  // one quad per slot
+  assert.equal(fountainShape([0, 0, 0, 3, 2, 0]).water.positions.length, 0);
+
+  const footXs = [];
+  const ys = [];
+  for (let i = 0; i < stone.positions.length; i += 3) {
+    ys.push(stone.positions[i + 1]);
+    if (stone.positions[i + 1] < 0) footXs.push(stone.positions[i]);
+  }
+  assert.ok(Math.abs(Math.min(...ys) + 0.3) < 1e-6 && Math.abs(Math.max(...ys) - 3.7) < 1e-6);
+  for (const slot of FOUNTAIN_SIZE.wall.slots) {
+    for (const edge of [slot - 0.3, slot + 0.3]) assert.ok(footXs.some((x) => Math.abs(x - edge) < 1e-5), `slot edge ${edge}`);
+  }
+  for (let i = 0; i < water.positions.length; i += 3) assert.ok(Math.abs(water.positions[i + 1] - 0.27) < 1e-6);
+});
+
+test('fountainShape_wall_slotTopsFaceDown', () => {
+  const p = fountainShape([0, 0, 0, 3, 2, 1]).stone.positions;
+  let down = 0;
+  for (let i = 0; i < p.length; i += 9) {
+    const flat = [1, 4, 7].every((k) => Math.abs(p[i + k] - 1.4) < 1e-6);
+    const ny = (p[i + 5] - p[i + 2]) * (p[i + 6] - p[i]) - (p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]);
+    if (flat && ny < 0) down++;
+  }
+  assert.equal(down, 8);                                         // two triangles per slot
+});
+
+test('fountainShape_wallFarFromTheOrigin_staysInsideItsLength', () => {
+  const { stone, water } = fountainShape([-1245.3, 806, -0.171, 3, 2, 1]);
+  for (const positions of [stone.positions, water.positions]) {
+    for (let i = 0; i < positions.length; i += 3) {
+      assert.ok(Math.hypot(positions[i] + 1245.3, positions[i + 2] - 806) < 3.62);
+    }
+  }
+});
+
+import fs from 'node:fs';
+
+// #2732: the committed list carries exactly one wall -- the Aqui-Brunnen -- changed by hand exactly as the new
+// fountainKind would classify it (the city's own list has moved on since the fetch; no re-fetch).
+test('committedData_theAquiBrunnenIsTheOnlyWall', () => {
+  const read = (name) => JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zuerich/data/${name}`, import.meta.url)));
+  const { fountains } = read('fountains.json');
+  assert.equal(fountains.length, 1019);
+  assert.deepEqual(fountains.filter((row) => row[2] === 3), [[-1245.3, 806, 3, 2, 1, '1237']]);
+  assert.deepEqual(read('tiles/12_8.json').fountains.filter((row) => row[3] === 3), [[-1245.3, 806, -0.171, 3, 2, 1]]);
+});

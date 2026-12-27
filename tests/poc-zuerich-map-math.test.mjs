@@ -416,3 +416,12 @@ test('paintFountainDots_ColourByKind_FigureLargerAndFoundOnTop', () => {
   assert.equal(star.at(-1), '#ffd34d');
   assert.equal(star.length, 10);   // nine lineTo of a five-pointed star, then the fill
 });
+
+test('paintFountainDots_foundWall_hasAColourOfItsOwn', () => {
+  const fills = [];
+  const ctx = { beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, arc() {}, fill() { fills.push(this.fillStyle); } };
+  paintFountainDots(ctx, [0, 1, 3].map((kind) => ({ x: 1, y: 1, kind, found: true })), 200);
+  assert.equal(fills.length, 3);
+  assert.ok(fills.every((colour) => /^#[0-9a-f]{6}$/.test(colour)), String(fills));
+  assert.equal(new Set(fills).size, 3);
+});

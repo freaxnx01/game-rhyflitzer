@@ -26,6 +26,13 @@ test('fountainFootprint_figure_isTheDrawnBasinOctagon', () => {
   for (const [x, z] of ring) assert.ok(Math.abs(Math.hypot(x - 5, z - 5) - FOUNTAIN_SIZE.figureRadius) < 1e-9);
 });
 
+// #2732: the car cannot drive through the slots -- the wall blocks with its whole slab.
+test('fountainFootprint_wall_isTheWholeSlab', () => {
+  const wall = bounds(fountainFootprint([10, 20, 0, 3, 2, 1]));
+  assert.ok(Math.abs(wall.x1 - wall.x0 - FOUNTAIN_SIZE.wall.along) < 1e-9);
+  assert.ok(Math.abs(wall.z1 - wall.z0 - FOUNTAIN_SIZE.wall.across) < 1e-9);
+});
+
 function carAt(fountains, pose) {
   const view = viewFromSlice({ roads: [], buildings: [], water: [], fountains });
   const sim = createCarSim(view);
@@ -39,7 +46,8 @@ const inside = (ring, x, z) => ring.some((a, i) => {
   return (a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0];
 }) && bounds(ring).x0 < x && x < bounds(ring).x1;
 
-for (const [name, row] of [['trough', [30, 0, 0, 0, 0, 0]], ['column', [30, 0, 0, 1, 0, 0]], ['figure', [30, 0, 0, 2, 0, 0]]]) {
+// #2732: the wall turned 90°, so the car meets the 7.2 m long side of its 0.5 m thin footprint.
+for (const [name, row] of [['trough', [30, 0, 0, 0, 0, 0]], ['column', [30, 0, 0, 1, 0, 0]], ['figure', [30, 0, 0, 2, 0, 0]], ['wall', [30, 0, Math.PI / 2, 3, 2, 0]]]) {
   test(`car_drivingIntoA${name}_isStoppedOutsideIt`, () => {
     const sim = carAt([row], { x: 0, z: 0, th: 0 });   // faces +x, straight at the fountain
     drive(sim, 6, GAS);

@@ -183,7 +183,7 @@ function paintMapRoads(ctx, roads, layout, pxPerMetre = BIG_PX_PER_M) {
 const FOUNTAIN_GREY = '#c3c8cf';
 const FOUNTAIN_UNDISCOVERED_EDGE = '#0b0d12';
 const FOUNTAIN_FOUND_EDGE = '#ffffff';
-const FOUNTAIN_FOUND_COLOURS = { 0: '#4da3ff', 1: '#35d0c0' };
+const FOUNTAIN_FOUND_COLOURS = { 0: '#4da3ff', 1: '#35d0c0', 3: '#7ed957' };
 const FOUNTAIN_FIGURE_COLOUR = '#ffd34d';
 
 function paintFountainCircle(ctx, dot, radius, fillStyle, edge) {
