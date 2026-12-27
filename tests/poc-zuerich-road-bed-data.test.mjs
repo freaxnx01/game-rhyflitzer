@@ -307,8 +307,8 @@ const LANE_SPOTS = [
 ];
 // roadCrossfall findings the bed itself makes (clean on the bed-less ground): a ratchet at the count #2657 reached.
 // Measured 2026-12-26 over allGroundRoads: 345 with the bed of #1877/#2656 (907 findings frame-wide), 61 with the
-// two-pass bed (591 frame-wide)
-const MADE_BY_BED_MAX = 61;
+// two-pass bed (591 frame-wide), 51 with the cutting roads bedded on their open stretches (#2684: 442 frame-wide)
+const MADE_BY_BED_MAX = 51;
 
 function allGroundRoads(view) {
   const seen = new Map();
@@ -346,5 +346,65 @@ test('laneSpots_withCommittedRoadBed_areWithinSinking', () => {
   for (const spot of LANE_SPOTS) {
     const depth = deepest(view, spot);
     assert.ok(depth <= THRESHOLDS.sinking, `spot ${spot.id} at ${spot.x}, ${spot.z}: ${depth.toFixed(2)} m under the drawn ground`);
+  }
+});
+
+// #2684: the Oetenbachgasse below the Urania helix and its mouth into Uraniastrasse: the car stays out of the ground
+// the bed used to bank there (measured 2026-12-26: 0.44 m at -4,-10, 0.44 m at -4,-12; 0.00 without the bed).
+// -4,-11 and -5,-10 keep a residue beside the garage access 58658650 (0.8 m between the carriageways, a wall's job).
+const HELIX_FOOT = [{ road: 25614745, cell: '-4,-10' }, { road: 332455393, cell: '-4,-12' }];
+
+// Every loaded fragment of one road id: a ground road is cut at its tile's box, so the same id arrives in pieces.
+function fragmentsOf(view, id) {
+  const seen = new Set();
+  const fragments = [];
+  for (const tile of Object.keys(frame.tiles)) {
+    for (const road of view.tile(tile)?.data?.roads ?? []) {
+      if (road.id !== id) continue;
+      const key = `${road.pts[0]}|${road.pts.at(-1)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      fragments.push(road);
+    }
+  }
+  return fragments;
+}
+
+test('helixFoot_cuttingRoadsOpenStretch_carStaysOutOfTheGround', () => {
+  // sweep each listed road's own segments, both headings in 0.5 m steps, the body as deepest tilts it
+  const view = frameWith(railBed.points, readRoadBed());
+  for (const { road: id, cell } of HELIX_FOOT) {
+    const fragments = fragmentsOf(view, id);
+    assert.ok(fragments.length > 0, `road ${id} is in the frame`);
+    for (const road of fragments) {
+      for (let k = 1; k < road.pts.length; k++) {
+        const [ax, az] = road.pts[k - 1];
+        const [bx, bz] = road.pts[k];
+        const length = Math.hypot(bx - ax, bz - az);
+        for (let d = 0; d <= length + 1e-9; d += 0.5) {
+          const t = length === 0 ? 0 : d / length;
+          const [px, pz] = [ax + (bx - ax) * t, az + (bz - az) * t];
+          const th = Math.atan2(bz - az, bx - ax);
+          for (const heading of [th, th + Math.PI]) {
+            const [fx, fz] = [Math.cos(heading), Math.sin(heading)];
+            const ground = view.heightAt(px, pz);
+            const { pitch, roll } = bodyAngles({
+              air: false,
+              centre: ground,
+              fore: view.heightAt(px + fx * PITCH_REACH, pz + fz * PITCH_REACH),
+              aft: view.heightAt(px - fx * PITCH_REACH, pz - fz * PITCH_REACH),
+              left: view.heightAt(px + fz * CROSS_REACH, pz - fx * CROSS_REACH),
+              right: view.heightAt(px - fz * CROSS_REACH, pz + fx * CROSS_REACH),
+              vs: 0, vy: 0, speed: 5
+            });
+            const found = checkCarBody({ x: px, z: pz, y: ground + RIDE_HEIGHT, th: heading, pitch, roll }, view.heightAt);
+            if (found && found.id === cell) {
+              assert.ok(found.value <= THRESHOLDS.sinking,
+                `road ${id} at ${px.toFixed(1)}, ${pz.toFixed(1)} sinks the car ${found.value.toFixed(2)} m in cell ${cell}`);
+            }
+          }
+        }
+      }
+    }
   }
 });

@@ -146,6 +146,30 @@ def test_patrol_finding_pose_and_repro_are_the_findings_not_the_cars(server):
 
 
 @needs_world
+@pytest.mark.parametrize("kind", ["sunk", "stuck", "fall"])
+def test_a_car_bound_shot_is_the_chase_view_not_a_black_frame(server, kind):
+    """The patrol tooling asks for the shot outside the render task; the canvas has no preserveDrawingBuffer, so without a
+    frame drawn first the car's own kinds (chase view, not aimed) came out uniformly black."""
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
+        try:
+            cx, cz = car_pos(page)
+            stats = page.evaluate("""async (f) => {
+              const shot = await window.__mm.anomalyShot(f);
+              const img = new Image(); img.src = 'data:image/png;base64,' + shot.png; await img.decode();
+              const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+              const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+              const d = x.getImageData(0, 0, c.width, c.height).data; let max = 0;
+              for (let i = 0; i < d.length; i += 4) max = Math.max(max, d[i], d[i + 1], d[i + 2]);
+              return { aimed: shot.aimed, max };
+            }""", {"kind": kind, "id": "black", "x": cx, "z": cz, "value": 1})
+            assert not stats["aimed"], stats
+            assert stats["max"] > 16, stats   # a cleared drawing buffer is all zero
+        finally:
+            b.close()
+
+
+@needs_world
 def test_a_restored_finding_is_reported_again_once_per_run(server):
     seeded = json.dumps([{"kind": "house", "id": 4711, "x": 12.0, "z": -40.5, "value": 0.8, "key": "house:4711"}])
     with sync_playwright() as p:
