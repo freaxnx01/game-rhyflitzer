@@ -56,13 +56,19 @@ def wait_frames(page, count, timeout=60000):
     page.wait_for_function(f"(n) => window.__poc.frames > n + {count}", arg=frames, timeout=timeout)
 
 
+def switch_on(page):
+    """C, then the wait for the mode: the first press loads fountain-index.json before the mode goes on."""
+    page.keyboard.press("KeyC")
+    page.wait_for_function("() => window.__poc.fountainHunt.state().on === true", timeout=60000)
+
+
 def test_fountains_defaultOff_keyToggles(fountain_page):
     page = fountain_page
     assert page.evaluate(STATE)["on"] is False
     assert page.evaluate(ZH_KEYS) == []
-    page.keyboard.press("KeyC")
+    switch_on(page)
     state = page.evaluate(STATE)
-    assert state["on"] is True
+    assert state["total"] == len(json.loads(INDEX_PATH.read_text())["fountains"])
     assert page.locator("#fountain-btn").text_content().endswith(f"/ {state['total']}")
     assert page.is_visible("#fountain-panel")
     page.keyboard.press("KeyC")   # leave the mode as the test found it
@@ -72,7 +78,7 @@ def test_fountains_defaultOff_keyToggles(fountain_page):
 def test_fountains_beamNextToOne_isFound(fountain_page):
     page = fountain_page
     if not page.evaluate(STATE)["on"]:
-        page.keyboard.press("KeyC")
+        switch_on(page)
     car = page.evaluate("() => window.__poc.state().position")
     rows = json.loads(INDEX_PATH.read_text())["fountains"]
     rows.sort(key=lambda row: math.hypot(row[1] - car["x"], row[2] - car["z"]))
