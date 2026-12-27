@@ -1188,7 +1188,7 @@ const OSTRICHES_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #846: 
 const DEPOT_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1301: the depot's meadow site, Hochrhein world only -- early, so free() can keep trees and props off the strip before DEPOT_S exists
 const PLANE_ON = REGION.id === 'hochrhein' && !REGION.generated;   // #1430: the Super Cub's airfield, Hochrhein world only -- early, so free() keeps trees and props off the strip and the stand
 // #1430: st = the flight state (plane.js) while boarded, car = the parked car's pose, last = the last touchdown verdict, group = the model (under ERA.group)
-const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1, carrier: null, trap: null, bolter: false, landing: false, cat: null, catRest: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom' | 'hunter'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js); #2140: carrier = the Rhine carrier's group (carriermesh.js), built on the first boarding, trap = { wire, t, v0, th, baseX } while the Venom's hook holds a wire, bolter = a deck touchdown that caught none, landing = the Venom's deck landing roll the hook is judged in, cat = { on } while it sits on the catapult, catRest = s at rest on the deck (the K hint)
+const PLANE = { on: false, st: null, car: null, cam: null, last: null, crashes: 0, group: null, marks: null, edge: false, airT: 0, view: 0, dmg: 0, hitT: 0, boost: false, kind: 'cub', groups: {}, gear: true, g: 1, nose: 0, carrier: null, trap: null, bolter: false, landing: false, cat: null, catRest: 0 };   // airT: seconds in the air since lift-off (PLANE_HOP); #1676: view = the index in PLANE_VIEWS, kept across boardings for the session; #1868: dmg = the plane's own damage 0..1, hitT = the cooldown to the next hit; #1948: boost = whether N is held (endless, no tank); #1946: kind = which flyer is boarded ('cub' | 'venom' | 'hunter' | 'mirage'), groups = each kind's own mesh group; #1994: gear = the Venom's own hysteresis memory, kept off the mesh so the cockpit view's display override can't erase it (unused, always true, on the gearless Cub); #2133: g = the eased g-force the flight HUD reads (flighthud.js); #2140: carrier = the Rhine carrier's group (carriermesh.js), built on the first boarding, trap = { wire, t, v0, th, baseX } while the Venom's hook holds a wire, bolter = a deck touchdown that caught none, landing = the Venom's deck landing roll the hook is judged in, cat = { on } while it sits on the catapult, catRest = s at rest on the deck (the K hint)
 // #2330: the Schupfart windsock -- cur holds the last good Open-Meteo reading (null offline/before the first fetch: a
 // limp sock, no HUD line, a board that says so); at is when cur was last set (Date.now(), for the board's staleness
 // check); sock is the shared eased pose (wind.js sockPose); socks is one entry per runway end (buildSock); board is
@@ -1218,7 +1218,7 @@ const ADVENT_DAY = adventFor(new Date(), new URLSearchParams(location.search).ge
 const ADVENT_ON = REGION.id === 'hochrhein' && !REGION.generated && ADVENT_DAY.shown;   // #1422: the Christmas tree, Hochrhein world only -- early, so free() can keep trees and props off its meadow
 let DEPOT_GROUND = null;   // #1301: the slab under the strip (depotGround), hidden in 1952 with the rest of the depot (eraHideDepot)
 const flyer = () => FLYERS[PLANE.kind];   // #1946: the boarded aircraft's own config, stand, cameras, side view and pilot's eye
-const flyingJet = () => PLANE.on && !!flyer().jet;   // #2691: what both jets share (the Venom and the Hunter) is asked of the flyer row, not of the kind
+const flyingJet = () => PLANE.on && !!flyer().jet;   // #2691: what the jets share is asked of the flyer row, not of the kind
 function free(x, z, rad) { if (YARD && inYard(x, z, rad + 3, YARD)) return false; if (DEPOT_ON && inDepot(x, z, rad + 3)) return false; if (PLANE_ON && inRunwayKeep(x, z, rad + 3)) return false; if (ADVENT_ON && inAdventSite(x, z, rad + 3)) return false; if (OSTRICHES_ON && inPaddock(x, z, rad + 1)) return false; if (riverDist(x, z) < rad + 14) return false; if (roadDist(x, z, rad + 1.5 + 8) < rad + 1.5) return false; for (const o of gridItems(OBB_GRID, x, z, rad + 1)) if (!o.secret && Math.hypot(o.x - x, o.z - z) < rad + Math.hypot(o.hw, o.hd)) return false; for (const c of CPS) if (Math.hypot(c.x - x, c.z - z) < rad + 9) return false; if (Math.hypot(FINISH.x - x, FINISH.z - z) < rad + 9) return false; if (Math.hypot(START.x - x, START.z - z) < rad + 8) return false; return true; }
 window.__mm.free = free;   // #1301 test hook: is a spot free of trees, props and houses?
 // #1422: the Christmas tree with the Advent calendar. GIFT = the running gifts in seconds (never saved: a reload ends them); ADV = the tree's meshes and the dialog.
@@ -5607,8 +5607,8 @@ function ensureTargets() {
 const JUMP = { q: '', g: null, enterable: false, sel: 0, rows: [], mode: 'jump' };
 if (YARD) { const at = JUMP_ENTRIES.map(e => e.g).lastIndexOf(YARD.gemeinde); JUMP_ENTRIES.splice(at + 1, 0, yardEntry(tr('crashYard'), YARD)); }   // #415: always listed (the Crash-Platz), after its Gemeinde's last landmark, named in the game language
 // J straight into either aircraft, after Schupfart's landmarks (the Venom's own row stays first for "venom"): the car parks where the airfield's own J puts it, the player sits in the plane ready to roll (modern: no boarding in 1952)
-const PLANE_ROWS = { cub: 'jumpCub', venom: 'jumpVenom', hunter: 'jumpHunter' };   // #2691: the J row's name per aircraft
-if (PLANE_ON) { const air = JUMP_ENTRIES.find(e => e.n === 'Flugplatz Schupfart'); if (air) JUMP_ENTRIES.splice(JUMP_ENTRIES.map(e => e.g).lastIndexOf(air.g) + 1, 0, ...['cub', 'venom', 'hunter'].map(kind => ({ ...air, n: tr(PLANE_ROWS[kind]), plane: kind, modern: true }))); }
+const PLANE_ROWS = { cub: 'jumpCub', venom: 'jumpVenom', hunter: 'jumpHunter', mirage: 'jumpMirage' };   // #2691: the J row's name per aircraft
+if (PLANE_ON) { const air = JUMP_ENTRIES.find(e => e.n === 'Flugplatz Schupfart'); if (air) JUMP_ENTRIES.splice(JUMP_ENTRIES.map(e => e.g).lastIndexOf(air.g) + 1, 0, ...['cub', 'venom', 'hunter', 'mirage'].map(kind => ({ ...air, n: tr(PLANE_ROWS[kind]), plane: kind, modern: true }))); }
 // #409: the enterable-buildings register, resolved once. #411 / #412 add ENTER_HANDLERS[id] = (entry, entrance) => ...
 const hideoutRoomCentres = () => ({ eiffel: roomLayout(0).centre, atomium: roomLayout(1).centre });   // pure layout maths (rooms.js): resolvable even where the hideout itself is not built; the entries stay secret until HIDE.found
 const ENTERABLES = enterableEntries(ENTERABLE_INFO, L ? L.anchors.landmarks : {}, L ? L.buildings : [], hideoutRoomCentres());
@@ -5625,7 +5625,7 @@ let LAST_JUMP = null;   // #534: where the last jump landed [x, z]; the tutorial
 // #1945: a teleport while flying keeps the plane flying: 150 m over the spot, at cruise, facing th; the car stays parked
 function beamPlane(x, z, th, name, kind) {
   umamiTrack('jump', jumpData(name, kind)); LAST_JUMP = [x, z]; clearNavi(); clearTrap();   // #2140: a beam leaves the catapult and the trap behind
-  PLANE.st = beamState(x, z, th, planeGround(x, z)); PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP;
+  PLANE.st = beamState(x, z, th, planeGround(x, z)); PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP; PLANE.nose = nextNose(Infinity);
   syncPlaneP();
   if (R.state === 'racing' || R.state === 'armed') R.jumped = true;
   closeJump(); toast(name);
@@ -10217,7 +10217,9 @@ function stepWindsock(dt) {
   WIND.boardT = (WIND.boardT || 0) + dt;
   if (WIND.boardT > 1) { WIND.boardT = 0; redrawWindBoard(); }
 }
-function drawPlane(s) { const g = PLANE.group; if (!g) return; g.position.set(s.x, s.y, s.z); g.rotation.set(s.roll, -s.th, s.pitch); }
+// #2695: nose = how far a delta's nose stands over the flight path (rad), only drawn: PLANE.st never holds it, so it changes neither the path nor the landing
+function drawPlane(s, nose = 0) { const g = PLANE.group; if (!g) return; g.position.set(s.x, s.y, s.z); g.rotation.set(s.roll, -s.th, s.pitch + nose); }
+const nextNose = (dt) => flyer().nose?.(PLANE.nose, PLANE.st, dt) ?? 0;
 // in reach of E: in the car within reachCar of the stand and nearly stopped, on foot within reachFoot; never in 1952, a session, a delivery, the wreck, the heli or the train
 const canBoardPlane = () => PLANE_ON && !!PLANE.group && !PLANE.on && !ERA.on && !NET.session && !deliveryActive() && !WRECK_S.on && !FLY.on && !TRAIN.on;
 function planeNear() {
@@ -10233,7 +10235,7 @@ function jetNear() {
   if (FOOT.on) return d <= cfg.reachFoot;
   return d <= cfg.reachCar && Math.hypot(P.vx, P.vz) < DEPOT.reachSpeed;
 }
-function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s);
+function syncPlaneP() { const s = PLANE.st; P.x = s.x; P.z = s.z; P.y = s.y; P.th = s.th; P.vx = Math.cos(s.th) * s.v; P.vz = Math.sin(s.th) * s.v; P.vy = 0; P.splash = 0; drawPlane(s, PLANE_VIEWS[PLANE.view].eye ? 0 : PLANE.nose);   /* #2695: from the seat the view stays on the flight path, where the HUD's symbol is */
   const bay = PLANE.group?.userData.gear; if (bay) { PLANE.gear = gearDown(PLANE.gear, s.ground, s.y - planeGround(s.x, s.z, s.y)); bay.visible = PLANE.gear; } }   // #1994: the Venom's own gear, retracting in the air -- PLANE.gear is the hysteresis memory, bay.visible only its display (see planeCamera)
 // #2183: the Cub starts on the threshold of the runway end with a headwind, facing along it -- not on the apron stand
 // itself, so it rolls the strip's full length into the wind; #2376: so does the Venom, JET_INSET in from that end --
@@ -10243,13 +10245,13 @@ function planeStartPose() {
   if (PLANE.kind === 'cub') return endPose(RUNWAY, end);
   return WIND.cur?.speed > 0 ? endPose(RUNWAY, end, JET_INSET) : flyer().stand;
 }
-function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); clearTrap(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; resetFlightSayings(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
+function planeToStand() { const pose = planeStartPose(), { cfg } = flyer(); clearTrap(); PLANE.st = planeStart(pose, planeGround(pose.x, pose.z), cfg); PLANE.cam = null; PLANE.edge = false; PLANE.airT = 0; PLANE.dmg = 0; PLANE.hitT = 0; PLANE.g = 1; PLANE.nose = 0; resetFlightSayings(); syncPlaneP(); }   // #1868: a plane on its stand is a fresh one, and a fresh flight for the sayings
 // #1946: 'cub' is the Super Cub on its apron stand, 'venom' the jet's flying twin on the strip's east end -- the display
 // Venom keeps its mount, the twin is built the first time anyone boards it so a fresh world carries nothing extra
 function boardPlane(kind = 'cub') {
   if (kind === 'venom' ? jetNear() : planeNear()) seatInPlane(kind);
 }
-const PLANE_IN = { cub: 'planeIn', venom: 'jetIn', hunter: 'hunterIn' };   // #2691: the boarding hint per aircraft
+const PLANE_IN = { cub: 'planeIn', venom: 'jetIn', hunter: 'hunterIn', mirage: 'mirageIn' };   // #2691: the boarding hint per aircraft
 function seatInPlane(kind) { seatInPlaneAt(kind); toast(tr(PLANE_IN[kind])); }
 // #2499: the Intro take-over seats the plane the same way, but says nothing (A16: no new toast) and moves it off
 // the stand right after -- the take-over pose replaces planeToStand's state before the next frame draws.
@@ -10257,7 +10259,8 @@ function seatInPlaneAt(kind) {
   const parked = FOOT.on ? { ...FOOT.car } : { x: P.x, z: P.z, y: P.y, th: P.th };
   if (FOOT.on) endFoot();
   if (kind === 'venom' && !PLANE.groups.venom) ERA.group.add(PLANE.groups.venom = buildVenomJet());   // #530: not there in 1952, like the display one
-  if (kind === 'hunter' && !PLANE.groups.hunter) ERA.group.add(PLANE.groups.hunter = HUNTER_S.mod.buildHunterJet());   // #2691: built from the loaded model, synchronously
+  const lazy = LAZY_FLYERS[kind];
+  if (lazy && !PLANE.groups[kind]) ERA.group.add(PLANE.groups[kind] = lazy.build(lazy.mod));   // #2691: built from the loaded model, synchronously
   if (!PLANE.carrier) ERA.group.add(PLANE.carrier = buildCarrier(CARRIER.water));   // #2140: the carrier comes with the first plane, and goes with 1952 like the planes
   PLANE.carrier.visible = !ERA.on && !FUTURE.on;
   PLANE.kind = kind; PLANE.group = PLANE.groups[kind]; PLANE.group.visible = true;
@@ -10276,36 +10279,45 @@ function endPlane() {
   PLANE.st = null; drawPlane(planeStart(PLANE_STAND, planeGround(PLANE_STAND.x, PLANE_STAND.z)));
   if (c) { P.x = c.x; P.z = c.z; P.y = c.y; P.th = c.th; } P.vx = P.vz = P.vy = 0;
 }
-// #2691: the Hunter's numbers and model are one dynamic import plus one file, fetched on its first pick -- nothing of it is in the start
-const HUNTER_S = { mod: null, load: null, ask: 0 };
+// #2691, #2695: the Hunter and the Mirage are one dynamic import plus one model file each, fetched on their first pick -- nothing
+// of them is in the start. load: the module's own loader, row: its flyer row, build: its mesh group; mod and pending are the state.
+const LAZY_FLYERS = {
+  hunter: { name: 'Hunter', get: () => import('./huntermesh.js'), load: (m) => m.loadHunterModel(), row: (m) => m.HUNTER_FLYER, build: (m) => m.buildHunterJet(), loading: 'hunterLoading', failed: 'hunterFailed', mod: null, pending: null },
+  mirage: { name: 'Mirage', get: () => import('./miragemesh.js'), load: (m) => m.loadMirageModel(), row: (m) => m.MIRAGE_FLYER, build: (m) => m.buildMirageJet(), loading: 'mirageLoading', failed: 'mirageFailed', mod: null, pending: null },
+};
+let lazyAsk = 0;   // counts the picks: only the latest one may still seat the player
 // what the player is doing: any change while the download runs cancels the late seat
 const playerDoes = () => JSON.stringify([LAST_JUMP, PLANE.on, PLANE.kind, FLY.on, TRAIN.on, FOOT.on, R.state, ERA.on, !!NET.session]);
-function loadHunter() {
-  HUNTER_S.load ??= import('./huntermesh.js')
-    .then(async (mod) => { await mod.loadHunterModel(); HUNTER_S.mod = mod; FLYERS.hunter = mod.HUNTER_FLYER; })   // ready only when the module AND the model are there
-    .finally(() => { HUNTER_S.load = null; });   // a failed load may be tried again
-  return HUNTER_S.load;
+function loadLazyFlyer(kind) {
+  const lazy = LAZY_FLYERS[kind];
+  lazy.pending ??= lazy.get()
+    .then(async (mod) => { await lazy.load(mod); lazy.mod = mod; FLYERS[kind] = lazy.row(mod); })   // ready only when the module AND the model are there
+    .finally(() => { lazy.pending = null; });   // a failed load may be tried again
+  return lazy.pending;
 }
 // the pick waits for the download; whatever the player did in the meantime wins over a late seat
-async function jumpToHunter(r) {
-  const ask = ++HUNTER_S.ask, before = playerDoes();
-  closeJump(); toast(tr('hunterLoading'));
-  console.info('Loading the Hunter on its first boarding.');
-  try { await loadHunter(); } catch (e) {
-    console.warn('The Hunter could not be loaded:', e);
-    if (ask === HUNTER_S.ask) toast(tr('hunterFailed'));
+async function jumpToLazyFlyer(r) {
+  const { name, loading, failed } = LAZY_FLYERS[r.plane], ask = ++lazyAsk, before = playerDoes();
+  closeJump(); toast(tr(loading));
+  console.info(`Loading the ${name} on its first boarding.`);
+  try { await loadLazyFlyer(r.plane); } catch (e) {
+    console.warn(`The ${name} could not be loaded:`, e);
+    if (ask === lazyAsk) toast(tr(failed));
     return;
   }
-  console.info('The Hunter is loaded.');
-  if (ask !== HUNTER_S.ask || playerDoes() !== before) return;
+  console.info(`The ${name} is loaded.`);
+  if (ask !== lazyAsk || playerDoes() !== before) return;
   jumpToPlane(r);
 }
-window.__mm.hunter = () => ({ loaded: !!HUNTER_S.mod, loading: !!HUNTER_S.load });
-// J's "Super Cub" / "Venom" / "Hunter" rows: any plane flown now goes back first, then the airfield's own jump, then straight in
+const lazyFlyerState = (kind) => ({ loaded: !!LAZY_FLYERS[kind].mod, loading: !!LAZY_FLYERS[kind].pending });
+window.__mm.hunter = () => lazyFlyerState('hunter');
+window.__mm.mirage = () => ({ ...lazyFlyerState('mirage'), nose: PLANE.nose, drawnPitch: PLANE.group?.rotation.z ?? null });   // #2695 test hook
+// J's "Super Cub" / "Venom" / "Hunter" / "Mirage" rows: any plane flown now goes back first, then the airfield's own jump, then straight in
 function jumpToPlane(r) {
-  // the first Hunter pick loads; in a session, a delivery or 1952 nobody is seated anyway, so nothing is loaded and the pick behaves as the Venom's row does there
-  if (r.plane === 'hunter' && !HUNTER_S.mod && !ERA.on && !NET.session && !deliveryActive()) { jumpToHunter(r); return; }
-  HUNTER_S.ask++;   // a pick of another aircraft cancels a waiting one
+  // the first Hunter or Mirage pick loads; in a session, a delivery or 1952 nobody is seated anyway, so nothing is loaded and the pick behaves as the Venom's row does there
+  const lazy = LAZY_FLYERS[r.plane];
+  if (lazy && !lazy.mod && !ERA.on && !NET.session && !deliveryActive()) { jumpToLazyFlyer(r); return; }
+  lazyAsk++;   // a pick of another aircraft cancels a waiting one
   if (PLANE.on) endPlane();
   jumpTo({ ...r, plane: undefined });
   if (canBoardPlane() && (r.plane !== 'venom' || VENOM_S)) seatInPlane(r.plane);
@@ -10425,6 +10437,7 @@ function stepPlaneMode(dt) {
   }
   if (s.stalled && !prev.stalled) toast(tr('planeStall'));
   if (looping(s, cfg) && !looping(prev, cfg)) toast(tr('planeLoop'));   // #1939
+  PLANE.nose = nextNose(dt);
   syncPlaneP();
   const prop = PLANE.group.userData.prop; if (prop) prop.rotation.x += dt * (10 + 70 * PLANE.st.throttle);   // #1946: the jet has no propeller to spin
   const st = PLANE.st;   // #1866: the live gauges -- read PLANE.st, an obstacle nudge above may have replaced s
@@ -10505,7 +10518,7 @@ window.__mm.planePose = (o) => {
   const v = o.v ?? 0, vy = o.vy ?? 0, agl = o.agl ?? 0, onGround = agl <= 0;
   PLANE.st = { x: o.x, z: o.z, y: planeGround(o.x, o.z, o.under ? -1e4 : Infinity) + agl, th: o.th ?? PLANE.st.th, v, vy: onGround ? 0 : vy, pitch: o.pitch ?? (onGround ? flyer().cfg.groundPitch : Math.asin(clamp(v > 0 ? vy / v : 0, -1, 1))),
     roll: o.roll ?? 0, throttle: o.throttle ?? 0, ground: onGround, stalled: false };
-  clearTrap(); PLANE.last = null; PLANE.cam = null; PLANE.airT = onGround ? 0 : PLANE_HOP; PLANE.g = 1; syncPlaneP();   // #2133: a posed plane reads level g, whatever it flew before
+  clearTrap(); PLANE.last = null; PLANE.cam = null; PLANE.airT = onGround ? 0 : PLANE_HOP; PLANE.g = 1; PLANE.nose = nextNose(Infinity); syncPlaneP();   // #2133: a posed plane reads level g, whatever it flew before
   return window.__mm.plane();
 };
 window.__mm.plane = () => {
@@ -11773,9 +11786,9 @@ function showAltitude() {
   $('alt').textContent = $('altline').textContent = text;
   $('altplate').hidden = $('altline').hidden = m === null;
 }
-// #2015: the dial the boarded vehicle reads -- the jet's 0-1200, everything else 0-240; the seven label texts are
+// #2015: the dial the boarded vehicle reads -- the Mirage's 0-1500, the other jets' 0-1200, everything else 0-240; the seven label texts are
 // rewritten once per change, the face and bands are shared
-function hudDial() { return flyingJet() ? DIALS.jet : DIALS.road; }
+function hudDial() { return flyingJet() ? DIALS[flyer().dial ?? 'jet'] : DIALS.road; }
 function applyDial(dial) {
   if (HUD.dial === dial) return;
   HUD.dial = dial;
@@ -12365,7 +12378,7 @@ function takeOverPlane(snap) {
     v: Math.min(Math.max(snap.speed, cfg.vFull), top), vy: 0,
     pitch: clamp(snap.pitch, -cfg.pitchDownMax, cfg.pitchMax), roll: clamp(snap.roll, -cfg.rollMax, cfg.rollMax),
     throttle: 0.6, ground: false, stalled: false };   // plane.js BEAM.throttle: cruising, like a beam into the air (A11)
-  PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP;
+  PLANE.cam = null; PLANE.edge = false; PLANE.last = null; PLANE.airT = PLANE_HOP; PLANE.nose = nextNose(Infinity);
   syncPlaneP();
 }
 function takeOverHeli(snap) {
