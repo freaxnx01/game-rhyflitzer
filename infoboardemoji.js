@@ -80,3 +80,17 @@ export function parseLine(text) {
   if (buf) segments.push({ text: buf });
   return segments;
 }
+
+// #2753: Senden removes an emoji outside the set, so nothing unknown reaches the boards or the inputs. The set's
+// own emoji (with its variation selector) passes through untouched.
+export function stripUnknown(text) {
+  let out = '', prevKnown = false;
+  for (const ch of Array.from(String(text ?? ''))) {
+    if (ch === FE0F) { if (prevKnown) out += ch; continue; }
+    if (BY_CHAR.has(ch)) { out += ch; prevKnown = true; continue; }
+    prevKnown = false;
+    if (ch.codePointAt(0) > PICTO_FROM) continue;
+    out += ch;
+  }
+  return out;
+}

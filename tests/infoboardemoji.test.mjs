@@ -3,7 +3,7 @@
 // node --test tests/infoboardemoji.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EMOJI, parseLine, spriteFor } from '../infoboardemoji.js';
+import { EMOJI, parseLine, spriteFor, stripUnknown } from '../infoboardemoji.js';
 
 // the heart a child picks or types, with and without the variation selector U+FE0F
 test('parseLine_HeartInText_SplitsIntoThreeSegments', () => {
@@ -51,4 +51,12 @@ test('spriteFor_ReturnsTheSpritesRows', () => {
   const heart = EMOJI.find((e) => e.id === 'heart');
   assert.deepEqual(spriteFor('heart'), heart.rows);
   assert.equal(spriteFor('no-such-emoji'), null);
+});
+
+// #2753: Senden removes an emoji outside the set, so nothing unknown reaches the boards or the inputs
+test('stripUnknown_KeepsTheSetDropsTheRest', () => {
+  assert.equal(stripUnknown('a🦖b'), 'ab');
+  assert.equal(stripUnknown('Klasse ❤️ war hier'), 'Klasse ❤️ war hier');
+  assert.equal(stripUnknown('❤️❤️'), '❤️❤️');
+  assert.equal(stripUnknown(''), '');
 });

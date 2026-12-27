@@ -2,8 +2,10 @@
 // so blocklisted swear and insult stems (de, Swiss German, en) are masked as ***. Pure: no DOM, no three.js,
 // so node --test can import it. Spec: docs/superpowers/specs/2026-12-22-info-board-computer-design.md
 
+import { stripUnknown } from './infoboardemoji.js';   // #2753: an emoji outside the board's set is removed on Send
+
 export const MAX_LINES = 3;    // the LED screen's own line budget
-export const MAX_CHARS = 20;   // characters per line, as the app's inputs cap them
+export const MAX_CHARS = 20;   // code points per line, as the app's inputs cap them
 
 // Stems are matched against the normalised start of a word (the whole word or its beginning), never inside it, so
 // short stems do not hit harmless words that merely contain them -- "Klasse" keeps its "ass" (the Scunthorpe
@@ -90,12 +92,15 @@ function mask(text, spans) {
 }
 
 /**
- * What a child typed into the app, as the board shows it: every line trimmed and capped at MAX_CHARS, blocklisted
- * words masked, at most MAX_LINES lines, trailing empty lines dropped -- an all-empty send reads as a reset.
+ * What a child typed into the app, as the board shows it: every line trimmed and capped at MAX_CHARS code points
+ * (an emoji at the cap is never cut in half), blocklisted words masked, unknown emoji removed, at most MAX_LINES
+ * lines, trailing empty lines dropped -- an all-empty send reads as a reset.
  */
 export function cleanLines(rawLines) {
   const lines = (Array.isArray(rawLines) ? rawLines : [])
-    .map((l) => filterText(String(l ?? '').trim().slice(0, MAX_CHARS).trimEnd()))
+    .map((l) => filterText(String(l ?? '')))
+    .map((l) => stripUnknown(l).trim())
+    .map((l) => Array.from(l).slice(0, MAX_CHARS).join('').trimEnd())
     .slice(0, MAX_LINES);
   while (lines.length && !lines[lines.length - 1]) lines.pop();
   return lines;
