@@ -55,6 +55,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-27 12:16` Der **Dunst** über Zürich ist rund halb so dicht: die Stadt bleibt bis an den Rand sichtbar, und die **Hügel am Horizont** schweben nicht mehr über einem leeren Streifen und leuchten nachts nicht mehr grün.
+  - en: The **haze** over Zürich is about half as thick: the city stays visible to its edge, and the **hills on the horizon** no longer float above an empty band or glow green at night.
 - `2026-12-26 11:36` Wo ein **Trottoir** oder eine **Verkehrsinsel** auf einen **Platz** trifft, gewinnt der Platz: der Gehsteig endet an der Platzkante, und keine **Randsteinkante** läuft mehr quer über den Platz.
   - en: Where a **sidewalk** or **traffic island** meets a **square**, the square wins: the sidewalk stops at the square's edge and no **kerb edge** runs across the square any more.
 - `2026-12-25 23:08` Die **Schnappschüsse** der Patrouille schauen jetzt auf den **Fund**: Bei einem Defekt abseits der Strasse — ein schiefer **Pfeiler** unter einem Deck, ein schwebendes **Dach**, eine **Brückenstufe** — blickt die Kamera für ein einziges Bild auf die Stelle, danach ist die Verfolgungskamera wieder da. Funde auf der Fahrbahn behalten die Sicht hinter dem Auto, und das Auto kann ausserhalb des Bildes liegen — gezeigt wird, was gefunden wurde.
