@@ -707,7 +707,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Gelände über Fahrbahn | the drawn terrain (the tile's own cut surface, `surfaceHeightAt`) standing over the road ribbon inside the carriageway (lat -hw … hw, every 2 m); a point the surface does not cover -- a tube, a corridor -- is skipped (#2621) | 0.5 m |
   | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621); or both ends free and the peak over 0.4 of the plan length (`CUTTING.freeRatio`, #2635) | peak ≥ 6 m and the plateau < 4 m, or peak / length > 0.4 |
   | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |
-  | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621) | 2 m per m |
+  | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621); proposed: name what stopped the run -- house, road, tube or road end | 2 m per m |
   | Strasse hängt quer | per ground road, every 2 m: the drawn ground's height difference between the two carriageway edges over the width | 0.1 per m over 6 m (#1877) |
 
   **Planned kinds** — not checked yet. Each comes from a bug found by hand and goes into the table above once it is implemented:
