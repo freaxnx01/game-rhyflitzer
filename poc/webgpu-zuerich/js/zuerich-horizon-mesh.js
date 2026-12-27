@@ -16,6 +16,7 @@ import { ringGeometry, curtainGeometry, hazeExpression, HORIZON } from './zueric
 import { CURVE_R } from '../../../backdrop.js';
 
 const GOLDEN_ENV = TIME_PRESETS.golden.envIntensity;   // the ambient factor's reference: golden is 1
+const GOLDEN_SUN = TIME_PRESETS.golden.sunIntensity;   // the hills' own light: full by day, down with the sun at dusk and night
 
 /**
  * The horizon ring and the Alps curtains of `zhr` (parseZhr's shape) as one group: { group, applyPreset(presetId),
@@ -54,6 +55,7 @@ export function createHorizon(zhr, lighting, reversedDepth = true) {
   const uSky = uniform(new THREE.Color(TIME_PRESETS.golden.skyHorizon));
   const uSun = uniform(new THREE.Vector3().copy(TIME_PRESETS.golden.sunDir));
   const uAmbient = uniform(1.0);
+  const uSunlight = uniform(1.0);
 
   // hazeExpression's ops as TSL nodes: the shader builds the very haze node --test checks (PR#2653: a hand
   // transcription with exp(+x) went negative far out and painted the far ring and the curtains black).
@@ -80,7 +82,7 @@ export function createHorizon(zhr, lighting, reversedDepth = true) {
     const sunward = select(n.y.lessThan(float(0)), n.negate(), n);
     const lit = float(0.38).add(float(1.25).mul(max(dot(sunward, uSun), float(0))));
     const hazeColour = hazeTarget() ?? mix(uFog, uSky, haze);
-    const colour = attribute('tint').mul(lit).mul(float(1).sub(haze)).add(hazeColour.mul(haze)).mul(uAmbient);
+    const colour = attribute('tint').mul(lit).mul(uSunlight).mul(float(1).sub(haze)).add(hazeColour.mul(haze)).mul(uAmbient);
     return vec4(colour, 1.0);
   })();
 
@@ -113,6 +115,7 @@ export function createHorizon(zhr, lighting, reversedDepth = true) {
       uSky.value.setHex(preset.skyHorizon);
       uSun.value.copy(preset.sunDir);
       uAmbient.value = preset.envIntensity / GOLDEN_ENV;
+      uSunlight.value = Math.min(1, preset.sunIntensity / GOLDEN_SUN);
     },
     stats() {
       return {

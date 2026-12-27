@@ -30,6 +30,11 @@
 - The camouflage must not smear into vertical stripes on the fin (Task 2, the fin has its own side view).
 - The serial reads left to right on both sides (Task 2).
 
+
+> **Changed on 2026-12-26:** built in session right after the Hunter, from a prepared model file instead of code. The spec's section
+> "Changed on 2026-12-26" overrides this plan: no code-built mesh, no atlas or camouflage functions, no imports from `hornet.js` or
+> `tiger.js`; `miragemesh.js` wraps `assets/mirage.glb` like `huntermesh.js` does. Flight numbers, nose rule, dial and strings are as planned.
+
 ---
 
 ### Task 1: The Mirage's numbers, the nose rule and the 1500 km/h dial
