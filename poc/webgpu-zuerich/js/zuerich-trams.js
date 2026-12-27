@@ -1,7 +1,8 @@
 // PoC Zürich (#2685): draws the trams near the focus -- one instanced mesh per module shape (5 meshes for the 7
 // modules, `long` drawn 3 times per tram), each module's own transform computed straight from its two joints
 // (zuerich-tram-line.js), so a tram bends through a curve and pitches on a slope without any per-module geometry
-// work at draw time. `update` is called once a frame with the focus point and the tram clock's own seconds
+// work at draw time. Their displays (line number, destination) are one more instanced mesh (zuerich-tram-displays.js,
+// #2766). `update` is called once a frame with the focus point and the tram clock's own seconds
 // (zuerich-tram-clock.js); `modules` exposes what actually got drawn for the car's own collision check (#2685 Task 5).
 import { tramModules, tramMaterial } from './zuerich-tram-model.js';
 import { TRAM } from './zuerich-tram-marks.js';
@@ -9,6 +10,8 @@ import { ROAD_LIFT } from './zuerich-crossing-mesh.js';
 import { createLine, jointsAt, modulePoses } from './zuerich-tram-line.js';
 import { TRAM_CFG, runTimeline, tramsAt } from './zuerich-tram-run.js';
 import { createTimetable } from './zuerich-tram-timetable.js';
+import { tripDestination } from './zuerich-tram-display.js';
+import { createTramDisplays, NO_LINE_COLOUR } from './zuerich-tram-displays.js';
 
 const SAMPLE_STEP = 3;    // m between the samples a bridge's height profile is read at
 const WINDOW = 90;        // m of line read beyond the tram's front and rear joint, so a gap is bridged from both sides
@@ -119,7 +122,7 @@ function writeModuleMatrix(elements, front, frontY, rear, rearY, moduleLength) {
  */
 export function createTrams({ lines, timetable = null, view, materials, scene, lib }) {
   if (!lines || lines.length === 0) {
-    return { update() {}, hide() {}, get visible() { return 0; }, get modules() { return []; }, get timetable() { return false; } };
+    return { update() {}, hide() {}, get visible() { return 0; }, get modules() { return []; }, get displays() { return []; }, get timetable() { return false; } };
   }
 
   const THREE = lib.THREE;
@@ -146,20 +149,37 @@ export function createTrams({ lines, timetable = null, view, materials, scene, l
     meshes.set(key, mesh);
   }
 
+  const displays = createTramDisplays({ trams: TRAM_CFG.maxTrams, materials, lib });
+  scene.add(displays.mesh);
+
   const runs = lines.map((raw) => {
     const line = createLine(raw);
-    return { raw, line, timeline: runTimeline(line.stopS, line.length, TRAM_CFG) };
+    return { raw, line, timeline: runTimeline(line.stopS, line.length, TRAM_CFG), shown: new Map() };
   });
   const real = createTimetable(timetable, runs.map((run) => run.line));
 
   const matrix = new THREE.Matrix4();
   let visible = 0;
   let modulesOut = [];
+  let displaysOut = [];
 
   function hide() {
     for (const mesh of meshes.values()) mesh.count = 0;
+    displays.begin();
+    displays.end();
     visible = 0;
     modulesOut = [];
+    displaysOut = [];
+  }
+
+  // What a tram of `run` shows, and its row in the display atlas: `last` is the stop its trip ends at (null: the line's end).
+  function shownBy(run, last) {
+    const key = last ?? -1;
+    if (!run.shown.has(key)) {
+      const display = { line: String(run.raw.ref ?? ''), colour: run.raw.colour ?? NO_LINE_COLOUR, destination: tripDestination(run.raw, last) };
+      run.shown.set(key, { ...display, tram: run.raw.id, row: displays.rowOf(display) });
+    }
+    return run.shown.get(key);
   }
 
   function update(focus, seconds, day = 1) {
@@ -170,7 +190,7 @@ export function createTrams({ lines, timetable = null, view, materials, scene, l
         const front = run.line.at(active.s);
         const dist = Math.hypot(front.x - focus.x, front.z - focus.z);
         if (dist > TRAM_CFG.radius) continue;
-        candidates.push({ run, s: active.s, dist });
+        candidates.push({ run, s: active.s, last: active.last ?? null, dist });
       }
     }
     candidates.sort((a, b) => a.dist - b.dist);
@@ -178,8 +198,12 @@ export function createTrams({ lines, timetable = null, view, materials, scene, l
 
     const counts = new Map([...meshes.keys()].map((key) => [key, 0]));
     modulesOut = [];
+    displaysOut = [];
+    displays.begin();
 
-    for (const { run, s } of drawn) {
+    for (const { run, s, last } of drawn) {
+      const shown = shownBy(run, last);
+      displaysOut.push(shown);
       const joints = jointsAt(run.line, s, lengths);
       const poses = modulePoses(joints);
       const heights = railHeights(view, run.line, joints);
@@ -195,6 +219,7 @@ export function createTrams({ lines, timetable = null, view, materials, scene, l
         const index = counts.get(key);
         mesh.setMatrixAt(index, matrix);
         counts.set(key, index + 1);
+        displays.add(moduleIndex, matrix.elements, shown.row);
 
         const y = (frontY + rearY) / 2;
         modulesOut.push({ tram: run.raw.id, x: pose.x, y, z: pose.z, th: pose.th, length: moduleLength });
@@ -205,6 +230,7 @@ export function createTrams({ lines, timetable = null, view, materials, scene, l
       mesh.count = counts.get(key);
       mesh.instanceMatrix.needsUpdate = true;   // setMatrixAt only writes the CPU array; without this the GPU keeps the old matrices
     }
+    displays.end();
     visible = drawn.length;
   }
 
@@ -213,6 +239,8 @@ export function createTrams({ lines, timetable = null, view, materials, scene, l
     hide,
     get visible() { return visible; },
     get modules() { return modulesOut; },
+    /** What every drawn tram shows, nearest first: `{ tram, line, colour, destination, row }` (`row` its row in the display atlas). */
+    get displays() { return displaysOut; },
     get timetable() { return real !== null; },
   };
 }

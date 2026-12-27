@@ -100,15 +100,15 @@ function prepare(entry, line, cfg) {
   (entry.patterns ?? []).forEach((pattern, index) => {
     if (!fits(line, pattern)) return;
     const timeline = patternTimeline(line, pattern, cfg);
-    prepared.push({ index, timeline, starts: pattern.starts.map(undelta) });
+    prepared.push({ index, timeline, starts: pattern.starts.map(undelta), last: pattern.out ? null : pattern.stops[pattern.stops.length - 1] });
   });
   return prepared;
 }
 
 /**
  * `file`: the raw TTT1 object; `lines`: the `createLine` results of the page's tram lines. Returns `{ tramsAt(lineId,
- * seconds, day) }` -- `[{ key, s }]` like the first cut's `tramsAt`, `day` the ISO weekday 1..7 and `seconds` the second
- * of that day -- or null when the file is not usable (then the page runs the fixed headway). A pattern naming a stop the
+ * seconds, day) }` -- `[{ key, s, last }]` like the first cut's `tramsAt`, `day` the ISO weekday 1..7 and `seconds` the second
+ * of that day, `last` the index of the line's stop the trip ends at (null: it runs on past the line's end, #2766) -- or null when the file is not usable (then the page runs the fixed headway). A pattern naming a stop the
  * line does not have is skipped.
  */
 export function createTimetable(file, lines, cfg = TIMETABLE_CFG) {
@@ -127,11 +127,11 @@ export function createTimetable(file, lines, cfg = TIMETABLE_CFG) {
   function serviceDay(lineId, found, day, t, out) {
     const type = dayType.get(day);
     if (type === undefined) return;
-    for (const { index, timeline, starts } of found) {
+    for (const { index, timeline, starts, last } of found) {
       const minutes = starts[type];
       const first = lowerBound(minutes, (t + timeline.lead - timeline.duration) / MINUTE);
       for (let i = first; i < minutes.length && minutes[i] * MINUTE <= t + timeline.lead; i++) {
-        out.push({ key: `${lineId}:${index}:${day}:${minutes[i]}`, s: sOfRun(timeline, t - minutes[i] * MINUTE + timeline.lead) });
+        out.push({ key: `${lineId}:${index}:${day}:${minutes[i]}`, s: sOfRun(timeline, t - minutes[i] * MINUTE + timeline.lead), last });
       }
     }
   }

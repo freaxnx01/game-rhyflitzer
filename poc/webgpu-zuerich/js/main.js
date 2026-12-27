@@ -1161,8 +1161,9 @@ async function initApp() {
     if (tramPreview) scene.remove(tramPreview);
     tramPreview = null;
     if (!pose) return null;
-    const { buildTramPreview } = await import('./zuerich-tram-model.js');
+    const [{ buildTramPreview }, { tramPreviewDisplays }] = await Promise.all([import('./zuerich-tram-model.js'), import('./zuerich-tram-displays.js')]);
     tramPreview = buildTramPreview(undefined, materials, options);
+    tramPreviewDisplays(tramPreview, materials, options?.display);
     tramPreview.position.set(pose.x, view.bridges.groundAt(pose.x, pose.z, Infinity), pose.z);
     tramPreview.rotation.y = -(pose.th ?? 0);
     scene.add(tramPreview);
@@ -1233,6 +1234,8 @@ async function initApp() {
     trams: {
       get visible() { return trams.visible; },
       modules: () => trams.modules.map((module) => ({ ...module })),
+      /** #2766: what every drawn tram shows, nearest first: `{ tram, line, colour, destination }`. */
+      displays: () => trams.displays.map(({ tram, line, colour, destination }) => ({ tram, line, colour, destination })),
       get hits() { return car.tramHits; },
       get timetable() { return trams.timetable; },
       freeze: (seconds, day = null) => tramClock.freeze(seconds, day)
