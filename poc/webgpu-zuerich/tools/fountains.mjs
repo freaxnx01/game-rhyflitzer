@@ -5,11 +5,15 @@
 //
 //     node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/fountains.json
 //     node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data
+//     node poc/webgpu-zuerich/tools/fountains.mjs index --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/fountain-index.json
+// #2686: `index` must run after every `apply` -- it bakes the numbered, Kreis-tagged rows the Brunnen-Sammler game
+// mode reads, from the very same placement `apply` draws the tiles' fountains with.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TILE } from '../js/zuerich-tile-grid.js';
-import { fountainsInFrame, fountainsForTiles } from '../js/zuerich-fountains.js';
+import { fountainsInFrame, fountainsForTiles, fountainIndex } from '../js/zuerich-fountains.js';
+import { districtsOfPoints } from '../js/zuerich-districts.js';
 
 const WFS_URL = 'https://www.ogd.stadt-zuerich.ch/wfs/geoportal/Brunnen?SERVICE=WFS&REQUEST=GetFeature&VERSION=1.1.0&TYPENAME=wvz_brunnen&outputFormat=GeoJSON&srsName=EPSG:2056';
 
@@ -118,12 +122,41 @@ export function runApply(args) {
   return result;
 }
 
+/**
+ * #2686: every drawn fountain (Task 1's `fountainIndex`, one row placed at a time so its city `number` stays
+ * attached), tagged with its Kreis from `dataDir/jump.json`'s already-prepared `districts`.
+ */
+export function runIndex(args) {
+  requireArgs(args, ['fountains', 'data', 'out']);
+  const doc = JSON.parse(fs.readFileSync(args.fountains, 'utf8'));
+  const tilesDir = path.join(args.data, 'tiles');
+  const names = fs.readdirSync(tilesDir).filter((entry) => entry.endsWith('.json'));
+  const grid = JSON.parse(fs.readFileSync(path.join(args.data, 'index.json'), 'utf8')).tile;
+  const districts = JSON.parse(fs.readFileSync(path.join(args.data, 'jump.json'), 'utf8')).districts;
+
+  const tilesById = new Map();
+  for (const name of names) {
+    const tile = JSON.parse(fs.readFileSync(path.join(tilesDir, name), 'utf8'));
+    tilesById.set(name.replace(/\.json$/, ''), { roads: tile.roads ?? [], buildings: tile.buildings ?? [] });
+  }
+
+  const kreisOf = (x, z) => districtsOfPoints([[x, z]], districts).kreise[0] ?? 0;
+  const fountains = fountainIndex(doc.fountains, tilesById, grid, kreisOf);
+  const result = { format: 'FTI1', fountains };
+  fs.writeFileSync(args.out, JSON.stringify(result));
+  const figures = fountains.filter((row) => row[3] === 2).length;
+  const outside = fountains.filter((row) => row[6] === 0).length;
+  console.log(`${fountains.length} fountains indexed, ${figures} figures, ${outside} in no Kreis`);
+  return result;
+}
+
 export async function run(argv) {
   const [command, ...rest] = argv;
   const args = parseArgs(rest);
   if (command === 'fetch') return runFetch(args);
   if (command === 'apply') return runApply(args);
-  throw new Error(`unknown command: ${command} (expected fetch or apply)`);
+  if (command === 'index') return runIndex(args);
+  throw new Error(`unknown command: ${command} (expected fetch, apply or index)`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

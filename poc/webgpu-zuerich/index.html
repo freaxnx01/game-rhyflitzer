@@ -86,6 +86,8 @@
   </header>
 
   <div class="hud hud-top-right">
+    <!-- #2686: the Brunnen-Sammler switch; C does the same -->
+    <button type="button" id="fountain-btn" class="panel fountain-btn" aria-pressed="false">⛲</button>
     <button type="button" id="fs-toggle" class="panel fs-toggle" title="Vollbild" aria-label="Vollbild" aria-pressed="false">⛶</button>
     <!-- #2162: opens Google Street View at the car's position in one named tab; G does the same -->
     <button type="button" id="streetview-btn" class="panel streetview-btn" title="Google Street View an dieser Position öffnen (neuer Tab)">Street View</button>
@@ -94,6 +96,17 @@
     </div>
   </div>
 
+  <!-- #2686: the Brunnen-Sammler panel -- found / total for the city, the figure fountains and each Kreis -->
+  <div id="fountain-panel" class="hud panel fountain-panel" hidden>
+    <div class="fountain-row"><span id="fountain-title"></span><span id="fountain-total"></span></div>
+    <div class="fountain-row"><span id="fountain-figures-label"></span><span id="fountain-figures"></span></div>
+    <details>
+      <summary id="fountain-kreise"></summary>
+      <div id="fountain-list"></div>
+    </details>
+  </div>
+  <div id="fountain-toast" class="hud panel fountain-toast" role="status" aria-live="polite"></div>
+
   <footer class="hud hud-bottom-center">
     <p id="poc-hint" class="panel">
       <span class="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fahren</span> ·
@@ -101,7 +114,8 @@
       <span id="hint-spots"></span> · <span class="hint"><kbd>M</kbd> Karte</span> · <span class="hint"><kbd>Tab</kbd> Karte (halten)</span> ·
       <span class="hint"><kbd>R</kbd> Reset</span> · <span class="hint"><kbd>Shift</kbd>+<kbd>R</kbd> nass/trocken</span> · <span class="hint"><kbd>V</kbd> Kamera</span> ·
       <span class="hint"><kbd>B</kbd> zurückschauen</span> · <span class="hint"><kbd>P</kbd> Patrouille</span> · <span class="hint"><kbd>J</kbd> Suchen</span> ·
-      <span class="hint" id="hint-streetview"><kbd>G</kbd> <span>Street View</span></span> · <span class="hint" id="hint-grid"><kbd>K</kbd> <span></span></span> · <span class="hint"><kbd>H</kbd> Anzeige</span> ·
+      <span class="hint" id="hint-streetview"><kbd>G</kbd> <span>Street View</span></span> · <span class="hint" id="hint-grid"><kbd>K</kbd> <span></span></span> ·
+      <span class="hint" id="hint-fountains"><kbd>C</kbd> <span></span></span> · <span class="hint"><kbd>H</kbd> Anzeige</span> ·
       <span class="hint"><kbd>X</kbd> Anomalie melden</span> · <span class="hint"><kbd>§</kbd> Video</span>
     </p>
   </footer>

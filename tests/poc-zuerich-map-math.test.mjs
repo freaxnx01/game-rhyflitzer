@@ -399,3 +399,20 @@ test('paintSharpView_farBoxesOutsideTheBox_areSkipped', () => {
   paintSharpView({ ctx, box, w: 1000, h: 800, view: { water: [] }, far, map: { roads: [] }, green: {}, tunnels: [] });
   assert.equal(ctx.calls.fillRect, 1 + 1);   // the ground, then the one far box inside
 });
+
+// #2686: undiscovered fountains are grey dots on the minimap, found ones coloured by kind, figures a gold star
+import { paintFountainDots } from '../poc/webgpu-zuerich/js/zuerich-map.js';
+
+test('paintFountainDots_ColourByKind_FigureLargerAndFoundOnTop', () => {
+  const drawn = [];
+  const ctx = {
+    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {},
+    arc(x, y, r) { drawn.push({ x, r }); }, fill() { drawn.push(this.fillStyle); }
+  };
+  paintFountainDots(ctx, [{ x: 1, y: 1, kind: 0, found: true }, { x: 2, y: 2, kind: 1, found: true }, { x: 3, y: 3, kind: 2, found: false }], 200);
+  assert.deepEqual(drawn.filter((entry) => typeof entry === 'string'), ['#c3c8cf', '#4da3ff', '#35d0c0']);
+  const star = [];
+  paintFountainDots({ ...ctx, lineTo: (x, y) => star.push([x, y]), fill() { star.push(this.fillStyle); } }, [{ x: 50, y: 50, kind: 2, found: true }], 200);
+  assert.equal(star.at(-1), '#ffd34d');
+  assert.equal(star.length, 10);   // nine lineTo of a five-pointed star, then the fill
+});
