@@ -7,6 +7,7 @@ import { capsuleOffsets, capsuleCircles } from '../../../bus.js';
 import { keepInBox } from './zuerich-driveworld.js';
 
 export const STEP = 1 / 60;   // fixed simulation step, s
+const TRAM_HIT_GAP = 2;   // s without contact before the next one counts as a new hit (#2685)
 const NEAR_RINGS = BULLDOG.collision.r + BULLDOG.collision.hl + 2;   // m around the car in which footprints are tested: the capsule's reach plus the game's margin
 
 /**
@@ -25,6 +26,9 @@ export function createCarSim(view) {
   const body = { collision: BULLDOG.collision, mass: BULLDOG.mass };
 
   const offsets = capsuleOffsets(body.collision);
+  let clock = 0;   // simulated seconds, the sum of STEP
+  let lastContact = -Infinity;
+  let tramHits = 0;
 
   // The water outlines reach onto the bank roads and under the deck ends (OSM draws the river to the quay wall, the road and the
   // deck end over it). So the water is a wall only while no part of the car stands on a deck or a road: a capsule whose nose is
@@ -37,10 +41,21 @@ export function createCarSim(view) {
     });
   }
 
+  // #2685: trams are kinematic walls -- the car is pushed out and bounces, the tram is never touched. A push that moved the
+  // car is a contact; a contact more than TRAM_HIT_GAP after the last one is a new hit, every contact renews the time.
+  function pushOutOfTrams() {
+    const { x, z } = P;
+    pushOutOfRings(P, view.tramRingsNear(P.x, P.z, NEAR_RINGS, P.y), body.collision, body.mass);
+    if (P.x === x && P.z === z) return;
+    if (clock - lastContact > TRAM_HIT_GAP) tramHits += 1;
+    lastContact = clock;
+  }
+
   // Walls: building and fountain footprints always, the parapets of the deck the car is on, water unless the car is on a deck or a road.
   // #1590: inside a tunnel tube only the tube's own walls count -- the houses and the river above it are 20 m overhead.
   function collide() {
     const inTube = view.tunnels.inTube(P.x, P.z, P.y);
+    if (!inTube) pushOutOfTrams();   // #2685
     if (!inTube) pushOutOfRings(P, view.buildingsNear(P.x, P.z, NEAR_RINGS).map((building) => building.ring), body.collision, body.mass);
     if (!inTube) pushOutOfRings(P, view.fountainRingsNear(P.x, P.z, NEAR_RINGS), body.collision, body.mass);   // #2681
     pushOutOfRings(P, bridges.wallsNear(P.x, P.z, NEAR_RINGS, P.y), body.collision, body.mass);
@@ -50,7 +65,10 @@ export function createCarSim(view) {
 
   return {
     P,
+    get tramHits() { return tramHits; },
+    resetTramHits() { tramHits = 0; lastContact = -Infinity; },
     step(input) {
+      clock += STEP;
       stepDrive(P, input, env, BULLDOG.drive, STEP);
       collide();
       keepInBox(P, view.box);

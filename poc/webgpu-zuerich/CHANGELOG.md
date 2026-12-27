@@ -26,6 +26,9 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-26 22:10` **Trams** fahren jetzt sichtbar auf ihren Linien (30 Fahrten auf 15 Linien, alle 7,5 Minuten, 20 Sekunden Halt an jeder Haltestelle) und das Auto prallt an ihnen ab; auf **Brücken** bleiben sie auf der Fahrbahn und tauchen an den Brückenenden nicht mehr ab (`?t=08:00` stellt die Uhrzeit, `?trams=0` schaltet sie aus).
+  - en: **Trams** now visibly drive on their lines (30 runs on 15 lines, every 7.5 minutes, 20 seconds at each stop) and the car bounces off them; on **bridges** they stay on the deck and no longer dip at the bridge ends (`?t=08:00` sets the time of day, `?trams=0` turns them off).
+
 - `2026-12-26 11:34` Die **Brunnen** sind jetzt **Hindernisse**: wer mit dem Auto auf ein Trottoir oder einen Platz fährt, prallt an Trog, Säule und Figur ab wie an einem Haus, statt hindurchzufahren.
   - en: The **fountains** are **obstacles** now: a car driving onto a sidewalk or square bounces off the trough, column or figure like off a building instead of driving through.
 - `2026-12-26 21:00` **62 Kirchen** in ganz Zürich stehen jetzt als echte 3D-Modelle mit Turm und Kirchenfenstern in der Stadt, zum Beispiel die **Kreuzkirche** mit ihrer Kuppel, **St. Anton** und die Kirchen in Altstetten, Wipkingen und Zollikon — nicht mehr nur die 6 von Hand ausgewählten.
@@ -59,6 +62,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-27 12:16` Der **Dunst** über Zürich ist rund halb so dicht: die Stadt bleibt bis an den Rand sichtbar, und die **Hügel am Horizont** schweben nicht mehr über einem leeren Streifen und leuchten nachts nicht mehr grün.
+  - en: The **haze** over Zürich is about half as thick: the city stays visible to its edge, and the **hills on the horizon** no longer float above an empty band or glow green at night.
 - `2026-12-27 12:06` **Fliegen** mit <kbd>F</kbd> beginnt tiefer: rund **30 m** über dem Boden statt 120 m. <kbd>Q</kbd> und <kbd>E</kbd> fliegen seitwärts, <kbd>Leertaste</kbd> steigt, <kbd>Alt</kbd> sinkt (<kbd>Shift</kbd> geht weiterhin).
   - en: **Flying** with <kbd>F</kbd> starts lower: about **30 m** over the ground instead of 120 m. <kbd>Q</kbd> and <kbd>E</kbd> fly sideways, <kbd>Space</kbd> climbs, <kbd>Alt</kbd> sinks (<kbd>Shift</kbd> still works).
 - `2026-12-26 11:36` Wo ein **Trottoir** oder eine **Verkehrsinsel** auf einen **Platz** trifft, gewinnt der Platz: der Gehsteig endet an der Platzkante, und keine **Randsteinkante** läuft mehr quer über den Platz.

@@ -229,6 +229,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     box: index.frame,
     heightAt: field.heightAt,
     buildingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.buildingsNear(x, z, r)),
+    tramRingsNear: () => [],   // #2685: the page replaces it with the drawn trams' boxes
     fountainRingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.fountainRingsNear(x, z, r)),
     roadsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.roadsNear(x, z, r)),
     // #1778: the parks, woods and meadows of the loaded tiles meeting the circle (their whole tile pieces: the map clips them)

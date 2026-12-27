@@ -129,17 +129,17 @@ test('ringDepth_monotonicInDistance', () => {
 });
 
 test('horizonHaze_ringAtFogHalfDistance_isMin', () => {
-  const d0 = hazeStart(0.00072);
-  assert.ok(Math.abs(d0 - Math.sqrt(Math.log(2)) / 0.00072) < 1e-9, `haze starts at ${d0} m`);
-  const haze = horizonHaze(d0, 400, { fogDensity: 0.00072, kind: 'ring' });
+  const d0 = hazeStart(0.0004);
+  assert.ok(Math.abs(d0 - Math.sqrt(Math.log(2)) / 0.0004) < 1e-9, `haze starts at ${d0} m`);
+  const haze = horizonHaze(d0, 400, { fogDensity: 0.0004, kind: 'ring' });
   assert.ok(Math.abs(haze - HORIZON.hazeMin) < 1e-9, `haze ${haze}`);
-  assert.equal(horizonHaze(d0, 0, { fogDensity: 0.00072, kind: 'ring' }), haze, 'no valley term: low ground is hazed like high ground');
+  assert.equal(horizonHaze(d0, 0, { fogDensity: 0.0004, kind: 'ring' }), haze, 'no valley term: low ground is hazed like high ground');
 });
 
 test('horizonHaze_curtainAt70km_below0p92', () => {
-  const haze = horizonHaze(70000, 2600, { fogDensity: 0.00072, kind: 'curtain' });
+  const haze = horizonHaze(70000, 2600, { fogDensity: 0.0004, kind: 'curtain' });
   assert.ok(haze >= HORIZON.hazeMin && haze < 0.92, `curtain haze ${haze}`);
-  const low = horizonHaze(70000, 0, { fogDensity: 0.00072, kind: 'curtain' });
+  const low = horizonHaze(70000, 0, { fogDensity: 0.0004, kind: 'curtain' });
   assert.equal(low, haze, 'the curtains carry no valley term');
 });
 
@@ -152,12 +152,12 @@ const NUMBER_OPS = {
 };
 
 test('hazeExpression_numberOps_isHorizonHaze_andStaysIn0to1', () => {
-  const start = hazeStart(0.00072);
+  const start = hazeStart(0.0004);
   for (const d of [500, 1156, 6000, 25000, 38000, 70000, 130000]) {
     for (const y of [-20, 0, 200, 900]) {
       for (const [kind, curtain] of [['ring', 0], ['curtain', 1]]) {
         const haze = hazeExpression(NUMBER_OPS, d, y, start, curtain);
-        assert.ok(Math.abs(haze - horizonHaze(d, y, { fogDensity: 0.00072, kind })) < 1e-12, `${kind} d ${d} y ${y}`);
+        assert.ok(Math.abs(haze - horizonHaze(d, y, { fogDensity: 0.0004, kind })) < 1e-12, `${kind} d ${d} y ${y}`);
         assert.ok(haze >= HORIZON.hazeMin && haze <= 1, `${kind} haze ${haze} at d ${d} y ${y}`);
       }
     }
