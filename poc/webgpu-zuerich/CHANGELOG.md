@@ -11,6 +11,11 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Added
+
+- `2026-12-27 15:12` Die **Trams** fahren jetzt nach dem echten **VBZ-Fahrplan**: jede Abfahrt stimmt auf die Minute, mit eigenen Zeiten für Montag bis Donnerstag, Freitag, Samstag und Sonntag (`?t=08:00&day=6` zeigt Samstag, 8 Uhr).
+  - en: The **trams** now follow the real **VBZ timetable**: every departure is right to the minute, with separate times for Monday to Thursday, Friday, Saturday and Sunday (`?t=08:00&day=6` shows Saturday, 8 am).
+
 ### Fixed
 
 - `2026-12-27 13:05` Am **Central** läuft die untere **Weinbergstrasse** wieder glatt in die Kreuzung, und über die Kreuzung an der **Wasserwerkstrasse** ragt kein Keil aus Fahrbahn mehr: hinter dem Ende einer Stützmauer entsteht keine Stufe mehr im Boden, und Strassen am Rand einer Kartenkachel liegen nicht mehr bis zu mehreren Metern zu hoch.

@@ -1,5 +1,6 @@
 {
  "format": "TRL1",
+ "timetable": "tram-timetable.json",
  "lines": [
   {
    "id": 2799184,
