@@ -1,20 +1,24 @@
 // #1720: Zürich's public fountains (Stadt Zürich "Brunnen" WFS, CC0) -- the city's point register turned into frame
-// coordinates, classified by kind and material, placed against a tile's roads and buildings, and drawn as three
-// simple shapes (trough, column, figure). Pure: no three.js, no DOM, so node --test can load it.
+// coordinates, classified by kind and material, placed against a tile's roads and buildings, and drawn as four
+// simple shapes (trough, column, figure, wall). Pure: no three.js, no DOM, so node --test can load it.
 import { pointInRing } from './zuerich-geom.js';
 import { linearColour } from './zuerich-ground.js';
 import { tileId, parseTileId } from './zuerich-tile-grid.js';
 
-// A4: three generic shapes, since the data carries no size or orientation -- figure beats column beats trough.
+// A4: four generic shapes, since the data carries no size or orientation -- figure beats column beats wall beats
+// trough. The wall colour (#2732) is fixed blue-green: the one wall's "grün" must not become a material word.
 export const FOUNTAIN_COLOURS = [0x8d8f91, 0xbfae90, 0xa3a29c, 0x5d4a30, 0x7b5a3c];
 export const FOUNTAIN_WATER_COLOUR = 0x3d6f86;
+export const FOUNTAIN_WALL_COLOUR = 0x4f7f7c;
 
 const hasMaterial = (value) => typeof value === 'string' && value.trim() !== '';
 
-/** `2` figure (`material_figur` set) > `1` column (`material_saeule` set) > `0` trough. */
+/** `2` figure (`material_figur` set) > `1` column (`material_saeule` set) > `3` wall (`material_trog` names one) >
+ * `0` trough. */
 export function fountainKind(props) {
   if (hasMaterial(props.material_figur)) return 2;
   if (hasMaterial(props.material_saeule)) return 1;
+  if (typeof props.material_trog === 'string' && props.material_trog.toLowerCase().includes('wand')) return 3;
   return 0;
 }
 
@@ -74,8 +78,13 @@ const NON_ALIGN_CLASSES = new Set(['footway', 'path', 'cycleway', 'steps', 'trac
 // m: how far a road may stand from a fountain and still have it align with it.
 const ALIGN_REACH = 15;
 
-// m a fountain stands off the road ribbon, kind 2 (figure) wider than kinds 0/1 (trough, column).
-const CLEARANCE = { 0: 1.2, 1: 1.2, 2: 2.3 };
+// m a fountain stands off the road ribbon, kind 2 (figure) wider than kinds 0/1/3 (trough, column, wall).
+const CLEARANCE = { 0: 1.2, 1: 1.2, 2: 2.3, 3: 1.2 };
+
+// #2732: the direction of a wall-shaped fountain, keyed by its number, measured from the swisstopo aerial image
+// (SWISSIMAGE 10 cm, state 2025) -- the register itself carries no direction. A wall without a measurement (none
+// today) is placed like a trough instead, never at a guessed angle.
+const MEASURED_ANGLES = { 1237: -0.171 };
 
 /** The nearest point of an eligible road's segments to (x, z), within ALIGN_REACH, or null. */
 function nearestEligibleSegment(x, z, roads) {
@@ -100,18 +109,24 @@ function nearestEligibleSegment(x, z, roads) {
 }
 
 /**
- * `list` (Task 1 rows `[x, z, kind, mat, water, number]`, `number` ignored) placed against `roads` and `buildings`:
- * `{ placed: [[x, z, a, kind, mat, water], ...], dropped: { inBuilding } }`, `placed` sorted by x then z, x/z rounded
- * to 0.1. A point inside a building ring is dropped. Else aligned with the nearest eligible road segment within
- * ALIGN_REACH (angle `a`, else 0) and, closer than its clearance to the centreline, pushed out to exactly that
- * distance -- away from the centreline on its own side, or to the segment's left when it stands exactly on it.
+ * `list` (Task 1 rows `[x, z, kind, mat, water, number]`) placed against `roads` and `buildings`: `{ placed:
+ * [[x, z, a, kind, mat, water], ...], dropped: { inBuilding } }`, `placed` sorted by x then z, x/z rounded to 0.1.
+ * A point inside a building ring is dropped. A wall with a measured angle (MEASURED_ANGLES, by `number`) stays on
+ * the city's own point at that angle. Else aligned with the nearest eligible road segment within ALIGN_REACH
+ * (angle `a`, else 0) and, closer than its clearance to the centreline, pushed out to exactly that distance --
+ * away from the centreline on its own side, or to the segment's left when it stands exactly on it.
  */
 export function placeFountains(list, roads, buildings) {
   const placed = [];
   const dropped = { inBuilding: 0 };
-  for (const [x, z, kind, mat, water] of list) {
+  for (const [x, z, kind, mat, water, number] of list) {
     if (buildings.some((building) => pointInRing(x, z, building.ring))) {
       dropped.inBuilding++;
+      continue;
+    }
+    const measured = MEASURED_ANGLES[number];
+    if (measured !== undefined) {
+      placed.push([round1(x), round1(z), measured, kind, mat, water]);
       continue;
     }
     const hit = nearestEligibleSegment(x, z, roads);
@@ -194,11 +209,17 @@ function octagonPoints(cx, cz, angle, r) {
 }
 
 /** The drawn stone's footprint sizes (m), shared by the meshes and the car's collision (#2681): the trough and column
- * basins are boxes `along` the fountain's angle by `across`, the figure's basin an octagon of `figureRadius`. */
+ * basins are boxes `along` the fountain's angle by `across`, the figure's basin an octagon of `figureRadius`, the
+ * wall (#2732) a slab `along` by `across` with four see-through `slots` (centres along its length, `slotWidth` wide)
+ * from `foot` up to `slotTop`, a `sill` in each and water at `sill` + 0.02. */
 export const FOUNTAIN_SIZE = Object.freeze({
   trough: Object.freeze({ along: 2.4, across: 1.0 }),
   column: Object.freeze({ along: 3.0, across: 1.4 }),
-  figureRadius: 2.0
+  figureRadius: 2.0,
+  wall: Object.freeze({
+    along: 7.2, across: 0.5, height: 3.7, foot: -0.3,
+    slotWidth: 0.6, slotTop: 1.4, sill: 0.25, slots: Object.freeze([-1.95, -0.4, 1.15, 2.7])
+  })
 });
 
 /** An octagonal prism standing from y0 to y0 + h, radius r, centred at (cx, cz): 8 side quads and a triangle-fan
@@ -219,6 +240,40 @@ function octagonPrismShape(cx, cz, angle, r, y0, h, colour) {
     const [x0, z0] = pts[k];
     const [x1, z1] = pts[(k + 1) % OCTAGON_SIDES];
     appendTri(out, centre, [x0, y1, z0], [x1, y1, z1], [0, 1, 0], colour);
+  }
+  return out;
+}
+
+/** #2732: the Aqui-Brunnen wall -- the slab over the four slots, five piers between and beside them (`foot` to
+ * `slotTop`), a low sill in each slot in the row's own material colour, and a downward face closing each slot's
+ * top (`boxShape` draws no bottom, so a low camera would see through the wall). */
+function wallShape(x, z, a, sillColour) {
+  const wall = FOUNTAIN_SIZE.wall;
+  const stoneColour = linearColour(FOUNTAIN_WALL_COLOUR);
+  const out = { positions: [], colours: [] };
+  const append = (shape) => {
+    out.positions.push(...shape.positions);
+    out.colours.push(...shape.colours);
+  };
+  const at = (u) => [x + Math.cos(a) * u, z + Math.sin(a) * u];
+
+  append(boxShape(x, z, a, wall.along, wall.across, wall.slotTop, wall.height, stoneColour));
+
+  const edges = [-wall.along / 2];
+  for (const slot of wall.slots) edges.push(slot - wall.slotWidth / 2, slot + wall.slotWidth / 2);
+  edges.push(wall.along / 2);
+  for (let k = 0; k < edges.length; k += 2) {
+    const [u0, u1] = [edges[k], edges[k + 1]];
+    const [px, pz] = at((u0 + u1) / 2);
+    append(boxShape(px, pz, a, u1 - u0, wall.across, wall.foot, wall.slotTop, stoneColour));
+  }
+
+  for (const slot of wall.slots) {
+    const [px, pz] = at(slot);
+    append(boxShape(px, pz, a, wall.slotWidth, wall.across, wall.foot, wall.sill, sillColour));
+    const [hu, hv] = [wall.slotWidth / 2, wall.across / 2];
+    const p = (u, v) => worldPt(x, z, a, slot + u, v, wall.slotTop);
+    appendQuad(out, p(-hu, -hv), p(hu, -hv), p(hu, hv), p(-hu, hv), [0, -1, 0], stoneColour);
   }
   return out;
 }
@@ -246,7 +301,7 @@ function waterOctagon(cx, cz, angle, r, y) {
  * The triangles of one placed fountain (`[x, z, a, kind, mat, water]`, Task 2's `placeFountains` row):
  * `{ stone: { positions, colours }, water: { positions } }`, non-indexed, world x/y/z, linear vertex colours. No
  * water geometry when `water` is 0. The figure's top block is always metal (FOUNTAIN_COLOURS[3]), the basin/trough/
- * column parts use `mat`'s colour.
+ * column parts and the wall's sills use `mat`'s colour; the wall itself is the fixed FOUNTAIN_WALL_COLOUR.
  */
 export function fountainShape([x, z, a, kind, mat, water]) {
   const colour = linearColour(FOUNTAIN_COLOURS[mat]);
@@ -268,6 +323,16 @@ export function fountainShape([x, z, a, kind, mat, water]) {
     const postU = FOUNTAIN_SIZE.column.along / 2 - 0.25;
     append(octagonPrismShape(x + Math.cos(a) * postU, z + Math.sin(a) * postU, a, 0.25, 0, 1.8, colour));
     if (water) waterShape = waterQuad(x, z, a, 2.8, 1.2, 0.82);
+  } else if (kind === 3) {
+    append(wallShape(x, z, a, colour));
+    if (water) {
+      const positions = [];
+      for (const slot of FOUNTAIN_SIZE.wall.slots) {
+        const [px, pz] = [x + Math.cos(a) * slot, z + Math.sin(a) * slot];
+        positions.push(...waterQuad(px, pz, a, 0.5, 0.4, 0.27).positions);
+      }
+      waterShape = { positions };
+    }
   } else {
     append(octagonPrismShape(x, z, a, FOUNTAIN_SIZE.figureRadius, 0, 0.75, colour));
     append(octagonPrismShape(x, z, a, 0.3, 0.75, 2.4, colour));
@@ -283,11 +348,12 @@ export function fountainShape([x, z, a, kind, mat, water]) {
 
 /**
  * #2681: the ground footprint a placed fountain row blocks the car with -- a closed ring `[[x, z], ...]` of exactly the
- * drawn basin (trough and column: the box, figure: the octagon), from the same sizes `fountainShape` draws.
+ * drawn basin (trough and column: the box, figure: the octagon, wall: the whole slab, slots closed), from the same
+ * sizes `fountainShape` draws.
  */
 export function fountainFootprint([x, z, a, kind]) {
   if (kind === 2) return octagonPoints(x, z, a, FOUNTAIN_SIZE.figureRadius).map(([px, pz]) => [px, pz]);
-  const { along, across } = kind === 1 ? FOUNTAIN_SIZE.column : FOUNTAIN_SIZE.trough;
+  const { along, across } = kind === 1 ? FOUNTAIN_SIZE.column : kind === 3 ? FOUNTAIN_SIZE.wall : FOUNTAIN_SIZE.trough;
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([su, sv]) => {
     const [px, , pz] = worldPt(x, z, a, (su * along) / 2, (sv * across) / 2, 0);
     return [px, pz];
