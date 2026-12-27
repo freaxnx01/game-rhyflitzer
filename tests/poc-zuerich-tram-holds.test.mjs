@@ -178,3 +178,12 @@ test('createTimetable_rowWithBack_isRead', () => {
   const queued = createTimetable(filePattern([[0, 0, 0, 2, 0, 1]], [480]), [line]);
   assert.equal(sAt(queued, second)[0], 1100 - BACK);
 });
+
+test('applyHolds_queueBehindAFirstStopCloserThanTheLevels_appearsAtTheQueuePlaceWithoutNaN', () => {
+  const near = createLine({ id: 8, ref: '3', to: 'B', pts: [[0, 0], [4000, 0]], spans: [], stops: [{ s: 40 }, { s: 600 }] });
+  const base = patternTimeline(near, { stops: [0, 1], in: 0, out: 0, gaps: [3], starts: [[480], [], [], []] }, TIMETABLE_CFG);
+  const resolved = applyHolds(base, new Map([[0, { hold: 0, back: 2 }]]), TIMETABLE_CFG);
+  assert.ok(Number.isFinite(resolved.duration) && resolved.duration > 0);
+  assert.ok(resolved.legs.every((leg) => Number.isFinite(leg.start) && Number.isFinite(leg.duration)));
+  assert.equal(sOfRun(resolved, 0), 40 - 2 * BACK);
+});

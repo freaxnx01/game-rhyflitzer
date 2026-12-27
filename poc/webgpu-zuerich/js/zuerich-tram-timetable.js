@@ -116,8 +116,13 @@ function holdsOf(entry, pattern, index) {
   return byTrip;
 }
 
-// `{ index, timeline, starts, held, slack, last }`: `held` maps 'type:i' to that trip's own timeline (planned plus holds), `slack` is
-// the most any trip runs later than planned (its shift plus the added standing time).
+// The most a trip with these holds can run later than planned: all its added standing time, plus room for the queue levels' re-timed
+// drive legs. A bound, so the timelines are only built (and kept) for the trips that are on the line.
+const QUEUE_ROOM = 30;   // s per queue level
+const slackBound = (holds) => [...holds.values()].reduce((sum, { hold, back }) => sum + hold + (back > 0 ? QUEUE_ROOM : 0), 0);
+
+// `{ index, timeline, starts, held, slack, last }`: `held` maps 'type:i' to `{ holds, resolved }` -- that trip's own timeline (planned plus holds)
+// is built on first use; `slack` bounds how much later than planned any trip runs.
 function prepare(entry, line, cfg) {
   const prepared = [];
   (entry.patterns ?? []).forEach((pattern, index) => {
@@ -126,9 +131,8 @@ function prepare(entry, line, cfg) {
     const held = new Map();
     let slack = 0;
     for (const [key, holds] of holdsOf(entry, pattern, index)) {
-      const resolved = applyHolds(timeline, holds, cfg);
-      held.set(key, resolved);
-      slack = Math.max(slack, resolved.shift + resolved.duration - timeline.duration);
+      held.set(key, { holds, resolved: null });
+      slack = Math.max(slack, slackBound(holds));
     }
     prepared.push({ index, timeline, starts: pattern.starts.map(undelta), held, slack, last: pattern.out ? null : pattern.stops[pattern.stops.length - 1] });
   });
@@ -154,6 +158,8 @@ export function createTimetable(file, lines, cfg = TIMETABLE_CFG) {
   }
   if (patterns.size === 0) return null;
 
+  const ownTimeline = (entry, planned) => (entry ? (entry.resolved ??= applyHolds(planned, entry.holds, cfg)) : planned);
+
   function serviceDay(lineId, found, day, t, out) {
     const type = dayType.get(day);
     if (type === undefined) return;
@@ -161,7 +167,7 @@ export function createTimetable(file, lines, cfg = TIMETABLE_CFG) {
       const minutes = starts[type];
       const first = lowerBound(minutes, (t + timeline.lead - timeline.duration - slack) / MINUTE);
       for (let i = first; i < minutes.length && minutes[i] * MINUTE <= t + timeline.lead; i++) {
-        const own = held.get(`${type}:${i}`) ?? timeline;
+        const own = ownTimeline(held.get(`${type}:${i}`), timeline);
         const second = t - minutes[i] * MINUTE + timeline.lead - (own.shift ?? 0);
         if (second < 0 || second > own.duration) continue;
         out.push({ key: `${lineId}:${index}:${day}:${minutes[i]}`, s: sOfRun(own, second), last });

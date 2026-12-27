@@ -17,8 +17,9 @@ const holdOf = (holds, stop) => holds.get(stop)?.hold ?? 0;
 // A planned drive leg with its two ends moved back by the queued stops' set-backs: its distance changes, the stretch
 // the timetable gave it is kept, and the stretch is given up (down to the profile) to recover `late` seconds.
 function driveLeg(leg, holds, start, late, cfg) {
-  const from = leg.from - backOf(holds, leg.fromStop);
   const to = leg.to - backOf(holds, leg.toStop);
+  // a trip that drives in from the line's start and queues further back than that start appears right at its queue place
+  const from = leg.fromStop < 0 ? Math.min(leg.from, to) : leg.from - backOf(holds, leg.fromStop);
   const moved = from !== leg.from || to !== leg.to;
   const profile = moved ? legProfile(to - from, cfg) : leg.profile;
   const stretch = leg.duration / leg.profile.duration;
