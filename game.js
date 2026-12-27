@@ -10999,6 +10999,13 @@ function renderInfoPc() {
   $('iccolorlbl').textContent = tr('icColor');
   $('icmenuclose').textContent = tr('icClose');
   for (let i = 0; i < 3; i++) $('icline' + i + 'lbl').textContent = tr('icLine', i + 1);
+  $('icemojilbl').textContent = tr('icEmojis');   // #2753: the picker, the switch, the editor and the ASCII import
+  $('icscrolllbl').textContent = tr('icScroll');
+  $('icartlbl').textContent = tr('icArt');
+  $('icart-clear').textContent = tr('icArtClear');
+  $('icart-invert').textContent = tr('icArtInvert');
+  $('icasciilbl').textContent = tr('icAscii');
+  $('icascii-apply').textContent = tr('icAsciiApply');
   $('ic-send').textContent = tr('icSend');
   $('ic-reset').textContent = tr('icReset');
   $('ic-close').textContent = tr('icClose');
