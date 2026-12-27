@@ -22,8 +22,8 @@ Since #1551 the page covers **Zürich from the city boundary at Schlieren to the
 - `R` resets the car (#1547): upright and stopped on the nearest drivable road point, heading along the road the way it was going; nothing while flying
 - `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
 - `Shift+F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
-- `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Space` climbs, `Shift` sinks, `N` nitro, the take-off
-  climb to 120 m above ground, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
+- `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Q`/`E` slide sideways, `Space` climbs, `Alt` or `Shift` sinks, `N` nitro, the take-off
+  climb to 30 m above ground, `FLY_TAKEOFF_AGL`, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
   keeps 40 m inside the frame edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
   minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. Hold B to look back while flying (#1780, the camera turns 180 degrees; `__poc.state().lookBack`). J (or a spot key) while flying moves the flying camera to the target and starts the take-off climb there; the parked car stays (#1781, `flyTo` in `js/zuerich-fly.js`). No
   helicopter model is drawn, and buildings are not obstacles. In flight the sun's shadows reach 700 m plus twice the height over
