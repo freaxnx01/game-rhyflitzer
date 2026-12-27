@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-27 13:35` Der **Aqui-Brunnen** am Hürlimannplatz ist jetzt die **grüne Betonwand** mit vier Wassernischen, die dort wirklich steht, und kein Trog mehr.
+  - en: The **Aqui-Brunnen** at Hürlimannplatz is now the **green concrete wall** with four water niches that really stands there, no longer a trough.
 - `2026-12-27 12:06` Die hellen **Linien in der Luft** über der Stadt sind weg: sie kamen von falsch gebauten **Säulen- und Figurenbrunnen**, deren Deckel quer durch Zürich ragte.
   - en: The bright **lines in the air** over the city are gone: they came from badly built **column and figure fountains** whose top stretched right across Zürich.
 - `2026-12-26 16:57` Die untere **Oetenbachgasse** unter der Rampe des Parkhauses Urania verschluckt die Räder des Autos nicht mehr: Strassen mit einer **Stützmauer** bekommen ihr eigenes Strassenbett auch jenseits der Mauer, wo ihr Einschnitt nicht mehr läuft -- vorher nahmen dort die Nachbarn mit ihren Bett-Flächen die Fahrbahn weg und kippten sie quer, und das Auto versank bis 0.6 m im Boden (an der Helix-Fußstelle gemessen; ohne das Bett 0.00 m).

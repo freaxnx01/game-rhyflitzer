@@ -448,19 +448,23 @@ whichever spots are loaded, real or procedural, unchanged. `window.__poc.tiles.l
 The city's public fountains (and the private ones in front gardens and courtyards, visible from the street and the
 air) instead of none: the Stadt Zürich **Brunnen** register, `wvz_brunnen`, fetched from the city's WFS
 (`https://www.ogd.stadt-zuerich.ch/wfs/geoportal/Brunnen`, CC0). `Notwasserbrunnen` (emergency fountains) are
-dropped, as is a point landing inside a building outline. Each fountain is one of three generic shapes — the data
-carries no size or orientation — **figure** (a `material_figur`), **column** (`material_saeule`) or **trough**,
-figure beating column beating trough where several apply; its stone colour comes from `material_trog` (bronze/iron,
+dropped, as is a point landing inside a building outline. Each fountain is one of four generic shapes — the data
+carries no size or orientation — **figure** (a `material_figur`), **column** (`material_saeule`), **wall** (a
+`material_trog` naming one) or **trough**, figure beating column beating wall beating trough where several apply;
+today the wall is one fountain, the **Aqui-Brunnen** (no. 1237) on the Hürlimannplatz, a free-standing blue-green
+concrete slab with four water niches, its length and direction measured from the swisstopo aerial image and its
+height estimated from a photo (#2732; a wall keeps the city's own point at its measured angle, never aligned with
+a street). A fountain's stone colour comes from `material_trog` (bronze/iron,
 wood, concrete/artificial stone, natural stone, else grey), and it shows no water where `abgestellt = ja` (switched
 off for the winter at the data's own fetch date). Each fountain is aligned with the nearest drivable street within
-15 m (none found: it keeps its own angle) and pushed off the road ribbon to 1.2 m clear (trough, column) or 2.3 m
-(figure, the widest shape) beyond the half-width a car actually drives, so none sits in the carriageway. It stands
+15 m (none found: it keeps its own angle) and pushed off the road ribbon to 1.2 m clear (trough, column, wall) or
+2.3 m (figure, the widest shape) beyond the half-width a car actually drives, so none sits in the carriageway. It stands
 level on the ground its own centre reaches — a deck, a sidewalk or square slab (#1634, #1719), or the bare terrain —
 never sunk into a raised slab. `js/zuerich-fountains.js` (pure: frame transform, kind/material, placement, shapes),
 `js/zuerich-fountain-mesh.js` (the `fountains` tile stage, at most one stone mesh and one water mesh per tile).
 
 Fetched once into a committed list and clipped onto the tiles (`fountains: [[x, z, a, kind, mat, water], ...]` per
-tile, `a` the alignment angle, `kind` 0/1/2 trough/column/figure, `mat` 0..4 grey/natural stone/concrete/bronze/wood,
+tile, `a` the alignment angle, `kind` 0/1/2/3 trough/column/figure/wall, `mat` 0..4 grey/natural stone/concrete/bronze/wood,
 `water` 0 or 1); **without `data/fountains.json` applied, every tile is unchanged**, so the code ships before the
 data does (as the street trees above). `tools/fountains.mjs apply` must be run after every `tile-world.mjs` run (it
 does not carry `fountains`, like the squares and the sidewalks):
@@ -470,10 +474,10 @@ node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data
 ```
 
-`__poc.tiles.fountains(id)` reports `{ count, byKind: [trough, column, figure], water }` of a loaded tile, or `null`
+`__poc.tiles.fountains(id)` reports `{ count, byKind: [trough, column, figure, wall], water }` of a loaded tile, or `null`
 without one.
 
-#2681: the fountains are car obstacles. `fountainFootprint` (zuerich-fountains.js) gives each row's drawn basin as a ring (trough and column: the box, figure: the octagon) from the same `FOUNTAIN_SIZE` constants the shapes use; the view's `fountainRingsNear` (built per loaded tile, so unloaded tiles cost nothing) feeds them to the car's wall response like building footprints.
+#2681: the fountains are car obstacles. `fountainFootprint` (zuerich-fountains.js) gives each row's drawn basin as a ring (trough, column and wall: the box — for the wall the whole slab, slots closed; figure: the octagon) from the same `FOUNTAIN_SIZE` constants the shapes use; the view's `fountainRingsNear` (built per loaded tile, so unloaded tiles cost nothing) feeds them to the car's wall response like building footprints.
 
 ## Landmarks
 

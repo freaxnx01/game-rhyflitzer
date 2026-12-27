@@ -172,3 +172,15 @@ test('fountainShape_wallFarFromTheOrigin_staysInsideItsLength', () => {
     }
   }
 });
+
+import fs from 'node:fs';
+
+// #2732: the committed list carries exactly one wall -- the Aqui-Brunnen -- changed by hand exactly as the new
+// fountainKind would classify it (the city's own list has moved on since the fetch; no re-fetch).
+test('committedData_theAquiBrunnenIsTheOnlyWall', () => {
+  const read = (name) => JSON.parse(fs.readFileSync(new URL(`../poc/webgpu-zuerich/data/${name}`, import.meta.url)));
+  const { fountains } = read('fountains.json');
+  assert.equal(fountains.length, 1019);
+  assert.deepEqual(fountains.filter((row) => row[2] === 3), [[-1245.3, 806, 3, 2, 1, '1237']]);
+  assert.deepEqual(read('tiles/12_8.json').fountains.filter((row) => row[3] === 3), [[-1245.3, 806, -0.171, 3, 2, 1]]);
+});
