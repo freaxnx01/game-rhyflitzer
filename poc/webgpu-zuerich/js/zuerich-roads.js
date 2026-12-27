@@ -4,6 +4,8 @@
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
 import { heightAt, roadRibbon, lampSpots, pickLampLights, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
+import { HANG_HEIGHT } from './zuerich-street-lamps.js';
+export { HANG_HEIGHT };
 import { profileAlong } from './zuerich-bridges.js';
 import { emptySurface, appendSurface, capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { spend, startStep } from './zuerich-step-work.js';
@@ -14,8 +16,6 @@ const city = await import('./zuerich-materials.js').catch(nullInNode);
 // Roads sit a few centimetres over the terrain so the ground cannot poke through them on a slope.
 export const ROAD_LIFT = 0.06;
 const LAMP_HEIGHT = 7.2;
-// #1903: a real lamp hanging on a span wire over the carriageway stands this high, the wire itself a little above it.
-export const HANG_HEIGHT = 6.5;
 export const WIRE_LIFT = 0.25;
 const LAMP_CAP = 1600;
 // The clustered lighting path can afford this many shadowless point lights; the rest of the lamps glow only.

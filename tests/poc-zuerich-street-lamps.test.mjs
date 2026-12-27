@@ -6,15 +6,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lampsInFrame, placeLamps, lampsForTiles } from '../poc/webgpu-zuerich/js/zuerich-street-lamps.js';
+import { lampsInFrame, placeLamps, lampsForTiles, wireEnds } from '../poc/webgpu-zuerich/js/zuerich-street-lamps.js';
 import { applyLamps } from '../poc/webgpu-zuerich/tools/street-lamps.mjs';
-import { realLampSpots, wireCentre } from '../poc/webgpu-zuerich/js/zuerich-roads.js';
+import { realLampSpots, wireCentre, HANG_HEIGHT } from '../poc/webgpu-zuerich/js/zuerich-roads.js';
 
 const origin = { E: 2683000, N: 1247000 };
 const frame = { x0: -1000, x1: 1000, z0: -1000, z1: 1000 };
 const point = (E, N) => ({ geometry: { type: 'Point', coordinates: [E, N] }, properties: { art: 0, nisnr: 'LEU1' } });
 const street = { cls: 'residential', w: 6, bridge: false, layer: 0, pts: [[0, 0], [0, 400]] };   // hw 3, runs +z
 const A = 1.5708;
+const TALL = HANG_HEIGHT + 1;    // tall enough to carry a wire end
+const LOW = HANG_HEIGHT - 3.5;   // too low to carry a wire end
+const rect = (x0, z0, x1, z1, h) => ({ ring: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], h });
 
 test('lampsInFrame_transformsRoundsDropsAndSorts', () => {
   const { lamps, dropped } = lampsInFrame({ features: [point(2683100.04, 1246990), point(2682990, 1247020), point(2690000, 1247000)] }, origin, frame);
@@ -25,8 +28,9 @@ test('lampsInFrame_transformsRoundsDropsAndSorts', () => {
 test('placeLamps_overTheCarriagewayHangs', () => {
   const { placed } = placeLamps([[0.5, 50], [0, 80]], [street], []);
   // PR#2677 review: the wire spans the carriageway kerb to kerb (+ WIRE_REACH), centred on the road, not on the lamp;
-  // the sixth field is the lamp's signed offset from the centre line along the wire
-  assert.deepEqual(placed, [[0, 80, 1, A, 4, 0], [0.5, 50, 1, A, 4, -0.5]]);
+  // the sixth field is the lamp's signed offset from the centre line along the wire. #2725: with no buildings and
+  // no second road nearby, both ends land unblocked at that carriageway-based default -- a mast each (h 0).
+  assert.deepEqual(placed, [[0, 80, 1, A, 4, 0, -4, 0, 4, 0], [0.5, 50, 1, A, 4, -0.5, -3.5, 0, 4.5, 0]]);
 });
 
 test('wireCentre_isTheFootPointOnTheRoad', () => {
@@ -53,7 +57,7 @@ test('placeLamps_tunnelsIgnoredBridgesAndPedestrianZonesCount', () => {
   const deck = { ...street, bridge: true, layer: 1, pts: [[300, 0], [300, 400]] };
   const zone = { ...street, cls: 'pedestrian', pts: [[600, 0], [600, 400]] };
   const { placed } = placeLamps([[0.5, 50], [300, 50], [600, 50]], [tunnel, deck, zone], []);
-  assert.deepEqual(placed, [[0.5, 50, 0, 0, 0], [300, 50, 1, A, 4, 0], [600, 50, 1, A, 4, 0]]);
+  assert.deepEqual(placed, [[0.5, 50, 0, 0, 0], [300, 50, 1, A, 4, 0, -4, 0, 4, 0], [600, 50, 1, A, 4, 0, -4, 0, 4, 0]]);
 });
 
 test('placeLamps_dropsInsideBuildings', () => {
@@ -116,7 +120,7 @@ test('applyLamps_patchesTilesAndIsIdempotent_dropsTheKeyWhereNothingLands', () =
     assert.deepEqual(result, { kept: 2, droppedInBuilding: 0, droppedOnRoad: 0, droppedInTunnel: 0, posts: 1, hanging: 1, tiles: 1 });
 
     const tile0 = JSON.parse(fs.readFileSync(path.join(tilesDir, '0_0.json'), 'utf8'));
-    assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4, -0.5], [3.4, 60, 0, A, 0]]);
+    assert.deepEqual(tile0.lamps, [[0.5, 50, 1, A, 4, -0.5, -3.5, 0, 4.5, 0], [3.4, 60, 0, A, 0]]);
     const tile1 = JSON.parse(fs.readFileSync(path.join(tilesDir, '1_0.json'), 'utf8'));
     assert.equal('lamps' in tile1, false);
 
@@ -136,6 +140,35 @@ test('outsideRoadTunnels_dropsLampsInARoadTubeKeepsRail', async () => {
   const rail = { kind: 'rail', w: 5, pts: [[100, 0, 5], [100, 200, 5]] };
   const kept = outsideRoadTunnels([[1, 50], [3.9, 60], [6, 70], [100, 50]], [road, rail]);
   assert.deepEqual(kept, [[6, 70], [100, 50]]);
+});
+
+test('wireEnds_facadeOnOneSideNoneOnTheOther', () => {
+  // a = 0: wire direction (0, 1); a tall facade 8 m to the +z side, nothing within reach to the -z side
+  const facade = rect(-2, 8, 2, 9, TALL);
+  assert.deepEqual(wireEnds(0, 0, 0, 4, 0, [], [facade]), [-4, 0, 8, 1]);
+});
+
+test('wireEnds_facadeFarAwayIsIgnored', () => {
+  const facade = rect(-2, 30, 2, 31, TALL);
+  assert.deepEqual(wireEnds(0, 0, 0, 4, 0, [], [facade]), [-4, 0, 4, 0]);
+});
+
+test('wireEnds_buildingLowerThanTheWireIsSkippedRayGoesOn', () => {
+  const low = rect(-2, 5, 2, 6, LOW);
+  const tall = rect(-2, 10, 2, 11, TALL);
+  assert.deepEqual(wireEnds(0, 0, 0, 4, 0, [], [low, tall]), [-4, 0, 10, 1]);
+});
+
+test('wireEnds_facadeInsideTheCarriagewayReachShortensTheWire', () => {
+  const facade = rect(-2, 2, 2, 3, TALL);
+  assert.deepEqual(wireEnds(0, 0, 0, 4, 0, [], [facade]), [-4, 0, 2, 1]);
+});
+
+test('wireEnds_mastMovedOutwardsOffASecondCarriageway', () => {
+  // a second carriageway (half 3) crosses the +z side at z 4; the default mast at z 4 stands on it and steps out
+  // 0.5 m at a time until it clears the ribbon edge at z 7
+  const crossing = { cls: 'residential', w: 6, layer: 0, pts: [[-50, 4], [50, 4]] };
+  assert.deepEqual(wireEnds(0, 0, 0, 4, 0, [crossing], []), [-4, 0, 7, 0]);
 });
 
 test('placeLamps_postOnASecondRoadsRibbon_isDroppedHangingKept', () => {
