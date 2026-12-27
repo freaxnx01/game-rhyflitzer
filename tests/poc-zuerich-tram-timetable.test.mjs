@@ -59,6 +59,14 @@ test('patternTimeline_inAtAStopAtZero_hasNoEmptyLeg', () => {
   assert.equal(legs[0].type, 'dwell');
 });
 
+test('tramsAt_last_isTheStopTheTripEndsAtOrNullWhenItRunsOn', () => {
+  // #2766: the display names a trip's real last stop
+  const ending = createTimetable(file(pattern()), [line]).tramsAt(7, 28800 + 30, 2);
+  assert.deepEqual(ending.map((tram) => tram.last), [2]);
+  const through = createTimetable(file(pattern({ out: 1 })), [line]).tramsAt(7, 28800 + 30, 2);
+  assert.deepEqual(through.map((tram) => tram.last), [null]);
+});
+
 test('tramsAt_pickTheDayType', () => {
   const timetable = createTimetable(file(pattern({ starts: [[], [], [480], []] })), [line]);
   assert.equal(timetable.tramsAt(7, 28800 + 30, 6).length, 1);

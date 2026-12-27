@@ -15,6 +15,7 @@ import {
   color,
   uniform,
   attribute,
+  uv,
   varying,
   texture,
   positionWorld,
@@ -673,6 +674,30 @@ function createTramBodyMaterial() {
   return mat;
 }
 
+const TRAM_DISPLAY = Object.freeze({ ledGlow: 2.4, badgeGlow: 0.55, dotInner: 0.3, dotOuter: 0.47, farShare: 0.55 });
+
+/**
+ * #2766: the trams' displays, drawn from the display atlas (zuerich-tram-display.js): `atlas` the texture, `grid` its
+ * cells per display. A fragment reads its display's window (`displayRect`, per instance: u0, v0, du, dv) and its cell.
+ * Alpha 1 is an LED cell: a round dot on black that glows in its colour (so it reads at night); from afar, where a
+ * cell is under a pixel, the dots melt into an even glow instead of shimmering. Alpha 0 is the badge: the line colour
+ * as printed, lit from behind a little.
+ */
+function createTramDisplayMaterial(atlas, grid) {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0.0 });
+  const rect = attribute('displayRect', 'vec4');
+  const at = uv().mul(rect.zw).add(rect.xy);
+  const texel = texture(atlas, at);
+  const cell = at.mul(vec2(grid.cols, atlas.image.height));
+  const led = texel.a;
+  const round = float(1.0).sub(smoothstep(TRAM_DISPLAY.dotInner, TRAM_DISPLAY.dotOuter, length(fract(cell).sub(0.5))));
+  const far = smoothstep(0.3, 0.8, max(fwidth(cell.x), fwidth(cell.y)));
+  const lamp = mix(round, float(TRAM_DISPLAY.farShare), far);
+  mat.colorNode = texel.rgb.mul(float(1.0).sub(led));
+  mat.emissiveNode = texel.rgb.mul(mix(float(TRAM_DISPLAY.badgeGlow), lamp.mul(TRAM_DISPLAY.ledGlow), led));
+  return mat;
+}
+
 /**
  * #1940: the lining of a tube -- ceiling and side walls, double-sided (a tube is seen from inside, and from above where the
  * ground is open over it). It darkens over the first 20 m inside, so a mouth seen from the road reads as a dark opening rather
@@ -716,5 +741,6 @@ export {
   createTunnelLiningMaterial,
   createFountainStoneMaterial,
   createFountainWaterMaterial,
-  createTramBodyMaterial
+  createTramBodyMaterial,
+  createTramDisplayMaterial
 };
