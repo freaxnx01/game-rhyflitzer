@@ -5,15 +5,20 @@
 The user asked for more Swiss Air Force aircraft (2026-12-26) and described this one by three traits: high speed, a high
 landing speed with the nose up on approach, and camouflage. Those three are what sets her apart from the other jets.
 
-## When
+## Changed on 2026-12-26, before she was built
 
-- **After the school visit** (2027-01-12). The owner decided on #2691 that #2692 to #2699 wait until then.
-- **After #2694 (Tiger) is merged**, and with it #2693, #2692 and #2691. This design uses their parameterised cameras and
-  cockpit, the table of lazily loaded aircraft and the `dial` row field, and edits the same lines.
+The owner chose to build her **now, right after the Hunter** and ahead of the PC-7, the Hornet and the Tiger (#2692 to #2694). Where
+the text below says otherwise, this section wins:
+
+- **The model is a file, not code:** `assets/mirage.glb`, prepared by `tools/prepare-mirage.mjs` from „Dassault Mirage IIIE — 538 / 3-QH"
+  by mgg8 (Sketchfab, CC0), simplified and repainted in the green and grey camouflage, with canards added. It is credited like the others.
+- **Row order:** after the Hunter. The `LAZY_FLYERS` table and the `dial` row field come with her, not with the Hornet and the PC-7.
+- **Compared with** the Venom and the Hunter; the numbers for the Tiger and the Hornet stay as notes for their own issues.
+- **No serial**, because the model carries no lettering at all.
 
 ## Goals
 
-- J lists `Mirage III S (startbereit)` / `Mirage III S (ready for take-off)` right after the Tiger and seats the player on the runway.
+- J lists `Mirage III S (startbereit)` / `Mirage III S (ready for take-off)` right after the Hunter and seats the player on the runway.
 - The fastest aircraft in the game, clearly, and the only one that passes 1225 km/h (Mach 1 at sea level) with <kbd>N</kbd>.
 - The highest take-off, stall and landing speeds.
 - Slow flight looks like a delta: the nose stands about 11 degrees above the flight path, stays up after touchdown and comes down as she slows.

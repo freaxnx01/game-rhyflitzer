@@ -2282,10 +2282,10 @@ def test_horizon_fetchFails_pageRuns(poc_page):
 
 
 def test_scene_fog_unchanged(poc_page):
-    """#1657: the ring brings its own haze -- every preset's scene fog stays exactly TIME_PRESETS' values on main."""
+    """#1657: the ring brings its own haze -- every preset's scene fog is exactly TIME_PRESETS' value (thinned for the owner on 2026-12-27)."""
     open_rendered_page(poc_page)
-    for preset, density, colour in [("golden", 0.00072, "#dcc5ae"), ("midday", 0.00054, "#c6dcf2"),
-                                    ("twilight", 0.00096, "#353c58"), ("midnight", 0.00108, "#0c1424")]:
+    for preset, density, colour in [("golden", 0.0004, "#dcc5ae"), ("midday", 0.0003, "#c6dcf2"),
+                                    ("twilight", 0.00053, "#353c58"), ("midnight", 0.0006, "#0c1424")]:
         poc_page.evaluate("id => window.__poc.setTime(id)", preset)
         fog = poc_page.evaluate("() => window.__poc.fog()")
         assert fog["density"] == density, (preset, fog)
