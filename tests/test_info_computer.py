@@ -130,18 +130,20 @@ def test_info_computer_art_edits_wait_for_send(server):
         page.wait_for_function("() => !document.querySelector('#sisselnos').hidden", timeout=60000)
         page.click("#icicon")
         page.wait_for_function("() => !document.querySelector('#icpane').hidden", timeout=60000)
-        box = page.locator("#icart").bounding_box()
+        art = page.locator("#icart")
+        box = art.bounding_box()
         assert box is not None and box["width"] > 0
         cell = (box["width"] / 24 + box["height"] / 16) / 2   # the 24x16 grid's square cells
 
         def lit():
             return "".join(page.evaluate("() => window.__mm.infoBoards(0).art") or []).count("#")
 
-        page.mouse.click(box["x"] + cell / 2, box["y"] + cell / 2)   # one lit cell, Senden puts it on the boards
+        # clicks relative to the editor: clicking Senden scrolls the pane, so a page-coordinate box goes stale
+        art.click(position={"x": cell / 2, "y": cell / 2})   # one lit cell, Senden puts it on the boards
         page.click("#ic-send")
         assert page.evaluate("() => window.__mm.infoBoards(0).pages") == before + 1   # the art page rides first
         assert lit() == 1
-        page.mouse.click(box["x"] + cell * 1.5, box["y"] + cell / 2)   # a second cell, the editor still open
+        art.click(position={"x": cell * 1.5, "y": cell / 2})   # a second cell, the editor still open
         assert lit() == 1, "the published board repainted without Senden"   # the art stays as sent
         page.click("#ic-send")
         assert lit() == 2   # only Senden puts the editor's art on the boards
