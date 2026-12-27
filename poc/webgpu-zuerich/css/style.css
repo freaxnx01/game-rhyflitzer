@@ -97,12 +97,12 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 .fountain-panel[hidden] { display: none; }
 .fountain-row { display: flex; justify-content: space-between; gap: 8px; }
 .fountain-row + .fountain-row { margin-top: 2px; }
-#fountain-list { white-space: pre-line; margin-top: 4px; color: #9aa6b6; }
+#fountain-list { white-space: pre; tab-size: 104px; font-variant-numeric: tabular-nums; margin-top: 4px; color: #9aa6b6; }
 #fountain-kreise { cursor: pointer; }
 /* #2686: a small toast naming the find -- kind, material (if known) and water, shown for 2.5 s */
 .fountain-toast {
   position: fixed;
-  bottom: 110px;
+  bottom: 150px;   /* clear of the three-line key bar */
   left: 50%;
   transform: translateX(-50%);
   z-index: 26;

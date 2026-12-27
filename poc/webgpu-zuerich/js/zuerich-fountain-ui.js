@@ -43,7 +43,7 @@ export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, la
     panel.figures.textContent = `${c.figures.found} / ${c.figures.total}`;
     panel.summary.textContent = strings.kreise;
     panel.list.textContent = c.kreise
-      .map((k) => `${k.kreis === 0 ? strings.outside : `${strings.kreis} ${k.kreis}`}  ${k.found} / ${k.total}`)
+      .map((k) => `${k.kreis === 0 ? strings.outside : `${strings.kreis} ${k.kreis}`}\t${k.found} / ${k.total}`)
       .join('\n');
   }
 
@@ -54,13 +54,14 @@ export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, la
     try {
       doc = rows ? { fountains: rows } : await fetchIndex();
     } catch {
+      if (myGen !== generation) return;
       activating = false;
-      if (myGen === generation) showToast(huntStrings(lang()).failed);
+      showToast(huntStrings(lang()).failed);
       return;
     }
     rows = doc.fountains;
+    if (myGen !== generation) return;   // toggled off again while loading; a newer activate() keeps its own flag
     activating = false;
-    if (myGen !== generation) return;   // toggled off again while loading
     found = loadFound(storage);
     on = true;
     if (persist) saveHuntOn(storage, true);

@@ -82,3 +82,18 @@ test('hunt_ChipClick_TogglesAndGivesUpFocus_ResetClears', async () => {
   assert.equal(hunt.on, true);
   assert.equal(chip.blurred, 1);
 });
+
+test('hunt_OffAndOnAgainWhileLoading_TheOldLoadDoesNotUnlockTheNew', async () => {
+  const arrivals = [];
+  const { hunt } = setup({ fetchIndex: () => new Promise((resolve) => arrivals.push(resolve)) });
+  const first = hunt.toggle();
+  await hunt.toggle();            // off while loading
+  const third = hunt.toggle();    // on again: a second load
+  arrivals[0](index);
+  await first;
+  await hunt.toggle();            // still loading, so this switches it off
+  arrivals[1](index);
+  await third;
+  assert.equal(hunt.on, false);
+  assert.equal(arrivals.length, 2);
+});
