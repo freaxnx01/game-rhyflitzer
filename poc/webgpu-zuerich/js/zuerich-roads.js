@@ -82,13 +82,43 @@ function* roadMeshSteps(surface, material, cell, lib) {
 /** #1903: `rows` ([x, z, kind, a, half], tools/street-lamps.mjs) as plain lamp spots -- no ground/y yet, set once
  * placed against the tile's own ground (buildLamps). `kind` 1 hangs on a span wire, 0 stands as a post. */
 export function realLampSpots(rows) {
-  return rows.map(([x, z, kind, a, half, off = 0]) => ({ x, z, kind, a, half, off }));
+  return rows.map(([x, z, kind, a, half, off = 0, e0, h0, e1, h1]) => {
+    const spot = { x, z, kind, a, half, off };
+    // #2725: where the span wire really ends (distances from the lamp along (-sin a, cos a)) and what holds each
+    // end: h 1 a facade, 0 a mast. A row without them (older data) keeps the carriageway-based wire.
+    if (e1 !== undefined) spot.ends = { e0, h0, e1, h1 };
+    return spot;
+  });
 }
 
 /** Where a hanging lamp's span wire is centred: its foot point on the road, `off` back along (-sin a, cos a). */
 export function wireCentre(spot) {
   const off = spot.off ?? 0;
   return { x: spot.x + off * Math.sin(spot.a), z: spot.z - off * Math.cos(spot.a) };
+}
+
+/**
+ * #2725: a hanging lamp's span wire as { x, z, length }: its centre and full length. With wire ends (`spot.ends`)
+ * it runs from `e0` to `e1` along the wire direction (-sin a, cos a) from the lamp; without, the carriageway-based
+ * wire centred on the road. A lamp with no wire at all (e0 = e1 = 0: no facade, no place for a post) has length 0.
+ */
+export function wireSpan(spot) {
+  if (!spot.ends) return { ...wireCentre(spot), length: 2 * spot.half };
+  const { e0, e1 } = spot.ends;
+  const mid = (e0 + e1) / 2;
+  return { x: spot.x - Math.sin(spot.a) * mid, z: spot.z + Math.cos(spot.a) * mid, length: e1 - e0 };
+}
+
+/** #2725: the masts of the hanging `spots`: one { x, z, lamp } at every wire end held by a mast (h 0, and the wire has length). */
+export function mastSpots(spots) {
+  const masts = [];
+  for (const spot of spots) {
+    if (spot.kind !== 1 || !spot.ends || spot.ends.e1 - spot.ends.e0 <= 0) continue;
+    for (const [e, h] of [[spot.ends.e0, spot.ends.h0], [spot.ends.e1, spot.ends.h1]]) {
+      if (h === 0) masts.push({ x: spot.x - Math.sin(spot.a) * e, z: spot.z + Math.cos(spot.a) * e, lamp: spot });
+    }
+  }
+  return masts;
 }
 
 // One instance matrix per spot (column-major, as three stores instance matrices): a rotation about y by `theta`
@@ -99,6 +129,14 @@ function instanceRow(x, y, z, theta, sx = 1) {
   const s = Math.sin(theta);
   return [c * sx, 0, -s * sx, 0, 0, 1, 0, 0, s, 0, c, 0, x, y, z, 1];
 }
+
+// m: a mast stands from its own ground up to the wire above its lamp's ground (a wire end on a slope), a little
+// past it, never shorter than MIN_MAST.
+const MIN_MAST = 1;
+export const mastHeight = (mast) => Math.max(MIN_MAST, mast.lamp.ground + HANG_HEIGHT + WIRE_LIFT - mast.ground + 0.1);
+
+// A mast: the post geometry stretched by `sy` along y, standing at (x, y, z).
+const mastRow = (x, y, z, sy) => [1, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 
 function buildInstancedMesh(name, geometry, material, spots, matrixOf, lib) {
   const array = new Float32Array(spots.length * 16);
@@ -112,8 +150,10 @@ function buildInstancedMesh(name, geometry, material, spots, matrixOf, lib) {
 /**
  * #1903: every spot's `ground`/`y` set from `groundAt` (post: LAMP_HEIGHT over the ground; hanging: HANG_HEIGHT),
  * then one instanced post (spots of kind 0), one instanced head (every spot, rotated to face its road, `-a`) and,
- * if any spot hangs, one instanced span wire (kind 1, rotated `-(a + pi/2)`, scaled to its own `2 * half`). A mesh
- * with no spots of its kind is left out; null without any spot at all.
+ * if any spot hangs, one instanced span wire (kind 1, rotated `-(a + pi/2)`, from its wire end e0 to e1) and, #2725,
+ * one instanced mast (`lamp-masts`) at every wire end a mast holds, standing on its own ground and reaching the
+ * wire, whose height comes from the lamp's ground. A mesh with no spots of its kind is left out; null without any
+ * spot at all.
  */
 function buildLamps(spots, groundAt, materials, cell, lib) {
   if (spots.length === 0) return null;
@@ -145,13 +185,27 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
     spots, (spot) => instanceRow(spot.x, spot.y, spot.z, -spot.a), lib
   ));
 
-  if (hanging.length > 0) {
+  const wired = hanging.filter((spot) => wireSpan(spot).length > 0);
+  if (wired.length > 0) {
     const wireGeometry = new THREE.BoxGeometry(1, 0.03, 0.03);
     if (cell !== null) addTileCell(wireGeometry, cell, lib);
     group.add(buildInstancedMesh(
       'lamp-wires', wireGeometry, materials.get('lamp/wire', 'detail', () => city.createStructureMaterial(0x2b2d30, 0.6)),
-      hanging, (spot) => { const c = wireCentre(spot); return instanceRow(c.x, spot.y + WIRE_LIFT, c.z, -(spot.a + Math.PI / 2), 2 * spot.half); }, lib
+      wired, (spot) => { const w = wireSpan(spot); return instanceRow(w.x, spot.y + WIRE_LIFT, w.z, -(spot.a + Math.PI / 2), w.length); }, lib
     ));
+  }
+
+  const masts = mastSpots(hanging);
+  if (masts.length > 0) {
+    const mastGeometry = new THREE.CylinderGeometry(0.09, 0.13, LAMP_HEIGHT, 6).translate(0, LAMP_HEIGHT / 2, 0);
+    if (cell !== null) addTileCell(mastGeometry, cell, lib);
+    for (const mast of masts) mast.ground = groundAt(mast.x, mast.z);
+    const mastMesh = buildInstancedMesh(
+      'lamp-masts', mastGeometry, materials.get('lamp/post', 'detail', () => city.createStructureMaterial(0x6f757b, 0.55)),
+      masts, (mast) => mastRow(mast.x, mast.ground, mast.z, mastHeight(mast) / LAMP_HEIGHT), lib
+    );
+    mastMesh.castShadow = true;
+    group.add(mastMesh);
   }
   return group;
 }
