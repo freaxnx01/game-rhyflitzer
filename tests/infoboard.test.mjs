@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO_BOARDS, BOARD, STELE, SCREEN, CLEAR, PAGES, LED_COLORS, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor, placeBoard } from '../infoboard.js';
+import { INFO_BOARDS, BOARD, STELE, SCREEN, CLEAR, PAGES, LED_COLORS, SCROLL, scrollPassSeconds, pageDurations, pageAt, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor, placeBoard } from '../infoboard.js';
 
 const D = new Date(2026, 11, 8, 20, 15, 30);   // Tuesday, local time -- inside Advent 2026
 const SUMMER = new Date(2026, 6, 1, 20, 15, 30);   // outside Advent: the four everyday pages
@@ -153,6 +153,107 @@ test('LED_COLORS_FourColours_AmberFirst', () => {
   assert.deepEqual(LED_COLORS.map((c) => c.id), ['amber', 'green', 'red', 'cyan']);
   assert.equal(LED_COLORS[0].hex, '#ffb000');
 });
+
+// #2753: a child's pixel art rides the rotation as its own page right after the text page, and Laufschrift turns
+// the text page into one full right-to-left pass. Art: 16 strings of 24 characters, `#` lit and `.` dark.
+const artGrid = (lit) => Array.from({ length: 16 }, (_, r) =>
+  Array.from({ length: 24 }, (_, c) => (lit(r, c) ? '#' : '.')).join(''));
+const ART = artGrid((r, c) => r < 2 && c < 2);   // two lit cells, the browser test paints these too
+const CUSTOM_ART = { lines: ['Klasse 4'], color: '#ffb000', art: ART };
+const SCROLL_CUSTOM = { ...CUSTOM, scroll: true };
+const SCROLL_PASS = (1000 + 480) / 120;          // s: a 1000 px line over the 480 px face at 120 px/s
+
+test('SCROLL_CellStepsAndGap', () => {
+  assert.deepEqual(SCROLL, { cell: 6, stepsPerSecond: 20, gap: '  +++  ' });
+});
+
+test('scrollPassSeconds_TextPlusFaceAt120PixelsPerSecond', () => {
+  assert.ok(Math.abs(scrollPassSeconds(1000, 480) - SCROLL_PASS) < 1e-9, `${scrollPassSeconds(1000, 480)}`);
+});
+
+test('pagesFor_CustomTextAndArt_TwoLeadingPages', () => {
+  const pages = pagesFor(SUMMER, CUSTOM_ART);
+  assert.equal(pages.length, PAGES.length + 2);
+  assert.equal(pages[0].kind, 'custom');
+  assert.equal(pages[1].kind, 'art');
+  assert.deepEqual(pages.slice(2), PAGES);
+});
+
+test('pagesFor_ArtOnly_OneLeadingArtPage', () => {
+  const pages = pagesFor(SUMMER, { lines: [], color: '#ffb000', art: ART });
+  assert.equal(pages.length, PAGES.length + 1);
+  assert.equal(pages[0].kind, 'art');
+  assert.deepEqual(pages.slice(1), PAGES);
+});
+
+test('pagesFor_PlainCustom_UnchangedFromBefore', () => {
+  const pages = pagesFor(SUMMER, { lines: CUSTOM.lines, color: CUSTOM.color });
+  assert.equal(pages.length, PAGES.length + 1);
+  assert.equal(pages[0].kind, 'custom');
+  assert.equal(pages[1].kind, 'welcome');
+});
+
+test('pageDurations_ScrollingPage_OnePassLong', () => {
+  const durations = pageDurations(SUMMER, { ...CUSTOM, scroll: true, scrollW: 1000 });
+  assert.equal(durations.length, PAGES.length + 1);
+  assert.ok(Math.abs(durations[0] - SCROLL_PASS) < 1e-9, `${durations[0]}`);
+  assert.deepEqual(durations.slice(1), PAGES.map(() => BOARD.page));
+});
+
+// before the first draw nothing is measured: the scrolling page lasts BOARD.page like every other page
+test('pageDurations_UnknownScrollWidth_SixSecondPage', () => {
+  assert.deepEqual(pageDurations(SUMMER, SCROLL_CUSTOM), Array(PAGES.length + 1).fill(BOARD.page));
+});
+
+test('pageAt_AfterScrollPass_NextPage', () => {
+  const custom = { ...CUSTOM, scroll: true, scrollW: 1000 };
+  assert.deepEqual(pageAt(0, SUMMER, custom), { index: 0, local: 0 });
+  const next = pageAt(SCROLL_PASS + 0.1, SUMMER, custom);
+  assert.equal(next.index, 1);
+  assert.ok(Math.abs(next.local - 0.1) < 1e-9, `${next.local}`);
+  assert.deepEqual(pageAt(0, SUMMER, CUSTOM), { index: 0, local: 0 });   // plain custom: unchanged
+});
+
+// pageIndex stays the wrapper it always was: the fixed 6-second case is pageAt's index
+test('pageIndex_PageAtWrapper_InStepWithPagesFor', () => {
+  assert.equal(pageIndex(6.1, SUMMER, CUSTOM), pageAt(6.1, SUMMER, CUSTOM).index);
+  assert.equal(pageIndex(BOARD.page * (PAGES.length + 1), SUMMER, CUSTOM), 0);
+});
+
+test('pageLines_Scroll_JoinsLinesWithGap', () => {
+  assert.deepEqual(pageLines(0, SUMMER, SCROLL_CUSTOM), ['Klasse 4  +++  war hier!']);
+  // an empty middle line is skipped: only the filled ones join
+  assert.deepEqual(pageLines(0, SUMMER, { lines: ['Klasse 4', '', 'war hier!'], color: '#39ff6a', scroll: true }),
+    ['Klasse 4  +++  war hier!']);
+});
+
+test('pageLines_ArtPage_DrawnByTheLedModule', () => {
+  assert.deepEqual(pageLines(1, SUMMER, CUSTOM_ART), []);
+});
+
+test('boardKey_ScrollingPage_ChangesEveryStepOnly', () => {
+  const k = (local) => boardKey(0, SUMMER, SCROLL_CUSTOM, local);
+  assert.equal(k(0.04), k(0.049), 'the same 1/20 s step');
+  assert.equal(k(0), k(0.0499));
+  assert.notEqual(k(0.0499), k(0.05), 'the next step redraws');
+});
+
+test('boardKey_NonScrollingPage_StaticBetweenFrames', () => {
+  assert.equal(boardKey(0, D, null, 0.1), boardKey(0, D, null, 5.9));
+  assert.equal(boardKey(0, SUMMER, CUSTOM, 0.1), boardKey(0, SUMMER, CUSTOM, 5.9));
+});
+
+test('boardKey_ArtPage_KeyFollowsTheArt', () => {
+  const other = { ...CUSTOM_ART, art: artGrid((r, c) => r < 2 && c < 3) };
+  assert.equal(boardKey(1, SUMMER, CUSTOM_ART), boardKey(1, SUMMER, { lines: ['Klasse 4'], color: '#ffb000', art: ART }));
+  assert.notEqual(boardKey(1, SUMMER, CUSTOM_ART), boardKey(1, SUMMER, other));
+});
+
+test('pageColors_ArtPage_OwnColour', () => {
+  assert.deepEqual(pageColors('art', CUSTOM_ART), { bg: '#050607', fg: '#ffb000' });
+  assert.deepEqual(pageColors('art', null), { bg: '#050607', fg: LED_COLORS[0].hex });
+});
+
 
 test('INFO_BOARDS_StandAtTheMaintainerMeasurements_2026_12_18', () => {
   for (const b of INFO_BOARDS) {
