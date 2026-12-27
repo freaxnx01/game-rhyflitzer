@@ -492,7 +492,11 @@ def parse_args(argv):
                     help="facade modes to patrol, comma-separated (default derived,procedural,photo)")
     ap.add_argument("--webgpu", action="store_true",
                     help="#1708: the WebGPU path on the routed https origin instead of ?webgl=1 (needs a real GPU adapter)")
+    ap.add_argument("--grid", action="store_true",
+                    help="hochrhein: the debug ground grid on every shot, with the debug panel closed")
     args = ap.parse_args(argv)
+    if args.grid and args.game != "hochrhein":
+        ap.error("--grid is the game's debug ground grid; the PoC has none")
     if args.loops < 1:
         ap.error("--loops must be at least 1")
     if args.game == "hochrhein":
@@ -526,6 +530,8 @@ def patrol_mode(browser, base, out, args, mode):
     context, page, errors = open_page(browser, page_url(base, args), args)
     try:
         page.evaluate("() => document.body.classList.add('clean-view')")   # H: no HUD, no panel over the scene
+        if args.grid:
+            page.evaluate("() => window.__mm.patrolGrid(true)")
         shown = page.evaluate(game["start"], {"mode": mode, "cx": args.cx, "cz": args.cz, "r": args.r})
         if shown is False:   # the game's patrol says outright when it has no route from the centre
             raise Refused(f"the {args.game} patrol found no route from ({args.cx}, {args.cz})")

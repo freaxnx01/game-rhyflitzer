@@ -279,3 +279,20 @@ def test_a_dead_service_does_not_stop_the_patrol(server):
             page.wait_for_function("() => window.__mm.anomaly().results.failed >= 1")   # the POST was tried, in vain
         finally:
             b.close()
+
+
+@needs_world
+def test_patrol_grid_shows_the_ground_grid_with_the_debug_panel_closed(server):
+    """Route shots want the grid but not the panel: the panel covers the frame and draws its other layers into it."""
+    with sync_playwright() as p:
+        b, page = open_page(p, server)
+        try:
+            assert page.evaluate("() => window.__mm.debug().on") is False
+            page.evaluate("() => window.__mm.patrolGrid(true)")
+            page.wait_for_function("() => window.__mm.groundGrid().shown", timeout=T)
+            assert page.evaluate("() => window.__mm.debug().on") is False, "the panel stays closed"
+            assert page.evaluate("() => window.__mm.groundGrid().segments") > 0
+            page.evaluate("() => window.__mm.patrolGrid(false)")
+            assert page.evaluate("() => window.__mm.groundGrid().shown") is False
+        finally:
+            b.close()

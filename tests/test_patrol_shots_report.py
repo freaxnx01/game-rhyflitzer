@@ -113,6 +113,13 @@ def test_hochrhein_cannot_beam_and_has_no_warp_or_webgpu():
         patrol_shots.parse_args(["--out", "o", "--game", "hochrhein", "--from-list", "funde.txt"])
 
 
+def test_grid_is_a_hochrhein_option():
+    assert patrol_shots.parse_args(["--out", "o"]).grid is False
+    assert patrol_shots.parse_args(["--out", "o", "--game", "hochrhein", "--grid"]).grid is True
+    with pytest.raises(SystemExit):
+        patrol_shots.parse_args(["--out", "o", "--grid"])
+
+
 def test_hochrhein_envelope_from_a_finding_without_a_view_is_valid():
     finding = {"kind": "roadGap", "id": "70,-19", "x": 1684.0, "z": -439.0, "value": 3.88, "key": "roadGap:70,-19"}
     envelope = patrol_shots.envelope_from_finding("hochrhein", finding, "run-1", "2.0.0", "https://h/")
