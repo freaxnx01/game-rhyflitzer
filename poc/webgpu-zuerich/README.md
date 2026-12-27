@@ -22,8 +22,8 @@ Since #1551 the page covers **Zürich from the city boundary at Schlieren to the
 - `R` resets the car (#1547): upright and stopped on the nearest drivable road point, heading along the road the way it was going; nothing while flying
 - `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
 - `Shift+F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
-- `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Space` climbs, `Shift` sinks, `N` nitro, the take-off
-  climb to 120 m above ground, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
+- `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Q`/`E` slide sideways, `Space` climbs, `Alt` or `Shift` sinks, `N` nitro, the take-off
+  climb to 30 m above ground, `FLY_TAKEOFF_AGL`, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight
   keeps 40 m inside the frame edge and 3 m above the terrain (`js/zuerich-fly.js`, pure; `js/zuerich-flight.js` is the controller). The
   minimap, the big map and the debug window follow the flying camera. `__poc.state().fly` and `.eye` ({x, y, z, agl}) report it. Hold B to look back while flying (#1780, the camera turns 180 degrees; `__poc.state().lookBack`). J (or a spot key) while flying moves the flying camera to the target and starts the take-off climb there; the parked car stays (#1781, `flyTo` in `js/zuerich-fly.js`). No
   helicopter model is drawn, and buildings are not obstacles. In flight the sun's shadows reach 700 m plus twice the height over
@@ -344,6 +344,11 @@ stretch, whose transition is its own terrace. Frame-wide `roadCrossfall` finding
 591 (61 made by the bed), measured over each road's first tile fragment on 2026-12-26. 50290646 still banks 0.14: it banks 0.15 on
 the raw ground already (its T junction with 64442901), so the bed did not make it.
 
+In front of a cutting's wall the grid points take the cutting's floor (#2654), but only beside its run: a point whose nearest place on
+the **whole** run is one of its ends, and that lies beyond it, has no floor (#2726). Asking each 2 m step of the run by itself let the inner
+samples reach up to `hold` past the end. At Central and at the Wasserwerkstrasse that made a plateau 0.3 to 0.5 m over the road and a
+crest behind it; 772 of the 1328 run ends in the frame were affected.
+
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
 the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
 `tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
@@ -418,11 +423,35 @@ otherwise be closer; a point inside a building outline (facade lamps, arcades, c
 dropped. Tunnels (`layer < 0`) are not a carriageway a lamp classifies against; a bridge deck and a pedestrian zone
 are. The classification is pure (`js/zuerich-street-lamps.js`, node-tested) and does not know about three.js.
 
+**Span wire ends (#2725).** A hanging lamp's wire is tied at both ends, `wireEnds`: each way along the wire the
+nearest **facade** within 25 m (`LAMP_SEARCH`) of a building drawn at least `HANG_HEIGHT + 0.5` m high carries it
+(`h` 1); a lower building is skipped and the ray goes on. Where there is none, a **mast** (`h` 0) stands at the
+carriageway edge + `WIRE_REACH`, stepped out in 0.5 m while it would stand on a ground carriageway (deeper than
+`LAMP_ON_ROAD`) or in a building. The rule for the lamp as a whole:
+
+- facade at both ends: the wire runs from facade to facade, no mast;
+- facade at one end: the wire runs from the facade to **one** mast; a mast with no clear place (on a carriageway or in
+  a building all along the 25 m search) drops the lamp;
+- no facade on either side: **no wire**. The lamp becomes an ordinary roadside **post** (kind 0), POST_CLEARANCE
+  beside the carriageway on the side its `off` points to (the other side if that one is in a building or on another
+  carriageway). If neither side has a place, the lamp is **dropped**.
+
+**No lamp floats:** a lamp that would hang without a wire is dropped (`dropped: 'noPlace'`, counted by `apply`: 619
+points on the committed data: no place for a post, a blocked mast, or a pushed post with no place on either side of
+the road). A post pushed out by the clearance into a building takes the other side of the road, else it is dropped too.
+
+**Thinning (#2734).** The city's list has one point per luminaire, not per mast (railings, several heads on one
+mast). `thinLamps` runs over the placed rows of the whole city **before** they are cut into tiles: points of the same
+kind within 1.5 m give one; then, for posts only, a group of three or more linked at 5 m keeps posts at least 20 m
+apart, the group's two ends included where that spacing allows. A lone post and a pair stay; hanging lamps only get
+the 1.5 m merge. `apply` prints how many points were merged and thinned. At the Rudolf-Brun-Brücke 46 + 45 points
+become a few posts per side.
+
 The points come as a **committed list `data/street-lamps.json`** (fetched from the WFS, CC0, never shipped with
-secrets) and are cut into the committed tiles' own **`lamps` key** (`[[x, z, kind, a, half, off], ...]`, x/z world
+secrets) and are cut into the committed tiles' own **`lamps` key** (`[[x, z, kind, a, half, off, e0, h0, e1, h1], ...]`, x/z world
 metres at 0.1 m, `kind` 0 post / 1 hanging, `a` the road axis radians, `half` the span wire's half-length for a
-hanging lamp, `off` a hanging lamp's offset from the road's centre line, so the wire is centred on the road, not on
-the lamp) by `tools/street-lamps.mjs`. A lamp inside a road tunnel (`data/tunnels.json`) is dropped: the tiles
+hanging lamp, `off` a hanging lamp's offset from the road's centre line, `e0 < 0 < e1` the wire's ends as signed
+distances from the lamp along (-sin a, cos a), `h0`/`h1` 1 for a facade and 0 for a mast; a post is `[x, z, 0, a, 0]`) by `tools/street-lamps.mjs`. A lamp inside a road tunnel (`data/tunnels.json`) is dropped: the tiles
 know no tube floor, and on the terrain it would stand on the hill over the tube:
 
 ```bash
@@ -436,10 +465,12 @@ changes nothing. **A tile without the `lamps` key keeps today's procedural lamp 
 is an empty array draws no lamps at all (the data reached it but placed none there) — so the code ships before
 the data does, as with the street trees above.
 
-The roads stage draws real lamps as up to three instanced meshes per tile (`js/zuerich-roads.js`,
+The roads stage draws real lamps as up to four instanced meshes per tile (`js/zuerich-roads.js`,
 `js/zuerich-tile-mesh.js`): `lamp-posts` (post spots only, the same 7.2 m post as the procedural grid),
-`lamp-heads` (every spot, rotated to face its road) and `lamp-wires` (hanging spots only, a thin steel bar
-reaching 1 m past each ribbon edge, material `lamp/wire`). The 16 real-time night lights (`createLampLights`) use
+`lamp-heads` (every spot, rotated to face its road), `lamp-wires` (hanging spots with a wire: a thin steel bar from
+`e0` to `e1`, material `lamp/wire`; a row without the end fields draws the old carriageway wire) and `lamp-masts`
+(one post-material mast at every wire end with `h` 0, standing on its own ground and reaching the wire, whose
+height comes from the lamp's ground). All of them sit in the tile's `lamps` group and fade with it. The 16 real-time night lights (`createLampLights`) use
 whichever spots are loaded, real or procedural, unchanged. `window.__poc.tiles.lamps(id)` reports
 `{ real, posts, hanging }` for a loaded tile, `null` where it is not loaded.
 
@@ -672,8 +703,13 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
 | Schürze über Fahrbahn | a terrain tile's skirt (`withSkirts`) top edge over the road ribbon where a drivable road or its corridor crosses the tile edge, sampled every 1 m along each tile edge inside the carriageway and kerb | 0.5 m over the ribbon | Weinbergstrasse wedge (the skirt of tiles 15_5 / 15_6 hung off the grid edge through the cutting's corridor at the tile corner (124, -628), 9.9 m over the kerb) |
 | Trottoir schwebt / versinkt | a sidewalk or traffic-island slab's top (`walkAt` + `WALK_TOP`) against the drawn ground beside it at the kerb, sampled every 2 m along the outline | over 0.35 m above or 0.05 m below | PR#2671 (the slab took the terrain under a cutting floor and a bridge ramp) |
 | Lampe über Tunnel | a street lamp post (`lamps` key) whose foot lies inside a road tunnel's footprint (`data/tunnels.json`, half its width) | any | PR#2677 (563 city lamps stood on the hill over the Uetlibergtunnel and others) |
+  | Spannseil in der Luft | a hanging lamp's wire end (`e0`, `e1`) farther than 0.3 m from a tall-enough facade outline and from every mast the tile draws | 0.3 m | #2725 (a lamp's wire hung in the air on Weinbergstrasse: neither end held by anything) |
+  | Lampenwald | more than 3 lamp posts (`lamps` key, kind 0) within 10 m of each other | over 3 | #2734 (a dense row of full-height posts along both footways of the Rudolf-Brun-Brücke: the city lists one point per luminaire) |
+  | Tram knickt | slope between two neighbouring modules of a drawn tram (height difference over distance), `__poc.trams.modules()` with trams on | 0.12 | PR#2717 (deck or ground was picked by the OSM span alone, so trams dived up to 5 m where a deck ran on past its span or had a gap) |
   | Spannseil zu lang | a span wire's ends against the kerbs of the road it hangs over: either end beyond the ribbon edge + `WIRE_REACH` | 1 m | PR#2677 (the wire was centred on the lamp, the far end 3 m past the kerb on median, up to 17.8 m) |
   | Einschnittstrasse ohne Bett (`cuttingRoadUnbedded`, proposed) | a `roadCrossfall` or `sinking` finding on a road listed in `data/cuttings.json` at a point farther than `ROAD_BED.cutHold` (3 m) from all of its runs | any | #2684 (the Oetenbachgasse below the Urania helix: its neighbours' strips and fades banked the open stretch past the cutting's run, the car sank 0.44-0.62 m) |
+  | Bett hinter Einschnittende (`floorPastCutting`, proposed) | the graded ground against the bed-less ground on a cutting road's centre line, over the first 8 m past a run's end | 0.2 m higher | #2726 (the cutting's inner floor samples claimed two grid rows of the junctions at Central and the Wasserwerkstrasse) |
+  | Fahrbahn springt an Kachelkante (`ribbonAtTileEdge`, proposed) | the drawn road ribbon's vertices past their tile's box against the neighbour's 4 m heights, once both tiles are loaded | 0.3 m | #2726 (the ribbon kept the coarse grid's height: a 2.4 m wedge of the Stampfenbachstrasse across the Wasserwerkstrasse junction) |
 
 - **Panel** (top right): progress, a counter per kind, the findings newest first (one per object and kind). *Hin* beams the
   car to a viewpoint about 15 m from the finding, facing it, marks the spot with a red column and pauses; *Weiter* puts the car
@@ -866,6 +902,11 @@ maps are already there (and whose roofs are sampled), so a stopped run resumes w
 them again, `--ids 8_6 9_6` bakes single tiles, `--only ground` or `--only roofs` one half of the bake).
 
 The tiler needs about 1.2 GB (run it under `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0`) and takes about two and a half minutes (raw 64.77 MB, gzip 22.05 MB). It prints the tile count, the building count (40,489) and the raw and gzip sizes. `--fixture-grid` cuts the fixture's 4 x 4 grid instead (see below).
+
+**A ribbon past its tile's edge** (#2726): a road beside a tile edge has up to 7 m of its ribbon in the next tile, which may not be
+loaded when the ribbon is built. The road's ground (`tileTerrainAt`, `js/zuerich-tile-mesh.js`) is then the height of the nearest point on
+the tile's own edge, never the 20 m coarse grid: that stood 2.4 m too high at the Wasserwerkstrasse and 1.7 m at Central, and the mesh
+kept it after the neighbour had loaded. Over the frame, ribbon vertices more than 0.3 m off went from 2496 to 183.
 
 ## The data
 
@@ -1158,7 +1199,7 @@ Left out: wreck, tipping, water sinking, autopilot, network, damage, SURP turbo.
 Beyond the frame the world no longer ends in haze: a ring of real terrain surrounds the tiles — the **Uetliberg with the Albis chain**, the **Zürichberg**, the **Pfannenstiel** and the **Lindenberg**, drawn from swissALTI3D with OSM land-use colouring (forest, water flat at its level, the far towns as a flat grey-brown) — and behind it the **Alps** stand on the horizon as up to three ridge curtains of true 3D points from Copernicus GLO-30, tinted rock above 1800 m and snow above 2400 m a.s.l. It is not drivable: the car stays clamped to the frame.
 
 - **`data/horizon.zhr`** (format `ZHR1`, `js/zuerich-horizon-data.js`; built by `pipeline/horizon_ring.py`, at most 1 MB) holds two height bands — 50 m over the frame plus 6 km, its hole the frame and its rim copied from `coarse.zth` so the ring joins the frame's coarse terrain without a step, and 200 m out to the 25 km square around the centre — plus the ridge points every 0.125° of azimuth, each layer a ridge at least 1° lower and 5 km nearer than the one above it. The page fetches the file **after the first rendered frame**: the loading overlay never waits for it, and when it is missing (a 404, an old deploy) the page runs on with one console warning and the frame edge keeps today's haze. `?nohorizon=1` skips the fetch.
-- **Draw.** One material, three meshes (two bands, one curtain set), drawn backdrop-style like the game's `#593` horizon: every vertex is scaled towards the camera — a uniform fifth within 28.5 km, beyond that tapering so the farthest ridge lands at 5700 m inside the 6000 m far plane — and sunk behind the earth's curvature. The fragment's depth is written into a 1e-7 window behind every world fragment, strictly increasing with the true distance, so **the world always covers the ring** and a nearer ridge covers a farther one from anywhere in the frame (the sky stays behind the ring's smallest depth). The ring carries **its own haze** — 0.15 where the preset's scene fog reaches half, tending to 0.97 far out (the maintainer's variant C of 2026-12-25: the plan's 0.5 plus a valley term hid the hills) — and the night presets darken it by the preset's ambient factor. The scene fog (`TIME_PRESETS`' `fogDensity` and `fogColor`) is untouched, pinned by a page test.
+- **Draw.** One material, three meshes (two bands, one curtain set), drawn backdrop-style like the game's `#593` horizon: every vertex is scaled towards the camera — a uniform fifth within 28.5 km, beyond that tapering so the farthest ridge lands at 5700 m inside the 6000 m far plane — and sunk behind the earth's curvature. The fragment's depth is written into a 1e-7 window behind every world fragment, strictly increasing with the true distance, so **the world always covers the ring** and a nearer ridge covers a farther one from anywhere in the frame (the sky stays behind the ring's smallest depth). The ring carries **its own haze** — 0.15 where the preset's scene fog reaches half, tending to 0.97 far out (the maintainer's variant C of 2026-12-25: the plan's 0.5 plus a valley term hid the hills) — and the night presets darken it by the preset's ambient factor. The hills' own light also falls with the preset's `sunIntensity` (they glowed green at midnight). The scene fog (`TIME_PRESETS`' `fogDensity`) was thinned to about 0.55 of its first value on 2026-12-27 (owner): the frame's far terrain vanished in it while the ring behind stayed clear, so its hilltops seemed to float; a page test pins the values.
 - **Seam.** The tiles on the frame boundary hang **25 m skirts** on their frame edges (`frameEdgeSkirts`, never shallower than their own), so a grazing view along the edge shows no sky between the frame and the ring; inner tiles build exactly the geometry they did before.
 - **Hooks.** `__poc.horizon()` → `{ loaded, visible, bands: [band triangles], ridges, tris, ms, bytes }`; `__poc.horizon(false)` hides the whole group and `__poc.horizonPart('curtains', false)` one mesh (debug only, the GPU checks' negative controls). The GPU checks live in `tests/test_poc_webgpu_zuerich_shots.py`: the Uetliberg ridge over the rooftops from the Quaibrücke, the Alps' edge against the sky from Uto Kulm, the near Albis covering the curtains, no gap from the air over each frame corner, the **Limmatquai fps within 5 % of `?nohorizon=1`** (the number is printed by that check once `horizon.zhr` is built), and the drive up the Uetliberg. They skip until `data/horizon.zhr` exists.
 - **Build** (agent-jobs; ~2000 swissALTI3D tiles are downloaded and discarded one stripe at a time, several GB of transfer, no disk growth):
@@ -1176,7 +1217,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 
 - Demo code: <https://github.com/mrdoob/slop-newyork>, MIT, © Mr.doob (see `LICENSE`), via `poc/webgpu-sisseln/`.
 - three.js 0.187.0 from jsDelivr via the import map (MIT).
-- Map data: © OpenStreetMap contributors, ODbL.
+- Map data, including the tram rails, lines and stops: © OpenStreetMap contributors, ODbL.
 - Terrain and building heights: swissALTI3D, swissSURFACE3D, swissTLM3D © swisstopo, Open Government Data.
 - Horizon heights and the Alps ridges: swissALTI3D © swisstopo and Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014,
   (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA (adapted data);
@@ -1206,9 +1247,31 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 
 Design: `docs/superpowers/specs/2026-12-07-webgpu-zuerich-poc-design.md`
 
+## Trams (#2685)
+
+Trams drive on the real lines, stop 20 s at each stop and are obstacles for the car. 30 runs (15 lines in both
+directions) are in `data/tram-lines.json`, baked from OSM on 2026-12-26 (42 relations, 0 chain breaks).
+
+- **Data:** `pipeline/tram_lines_osm.py` turns the OSM `route=tram` relations into `data/tram-lines.json` (`TRL1`: per line and
+  direction the points in driving direction, the stops and the bridge/tunnel spans). Longest variant per direction, 500 m
+  minimum in the frame. `python pipeline/tram_lines_osm.py --fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/tram-lines.json`
+  (one Overpass request); `--in FILE` reads a saved answer instead.
+- **Time:** a tram's place is a pure function of line and Zürich wall time, a fixed 7.5 min headway between 05:30 and 00:30.
+  `?t=HH:MM` starts the clock there and lets it run on; `?trams=0` switches the trams off. A patrol or a scripted drive never
+  sees trams (their findings must not depend on the time of day).
+- **Drawing:** the trams within 600 m of the car (or the flight camera), at most 32, one instanced mesh per module shape
+  (`zuerich-trams.js`). Each module sits on the rail height: the road ground in the street. Near a bridge span (the OSM span
+  plus 20 m) it follows the drawn deck, and what is not known there (a gap in the deck, a span without a deck, the abutment where the
+  terrain falls to the river) is interpolated between the known heights, so the tram neither dives nor kinks at the span ends. A module
+  in a tunnel span is not drawn.
+- **Car:** the drawn modules are boxes (2.4 m wide) in the car's wall response, like the fountains. The tram is never pushed;
+  a contact counts as one hit per 2 s, shown as a toast (`Kollision mit Tram (3)`).
+- **Test hook:** `__poc.trams` = `{ visible, modules(), hits, freeze(seconds | null) }`.
+- **Not in yet:** the real timetable (GTFS), signals, braking for the car, overhead line, stop islands, rails on bridge decks.
+
 ## Not in the PoC
 
-No real roof shapes (swissBUILDINGS3D, LoD2) except on the nineteen landmarks, no Zürich 3D mesh, no trams or tram tracks, traffic, pedestrians, horn and crash sounds,
+No real roof shapes (swissBUILDINGS3D, LoD2) except on the nineteen landmarks, no Zürich 3D mesh, no traffic, pedestrians, horn and crash sounds,
 races, i18n, release or hub card. Zürich is not a game region. The Sisseln and New York PoCs are unchanged.
 
 ## Jump directory (J, #1538)

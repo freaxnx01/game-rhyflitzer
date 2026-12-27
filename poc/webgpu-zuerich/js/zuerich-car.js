@@ -2,7 +2,6 @@
 // game's own (zuerich-drive.js, a port of stepCar), the car is the game's bulldog from the car table.
 import * as THREE from 'three/webgpu';
 import { BULLDOG } from '../../../bulldog.js';
-import { isDebugKey } from '../../../debug.js';
 import { lookBackActive, lookBackSign } from './zuerich-lookback.js';
 import { driveInput, meshYaw, MAX_DT } from './zuerich-drive.js';
 import { createCarSim, STEP } from './zuerich-carsim.js';
@@ -27,22 +26,6 @@ const CAMERAS = [
 ];
 const CAMERA_RATE = 6;          // 1 / s, the game's chase camera easing
 const CAMERA_MIN_CLEAR = 1.2;   // m above the ground, as in stepCamera
-
-const CAPTURED_CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyN', 'KeyB', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight'];
-
-/** The set of drive keys currently held. Handlers only write it; the fixed-step loop reads it with driveInput. */
-export function createDriveInput(target = window) {
-  const down = new Set();
-  target.addEventListener('keydown', (event) => {
-    if (isDebugKey(event)) return;   // F3 / Ctrl+D belong to the debug window, not to the handbrake and steering
-    if (!CAPTURED_CODES.includes(event.code)) return;
-    if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
-    down.add(event.code);
-  });
-  target.addEventListener('keyup', (event) => down.delete(event.code));
-  target.addEventListener('blur', () => down.clear());
-  return down;
-}
 
 function createHeadlights(chassisPivot) {
   const spots = [-1, 1].map((side) => {
@@ -176,6 +159,13 @@ export function createCar(scene, view, startPose) {
     update,
     applyCamera,
     setPose,
+    /** #2685: how many times a tram has hit the car, and the reset for it. */
+    get tramHits() {
+      return sim.tramHits;
+    },
+    resetTramHits() {
+      sim.resetTramHits();
+    },
     get speed() {
       return forwardSpeed();
     },

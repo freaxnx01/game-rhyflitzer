@@ -23,8 +23,8 @@ import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { cityUniforms } from './zuerich-materials.js'; // PoC Sisseln: the trimmed material set, no Manhattan bounds
 
 // Atmospheric sky, environment lighting, sunlight and time-of-day presets.
-// PoC Sisseln: `fogDensity` is three times the New York value throughout. The slice is 2.6 km across instead of a
-// 13 km island, so the haze has to close in that much sooner to hide its edge.
+// `fogDensity`: about 0.55 of the Sisseln PoC's value (owner, 2026-12-27). That haze hid the edge of a 2.6 km slice; here the
+// city is 11.5 km wide and the horizon ring stands behind it, and thick haze made the ring's hilltops float over a vanished city.
 
 const TIME_PRESETS = {
   golden: {
@@ -38,7 +38,7 @@ const TIME_PRESETS = {
     skyTop: 0x2c568c,
     skyHorizon: 0xebd1b5,
     fogColor: 0xdcc5ae,
-    fogDensity: 0.00072,
+    fogDensity: 0.0004,
     interiorGlow: 0.48,
     roadWetness: 0.28,
     envIntensity: 0.54,
@@ -63,7 +63,7 @@ const TIME_PRESETS = {
     skyTop: 0x225ea8,
     skyHorizon: 0xc8dff5,
     fogColor: 0xc6dcf2,
-    fogDensity: 0.00054,
+    fogDensity: 0.0003,
     interiorGlow: 0.24,
     roadWetness: 0.08,
     envIntensity: 0.58,
@@ -88,7 +88,7 @@ const TIME_PRESETS = {
     skyTop: 0x102248,
     skyHorizon: 0xb86b6c,
     fogColor: 0x353c58,
-    fogDensity: 0.00096,
+    fogDensity: 0.00053,
     interiorGlow: 1.25,
     roadWetness: 0.55,
     envIntensity: 0.36,
@@ -113,7 +113,7 @@ const TIME_PRESETS = {
     skyTop: 0x060c1a,
     skyHorizon: 0x182640,
     fogColor: 0x0c1424,
-    fogDensity: 0.00108,
+    fogDensity: 0.0006,
     interiorGlow: 1.55,
     roadWetness: 0.62,
     envIntensity: 0.30,

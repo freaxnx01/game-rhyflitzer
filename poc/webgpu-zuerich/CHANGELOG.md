@@ -13,6 +13,12 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-27 13:05` Am **Central** läuft die untere **Weinbergstrasse** wieder glatt in die Kreuzung, und über die Kreuzung an der **Wasserwerkstrasse** ragt kein Keil aus Fahrbahn mehr: hinter dem Ende einer Stützmauer entsteht keine Stufe mehr im Boden, und Strassen am Rand einer Kartenkachel liegen nicht mehr bis zu mehreren Metern zu hoch.
+  - en: At **Central** the lower **Weinbergstrasse** runs smoothly into the junction again, and no wedge of road sticks up across the **Wasserwerkstrasse** junction any more: the ground no longer steps behind the end of a retaining wall, and streets at the edge of a map tile no longer sit up to several metres too high.
+- `2026-12-27 13:03` Die **Spannseile** der Strassenlampen hängen nicht mehr in der Luft: jedes Ende ist an einer **Hausfassade** festgemacht, oder die Lampe steht als **Mast** am Strassenrand. Wo keine Fassade in der Nähe ist, gibt es kein Seil mehr, **keine Lampe schwebt** mehr in der Luft (619 solche Leuchten entfallen), und mehrere Leuchten auf einem Mast oder in einem Geländer ergeben nur noch **einen Mast** (mindestens 20 m Abstand), der **Lampenwald** an der Rudolf-Brun-Brücke ist weg.
+  - en: The **span wires** of the street lamps no longer hang in the air: each end is tied to a **building facade**, or the lamp stands as a **post** at the roadside. Where no facade is near there is no wire any more, **no lamp floats** in the air any more (619 such lights are gone), and several lights on one mast or in a railing now give just **one post** (at least 20 m apart): the **forest of lamp posts** at the Rudolf-Brun-Brücke is gone.
+- `2026-12-27 12:06` Die hellen **Linien in der Luft** über der Stadt sind weg: sie kamen von falsch gebauten **Säulen- und Figurenbrunnen**, deren Deckel quer durch Zürich ragte.
+  - en: The bright **lines in the air** over the city are gone: they came from badly built **column and figure fountains** whose top stretched right across Zürich.
 - `2026-12-27 00:56` Eine **Stützmauer**, die auf ein Haus zuläuft, erreicht es jetzt in voller Höhe statt kurz davor auf den Boden abzufallen: an der **Oetenbachgasse** stand die Mauer zuletzt binnen 1.9 m von 7.0 m auf 1.45 m über dem Boden, und die angehobene Bank dahinter sackte mit ab.
   - en: A **retaining wall** running into a house now reaches it at full height instead of dropping to the ground right in front of it: at the **Oetenbachgasse** the wall used to fall from 7.0 m to 1.45 m over the ground within 1.9 m, and the lifted bench behind it sagged down with it.
 - `2026-12-26 16:57` Die untere **Oetenbachgasse** unter der Rampe des Parkhauses Urania verschluckt die Räder des Autos nicht mehr: Strassen mit einer **Stützmauer** bekommen ihr eigenes Strassenbett auch jenseits der Mauer, wo ihr Einschnitt nicht mehr läuft -- vorher nahmen dort die Nachbarn mit ihren Bett-Flächen die Fahrbahn weg und kippten sie quer, und das Auto versank bis 0.6 m im Boden (an der Helix-Fußstelle gemessen; ohne das Bett 0.00 m).
@@ -23,6 +29,9 @@ older entries written before this rule show unchanged in both languages.
   - en: The **Urania garage ramp** no longer sits in the ground: the road bed leaves the ground under bridge decks alone — the ramp down to the Oetenbachgasse meets the street without a step again, and its pillars stand full-height and plumb. Other ramps and decks meet the street the way they were baked again, too.
 
 ### Added
+
+- `2026-12-26 22:10` **Trams** fahren jetzt sichtbar auf ihren Linien (30 Fahrten auf 15 Linien, alle 7,5 Minuten, 20 Sekunden Halt an jeder Haltestelle) und das Auto prallt an ihnen ab; auf **Brücken** bleiben sie auf der Fahrbahn und tauchen an den Brückenenden nicht mehr ab (`?t=08:00` stellt die Uhrzeit, `?trams=0` schaltet sie aus).
+  - en: **Trams** now visibly drive on their lines (30 runs on 15 lines, every 7.5 minutes, 20 seconds at each stop) and the car bounces off them; on **bridges** they stay on the deck and no longer dip at the bridge ends (`?t=08:00` sets the time of day, `?trams=0` turns them off).
 
 - `2026-12-26 11:34` Die **Brunnen** sind jetzt **Hindernisse**: wer mit dem Auto auf ein Trottoir oder einen Platz fährt, prallt an Trog, Säule und Figur ab wie an einem Haus, statt hindurchzufahren.
   - en: The **fountains** are **obstacles** now: a car driving onto a sidewalk or square bounces off the trough, column or figure like off a building instead of driving through.
@@ -57,6 +66,10 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-27 12:16` Der **Dunst** über Zürich ist rund halb so dicht: die Stadt bleibt bis an den Rand sichtbar, und die **Hügel am Horizont** schweben nicht mehr über einem leeren Streifen und leuchten nachts nicht mehr grün.
+  - en: The **haze** over Zürich is about half as thick: the city stays visible to its edge, and the **hills on the horizon** no longer float above an empty band or glow green at night.
+- `2026-12-27 12:06` **Fliegen** mit <kbd>F</kbd> beginnt tiefer: rund **30 m** über dem Boden statt 120 m. <kbd>Q</kbd> und <kbd>E</kbd> fliegen seitwärts, <kbd>Leertaste</kbd> steigt, <kbd>Alt</kbd> sinkt (<kbd>Shift</kbd> geht weiterhin).
+  - en: **Flying** with <kbd>F</kbd> starts lower: about **30 m** over the ground instead of 120 m. <kbd>Q</kbd> and <kbd>E</kbd> fly sideways, <kbd>Space</kbd> climbs, <kbd>Alt</kbd> sinks (<kbd>Shift</kbd> still works).
 - `2026-12-26 11:36` Wo ein **Trottoir** oder eine **Verkehrsinsel** auf einen **Platz** trifft, gewinnt der Platz: der Gehsteig endet an der Platzkante, und keine **Randsteinkante** läuft mehr quer über den Platz.
   - en: Where a **sidewalk** or **traffic island** meets a **square**, the square wins: the sidewalk stops at the square's edge and no **kerb edge** runs across the square any more.
 - `2026-12-25 23:08` Die **Schnappschüsse** der Patrouille schauen jetzt auf den **Fund**: Bei einem Defekt abseits der Strasse — ein schiefer **Pfeiler** unter einem Deck, ein schwebendes **Dach**, eine **Brückenstufe** — blickt die Kamera für ein einziges Bild auf die Stelle, danach ist die Verfolgungskamera wieder da. Funde auf der Fahrbahn behalten die Sicht hinter dem Auto, und das Auto kann ausserhalb des Bildes liegen — gezeigt wird, was gefunden wurde.

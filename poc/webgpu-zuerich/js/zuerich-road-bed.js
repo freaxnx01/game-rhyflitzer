@@ -120,7 +120,7 @@ function cuttingFloors(cuttings, lattice) {
     for (let k = 1; k < pts.length; k++) {
       eachPointNear(line, k, hold, lattice, (i, j, distance, floor) => {
         const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
-        if (cutting.side * lateralOf(pts[k - 1], pts[k], x, z) > wallLine || pastTheEnds(pts, k, x, z)) return;
+        if (cutting.side * lateralOf(pts[k - 1], pts[k], x, z) > wallLine || pastTheEnds(pts, x, z)) return;
         const key = `${i},${j}`;
         const found = floors.get(key);
         if (!found || distance < found.distance) floors.set(key, { distance, y: floor });
@@ -171,12 +171,18 @@ function deckShadow(decks, lattice) {
   return shadow;
 }
 
-// Whether (x, z) lies before the first sample of a run (k = 1) or after its last: past a run's ends the road has no floor.
-function pastTheEnds(pts, k, x, z) {
-  const along = (a, b, from) => (x - from[0]) * (b[0] - a[0]) + (z - from[1]) * (b[1] - a[1]);
-  if (k === 1 && along(pts[0], pts[1], pts[0]) < 0) return true;
+// Whether (x, z) lies past an open end of a run: the nearest place on the whole run is that end, and the point is beyond it.
+// Past its ends the road has no floor. Asked of the whole run, not of one segment (#2726): the hold is wider than the 2 m
+// between two samples, so the inner samples reach past the end too, and their floor used to stand there -- 0.5 m of crest
+// across the Central junction below the Weinbergstrasse.
+function pastTheEnds(pts, x, z) {
+  const beyond = (end, inner) => (x - end[0]) * (end[0] - inner[0]) + (z - end[1]) * (end[1] - inner[1]) > 0;
+  const nearest = (end) => {
+    const gap = Math.hypot(x - end[0], z - end[1]);
+    return pts.every((point, k) => k === 0 || segmentGap(x, z, pts[k - 1], point) >= gap - 1e-9);
+  };
   const last = pts.length - 1;
-  return k === last && along(pts[last - 1], pts[last], pts[last]) > 0;
+  return (beyond(pts[0], pts[1]) && nearest(pts[0])) || (beyond(pts[last], pts[last - 1]) && nearest(pts[last]));
 }
 
 // The offset of (x, z) from the line through a and b, positive on the left of a -> b (the side +1 of a cutting).
