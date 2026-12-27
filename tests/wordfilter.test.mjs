@@ -72,6 +72,24 @@ test('cleanLines_FiltersAndTrims', () => {
   assert.deepEqual(cleanLines(['Kühe']), ['Kühe']);
 });
 
+// #2753: the cap counts code points, so a heart at the line's end is never cut in half, and an emoji-only line
+// stays a valid line -- while an emoji outside the board's set of 16 is removed on Send
+test('cleanLines_EmojiAtCap_NotSplitInHalf', () => {
+  // 18 letters plus the heart (2 code points) fit the 20 exactly
+  assert.deepEqual(cleanLines(['x'.repeat(18) + '❤️']), ['x'.repeat(18) + '❤️']);
+  assert.deepEqual(cleanLines(['❤️']), ['❤️']);                     // an emoji-only line is a valid line
+  assert.deepEqual(cleanLines(['Klasse ❤️']), ['Klasse ❤️']);       // a known emoji passes through
+  // over the cap the heart loses its variation selector at worst, never half its surrogate pair
+  const capped = cleanLines(['x'.repeat(19) + '❤️'])[0];
+  assert.ok(!/[\uD800-\uDBFF]$/.test(capped), `no dangling high surrogate: "${capped}"`);
+  assert.ok(capped.endsWith('❤'), `"${capped}" keeps the whole heart`);
+});
+
+test('cleanLines_UnknownEmoji_RemovedOnSend', () => {
+  assert.deepEqual(cleanLines(['a🦖b']), ['ab']);
+  assert.deepEqual(cleanLines(['🦖']), []);   // all-unknown reads as empty: the caller resets the boards
+});
+
 test('BLOCKLIST_AboutSixtyStems_NormalisedForms', () => {
   assert.ok(BLOCKLIST.length >= 50 && BLOCKLIST.length <= 80, String(BLOCKLIST.length));
   assert.ok(BLOCKLIST.every((w) => w.length >= 3), 'every stem has at least three letters');

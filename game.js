@@ -116,9 +116,11 @@ import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, 
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
 import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindow, cellTime, liveStops, clockText, minutesUntil, stopInReach } from './timetable.js';   // #801
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
-import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, LED_COLORS, pageIndex, pageLines, boardKey, pageColors, pagesFor, adventWeek, placeBoard } from './infoboard.js';   // #750, #2126, #2129
+import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, LED_COLORS, SCROLL, pageAt, pageLines, boardKey, pageColors, pagesFor, adventWeek, placeBoard } from './infoboard.js';   // #750, #2126, #2129, #2753
 import { filterText, cleanLines } from './wordfilter.js';   // #2129: what a child types on the info boards passes here
 import { STELE_TEX, drawSteleFront, drawSteleBack, drawSteleSide, drawAdventPage } from './infoboardart.js';   // #2126
+import { drawLedLines, drawLedArt, drawLedScroll, artFromAscii, artIsEmpty, ART } from './infoboardled.js';   // #2753: the LED face's own drawing
+import { EMOJI } from './infoboardemoji.js';   // #2753: the app's emoji picker buttons
 import { busMarks, markLabel, onCanvas } from './busmarks.js';   // #711
 import { netMapMarks, netMarkLabel } from './netmarks.js';   // #1113
 import { FLARE, flareReady, flareAllowed, flareAt, smokeAt as flareSmokeAt, pingAt } from './flare.js';   // #1280 -- wreck.js already exports a smokeAt
@@ -2557,20 +2559,6 @@ function stepSpeedDisplay(dt) {
   SPEEDSIGN.tex.needsUpdate = true;
 }
 
-// #750: one page of the Sisseln info boards: a matrix of LED dots with the page's lines centred on it
-function drawInfoPage(g, w, h, lines, colors) {
-  g.fillStyle = colors.bg; g.fillRect(0, 0, w, h);
-  g.fillStyle = colors.fg; g.globalAlpha = 0.1;                      // the dark dots between the lit ones
-  for (let y = 2; y < h; y += 4) for (let x = 2; x < w; x += 4) g.fillRect(x, y, 1, 1);
-  g.globalAlpha = 1;
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  const font = (px) => `700 ${Math.round(px)}px "Barlow Condensed", sans-serif`;
-  let size = h * 0.38;                                               // shrink until the widest line fits 90 % of the face
-  g.font = font(size);
-  const widest = Math.max(...lines.map((l) => g.measureText(l).width));
-  if (widest > w * 0.9) { size *= (w * 0.9) / widest; g.font = font(size); }
-  lines.forEach((line, i) => g.fillText(line, w / 2, h * (i + 0.5) / lines.length));
-}
 // #2126: one painted face, drawn once and shared by both steles
 function steleTexture(w, h, draw) {
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
@@ -2631,31 +2619,40 @@ function infoBoardsBuild() {
     return { id: b.id, x: placed.foot.x, z: placed.foot.z, yaw: placed.yaw, group: g, foot: placed.foot, screenSide: placed.screenSide, screenEnd: placed.screenEnd };
   });
   INFOBOARDS = { tex, canvas, t: 0, page: 0, key: null, redraws: 0, custom: null, boards };   // custom: the page from SisselnOS, in memory only
-  drawInfoPage(canvas.getContext('2d'), canvas.width, canvas.height, pageLines(0, new Date()), pageColors(PAGES[0].kind));
+  drawLedLines(canvas.getContext('2d'), canvas.width, canvas.height, pageLines(0, new Date()), pageColors(PAGES[0].kind));
   tex.needsUpdate = true;                                            // the welcome page once, so the face is never blank
   console.info(`Sisseln info boards: ${boards.map((b) => `${b.id} at ${b.x.toFixed(1)} / ${b.z.toFixed(1)}`).join(', ')}.`);
 }
 // #750: per frame; the page clock runs on the game clock and the canvas is redrawn only when the shown key changes --
-// on a page change, and once a minute while the clock page shows
+// on a page change, once a minute while the clock page shows and, while a scrolling page runs, once per 1/20 s step
 function stepInfoBoards(dt) {
   if (!INFOBOARDS || ERA.on) return;   // #1240: hidden in 1952, and their page clock pauses with them
   INFOBOARDS.t += dt;
   const date = new Date(), custom = INFOBOARDS.custom,
-    page = pageIndex(INFOBOARDS.t, date, custom), key = boardKey(page, date, custom);
-  INFOBOARDS.page = page;
+    at = pageAt(INFOBOARDS.t, date, custom), key = boardKey(at.index, date, custom, at.local);
+  INFOBOARDS.page = at.index;
   if (key === INFOBOARDS.key) return;
   INFOBOARDS.key = key; INFOBOARDS.redraws++;
-  drawPage(INFOBOARDS.canvas.getContext('2d'), page, date);
+  drawPage(INFOBOARDS.canvas.getContext('2d'), at.index, date, at.local);
   INFOBOARDS.tex.needsUpdate = true;
+}
+// #2126: the Advent page is painted by infoboardart.js, every other page is LED text; #2753: the art page is the
+// child's pixel grid, and a scrolling custom page runs right to left one 6 px cell per 1/20 s -- its first draw
+// measures the text's width, which from then on sets how long one full pass lasts
+function drawPage(g, page, date, local = 0) {
+  const custom = INFOBOARDS.custom, { width, height } = INFOBOARDS.canvas, kind = pagesFor(date, custom)[page].kind;
+  if (kind === 'advent') { drawAdventPage(g, width, height, adventWeek(date), tr('infoAdvent'), pageColors(kind)); return; }
+  if (kind === 'art') { drawLedArt(g, width, height, custom.art, pageColors(kind, custom)); return; }
+  const colors = pageColors(kind, custom);
+  if (kind === 'custom' && custom?.scroll) {
+    custom.scrollW = drawLedScroll(g, width, height, pageLines(page, date, custom)[0] ?? '', colors,
+      Math.floor(local * SCROLL.stepsPerSecond) * SCROLL.cell);
+    return;
+  }
+  drawLedLines(g, width, height, pageLines(page, date, custom), colors);
 }
 // #2126: the Advent page carries translated text, so a language switch forces the next step to redraw
 addEventListener('gg-langchange', () => { if (INFOBOARDS) INFOBOARDS.key = null; });
-// #2126: the Advent page is painted by infoboardart.js, every other page is LED text
-function drawPage(g, page, date) {
-  const custom = INFOBOARDS.custom, { width, height } = INFOBOARDS.canvas, kind = pagesFor(date, custom)[page].kind;
-  if (kind === 'advent') drawAdventPage(g, width, height, adventWeek(date), tr('infoAdvent'), pageColors(kind));
-  else drawInfoPage(g, width, height, pageLines(page, date, custom), pageColors(kind, custom));
-}
 
 // street-name decals and place-name signs (built as separate meshes)
 const decals = new THREE.Group(), signs = new THREE.Group(), marks = new THREE.Group();
@@ -6901,7 +6898,7 @@ window.__mm.auto = () => ({ on: AUTOP.on, dest: AUTOP.dest ? AUTOP.dest.n : null
 window.__mm.busStops = () => POSTAUTO.stops;   // #712: the laid-out stops, for the test
 window.__mm.stopSignFaces = () => { ERA.group.updateMatrixWorld(true); const n = new THREE.Vector3(); return ERA.group.children.map((g) => ({ x: g.position.x, z: g.position.z, faces: g.children.filter((m) => m.userData.signFace).map((m) => { n.set(0, 0, 1).transformDirection(m.matrixWorld); return { nx: n.x, nz: n.z, side: m.material.side }; }) })).filter((s) => s.faces.length); };   // #795: read-only, the built sign faces, for the test
 window.__mm.speedDisplay = (dt = 0) => { stepSpeedDisplay(dt); return SPEEDSIGN ? { x: SPEEDSIGN.x, z: SPEEDSIGN.z, yaw: SPEEDSIGN.yaw, key: SPEEDSIGN.key, state: SPEEDSIGN.state, redraws: SPEEDSIGN.redraws } : null; };   // #745: steps first (headless draws under 1 fps); dt advances the panel's lag clock
-window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards.map(infoBoardProbe), page: INFOBOARDS.page, pages: pagesFor(new Date(), INFOBOARDS.custom).length, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws, custom: INFOBOARDS.custom?.lines ?? null } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock; #2126: pages follows the date; #2129: with the SisselnOS page, when one is set
+window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards.map(infoBoardProbe), page: INFOBOARDS.page, pages: pagesFor(new Date(), INFOBOARDS.custom).length, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws, custom: INFOBOARDS.custom?.lines ?? null, art: INFOBOARDS.custom?.art ?? null, scroll: !!INFOBOARDS.custom?.scroll, scrollW: INFOBOARDS.custom?.scrollW ?? null } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock; #2126: pages follows the date; #2129: with the SisselnOS page, when one is set; #2753: art, scroll and the measured scrollW report the new custom content
 // #2126: what a test needs of one stele -- where it really stands, which way its screen hangs, and whether it is on screen at all
 function infoBoardProbe(b) {
   let shown = true; for (let o = b.group; o; o = o.parent) if (!o.visible) shown = false;
@@ -10964,7 +10961,9 @@ window.__mm.borderPick = borderPick; window.__mm.borderInfo = () => ({ open: BOR
 // ---------- #2129: SisselnOS -- the computer in the grey box at the Sisseln info boards ----------
 // Open, the world is frozen like the timetable: keys released, every game key swallowed, Esc / Schliessen / a
 // backdrop click closes. One app today, "Infotafel", writes onto both boards at once -- more can join later (#810, #745).
-const INFOPC = { open: false, app: null, startMenu: false, color: LED_COLORS[0].hex };
+// #2753: art is the editor's grid (16 strings of 24 chars), lineFocus the line a picked emoji goes into,
+// artPaint what a drag over the editor does (null: not painting, true: set, false: clear)
+const INFOPC = { open: false, app: null, startMenu: false, color: LED_COLORS[0].hex, art: artFromAscii(''), lineFocus: 0, artPaint: null };
 // the registry the desktop's apps come from; the Start menu and the icon offer them by id and title
 const INFO_APPS = [{ id: 'infotafel', titleKey: 'icApp' }];
 const infoApp = (id) => INFO_APPS.find((a) => a.id === id) ?? null;
@@ -11000,13 +10999,54 @@ function renderInfoPc() {
   $('iccolorlbl').textContent = tr('icColor');
   $('icmenuclose').textContent = tr('icClose');
   for (let i = 0; i < 3; i++) $('icline' + i + 'lbl').textContent = tr('icLine', i + 1);
+  $('icemojilbl').textContent = tr('icEmojis');   // #2753: the picker, the switch, the editor and the ASCII import
+  $('icscrolllbl').textContent = tr('icScroll');
+  $('icartlbl').textContent = tr('icArt');
+  $('icart-clear').textContent = tr('icArtClear');
+  $('icart-invert').textContent = tr('icArtInvert');
+  $('icasciilbl').textContent = tr('icAscii');
+  $('icascii-apply').textContent = tr('icAsciiApply');
   $('ic-send').textContent = tr('icSend');
   $('ic-reset').textContent = tr('icReset');
   $('ic-close').textContent = tr('icClose');
   renderInfoColours();
+  renderInfoEmojis();
+  drawArtEditor();
   $('icstartmenu').hidden = !INFOPC.startMenu;
   $('icpane').hidden = !app;
   $('icicon').hidden = !!app;
+}
+// #2753: the 16 emoji picker buttons, rebuilt per render so their titles follow the language
+function renderInfoEmojis() {
+  $('icemojis').replaceChildren(...EMOJI.map((e) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.emoji = e.chars[0] + '\uFE0F';   // the native emoji, as the OS keyboard would type it
+    btn.title = tr('icEmoji_' + e.id);
+    btn.textContent = btn.dataset.emoji;
+    return btn;
+  }));
+}
+// #2753: the pixel editor's own face -- one 10 px square per grid cell, lit or dark
+function drawArtEditor() {
+  const g = $('icart').getContext('2d'), cell = $('icart').width / ART.cols;
+  g.fillStyle = '#07100f'; g.fillRect(0, 0, $('icart').width, $('icart').height);
+  for (let r = 0; r < ART.rows; r++) for (let c = 0; c < ART.cols; c++) {
+    g.fillStyle = INFOPC.art[r][c] === '#' ? '#ffe7a3' : '#122b27';
+    g.fillRect(c * cell + 1, r * cell + 1, cell - 2, cell - 2);
+  }
+}
+function artCellAt(e) {
+  const rect = $('icart').getBoundingClientRect();
+  const c = Math.floor((e.clientX - rect.left) / (rect.width / ART.cols));
+  const r = Math.floor((e.clientY - rect.top) / (rect.height / ART.rows));
+  return r >= 0 && r < ART.rows && c >= 0 && c < ART.cols ? { r, c } : null;
+}
+function paintArtCell(cell, lit) {
+  const row = INFOPC.art[cell.r];
+  if (row[cell.c] === (lit ? '#' : '.')) return;
+  INFOPC.art[cell.r] = row.slice(0, cell.c) + (lit ? '#' : '.') + row.slice(cell.c + 1);
+  drawArtEditor();
 }
 // the four LED colour radios, with the current selection kept across re-renders
 function renderInfoColours() {
@@ -11020,22 +11060,27 @@ function renderInfoColours() {
     return label;
   }));
 }
-// opens the app: the inputs show what is on the boards now, so a second visit edits the same text
+// opens the app: the inputs show what is on the boards now, so a second visit edits the same text, art and scroll
 function infoPcOpenApp(id) {
   if (!infoApp(id)) return;
   INFOPC.app = id; INFOPC.startMenu = false;
   const custom = INFOBOARDS.custom;
   for (let i = 0; i < 3; i++) $('icline' + i).value = custom?.lines[i] ?? '';
   INFOPC.color = custom?.color ?? LED_COLORS[0].hex;
+  INFOPC.art = custom?.art?.slice() ?? artFromAscii('');
+  $('icscroll').checked = !!custom?.scroll;
   renderInfoPc();
   $('icline0').focus();
 }
-// Senden: the filtered lines go onto both boards as page 0 of the rotation; an all-empty send resets the boards.
-// The redraw runs at once, so the text is already up behind the dialog on the beamer, not only after Schliessen.
+// Senden: the filtered lines, the editor's art and the scroll switch go onto both boards, the text page (and the
+// art page behind it) first in the rotation; an all-empty send resets the boards. The redraw runs at once, so the
+// text is already up behind the dialog on the beamer, not only after Schliessen.
 function infoPcSend() {
   const lines = cleanLines([$('icline0').value, $('icline1').value, $('icline2').value].map(filterText));
-  if (!lines.length) { infoPcReset(); return; }
-  INFOBOARDS.custom = { lines, color: INFOPC.color };
+  const art = artIsEmpty(INFOPC.art) ? null : INFOPC.art.slice();   // a copy: later strokes in the editor must not silently repaint the published board
+  const scroll = !!lines.length && $('icscroll').checked;   // nothing to scroll without text
+  if (!lines.length && !art) { infoPcReset(); return; }
+  INFOBOARDS.custom = { lines, color: INFOPC.color, art, scroll };
   INFOBOARDS.t = 0; INFOBOARDS.key = null;
   for (let i = 0; i < 3; i++) $('icline' + i).value = lines[i] ?? '';
   stepInfoBoards(0);
@@ -11043,7 +11088,11 @@ function infoPcSend() {
 // Tafel zurücksetzen: the municipal pages again, in memory only -- a reload clears the rest
 function infoPcReset() {
   INFOBOARDS.custom = null; INFOBOARDS.key = null;
+  INFOPC.art = artFromAscii('');
   for (let i = 0; i < 3; i++) $('icline' + i).value = '';
+  $('icscroll').checked = false;
+  $('icascii').value = '';
+  drawArtEditor();
   stepInfoBoards(0);
 }
 $('icicon').addEventListener('click', () => infoPcOpenApp('infotafel'));
@@ -11055,8 +11104,42 @@ $('ic-reset').addEventListener('click', infoPcReset);
 $('icpane').addEventListener('submit', (e) => { e.preventDefault(); infoPcSend(); });   // Enter in a line sends, never reloads the page
 $('icstartbtn').addEventListener('click', () => { INFOPC.startMenu = !INFOPC.startMenu; renderInfoPc(); $('icstartbtn').focus(); });
 $('sisselnos').addEventListener('click', (e) => { if (e.target === $('sisselnos')) closeInfoComputer(); });   // the backdrop, not the box
+// #2753: a picked emoji goes to the cursor of the last focused line -- the buttons are rebuilt per render, so the
+// click is delegated on the row, not bound to the buttons themselves
+for (let i = 0; i < 3; i++) $('icline' + i).addEventListener('focus', () => { INFOPC.lineFocus = i; });
+$('icemojis').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  const input = $('icline' + INFOPC.lineFocus);
+  const at = input.selectionStart ?? input.value.length;
+  input.value = input.value.slice(0, at) + btn.dataset.emoji + input.value.slice(input.selectionEnd ?? at);
+  input.focus();
+  input.setSelectionRange(at + btn.dataset.emoji.length, at + btn.dataset.emoji.length);
+});
+// the pixel editor: click and drag paint, the first cell of a drag decides set or clear; the pointer stays captured,
+// so the game never sees the editor's drags
+$('icart').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const cell = artCellAt(e);
+  if (!cell) return;
+  INFOPC.artPaint = INFOPC.art[cell.r][cell.c] !== '#';
+  paintArtCell(cell, INFOPC.artPaint);
+  $('icart').setPointerCapture(e.pointerId);
+});
+$('icart').addEventListener('pointermove', (e) => {
+  if (INFOPC.artPaint === null) return;
+  const cell = artCellAt(e);
+  if (cell) paintArtCell(cell, INFOPC.artPaint);
+});
+for (const t of ['pointerup', 'pointercancel']) $('icart').addEventListener(t, () => { INFOPC.artPaint = null; });
+$('icart-clear').addEventListener('click', () => { INFOPC.art = artFromAscii(''); drawArtEditor(); });
+$('icart-invert').addEventListener('click', () => {
+  INFOPC.art = INFOPC.art.map((row) => row.split('').map((ch) => (ch === '#' ? '.' : '#')).join(''));
+  drawArtEditor();
+});
+$('icascii-apply').addEventListener('click', () => { INFOPC.art = artFromAscii($('icascii').value); drawArtEditor(); });
 addEventListener('gg-langchange', () => { if (INFOPC.open) renderInfoPc(); });   // the desktop's texts follow the language
-window.__mm.infoComputer = () => ({ open: INFOPC.open, near: !!computerNear(), app: INFOPC.app, text: INFOBOARDS?.custom?.lines ?? null, color: INFOBOARDS?.custom?.color ?? null });   // #2129 test hook
+window.__mm.infoComputer = () => ({ open: INFOPC.open, near: !!computerNear(), app: INFOPC.app, text: INFOBOARDS?.custom?.lines ?? null, color: INFOBOARDS?.custom?.color ?? null, art: INFOBOARDS?.custom?.art ?? null, scroll: !!INFOBOARDS?.custom?.scroll });   // #2129 test hook, #2753: art and scroll report the new custom content
 window.__mm.infoComputerOpen = () => { openInfoComputer(); return window.__mm.infoComputer(); };   // opens it without walking there, for the browser test
 // ---------- #801: the PostAuto timetable -- E at a stop's board, or Timetable in the pause menu ----------
 // Open, the world is frozen like the border popup (maintainer, 2026-11-10); the fleet clock is wall time, so the buses

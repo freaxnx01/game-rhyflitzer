@@ -54,3 +54,98 @@ def test_info_computer_send_and_reset(server):
         assert page.evaluate("() => window.__mm.infoComputer().open") is False
         assert page.errors == []
         b.close()
+
+
+# #2753: the heart picked from the emoji row, two painted editor cells and the Laufschrift switch all reach the
+# boards: the line carries the emoji, the art page rides behind the text page, the text scrolls one pass.
+@needs_world
+def test_info_computer_emoji_art_scroll(server):
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.wait_for_function("() => (window.__mm.infoBoards(0)?.boards?.length ?? 0) === 2", timeout=60000)
+        before = page.evaluate("() => window.__mm.infoBoards(0).pages")
+        page.evaluate("() => window.__mm.infoComputerOpen()")
+        page.wait_for_function("() => !document.querySelector('#sisselnos').hidden", timeout=60000)
+        page.click("#icicon")
+        page.wait_for_function("() => !document.querySelector('#icpane').hidden", timeout=60000)
+        page.fill("#icline0", "Klasse 4 war hier")
+        page.click("#icemojis button:first-child")   # the heart, inserted at the line's cursor
+        assert page.input_value("#icline0") == "Klasse 4 war hier\u2764\ufe0f", page.input_value("#icline0")
+        box = page.locator("#icart").bounding_box()
+        assert box is not None and box["width"] > 0
+        cell = (box["width"] / 24 + box["height"] / 16) / 2   # the 24x16 grid's square cells
+        page.mouse.click(box["x"] + cell / 2, box["y"] + cell / 2)               # two painted cells...
+        page.mouse.click(box["x"] + cell * 1.5, box["y"] + cell / 2)             # ...next to each other
+        page.check("#icscroll")
+        page.click("#ic-send")
+        pc = page.evaluate("() => window.__mm.infoComputer()")
+        boards = page.evaluate("() => window.__mm.infoBoards(0)")
+        assert pc["text"][0] == "Klasse 4 war hier\u2764\ufe0f", pc   # the emoji survived the send whole
+        assert pc["art"] is not None and "".join(pc["art"]).count("#") == 2, pc["art"]
+        assert pc["scroll"] is True, pc
+        assert boards["art"] is not None and boards["scroll"] is True, boards
+        assert boards["pages"] == before + 2, (before, boards["pages"])   # text page plus art page
+        assert page.errors == []
+        page.click("#ic-reset")
+        reset = page.evaluate("() => window.__mm.infoComputer()")
+        assert reset["text"] is None and reset["art"] is None and reset["scroll"] is False, reset
+        assert page.evaluate("() => window.__mm.infoBoards(0).pages") == before
+        assert page.errors == []
+        b.close()
+
+
+# #2753 review: only the custom page runs Laufschrift -- stepping the rotation past the scrolling page onto the
+# next one, the measured scrollW (which sizes the scrolling pass via pageDurations) must survive that page's draw.
+@needs_world
+def test_info_computer_scroll_width_survives_the_rotation(server):
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.wait_for_function("() => (window.__mm.infoBoards(0)?.boards?.length ?? 0) === 2", timeout=60000)
+        page.evaluate("() => window.__mm.infoComputerOpen()")
+        page.wait_for_function("() => !document.querySelector('#sisselnos').hidden", timeout=60000)
+        page.click("#icicon")
+        page.wait_for_function("() => !document.querySelector('#icpane').hidden", timeout=60000)
+        page.fill("#icline0", "Klasse 4 war hier")
+        page.check("#icscroll")
+        page.click("#ic-send")
+        sent = page.evaluate("() => window.__mm.infoBoards(0)")
+        assert sent["scroll"] is True and sent["scrollW"] > 0, sent   # the scrolling page's first draw measured the pass
+        page.wait_for_function("() => window.__mm.infoBoards(0.25).page > 0", timeout=120000)   # step past the pass
+        rotated = page.evaluate("() => window.__mm.infoBoards(0)")
+        assert rotated["page"] == 1, rotated   # the welcome page follows the scrolling page
+        assert rotated["scrollW"] == sent["scrollW"], rotated   # and did not measure its own text over the pass
+        assert page.errors == []
+        b.close()
+
+
+# #2753 review: Senden publishes a copy of the editor's art -- painting more cells in the still-open editor does
+# not reach the boards until Senden is clicked again, the way the lines always needed their own Senden.
+@needs_world
+def test_info_computer_art_edits_wait_for_send(server):
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.wait_for_function("() => (window.__mm.infoBoards(0)?.boards?.length ?? 0) === 2", timeout=60000)
+        before = page.evaluate("() => window.__mm.infoBoards(0).pages")
+        page.evaluate("() => window.__mm.infoComputerOpen()")
+        page.wait_for_function("() => !document.querySelector('#sisselnos').hidden", timeout=60000)
+        page.click("#icicon")
+        page.wait_for_function("() => !document.querySelector('#icpane').hidden", timeout=60000)
+        art = page.locator("#icart")
+        box = art.bounding_box()
+        assert box is not None and box["width"] > 0
+        cell = (box["width"] / 24 + box["height"] / 16) / 2   # the 24x16 grid's square cells
+
+        def lit():
+            return "".join(page.evaluate("() => window.__mm.infoBoards(0).art") or []).count("#")
+
+        # clicks relative to the editor: clicking Senden scrolls the pane, so a page-coordinate box goes stale
+        art.click(position={"x": cell / 2, "y": cell / 2})   # one lit cell, Senden puts it on the boards
+        page.click("#ic-send")
+        assert page.evaluate("() => window.__mm.infoBoards(0).pages") == before + 1   # the art page rides first
+        assert lit() == 1
+        art.click(position={"x": cell * 1.5, "y": cell / 2})   # a second cell, the editor still open
+        assert lit() == 1, "the published board repainted without Senden"   # the art stays as sent
+        page.click("#ic-send")
+        assert lit() == 2   # only Senden puts the editor's art on the boards
+        assert page.errors == []
+        b.close()

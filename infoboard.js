@@ -103,26 +103,71 @@ export function adventWeek(date) {
 const ADVENT_PAGE = { kind: 'advent' };
 // #2129: the page a child writes at the SisselnOS box -- first in the rotation until reset, on both boards at once
 const CUSTOM_PAGE = { kind: 'custom' };
-export const pagesFor = (date, custom = null) => custom ? [CUSTOM_PAGE, ...(inAdvent(date) ? [...PAGES, ADVENT_PAGE] : PAGES)] : inAdvent(date) ? [...PAGES, ADVENT_PAGE] : PAGES;
+// #2753: the child's pixel art as its own rotation page, right after the text page; each of the two is optional
+const ART_PAGE = { kind: 'art' };
+export const pagesFor = (date, custom = null) => {
+  const base = inAdvent(date) ? [...PAGES, ADVENT_PAGE] : PAGES;
+  if (!custom) return base;
+  return [...(custom.lines?.length ? [CUSTOM_PAGE] : []), ...(custom.art ? [ART_PAGE] : []), ...base];
+};
 
-export const pageIndex = (t, date, custom = null, cfg = BOARD) => Math.floor(t / cfg.page) % pagesFor(date, custom).length;
+export const pageIndex = (t, date, custom = null, cfg = BOARD) => pageAt(t, date, custom, cfg).index;
 
 export function pageLines(index, date, custom = null) {
   const page = pagesFor(date, custom)[index];
   if (page.kind === 'clock') return [clockDate(date), clockTime(date)];
   if (page.kind === 'advent') return [];                  // drawn by infoboardart.js, not written as lines
-  if (page.kind === 'custom') return custom.lines;
+  if (page.kind === 'art') return [];                     // drawn by infoboardled.js, not written as lines
+  if (page.kind === 'custom') return custom.scroll ? [custom.lines.filter(Boolean).join(SCROLL.gap)] : custom.lines;
   return page.lines;
 }
 
 // what the canvas depends on: the page count and the page, plus the minute while the clock page shows -- so it
 // redraws on a page change, once a minute, and the day the Advent page joins or leaves the rotation; with a custom
-// page, its lines and colour are in the key too, so a new text redraws once and nothing redraws per frame
-export function boardKey(index, date, custom = null) {
+// page, its lines and colour are in the key too, so a new text redraws once and nothing redraws per frame.
+// #2753: while a scrolling page shows, the 1/20 s step is in the key (a redraw 20 times a second, only then); the
+// art page carries a hash of its grid.
+export function boardKey(index, date, custom = null, local = 0) {
   const pages = pagesFor(date, custom);
   const head = `${pages.length}:${index}`;
-  if (pages[index].kind === 'clock') return `${head}:${clockTime(date)}`;
-  return pages[index].kind === 'custom' ? `${head}:${custom.lines.join('|')}:${custom.color}` : head;
+  const page = pages[index];
+  if (page.kind === 'clock') return `${head}:${clockTime(date)}`;
+  if (page.kind === 'custom') {
+    const step = custom?.scroll ? Math.floor(local * SCROLL.stepsPerSecond) : 0;
+    return `${head}:${custom.lines.join('|')}:${custom.color}:${step}`;
+  }
+  if (page.kind === 'art') return `${head}:${artHash(custom?.art)}`;
+  return head;
+}
+
+const artHash = (art) => {
+  let h = 0;
+  for (const ch of (art ?? []).join('')) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return h;
+};
+
+// #2753: Laufschrift -- the joined text runs right to left over the face in whole LED-cell steps
+export const SCROLL = { cell: 6, stepsPerSecond: 20, gap: '  +++  ' };
+// one full pass: the text width plus the face width, at cell * stepsPerSecond = 120 px/s
+export const scrollPassSeconds = (textWidth, faceWidth) => (textWidth + faceWidth) / (SCROLL.cell * SCROLL.stepsPerSecond);
+
+// every page's duration in seconds: one full pass for a scrolling text page whose width is already measured,
+// BOARD.page for everything else (a scrolling page before its first draw included)
+export function pageDurations(date, custom = null, cfg = BOARD) {
+  return pagesFor(date, custom).map((p) =>
+    p.kind === 'custom' && custom?.scroll && custom?.scrollW ? scrollPassSeconds(custom.scrollW, cfg.tex.w) : cfg.page);
+}
+
+// the page showing at t, and how far into it: { index, local } with local in seconds
+export function pageAt(t, date, custom = null, cfg = BOARD) {
+  const durations = pageDurations(date, custom, cfg);
+  const total = durations.reduce((a, b) => a + b, 0);
+  let u = ((t % total) + total) % total;
+  for (let i = 0; i < durations.length; i++) {
+    if (u < durations[i]) return { index: i, local: u };
+    u -= durations[i];
+  }
+  return { index: durations.length - 1, local: 0 };
 }
 
 // #2129: the four LED colours the SisselnOS app offers for a custom page
@@ -135,6 +180,6 @@ export const LED_COLORS = [
 
 export const pageColors = (kind, custom = null) => {
   if (kind === 'advent') return { bg: '#7a1f1f', fg: '#ffe7a3' };   // warm and lit, unlike the dark LCD pages
-  if (kind === 'custom') return { bg: '#050607', fg: custom?.color ?? LED_COLORS[0].hex };
+  if (kind === 'custom' || kind === 'art') return { bg: '#050607', fg: custom?.color ?? LED_COLORS[0].hex };
   return { bg: '#050607', fg: kind === 'clock' ? '#f2f2f2' : '#ffb000' };
 };

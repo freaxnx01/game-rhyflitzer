@@ -665,7 +665,7 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 /* #2129: SisselnOS -- a small retro desktop on the grey box at the info boards: teal screen, one desktop icon,
    the app as its own window, a taskbar with a Start button and that button's menu above it */
 #sisselnos{position:fixed;inset:0;z-index:22;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:rgba(0,0,0,.4)}#sisselnos[hidden]{display:none}
-#sisselnos .pc{position:relative;width:620px;max-width:calc(100vw - 32px);height:440px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-sizing:border-box;background:linear-gradient(#125a54,#0b3f3b 70%);border:4px solid;border-color:#4a515e #0b0d12 #0b0d12 #4a515e;box-shadow:5px 5px 0 var(--ink);color:#fff}
+#sisselnos .pc{position:relative;width:620px;max-width:calc(100vw - 32px);height:560px;max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-sizing:border-box;background:linear-gradient(#125a54,#0b3f3b 70%);border:4px solid;border-color:#4a515e #0b0d12 #0b0d12 #4a515e;box-shadow:5px 5px 0 var(--ink);color:#fff}
 #sisselnos .pc-head{flex:none;display:flex;justify-content:space-between;align-items:center;padding:3px 10px;background:rgba(8,20,20,.95);font-weight:800;letter-spacing:2px;text-transform:uppercase;font-size:15px;color:#8fd8e8}
 #sisselnos .pc-desktop{flex:1;min-height:0;padding:12px;overflow:auto}
 #icicon{display:flex;flex-direction:column;align-items:center;gap:4px;width:96px;padding:8px 4px;background:none;border:2px solid transparent;font:inherit;color:#fff;cursor:pointer}#icicon[hidden]{display:none}
@@ -682,6 +682,23 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 #iccolors{display:inline-flex;gap:12px;flex-wrap:wrap;align-items:center}
 #sisselnos .ic-colors label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
 #sisselnos .ic-colors i{width:22px;height:14px;border:2px solid #07100f;display:inline-block}
+/* #2753: the emoji picker, the Laufschrift switch, the pixel editor with its buttons and the ASCII import */
+#sisselnos .ic-emojis{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-weight:700}
+#sisselnos .ic-emojis>span{color:#cfe9e6;font-size:14px;letter-spacing:1px}
+#icemojis{display:flex;gap:4px;flex-wrap:wrap}
+#icemojis button{padding:1px 3px;font-size:18px;line-height:1.2;background:#07100f;border:2px solid #2a5a55;cursor:pointer}
+#icemojis button:hover,#icemojis button:focus-visible{border-color:#8fd8e8;outline:none}
+#sisselnos .ic-scroll{display:flex;align-items:center;font-weight:700}
+#sisselnos .ic-scroll label{display:inline-flex;gap:6px;align-items:center;cursor:pointer;color:#cfe9e6;font-size:14px;letter-spacing:1px}
+#sisselnos .ic-scroll input{accent-color:#8fd8e8;width:16px;height:16px}
+#sisselnos .ic-artrow{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+#sisselnos .ic-art,#sisselnos .ic-ascii{display:flex;flex-direction:column;gap:6px;font-weight:700}
+#sisselnos .ic-art>span,#sisselnos .ic-ascii>span{color:#cfe9e6;font-size:14px;letter-spacing:1px}
+#icart{width:240px;height:160px;background:#07100f;border:2px solid #2a5a55;cursor:crosshair;touch-action:none}
+#icascii{width:240px;padding:4px 6px;font:14px/1.15 monospace;color:#ffe7a3;background:#07100f;border:2px solid #2a5a55;resize:none;box-sizing:border-box}
+#sisselnos .ic-artbtns{display:flex;gap:8px}
+#sisselnos .ic-artbtns button{padding:4px 10px;font:inherit;font-weight:700;font-size:14px;color:#cfe9e6;background:#07100f;border:2px solid #2a5a55;cursor:pointer}
+#sisselnos .ic-artbtns button:hover,#sisselnos .ic-artbtns button:focus-visible{border-color:#8fd8e8;outline:none}
 #sisselnos .ic-buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
 #sisselnos .ic-buttons button{padding:6px 12px;font:inherit;font-weight:800;letter-spacing:1px;color:#07100f;background:#8fd8e8;border:2px solid;border-color:#cfe9e6 #23534f #23534f #cfe9e6;cursor:pointer}
 #sisselnos .ic-buttons button:hover,#sisselnos .ic-buttons button:focus-visible{background:#a8e6f2;outline:none}
@@ -1465,7 +1482,23 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         <label><span id="icline1lbl"></span><input id="icline1" maxlength="20" autocomplete="off"></label>
         <label><span id="icline2lbl"></span><input id="icline2" maxlength="20" autocomplete="off"></label>
       </div>
+      <!-- #2753: the emoji picker inserts at the cursor of the last focused line; the checkbox turns the text
+           into Laufschrift; the pixel editor paints the art page; the textarea imports ASCII art -->
+      <div class="ic-emojis"><span id="icemojilbl">Emojis</span><span id="icemojis"></span></div>
+      <div class="ic-scroll"><label><input id="icscroll" type="checkbox"><span id="icscrolllbl">Laufschrift</span></label></div>
       <div class="ic-colors"><span id="iccolorlbl"></span><span id="iccolors"></span></div>
+      <div class="ic-artrow">
+        <div class="ic-art">
+          <span id="icartlbl">Pixelbild</span>
+          <canvas id="icart" width="240" height="160"></canvas>
+          <div class="ic-artbtns"><button id="icart-clear" type="button">Leeren</button><button id="icart-invert" type="button">Umkehren</button></div>
+        </div>
+        <div class="ic-ascii">
+          <span id="icasciilbl">ASCII-Bild</span>
+          <textarea id="icascii" rows="16" cols="24" spellcheck="false"></textarea>
+          <div class="ic-artbtns"><button id="icascii-apply" type="button">Übernehmen</button></div>
+        </div>
+      </div>
       <div class="ic-buttons">
         <button id="ic-send" type="button">Senden</button>
         <button id="ic-reset" type="button">Tafel zurücksetzen</button>
