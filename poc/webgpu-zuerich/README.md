@@ -537,6 +537,25 @@ node poc/webgpu-zuerich/tools/fountains.mjs index --fountains poc/webgpu-zuerich
 `js/zuerich-fountain-ui.js` (the chip/panel/toast DOM layer), `js/zuerich-map.js`'s `paintFountainDots` (the minimap
 dots). `window.__poc.fountainHunt` reports `{ toggle, state }` for the tests.
 
+#### Churches (#2763)
+
+The same mode counts churches: one switch (`C`, the chip), one panel, one toast. The chip reads `⛲ 143 / 975  ⛪ 12 / 68`,
+the panel has a `⛪ Kirchen` row and lists fountains and churches per Stadtkreis. A church is found when the car's centre is
+within 25 m (`CHURCH_REACH`) of its **footprint**, not its centre; it counts once, flying, patrols and scripted drives find
+nothing, as for fountains. Undiscovered churches are grey crosses on the minimap (`paintChurchCrosses`), found ones violet.
+The toast is `⛪ <name>`, a placeholder name (`Kirche <OSM number>`, four of them) reads "Kirche" / "Church", and there is
+**no year**: the index's `year` is the GWR construction year of the building register, which is not reliably the year the
+church was built (a rebuild or a default fills it: four churches near the Thomaskirche all say 1961).
+
+`data/church-index.json` (`{ format: 'CHI1', churches: [[id, name | null, cx, cz, kreis, x0, z0, x1, z1, footprint | 0], ...] }`)
+holds the 62 churches of `assets/landmarks/churches/index.json` plus the six landmark churches (Grossmünster, Fraumünster,
+St. Peter, Wasserkirche, Kirche Enge, Liebfrauenkirche): 68. The footprint is the OSM outline from
+`landmarks-churches.yaml` (simplified to 0.3 m); the landmark churches have none, their model box stands in. Both are in
+the page's world frame (the same `origin` as `data/index.json`). Rebuild with `python3 poc/webgpu-zuerich/tools/church_index.py`
+after the church set changes (`tests/poc-zuerich-church-index.test.mjs` checks the file against the two model indexes).
+A church index that fails to load toasts "Kirchen konnten nicht geladen werden" and the fountains carry on alone. Found
+churches persist in `zh-churches` (a JSON array of ids), separate from `zh-fountains`.
+
 ## Landmarks
 
 Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,

@@ -619,18 +619,21 @@ async function initApp() {
       total: document.getElementById('fountain-total'),
       figuresLabel: document.getElementById('fountain-figures-label'),
       figures: document.getElementById('fountain-figures'),
+      churchesLabel: document.getElementById('fountain-churches-label'),
+      churches: document.getElementById('fountain-churches'),
       summary: document.getElementById('fountain-kreise'),
       list: document.getElementById('fountain-list')
     },
     toast: document.getElementById('fountain-toast'),
     storage: window.localStorage,
     fetchIndex: () => fetchOk(`${DATA_URL}fountain-index.json`).then((response) => response.json()),
+    fetchChurches: () => fetchOk(`${DATA_URL}church-index.json`).then((response) => response.json()),   // #2763
     lang: currentLang
   });
   const fountainHint = document.getElementById('hint-fountains');
   function applyFountainStrings() {
     hunt.applyStrings();
-    if (fountainHint) fountainHint.querySelector('span').textContent = huntStrings(currentLang()).title;
+    if (fountainHint) fountainHint.querySelector('span').textContent = huntStrings(currentLang()).hint;
   }
   applyFountainStrings();
   window.addEventListener('gg-langchange', applyFountainStrings);
@@ -638,7 +641,7 @@ async function initApp() {
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
     onBeam: beamTo, view, world, frame: index.frame, far, fetchMap: () => fetchOk(`${DATA_URL}map.json`).then((response) => response.json()), mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
-    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels, dots: hunt.dots
+    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels, dots: hunt.dots, churchDots: hunt.churchDots
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car

@@ -224,6 +224,34 @@ export function paintFountainDots(ctx, dots, pixels) {
   for (const dot of dots) if (dot.found && dot.kind === 2) paintFountainStar(ctx, dot, starRadius, FOUNTAIN_FIGURE_COLOUR);
 }
 
+// #2763: churches are crosses -- grey while undiscovered, violet once found
+const CHURCH_GREY = '#c3c8cf';
+const CHURCH_FOUND = '#a56bff';
+const CHURCH_EDGE = '#0b0d12';
+
+function paintCross(ctx, dot, arm, colour) {
+  const thick = Math.max(2, arm * 0.45);
+  ctx.beginPath();
+  ctx.moveTo(dot.x - arm, dot.y);
+  ctx.lineTo(dot.x + arm, dot.y);
+  ctx.moveTo(dot.x, dot.y - arm);
+  ctx.lineTo(dot.x, dot.y + arm);
+  ctx.lineCap = 'round';
+  ctx.lineWidth = thick + 2;
+  ctx.strokeStyle = CHURCH_EDGE;
+  ctx.stroke();
+  ctx.lineWidth = thick;
+  ctx.strokeStyle = colour;
+  ctx.stroke();
+}
+
+/** `dots` (zuerich-fountain-hunt.js's `churchDots`) painted into `ctx` as crosses: grey, then the found violet ones on top. */
+export function paintChurchCrosses(ctx, dots, pixels) {
+  const arm = pixels * 0.03;
+  for (const dot of dots) if (!dot.found) paintCross(ctx, dot, arm, CHURCH_GREY);
+  for (const dot of dots) if (dot.found) paintCross(ctx, dot, arm, CHURCH_FOUND);
+}
+
 function drawArrow(ctx, px, py, th, size) {
   const [tip, left, right] = arrowPoints(px, py, th, size);
   ctx.beginPath();
@@ -322,9 +350,9 @@ export function paintSharpView({ ctx, box, w, h, view, far, map, green, tunnels 
  * the frame's box, `far` far.json, `fetchMap()` resolves with map.json, `spots` [{ name, x, z }] the named places, `tunnels`
  * data/tunnels.json's list (#1590), drawn dashed over the roads on both maps. The canvases `mini` and `big` are in the page;
  * `onBeam({ x, z })` is called on a double-click. #2686: `dots(box, pixels)` gives the minimap's fountain dots for the shown
- * world box.
+ * world box, #2763 `churchDots(box, pixels)` its church crosses.
  */
-export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big, tunnels = [], onBeam = () => {}, dots = () => [] }) {
+export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big, tunnels = [], onBeam = () => {}, dots = () => [], churchDots = () => [] }) {
   const aspect = (frame.x1 - frame.x0) / (frame.z1 - frame.z0);
   const rolling = rollingLayer({ span: ROLLING_SPAN, recentre: ROLLING_RECENTRE });
   let rollingPaint = null;   // the finished layer being shown: { layer, layout }
@@ -428,7 +456,9 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
       const src = blitRect(miniView(car, MINI_SPAN), rollingPaint.layout);
       miniCtx.drawImage(rollingPaint.layer, src.sx, src.sy, src.sw, src.sh, 0, 0, pixels, pixels);
     }
-    paintFountainDots(miniCtx, dots(miniView(car, MINI_SPAN), pixels), pixels);
+    const shown = miniView(car, MINI_SPAN);
+    paintFountainDots(miniCtx, dots(shown, pixels), pixels);
+    paintChurchCrosses(miniCtx, churchDots(shown, pixels), pixels);
     drawArrow(miniCtx, pixels / 2, pixels / 2, car.th, pixels * 0.07);
     miniCtx.fillStyle = COLORS.ink;
     miniCtx.font = `bold ${Math.round(pixels * 0.08)}px system-ui, sans-serif`;
