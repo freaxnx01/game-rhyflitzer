@@ -116,7 +116,7 @@ function holdsOf(entry, pattern, index) {
   return byTrip;
 }
 
-// `{ index, timeline, starts, held, slack }`: `held` maps 'type:i' to that trip's own timeline (planned plus holds), `slack` is
+// `{ index, timeline, starts, held, slack, last }`: `held` maps 'type:i' to that trip's own timeline (planned plus holds), `slack` is
 // the most any trip runs later than planned (its shift plus the added standing time).
 function prepare(entry, line, cfg) {
   const prepared = [];
@@ -130,15 +130,15 @@ function prepare(entry, line, cfg) {
       held.set(key, resolved);
       slack = Math.max(slack, resolved.shift + resolved.duration - timeline.duration);
     }
-    prepared.push({ index, timeline, starts: pattern.starts.map(undelta), held, slack });
+    prepared.push({ index, timeline, starts: pattern.starts.map(undelta), held, slack, last: pattern.out ? null : pattern.stops[pattern.stops.length - 1] });
   });
   return prepared;
 }
 
 /**
  * `file`: the raw TTT1 object; `lines`: the `createLine` results of the page's tram lines. Returns `{ tramsAt(lineId,
- * seconds, day) }` -- `[{ key, s }]` like the first cut's `tramsAt`, `day` the ISO weekday 1..7 and `seconds` the second
- * of that day -- or null when the file is not usable (then the page runs the fixed headway). A pattern naming a stop the
+ * seconds, day) }` -- `[{ key, s, last }]` like the first cut's `tramsAt`, `day` the ISO weekday 1..7 and `seconds` the second
+ * of that day, `last` the index of the line's stop the trip ends at (null: it runs on past the line's end, #2766) -- or null when the file is not usable (then the page runs the fixed headway). A pattern naming a stop the
  * line does not have is skipped.
  */
 export function createTimetable(file, lines, cfg = TIMETABLE_CFG) {
@@ -157,14 +157,14 @@ export function createTimetable(file, lines, cfg = TIMETABLE_CFG) {
   function serviceDay(lineId, found, day, t, out) {
     const type = dayType.get(day);
     if (type === undefined) return;
-    for (const { index, timeline, starts, held, slack } of found) {
+    for (const { index, timeline, starts, held, slack, last } of found) {
       const minutes = starts[type];
       const first = lowerBound(minutes, (t + timeline.lead - timeline.duration - slack) / MINUTE);
       for (let i = first; i < minutes.length && minutes[i] * MINUTE <= t + timeline.lead; i++) {
         const own = held.get(`${type}:${i}`) ?? timeline;
         const second = t - minutes[i] * MINUTE + timeline.lead - (own.shift ?? 0);
         if (second < 0 || second > own.duration) continue;
-        out.push({ key: `${lineId}:${index}:${day}:${minutes[i]}`, s: sOfRun(own, second) });
+        out.push({ key: `${lineId}:${index}:${day}:${minutes[i]}`, s: sOfRun(own, second), last });
       }
     }
   }
