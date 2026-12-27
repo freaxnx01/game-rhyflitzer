@@ -11,8 +11,15 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Added
+
+- `2026-12-27 15:12` Die **Trams** fahren jetzt nach dem echten **VBZ-Fahrplan**: jede Abfahrt stimmt auf die Minute, mit eigenen Zeiten für Montag bis Donnerstag, Freitag, Samstag und Sonntag (`?t=08:00&day=6` zeigt Samstag, 8 Uhr).
+  - en: The **trams** now follow the real **VBZ timetable**: every departure is right to the minute, with separate times for Monday to Thursday, Friday, Saturday and Sunday (`?t=08:00&day=6` shows Saturday, 8 am).
+
 ### Fixed
 
+- `2026-12-27 14:53` Auf breiten **Strassen** schaut in der Mitte kaum noch **Boden** durch den Asphalt, zum Beispiel in der **Stampfenbachstrasse**: die Fahrbahn folgt dem Gelände jetzt auch quer.
+  - en: On wide **streets** hardly any **ground** shows through the middle of the asphalt any more, for example in the **Stampfenbachstrasse**: the road now follows the terrain across its width too.
 - `2026-12-27 13:35` Der **Aqui-Brunnen** am Hürlimannplatz ist jetzt die **grüne Betonwand** mit vier Wassernischen, die dort wirklich steht, und kein Trog mehr.
   - en: The **Aqui-Brunnen** at Hürlimannplatz is now the **green concrete wall** with four water niches that really stands there, no longer a trough.
 - `2026-12-27 14:53` Auf breiten **Strassen** schaut in der Mitte kaum noch **Boden** durch den Asphalt, zum Beispiel in der **Stampfenbachstrasse**: die Fahrbahn folgt dem Gelände jetzt auch quer.

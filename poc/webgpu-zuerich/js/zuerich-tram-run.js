@@ -28,7 +28,7 @@ function dwellPoints(stopS, length) {
 
 // The kinematic profile of one leg of `distance` metres, from rest to rest: a trapezoid (accelerate, cruise, brake)
 // when `distance` is long enough to reach `vmax`, else a triangle peaking below it.
-function legProfile(distance, cfg) {
+export function legProfile(distance, cfg) {
   const { accel, brake, vmax } = cfg;
   const accelDistance = (vmax * vmax) / (2 * accel);
   const brakeDistance = (vmax * vmax) / (2 * brake);
@@ -87,7 +87,7 @@ export function sOfRun(timeline, t) {
   const clamped = Math.max(0, Math.min(t, timeline.duration));
   for (const leg of timeline.legs) {
     if (clamped > leg.start + leg.duration) continue;
-    return leg.type === 'dwell' ? leg.s : leg.from + sAlongLeg(leg.profile, clamped - leg.start);
+    return leg.type === 'dwell' ? leg.s : leg.from + sAlongLeg(leg.profile, (clamped - leg.start) * (leg.rate ?? 1));
   }
   const last = timeline.legs[timeline.legs.length - 1];
   return last.type === 'dwell' ? last.s : last.to;
