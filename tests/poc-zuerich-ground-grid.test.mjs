@@ -81,6 +81,20 @@ test('groundGrid_setOn_buildsLatticeAndPostsWithinRadius', () => {
   assert.ok(stats.n > 0);
   assert.ok(Math.abs(stats.near - 0.06) < 1e-9, 'flat road over flat ground: the lift only, well under GAP_OK');
   assert.ok(stats.near < GAP_OK);
+  // #2735 Task 2: __poc.groundGrid reads these without reaching into the drawn meshes itself
+  assert.equal(grid.posts, stats.n);
+  assert.equal(grid.segments, lattice.geometry.attributes.position.array.length / 3 / 2);
+  assert.ok(grid.segments > 0);
+});
+
+test('groundGrid_segmentsAndPosts_zeroWhileOff', () => {
+  const grid = createGroundGrid({ view: FLAT_ROAD(), scene: fakeScene(), lib: fakeLib });
+  grid.set(true);
+  grid.update({ x: 10, z: 0 }, 1);
+  assert.ok(grid.segments > 0 && grid.posts > 0);
+  grid.set(false);
+  assert.equal(grid.segments, 0);
+  assert.equal(grid.posts, 0);
 });
 
 test('groundGrid_bridgeDeck_postMeasuredAgainstDeck', () => {

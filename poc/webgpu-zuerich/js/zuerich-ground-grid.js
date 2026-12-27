@@ -53,7 +53,8 @@ export function heightsOf(view) {
  * `createGroundGrid({ view, scene, lib })`: the Bodengitter's lattice and posts, hidden and computing nothing until
  * `set(true)`. `update(at, tilesVersion)` rebuilds when `at` ({ x, z }) has moved REBUILD_METRES since the last build,
  * or `tilesVersion` differs from it (a tile loaded or unloaded near the viewpoint) -- `stats` (groundgap's gapStats)
- * always follows `at`, even between rebuilds. `dispose()` removes the meshes from the scene.
+ * always follows `at`, even between rebuilds. `segments`/`posts` are the drawn counts (both 0 while off), for the
+ * page's own `__poc.groundGrid` debug hook. `dispose()` removes the meshes from the scene.
  */
 export function createGroundGrid({ view, scene, lib = threeLib }) {
   const { THREE } = lib;
@@ -107,6 +108,14 @@ export function createGroundGrid({ view, scene, lib = threeLib }) {
     },
     get stats() {
       return stats;
+    },
+    /** The lattice's own line-segment count (0 while off or not yet built). */
+    get segments() {
+      return grid.visible ? grid.geometry.attributes.position.array.length / 3 / 2 : 0;
+    },
+    /** How many posts are drawn (0 while off or not yet built). */
+    get posts() {
+      return posts.visible ? edges.length : 0;
     },
     dispose() {
       hide();
