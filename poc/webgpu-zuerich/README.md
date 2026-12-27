@@ -425,11 +425,15 @@ carriageway edge + `WIRE_REACH`, stepped out in 0.5 m while it would stand on a 
 `LAMP_ON_ROAD`) or in a building. The rule for the lamp as a whole:
 
 - facade at both ends: the wire runs from facade to facade, no mast;
-- facade at one end: the wire runs from the facade to **one** mast;
+- facade at one end: the wire runs from the facade to **one** mast; a mast with no clear place (on a carriageway or in
+  a building all along the 25 m search) drops the lamp;
 - no facade on either side: **no wire**. The lamp becomes an ordinary roadside **post** (kind 0), POST_CLEARANCE
   beside the carriageway on the side its `off` points to (the other side if that one is in a building or on another
-  carriageway). If neither side has a place, the lamp stays hanging with **no wire and no mast** (`e0 = e1 = 0`),
-  counted by `apply` as a bare lamp.
+  carriageway). If neither side has a place, the lamp is **dropped**.
+
+**No lamp floats:** a lamp that would hang without a wire is dropped (`dropped: 'noPlace'`, counted by `apply`: 619
+points on the committed data: no place for a post, a blocked mast, or a pushed post with no place on either side of
+the road). A post pushed out by the clearance into a building takes the other side of the road, else it is dropped too.
 
 **Thinning (#2734).** The city's list has one point per luminaire, not per mast (railings, several heads on one
 mast). `thinLamps` runs over the placed rows of the whole city **before** they are cut into tiles: points of the same
