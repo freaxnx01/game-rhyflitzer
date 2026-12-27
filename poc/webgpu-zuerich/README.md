@@ -1253,6 +1253,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 - Demo code: <https://github.com/mrdoob/slop-newyork>, MIT, © Mr.doob (see `LICENSE`), via `poc/webgpu-sisseln/`.
 - three.js 0.187.0 from jsDelivr via the import map (MIT).
 - Map data, including the tram rails, lines and stops: © OpenStreetMap contributors, ODbL.
+- Tram timetable (`data/tram-timetable.json`): opentransportdata.swiss, GTFS feed 20261219, [terms of use](https://opentransportdata.swiss/en/terms-of-use/).
 - Terrain and building heights: swissALTI3D, swissSURFACE3D, swissTLM3D © swisstopo, Open Government Data.
 - Horizon heights and the Alps ridges: swissALTI3D © swisstopo and Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014,
   (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA (adapted data);
@@ -1291,9 +1292,24 @@ directions) are in `data/tram-lines.json`, baked from OSM on 2026-12-26 (42 rela
   direction the points in driving direction, the stops and the bridge/tunnel spans). Longest variant per direction, 500 m
   minimum in the frame. `python pipeline/tram_lines_osm.py --fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/tram-lines.json`
   (one Overpass request); `--in FILE` reads a saved answer instead.
-- **Time:** a tram's place is a pure function of line and Zürich wall time, a fixed 7.5 min headway between 05:30 and 00:30.
-  `?t=HH:MM` starts the clock there and lets it run on; `?trams=0` switches the trams off. A patrol or a scripted drive never
-  sees trams (their findings must not depend on the time of day).
+- **Time:** a tram's place is a pure function of line, weekday and Zürich wall time. With the timetable (#2723) every tram leaves
+  its stops in the published minute: `data/tram-timetable.json` (`TTT1`, 134 kB, 12 kB gzipped) holds the VBZ trips (and Aargau
+  Verkehr line 20) as patterns plus start minutes for four day types, Monday to Thursday, Friday, Saturday and Sunday, taken from
+  the reference week of Monday 2027-01-11. After midnight the previous service day's late trips still run. Between two stops a tram
+  drives the first cut's speed profile, stretched up to 1.5 times where there is time, and waits at the stop (20 s, down to 8 s);
+  a departure falls inside its published minute, so it may slide up to 59 s. Short runs and depot runs show the part that lies on
+  their own line; trips with fewer than two stops in a row on a line are left out. Public holidays run the plain weekday
+  timetable, and special nights are not shown. Trams may overlap on shared track. `?t=HH:MM` starts the clock there and lets it run
+  on (the weekday moves on at midnight), `?day=1..7` sets the weekday (1 = Monday), `?trams=0` switches the trams off and loads
+  neither tram file. **Fallback:** the page asks for the timetable only when `tram-lines.json` has a `"timetable"` key; without it
+  (or with an unusable file) the trams run every 7.5 min between 05:30 and 00:30, as in the first cut, without a console error.
+  A patrol or a scripted drive never sees trams (their findings must not depend on the time of day).
+- **Timetable bake:** `pipeline/tram_timetable.py` cuts it from the Swiss GTFS (download by hand, ~140 MB, no access code, read
+  streaming) and writes the `timetable` key into `tram-lines.json`, once per timetable year (the scheduled refresh is #684):
+  `systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 python pipeline/tram_timetable.py --gtfs gtfs_fp2027_20261219.zip --monday 2027-01-11 --lines poc/webgpu-zuerich/data/tram-lines.json --out poc/webgpu-zuerich/data/tram-timetable.json`.
+  Re-baking `tram-lines.json` from OSM drops the key, so the trams run the fixed headway until the timetable is cut again.
+  `tests/fixtures/zuerich-tram-gtfs.json` holds sampled departures and full departure boards read straight from the GTFS file;
+  `tests/poc-zuerich-tram-timetable-data.test.mjs` checks the baked file against them.
 - **Drawing:** the trams within 600 m of the car (or the flight camera), at most 32, one instanced mesh per module shape
   (`zuerich-trams.js`). Each module sits on the rail height: the road ground in the street. Near a bridge span (the OSM span
   plus 20 m) it follows the drawn deck, and what is not known there (a gap in the deck, a span without a deck, the abutment where the
@@ -1301,8 +1317,9 @@ directions) are in `data/tram-lines.json`, baked from OSM on 2026-12-26 (42 rela
   in a tunnel span is not drawn.
 - **Car:** the drawn modules are boxes (2.4 m wide) in the car's wall response, like the fountains. The tram is never pushed;
   a contact counts as one hit per 2 s, shown as a toast (`Kollision mit Tram (3)`).
-- **Test hook:** `__poc.trams` = `{ visible, modules(), hits, freeze(seconds | null) }`.
-- **Not in yet:** the real timetable (GTFS), signals, braking for the car, overhead line, stop islands, rails on bridge decks.
+- **Test hook:** `__poc.trams` = `{ visible, modules(), hits, timetable, freeze(seconds | null, day) }`; `timetable` is true when
+  the real timetable drives the trams.
+- **Not in yet:** live delays, signals, braking for the car, overhead line, stop islands, rails on bridge decks.
 
 ## Not in the PoC
 
