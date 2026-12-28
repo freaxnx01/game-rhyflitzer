@@ -381,6 +381,9 @@ sample, #2762), as an underpass's does; without that the corridor cut the upper 
 lower floor (the Bucheggstrasse's side lane, 5.7 m beside a trench 4 m deeper). 31 cuttings have such a stretch, 1.1 km together. Where
 the upper ribbon's edge still reaches over the wall it keeps its own level (`roadAt`).
 
+Near a cutting a ribbon's edge falls at most 0.25 m per metre off its own centre line and lies over the ground's creases between two of its
+rows (`shoulderAt`, #2762), for the grid slants down into the trench under the street beside it.
+
 The hole, the floor and the wall share **one outline, mitred at the bends** (#2391), so nothing is open where two samples meet; a step
 in a bend tighter than the corridor is wide keeps its square ends. The grid points inside the corridor count as lifted only for the
 ground behind the wall. For the ground across the road they keep their own height (`seatAt`), so the lift does not tilt it.

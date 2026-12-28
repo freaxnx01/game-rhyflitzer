@@ -157,6 +157,14 @@ test('roadAt_streetOnTheBenchOverTheCorridor_keepsItsLevel', () => {
   assert.equal(index.roadAt(0, 4, trench, 2), 0, 'nobody asks');
 });
 
+test('shoulderAt_edgeOverATrench_fallsNoMoreThanTheShoulder', () => {
+  const index = createCuttingIndex([{ id: 'a', road: 1, hw: 4.5, side: 1, pts: [[-60, 0, 0, 4], [60, 0, 0, 4]] }]);
+  const edge = index.shoulderAt(0, 3.5, 1, benchRoad, trench);
+  assert.equal(edge, 4 - CUTTING.shoulder * 3.5);
+  assert.equal(index.shoulderAt(0, 10.5, 4, benchRoad, trench), 4, 'the other edge');
+  assert.equal(createCuttingIndex([]).shoulderAt(0, 3.5, 1, benchRoad, trench), 1, 'no cutting near');
+});
+
 test('rampRingsIn_wallWithoutAPavement_holdsNoSidewalk', () => {
   const pts = [[-20, 0, 0, 4], [0, 0, 0, 4], [20, 0, 0, 4]];
   const index = createCuttingIndex([{ id: 'a', road: 1, hw: 4.5, side: 1, pts, kerbs: [-1, -1, CUTTING.kerb] }]);

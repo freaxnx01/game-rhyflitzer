@@ -21,6 +21,9 @@ export const CUTTING = Object.freeze({
   houseGap: 0.5,    // m: no wall sample this close to a building footprint
   inner: 1.2,       // m the wall may stand inside the carriageway's edge where a street up on the bench needs the room (#2762)
   clear: 0.15,      // m between the wall and that street's carriageway
+  shoulder: 0.25,   // m per m a ribbon's edge may fall off its centre line beside a cutting (#2762)
+  crease: 0.75,     // m around a ribbon's point whose ground it is held over beside a cutting, up to CUTTING.creaseLift (#2762)
+  creaseLift: 0.3,  // m
   bench: 2,         // m over a cutting's floor from which another street's ribbon lies on the bench, not on that floor (#2762)
   minWall: 0.3,     // m: a lower wall is neither drawn nor a collision ring
   runIn: 12,        // m over which a free end's top fades in from the ground (#2123, #2404)
@@ -141,6 +144,17 @@ function nearestOn(a, b, x, z) {
   const span = ex * ex + ez * ez;
   const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / span));
   return [a[0] + ex * u, a[1] + ez * u];
+}
+
+// The place on a polyline nearest (x, z), and how far off it lies.
+function nearestOnLine(pts, x, z) {
+  let best = { gap: Infinity, at: pts[0] };
+  for (let i = 1; i < pts.length; i++) {
+    const at = nearestOn(pts[i - 1], pts[i], x, z);
+    const gap = Math.hypot(at[0] - x, at[1] - z);
+    if (gap < best.gap) best = { gap, at };
+  }
+  return best;
 }
 
 /**
@@ -541,6 +555,7 @@ function stepBox(step) {
  * - `groundAt(x, z, heightAt)` what a car stands on: the floor in the corridor, the top on the bench behind the wall, else null
  * - `roadAt(x, z, heightAt, id, road)` what the ribbon of the road `id` lies on: `groundAt`, but the floor all over its own ramp (#2773)
  *   and its own level where it runs on the bench over another road's floor (#2762)
+ * - `shoulderAt(x, z, y, road, groundAlong)` the ribbon height `y`, held to CUTTING.shoulder off the road's centre line (#2762)
  * - `wallsNear(x, z, r)` the collision rings of the walls around the point
  * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops }` as zuerich-tunnels.js gives them
  * - `rampRingsIn([x0, z0, x1, z1])` the corridors no sidewalk lies in there (the underpasses' ramps, walls without a pavement) as rings, `inRamp(x, z)` whether one holds the point
@@ -626,15 +641,20 @@ export function createCuttingIndex(cuttings = []) {
     return groundAt(x, z, heightAt);
   }
 
+  // #2762: the height `y` of a ribbon's point, held to CUTTING.shoulder off its own centre line's (`groundAlong(x, z)`) near a cutting: the
+  // 4 m grid slants down into the trench under the edge of the street beside it, and the edge folded with it (2 m at the Bucheggstrasse).
+  function shoulderAt(x, z, y, road, groundAlong) {
+    if (!road?.pts || !stepCells.has(cellKey(x, z))) return y;
+    const { gap, at } = nearestOnLine(road.pts, x, z);
+    // and over the ground's creases between two rows of it, or the ground shows through the carriageway
+    const r = CUTTING.crease;
+    const around = Math.max(...[[r, 0], [-r, 0], [0, r], [0, -r]].map(([dx, dz]) => groundAlong(x + dx, z + dz)));
+    return Math.max(y, Math.min(around, y + CUTTING.creaseLift), groundAlong(...at) - CUTTING.shoulder * gap);
+  }
+
   // The ground on a road's own centre line at the place nearest (x, z): the floor of the cutting that runs along it, where one does.
   function levelBeside({ pts }, x, z, heightAt) {
-    let best = null;
-    for (let i = 1; i < pts.length; i++) {
-      const at = nearestOn(pts[i - 1], pts[i], x, z);
-      const gap = Math.hypot(at[0] - x, at[1] - z);
-      if (best === null || gap < best.gap) best = { gap, at };
-    }
-    if (best === null) return null;
+    const best = nearestOnLine(pts, x, z);
     const along = hitsAt(...best.at).find((hit) => Math.abs(hit.lat) < ON_LINE);
     return along ? along.floor : heightAt(...best.at);
   }
@@ -716,6 +736,7 @@ export function createCuttingIndex(cuttings = []) {
     seatAt,
     groundAt,
     roadAt,
+    shoulderAt,
     inBox,
     wallsNear: (x, z, r) => [...gridQuery(wallGrid, x, z, r)],
     shapesAt: (x, z) => shapeCells.get(cellKey(x, z)) ?? NOTHING
