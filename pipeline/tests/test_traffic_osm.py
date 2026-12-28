@@ -37,6 +37,10 @@ def sets(doc):
     return [dict(zip(("id", "x", "z", "kind"), s)) for s in doc["sets"]]
 
 
+def group_of(doc):
+    return {s[0]: s[4] for s in doc["sets"]}
+
+
 def lines(doc):
     return [dict(zip(("x", "z", "th", "w"), s)) for s in doc["stopLines"]]
 
@@ -214,6 +218,37 @@ def test_twoHeadsFacingTheSameWayCloseTogether_areOneEvenFromTwoSets() -> None:
     stats = {"duplicates": 0}
     assert T._without_duplicates([a, b, c], stats) == [a, c]
     assert stats["duplicates"] == 1
+
+
+def _street_with_junctions(xs):
+    """One primary street west-east with a residential side street and a centre signal at each x."""
+    refs = list(range(1000, 1000 + len(xs)))
+    street = way(100, refs, [(x, 0) for x in xs], **PRIMARY)
+    sides = [way(200 + i, [3000 + i, ref, 4000 + i], [(x, -100), (x, 0), (x, 100)], **RESIDENTIAL) for i, (ref, x) in enumerate(zip(refs, xs))]
+    signals = [node(ref, x, 0, highway="traffic_signals") for ref, x in zip(refs, xs)]
+    return [street, *sides], signals
+
+
+def test_neighbouringSets_shareOneGroupAndOneAxisJudgement() -> None:
+    ways, signals = _street_with_junctions([0, 25, 500])
+    doc, _ = T.build(ways, signals, [])
+    group = group_of(doc)
+    assert group[1000] == group[1001] and group[1002] == 1002 and group[1000] != group[1002]
+    car = [h for h in heads(doc) if not h["ped"]]
+    along_street = [h for h in car if abs(math.cos(h["th"])) > 0.9]
+    across = [h for h in car if abs(math.sin(h["th"])) > 0.9]
+    assert along_street and across
+    assert {h["axis"] for h in along_street} == {0} and {h["axis"] for h in across} == {1}
+
+
+def test_aGroup_neverStretchesPastItsExtent() -> None:
+    ways, signals = _street_with_junctions([0, 25, 50, 75, 100, 125, 150, 175, 200])
+    doc, _ = T.build(ways, signals, [])
+    xs: dict = {}
+    for s in doc["sets"]:
+        xs.setdefault(s[4], []).append(s[1])
+    assert len(xs) > 1
+    assert all(max(v) - min(v) <= T.GROUP_EXTENT for v in xs.values())
 
 
 class Blocking:

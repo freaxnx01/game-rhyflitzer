@@ -1450,11 +1450,11 @@ async function initApp() {
     /**
      * #1578: the traffic lights. `count()` -> { sets, heads, pedHeads, stopLines, discs } of the loaded tiles; `phase(setId)` -> the set's
      * { axis0, axis1, ped } now; `freeze(t | null)` pins the signal clock to `t` seconds (null releases it); `lampAt(index, tileId)` -> the
-     * lit lamps of that tile's head as drawn ('red', 'red+amber', 'amber', 'green'), null if not loaded; `nearest(x, z, reach)` -> the
+     * lit lamps of that tile's head as drawn ('red', 'red+amber', 'amber', 'green'), null if not loaded; `mastFoot(index, tileId)` -> { x, y, z } where that head's mast stands; `nearest(x, z, reach)` -> the
      * nearest set { id, kind, distance, phase }; `heads(tileId)` -> the loaded tile's heads in instance order.
      */
     signals: {
-      count: signals.count, phase: signals.phase, freeze: signals.freeze, lampAt: signals.lampAt, nearest: signals.nearest,
+      count: signals.count, phase: signals.phase, freeze: signals.freeze, lampAt: signals.lampAt, mastFoot: signals.mastFoot, nearest: signals.nearest,
       heads: (id) => layers.detail.get(id)?.userData.signals?.heads ?? null
     },
     /** #1763: back to the state of a fresh load (the start pose, look, no dialog or patrol, counters cleared); resolves with `stateFingerprint()` once the start tiles are settled. */

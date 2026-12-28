@@ -22,7 +22,7 @@ test('parseTraffic_badDocument_isEmpty', () => {
 
 test('parseTraffic_readsTheRows', () => {
   const parsed = parseTraffic(DOC);
-  assert.deepEqual(parsed.sets[0], { id: 7, x: -1000, z: -1000, kind: 0 });
+  assert.deepEqual(parsed.sets[0], { id: 7, x: -1000, z: -1000, kind: 0, group: 7 });
   assert.deepEqual(parsed.heads[1], { set: 7, x: -1000, z: -990, th: 1.57, axis: 1, ped: false, deck: true });
   assert.equal(parsed.heads[2].ped, true);
   assert.deepEqual(parsed.stopLines[0], { x: -985, z: -1000, th: 3.14, w: 4.5 });

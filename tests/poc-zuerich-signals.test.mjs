@@ -134,3 +134,26 @@ test('signals_phase_followsTheFrozenClock', () => {
   api.freeze(null);
   assert.ok(api.time() >= 0 || api.time() < 0);   // released: back on the clock
 });
+
+test('signals_phase_setsOfOneGroupShareTheOffset', () => {
+  const traffic = parseTraffic({ sets: [[5, 0, 0, 0, 5], [6, 20, 0, 0, 5], [7, 300, 0, 0, 7]], heads: [[5, 1, 0, 0, 0, 0, 0], [6, 2, 0, 0, 0, 0, 0], [7, 301, 0, 0, 0, 0, 0]], stopLines: [], junctions: [] });
+  const api = createSignals({ traffic, tiles: () => new Map(), clock: () => 0 });
+  api.freeze(13);
+  assert.deepEqual(api.phase(6), api.phase(5));
+  assert.deepEqual(api.phase(5), phaseAt(5, 13));
+  assert.notEqual(setOffset(5), setOffset(7));
+});
+
+test('signals_mastFoot_readsTheMastInstanceMatrix', () => {
+  const traffic = parseTraffic(DOC);
+  const signals = fakeSignals(traffic);
+  const array = new Float32Array(32);
+  array.set([3, 4.5, -7], 12);
+  array.set([8, 1, 2], 28);
+  signals.masts = { instanceMatrix: { array } };
+  const api = createSignals({ traffic, tiles: () => new Map([['3_4', { userData: { signals } }]]), clock: () => 0 });
+  assert.deepEqual(api.mastFoot(0, '3_4'), { x: 3, y: 4.5, z: -7 });
+  assert.deepEqual(api.mastFoot(1, '3_4'), { x: 8, y: 1, z: 2 });
+  assert.equal(api.mastFoot(2, '3_4'), null);
+  assert.equal(api.mastFoot(0, '9_9'), null);
+});

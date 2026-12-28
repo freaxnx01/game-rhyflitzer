@@ -15,13 +15,14 @@ function rowsOf(list, length, read) {
 }
 
 /**
- * `doc` (TRF1: `sets` [id, x, z, kind], `heads` [set, x, z, th, axis, ped, deck], `stopLines` [x, z, th, w], `junctions` [x, z, r])
+ * `doc` (TRF1: `sets` [id, x, z, kind, group] (the group id gives the shared signal offset), `heads` [set, x, z, th, axis, ped, deck], `stopLines` [x, z, th, w], `junctions` [x, z, r])
  * as records. Entries with a non-finite number, a head of an unknown set or a bad axis are dropped; anything that is
  * not a document gives the empty world.
  */
 export function parseTraffic(doc) {
   if (!doc || typeof doc !== 'object') return EMPTY_TRAFFIC;
-  const sets = rowsOf(doc.sets, 4, ([id, x, z, kind]) => (finite(id, x, z) && (kind === 0 || kind === 1) ? { id, x, z, kind } : null));
+  const sets = rowsOf(doc.sets, 4, ([id, x, z, kind, group]) => (
+    finite(id, x, z) && (kind === 0 || kind === 1) ? { id, x, z, kind, group: Number.isFinite(group) ? group : id } : null));
   const known = new Set(sets.map((set) => set.id));
   const heads = rowsOf(doc.heads, 7, ([set, x, z, th, axis, ped, deck]) => (
     finite(set, x, z, th) && known.has(set) && (axis === 0 || axis === 1) ? { set, x, z, th, axis, ped: ped === 1, deck: deck === 1 } : null));

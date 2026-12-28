@@ -36,6 +36,8 @@ AXIS_TOL = 45.0         # deg: arms within this of the main road's line are on a
 PED_JOIN = 40.0         # m: a signalled crossing joins a set this close
 DECK_INSET = 0.25       # m: a mast on a deck stands this far inside the parapet line
 ZEBRA_CLEAR = 0.4       # m: a stop line keeps this far from the stripes
+GROUP_REACH = 40.0      # m: sets this close (chained) belong to one junction area and share one signal offset
+GROUP_EXTENT = 150.0    # m: the longest diagonal of a group's bounding box, so a whole street does not become one group
 DUPLICATE = 1.0         # m: two heads of one set this close are one
 DUPLICATE_PARALLEL = 2.5  # m: two heads facing the same way this close are one, even from two sets (one OSM node per lane)
 SEARCH_LATERAL = 4.5    # m: a blocked mast looks this far beyond its edge for a free spot
@@ -326,8 +328,60 @@ def build(ways, signal_nodes, crossing_nodes, obstacles=None, zebras=(), frame=N
     out_sets = [s for s in sets.values() if s["id"] in used and (s["id"] in car_sets or s["kind"] == CROSSING)]
     out_ids = {s["id"] for s in out_sets}
     heads = [h for h in heads if h["set"] in out_ids]
+    groups = _group_sets(out_sets)
+    for s in out_sets:
+        s["group"] = groups[s["id"]]
+    _axes_by_group(heads, groups)
     discs = _discs(ways, junctions, by_node, frame) if junction_discs else []
     return _document(out_sets, heads, stop_lines, discs), _stats(stats, out_sets, heads, stop_lines, discs)
+
+
+def _group_sets(sets) -> dict:
+    """set id -> group id (the lowest set id of its group). Sets within GROUP_REACH of each other, chained, are one junction
+    area and run on one offset; a merge that would stretch the group's bounding box past GROUP_EXTENT is not made."""
+    parent = {s["id"]: s["id"] for s in sets}
+    box = {s["id"]: [s["x"], s["x"], s["z"], s["z"]] for s in sets}
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    pairs = sorted(((math.hypot(a["x"] - b["x"], a["z"] - b["z"]), a["id"], b["id"])
+                    for i, a in enumerate(sets) for b in sets[i + 1:]
+                    if abs(a["x"] - b["x"]) <= GROUP_REACH and abs(a["z"] - b["z"]) <= GROUP_REACH))
+    for gap, a, b in pairs:
+        if gap > GROUP_REACH:
+            continue
+        ra, rb = root(a), root(b)
+        if ra == rb:
+            continue
+        merged = [min(box[ra][0], box[rb][0]), max(box[ra][1], box[rb][1]), min(box[ra][2], box[rb][2]), max(box[ra][3], box[rb][3])]
+        if math.hypot(merged[1] - merged[0], merged[3] - merged[2]) > GROUP_EXTENT:
+            continue
+        low, high = (ra, rb) if ra < rb else (rb, ra)
+        parent[high] = low
+        box[low] = merged
+    return {s["id"]: root(s["id"]) for s in sets}
+
+
+def _axes_by_group(heads, groups) -> None:
+    """Judge every car head's axis against its group's main road (the widest way of the group's car heads, ties: the lower way
+    id): axis 0 within 45 degrees of that line, else 1. Heads for one direction of one street then show one colour across
+    the group's sets, and a side street's heads are the cross axis."""
+    main: dict = {}
+    for head in heads:
+        if head["ped"]:
+            continue
+        key = groups[head["set"]]
+        rank = (-world_roads.width(head["_way"]["tags"]), head["_way"]["id"])
+        if key not in main or rank < main[key][0]:
+            main[key] = (rank, math.atan2(head["_t"][1], head["_t"][0]))
+    for head in heads:
+        if head["ped"]:
+            continue
+        head["axis"] = heading_axis(main[groups[head["set"]]][1], math.atan2(head["_t"][1], head["_t"][0]))
 
 
 def _junction_pos(junctions: Junctions, ref):
@@ -474,7 +528,7 @@ def _document(sets, heads, stop_lines, discs):
     return {
         "format": FORMAT, "source": SOURCE,
         "junctions": discs,
-        "sets": [[s["id"], s["x"], s["z"], s["kind"]] for s in ordered],
+        "sets": [[s["id"], s["x"], s["z"], s["kind"], s["group"]] for s in ordered],
         "heads": [[h["set"], h["x"], h["z"], h["th"], h["axis"], 1 if h["ped"] else 0, 1 if h["deck"] else 0]
                   for h in sorted(heads, key=lambda h: (h["x"], h["z"], h["set"]))],
         "stopLines": [[s["x"], s["z"], s["th"], s["w"]] for s in sorted(stop_lines, key=lambda s: (s["x"], s["z"]))],

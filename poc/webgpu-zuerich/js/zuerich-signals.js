@@ -23,7 +23,7 @@ const nameOf = (mask) => ({ 0: 'off', 1: 'red', 2: 'amber', 3: 'red+amber', 4: '
 
 /**
  * `traffic` is the parsed document (zuerich-traffic.js), `tiles()` the loaded tile groups by id (Map<id, THREE.Group>; a group
- * holds `userData.signals` when its tile has any), `clock()` the clock in seconds. Returns { update, freeze, phase, count, lampAt,
+ * holds `userData.signals` when its tile has any), `clock()` the clock in seconds. Returns { update, freeze, phase, count, mastFoot, lampAt,
  * headsIn, nearest, time }. The clock is shared by every set (each set adds its own offset, zuerich-signal-phase.js).
  */
 export function createSignals({ traffic = EMPTY_TRAFFIC, tiles = () => new Map(), clock = () => performance.now() / 1000 } = {}) {
@@ -41,7 +41,8 @@ export function createSignals({ traffic = EMPTY_TRAFFIC, tiles = () => new Map()
   let dirty = true;
 
   const time = () => frozen ?? clock();
-  const phaseOf = (setId) => phaseAt(setId, time());
+  // sets of one junction area share the offset of their group (zuerich-traffic.js `group`), so their lamps agree
+  const phaseOf = (setId) => phaseAt(sets.get(setId)?.group ?? setId, time());
 
   function signalsOf(group) {
     return group?.userData?.signals ?? null;
@@ -114,6 +115,12 @@ export function createSignals({ traffic = EMPTY_TRAFFIC, tiles = () => new Map()
       }
       total.sets = setIds.size;
       return total;
+    },
+    /** Where the mast of head `index` of tile `tileId` stands: { x, y, z } (its foot, world metres), null where the tile or head is not loaded. */
+    mastFoot(index, tileId) {
+      const array = signalsOf(tiles().get(tileId))?.masts?.instanceMatrix?.array;
+      if (!array || index < 0 || index * 16 + 14 >= array.length) return null;
+      return { x: array[index * 16 + 12], y: array[index * 16 + 13], z: array[index * 16 + 14] };
     },
     /** The lit lamps of head `index` of tile `tileId` as drawn ('red', 'red+amber', 'amber', 'green', or 'off'); null where the tile or head is not loaded. */
     lampAt(index, tileId) {

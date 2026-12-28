@@ -431,7 +431,7 @@ from the same cut as the tiles and the zebras: `python pipeline/traffic_osm.py -
 poc/webgpu-zuerich/data/traffic.json --tiles poc/webgpu-zuerich/data --crossings poc/webgpu-zuerich/data/crossings.json --no-discs` (about
 80 s, under a 2 GB cap). **The next full data rebuild must run it too**, after `crossings_osm.py`: it reads the tiles (carriageways,
 tram corridors, buildings, water, sidewalks, bridge decks) to place masts and the zebras to keep stop lines off them. The file is compact
-arrays, not the spec's objects: `sets` `[id, x, z, kind]` (0 junction, 1 crossing), `heads` `[set, x, z, th, axis, ped, deck]`
+arrays, not the spec's objects: `sets` `[id, x, z, kind, group]` (0 junction, 1 crossing; `group` the lowest set id of the junction area the set belongs to), `heads` `[set, x, z, th, axis, ped, deck]`
 (`th` = the way the head faces, towards the oncoming traffic), `stopLines` `[x, z, th, w]` (`th` = travel direction, `w` the width),
 `junctions` `[x, z, r]` (empty, see below). **Without it the page loads and draws no signals** (a `console.warn`).
 Counts in the frame: **704 sets (240 junction, 464 crossing), 1120 car heads, 1968 pedestrian heads, 1120 stop lines, 0 discs.**
@@ -457,13 +457,21 @@ Four meshes per tile in the new `signals` stage after `markings` (`js/zuerich-si
 `signal-lamps` (one instance per lamp, unlit material, per-instance colour switched by the CPU), `signal-stoplines`. The lamps are
 emissive, so they glow at night without a white blob; rain reflections come with the wet streets (not tuned here).
 
+**Junction areas.** Sets within 40 m of each other, chained, form one group (the bounding box of a group never exceeds 150 m, so a whole
+street does not become one); the group, not the set, picks the offset into the cycle, so neighbouring sets switch together. A car head's
+axis is judged against its **group's** main road (the widest way among the group's heads, ties: the lower way id): 0 within 45 degrees
+of it, else 1. Heads for one direction of one street therefore show one colour along the group, and a lone signal on a side street goes
+with the cross axis. In the frame this makes 462 groups from 704 sets (largest 5). Pairs of car heads facing the same way within 40 m
+along one street (78 of them): **77 disagreed at some time before, 3 do now**; the share of the cycle in which a pair disagrees went
+from 53 % to 3 %. The 3 left lie across a group border or on two axes of one group.
+
 **Phases are invented.** Stadt Zürich publishes no signal plans. `js/zuerich-signal-phase.js`: a 70 s cycle, the same for every set but
 shifted by a per-set hash: axis 0 red+amber 1 s, green 26 s, amber 3 s, all red 2 s; axis 1 the same from 32 s (green 18 s); pedestrians
-green 10 s (56-66 s), all red 4 s. The lamps are refreshed every 0.25 s and only where they changed. The minimap and the big map (when the
+green 10 s (56-66 s), all red 4 s. The lamps are refreshed every 0.25 s and only where they changed. Build cost of the `signals` stage on the busiest tile (about 100 heads, 30 stop lines, node, fake three): about 2.5 ms in its longest step and 10 extra steps; `signalParts` runs in one go in about 0.2 ms (0.6 ms worst). The minimap and the big map (when the
 shown span is 3 km or less) show a dot per head; the debug window names the nearest set and its phase.
 
 **Hooks.** `__poc.signals`: `count()` (sets, heads, pedHeads, stopLines, discs of the loaded tiles), `phase(setId)`, `freeze(t | null)`
-(pin the signal clock), `lampAt(index, tileId)` (the lit lamps of a head), `nearest(x, z, reach)`, `heads(tileId)`.
+(pin the signal clock), `lampAt(index, tileId)` (the lit lamps of a head), `mastFoot(index, tileId)` (where its mast stands), `nearest(x, z, reach)`, `heads(tileId)`.
 
 **Junction discs: not drawn.** The ground height at a junction comes from the road bed and lies under several layered surfaces (sidewalks,
 squares, tram tracks, lane markings, zebras); a flat disc would have to dodge all of them or z-fight and make bumps. It was not built;

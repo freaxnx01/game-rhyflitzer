@@ -83,7 +83,7 @@ export function signalParts(heads, baseAt) {
   return { masts, housings, lamps, lampBase };
 }
 
-/** The corners of a stop line `{ x, z, th, w }` as a rectangle wound to face up, across the road: w wide, 0.5 m deep along `th` (the way the traffic drives). */
+/** The corners of a stop line `{ x, z, th, w }` as a rectangle wound to face up, across the road: w wide, 0.35 m deep along `th` (the way the traffic drives). */
 export function stopLineCorners({ x, z, th, w }) {
   const axis = [Math.cos(th), Math.sin(th)];
   const lateral = [-Math.sin(th), Math.cos(th)];
@@ -159,7 +159,7 @@ function darkColours(count, lib) {
  * housings with their visors, the lamps and the stop lines. `ctx`: `groundAt(x, z)` the ground the road lies on (the roads stage's),
  * `deckAt(x, z, y?)` the bridge deck under the point (null off a deck; `y` limits it to decks that height reaches), `walkLift(x, z)`
  * how far a sidewalk raises the ground there, `ribbon` the roads stage's plain surface for the stop lines. `group.userData` =
- * { heads (the bucket's heads in instance order), lampBase, lamps (the lamp mesh) } for zuerich-signals.js. A generator.
+ * { heads (the bucket's heads in instance order), lampBase, lamps (the lamp mesh), masts (the mast mesh, one instance per head) } for zuerich-signals.js. A generator.
  */
 export function* signalTileSteps(bucket, ctx, materials, cell, lib = threeLib) {
   startStep();
@@ -185,10 +185,10 @@ export function* signalTileSteps(bucket, ctx, materials, cell, lib = threeLib) {
       materials.get('signal/lamp', 'detail', () => city.createSignalLampMaterial()), parts.lamps, cell, lib);
     lamps.instanceColor = darkColours(parts.lamps.length, lib);
     group.add(masts, housings, lamps);
-    group.userData = { heads, lampBase: parts.lampBase, lamps, stopLines: stopLines.length, discs: discs.length };
+    group.userData = { heads, lampBase: parts.lampBase, lamps, masts, stopLines: stopLines.length, discs: discs.length };
     yield;
   } else {
-    group.userData = { heads, lampBase: new Int32Array(0), lamps: null, stopLines: stopLines.length, discs: discs.length };
+    group.userData = { heads, lampBase: new Int32Array(0), lamps: null, masts: null, stopLines: stopLines.length, discs: discs.length };
   }
   const lines = yield* stopLineMesh(stopLines, ctx, materials, cell, lib);
   if (lines) group.add(lines);
