@@ -543,7 +543,7 @@ function stepBox(step) {
  *   and its own level where it runs on the bench over another road's floor (#2762)
  * - `wallsNear(x, z, r)` the collision rings of the walls around the point
  * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops }` as zuerich-tunnels.js gives them
- * - `rampRingsIn([x0, z0, x1, z1])` the corridors of the underpasses' ramps there as rings, `inRamp(x, z)` whether one holds the point
+ * - `rampRingsIn([x0, z0, x1, z1])` the corridors no sidewalk lies in there (the underpasses' ramps, walls without a pavement) as rings, `inRamp(x, z)` whether one holds the point
  * - `inBox(box)` the sample steps whose midpoint lies in the box, as `{ cutting, k }` -- one tile draws each of them
  * - `cuttings` the cuttings themselves
  * An empty index answers null or nothing everywhere and `liftAt` gives `y` back, so a page without data/cuttings.json behaves
@@ -694,8 +694,9 @@ export function createCuttingIndex(cuttings = []) {
     return out;
   }
 
-  // #2773: the corridors of the underpasses' ramps, a baked cutting that carries one on included: no sidewalk lies in there.
-  const rampCells = keyedCells(steps.filter((step) => step.cutting.ramp).flatMap(corridorShapes), (shape) => ringBox(shape.ring));
+  // #2773: the corridors of the underpasses' ramps, a baked cutting that carries one on included: no sidewalk lies in there. #2762: nor
+  // where the wall stands nearer than the back of the pavement, or the upper street's sidewalk hung down over the wall.
+  const rampCells = keyedCells(steps.filter(({ cutting, k }) => cutting.ramp || Math.min(kerbAt(cutting, k), kerbAt(cutting, k + 1)) < CUTTING.kerb).flatMap(corridorShapes), (shape) => ringBox(shape.ring));
 
   return {
     cuttings,

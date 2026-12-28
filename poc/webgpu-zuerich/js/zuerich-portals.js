@@ -372,7 +372,7 @@ function portalOf(id, group, heightAt, lattice, streets) {
 export function buildPortals(tunnels, heightAt, lattice = null, roads = []) {
   const streets = roads.flatMap((road) => lineSamples(road.pts, PORTAL.bake).map(({ x, z }) => ({ x, z, hw: Math.max(road.w || 4, 2.5) / 2 })));
   const portals = groupMouths(portalMouths(tunnels)).map((group, id) => portalOf(id, group, heightAt, lattice, streets));
-  return portals.map((portal) => (portal.batter ? { ...portal, batter: clearOfMouths(portal, portals, streets, heightAt, lattice) } : portal));
+  return portals.map((portal) => (portal.batter?.length ? { ...portal, batter: clearOfMouths(portal, portals, streets, heightAt, lattice) } : portal));
 }
 
 // #2762: a portal's batter without the grid points that lie on a road into a mouth, for the grid has that road's own level: the ones in
@@ -383,9 +383,19 @@ function clearOfMouths(own, portals, streets, heightAt, lattice) {
   const mouths = portals.filter((portal) => portal !== own && portal.cls === 'open' && portal.kind === 'road');
   const approach = streets.filter(({ x, z }) => Math.hypot(x - own.origin[0], z - own.origin[1]) < 3 * BATTER.reach
     && own.front !== null && toLocal(own, x, z).d < own.front && heightAt(x, z) < own.floor + ON_THE_HILL);
+  // the batter of the cutting itself stays where it holds the ground beside a wing: a grid cell's diagonal from either
+  const cell = lattice.step * Math.SQRT2;
+  const wingsAt = (d) => {
+    const [faceLeft, faceRight, frontRight, frontLeft] = own.ring.map(([x, z]) => toLocal(own, x, z).lat);
+    const u = (own.face - d) / (own.face - own.front);
+    return [faceLeft + (frontLeft - faceLeft) * u, faceRight + (frontRight - faceRight) * u];
+  };
   const inLine = (x, z) => {
     const { d, lat } = toLocal(own, x, z);
-    return d < own.front && lat > own.openings[0][0] - lattice.step && lat < own.openings[own.openings.length - 1][1] + lattice.step;
+    if (own.ring === null || d >= own.front + lattice.step) return false;
+    const [left, right] = wingsAt(Math.max(d, own.front));
+    if (d >= own.front && (lat < left + cell || lat > right - cell)) return false;
+    return lat > own.openings[0][0] - lattice.step && lat < own.openings[own.openings.length - 1][1] + lattice.step;
   };
   return own.batter.filter(([x, z, y]) => !(y - heightAt(x, z) > PORTAL.buries && inLine(x, z) && approach.some((street) => Math.hypot(street.x - x, street.z - z) < street.hw)) && !mouths.some((portal) => {
     const { d, lat } = toLocal(portal, x, z);

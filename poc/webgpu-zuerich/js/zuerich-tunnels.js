@@ -30,7 +30,7 @@ export const ON_THE_HILL = 3;
 // #2762: the last metres of a road into an open mouth. The 4 m grid smears the hill over the mouth out to a triangle's diagonal in front
 // of it, and an OSM way runs up to `over` m past TLM's mouth. There the road lies on the tunnel's floor, and within `lead` m in front of
 // it no higher than `rise` per m over it, which is steeper than any street in the frame that dives into a tunnel.
-export const APPROACH = Object.freeze({ lead: 14, over: 6, rise: 0.2 });
+export const APPROACH = Object.freeze({ lead: 14, over: 6, rise: 0.2, beside: 0.7 });
 export const ROAD_LEAD = 8;      // m before a cutting a road's edge beside the cutting's width is kept down the same way
 
 const CELL = 32;            // m: cell size of the segment, wall and shape grids
@@ -476,17 +476,20 @@ export function createTunnelIndex(given = [], portals = []) {
     return known.get(approach);
   }
 
-  // #2762: whether a road's line runs through an open mouth, not past it (the Wasserwerkstrasse on the bank beside its tunnel).
+  // #2762: whether a road's line runs through an open mouth, not past it (the Wasserwerkstrasse on the bank beside its tunnel). OSM's line
+  // may end a little beside TLM's opening: one that ends there leads into it all the same.
   const into = new WeakMap();
   function leadsInto(mouth, road) {
     if (!road.pts) return false;
     const known = into.get(road) ?? new Map();
     into.set(road, known);
     if (!known.has(mouth)) {
-      known.set(mouth, lineSamples(road.pts, 1).some(({ x, z }) => {
+      const within = (x, z, slack) => {
         const { d, lat } = toLocal(mouth.portal, x, z);
-        return d >= -ROAD_SIDE && d <= APPROACH.over && lat >= mouth.left + ROAD_SIDE && lat <= mouth.right - ROAD_SIDE;
-      }));
+        return d >= -ROAD_SIDE && d <= APPROACH.over && lat >= mouth.left + ROAD_SIDE - slack && lat <= mouth.right - ROAD_SIDE + slack;
+      };
+      known.set(mouth, lineSamples(road.pts, 1).some(({ x, z }) => within(x, z, 0))
+        || [road.pts[0], road.pts[road.pts.length - 1]].some(([x, z]) => within(x, z, APPROACH.beside)));
     }
     return known.get(mouth);
   }
@@ -507,13 +510,12 @@ export function createTunnelIndex(given = [], portals = []) {
   // the portal keeps the ground it is on -- the Winterthurerstrasse dropped 15 m to the Milchbuck's floor. In front of an open mouth the
   // road comes down to the tunnel's floor (approachLine) instead of climbing the grid's smeared edge of the hill.
   function roadFloorAt(x, z, terrain, road = null, heightAt = null) {
-    for (const mouth of mouths) {
+    // whatever is no road (a track, a sidewalk) keeps the ground there: the hill over the mouth is as near as the street into it
+    for (const mouth of road === null ? NO_SHAPES : mouths) {
       if (x < mouth.box[0] || x > mouth.box[2] || z < mouth.box[1] || z > mouth.box[3]) continue;
       const { d, lat } = toLocal(mouth.portal, x, z);
       if (d < mouth.front || d > mouth.face || lat < mouth.left || lat > mouth.right) continue;
-      // whatever else asks (a track, a sidewalk) lies on the tunnel's floor in front of the opening only, not on the hill over it
-      if (road === null && (d > 0 || lat < mouth.left + ROAD_SIDE || lat > mouth.right - ROAD_SIDE)) continue;
-      if (road !== null && (!leadsInto(mouth, road) || runsOver(mouth, road, heightAt))) continue;
+      if (!leadsInto(mouth, road) || runsOver(mouth, road, heightAt)) continue;
       return Math.min(terrain, approachLine(laneOf(mouth.portal, lat).floor, -d));
     }
     for (const approach of approaches) {

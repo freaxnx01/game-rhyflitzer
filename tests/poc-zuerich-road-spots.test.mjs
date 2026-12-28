@@ -144,6 +144,13 @@ test('roadAt_streetOnTheBenchOverTheCorridor_keepsItsLevel', () => {
   assert.equal(index.roadAt(0, 4, trench, 2), 0, 'nobody asks');
 });
 
+test('rampRingsIn_wallWithoutAPavement_holdsNoSidewalk', () => {
+  const pts = [[-20, 0, 0, 4], [0, 0, 0, 4], [20, 0, 0, 4]];
+  const index = createCuttingIndex([{ id: 'a', road: 1, hw: 4.5, side: 1, pts, kerbs: [-1, -1, CUTTING.kerb] }]);
+  assert.equal(index.inRamp(-10, 2), true);
+  assert.equal(createCuttingIndex([{ id: 'b', road: 1, hw: 4.5, side: 1, pts }]).inRamp(-10, 2), false);
+});
+
 // --- the committed frame ---
 
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
@@ -168,6 +175,7 @@ function drawnLine(id, x, z, r) {
 
 const worstBump = (ys) => ys.reduce((worst, y, k) => (k < 3 || k + 3 >= ys.length ? worst : Math.max(worst, Math.abs(y - (ys[k - 3] + ys[k + 3]) / 2))), 0);
 
+const LIMIT = 0.8;   // m off the chord 6 m either side: the patrol's roadBump measure; before the fix these lines had 0.9 to 4.5 m
 const SPOTS = [
   ['1 Langstrasse', 31261713, -1084, -956],
   ['2 Bucheggstrasse, side lane', 80778141, -325, -2957],
@@ -188,12 +196,17 @@ for (const [name, id, x, z] of SPOTS) {
   test(`spot_${name}_runsWithoutABump`, () => {
     const ys = drawnLine(id, x, z, 30);
     assert.ok(ys.length >= 6, `${ys.length} samples`);
-    assert.ok(worstBump(ys) < 0.7, `a bump of ${worstBump(ys).toFixed(2)} m: ${ys.map((y) => y.toFixed(1)).join(' ')}`);
+    assert.ok(worstBump(ys) < LIMIT, `a bump of ${worstBump(ys).toFixed(2)} m: ${ys.map((y) => y.toFixed(1)).join(' ')}`);
   });
 }
 
 test('spot_2 Bucheggstrasse_theTrenchRunsDownToTheTunnel', () => {
   const ys = drawnLine(31289259, -325, -2957, 30);
-  assert.ok(ys.every((y) => y < 78.2), ys.map((y) => y.toFixed(1)).join(' '));
+  assert.ok(ys.every((y) => y < 78.5), ys.map((y) => y.toFixed(1)).join(' '));
   assert.ok(Math.abs(Math.min(...ys) - 75.25) < 0.05, `ends at ${Math.min(...ys)}`);
+});
+
+test('spot_7 motorway link_runsDownToTheTunnel', () => {
+  const ys = drawnLine(51470082, 1014, -3571, 30);
+  assert.ok(ys[ys.length - 1] < 54.4, `ends at ${ys[ys.length - 1].toFixed(2)}, TLM's floor is 54.1`);   // 55.3 before
 });

@@ -435,7 +435,7 @@ function levelClaims(road, flags, context, level) {
       if (!Number.isFinite(seat) || pastTheRun(line, flags, k, x, z)) return;
       const key = `${i},${j}`;
       const found = level.get(key);
-      if (found && found.distance - found.half <= distance - half) return;
+      if (found && !isNearer({ distance, half }, found)) return;
       const ground = heightAt(x, z);
       const shade = shadow.get(key);
       const terrace = banked[k] ? terraceAt(seat, ground, distance, half + ROAD_BED.hold) : ground;
@@ -497,12 +497,18 @@ function shareBeside(kept) {
   return Math.max(0, Math.min(1, 1 - (kept.distance - guard) / ROAD_BED.keepFade));
 }
 
+// Whether the carriageway of claim `one` lies nearer to its point than that of `other`; inside both, the nearer centre line has it.
+function isNearer(one, other) {
+  if (one.distance < one.half && other.distance < other.half) return one.distance < other.distance;
+  return one.distance - one.half < other.distance - other.half;
+}
+
 // #2762: the same for a road kept for its level: it holds its point against every road whose carriageway lies farther off, so two
 // ways side by side on two levels part between them instead of both blending into the middle. Where the two lie on one level there is
 // nothing to part, and the usual blend stands.
 function levelShare(kept, near) {
   if (!kept) return 0;
-  if (near.id !== kept.id && (near.distance - near.half <= kept.distance - kept.half || Math.abs(near.y - kept.y) <= ROAD_BED.level)) return 0;
+  if (near.id !== kept.id && (!isNearer(kept, near) || Math.abs(near.y - kept.y) <= ROAD_BED.level)) return 0;
   return shareBeside(kept);
 }
 
