@@ -17,7 +17,7 @@
 // the deck proper no claim rises to within ROAD_BED.deckClear of the deck. Pure: no three.js, no DOM.
 import { densified, pointInRing } from './zuerich-geom.js';
 import { isDrivable } from './zuerich-patrol-route.js';
-import { kerbAt, tubeOwnsGround } from './zuerich-cuttings.js';
+import { DRIVABLE, kerbAt, tubeOwnsGround } from './zuerich-cuttings.js';
 import { eachPointNear } from './zuerich-rail-bed.js';
 import { arcLengths, profileAlong } from './zuerich-bridges.js';
 import { gradedHeightAt } from './zuerich-portal-batter.js';
@@ -581,6 +581,9 @@ function liftedRoads(roads, gradedAt, { heightAt, tunnels, runsOf }) {
   };
   const lifted = new Map();
   for (const entry of lines) {
+    // the lanes of the old town and the service ways of a terrace lie a few metres apart on one slope, not on two levels: keeping theirs
+    // brought the hill back into the street beside (#1877 cell 6,-17, #2657 spot a); the first pass and #2657 grade those
+    if (!DRIVABLE.has(entry.road.cls) || entry.road.cls === 'service') continue;
     // inside its own cutting's run the road lies on the cutting's floor, whatever the ground there; only the run's ends meet the ground
     const held = heldByOwnRuns(entry.line, runsOf.get(entry.road.id) ?? []);
     const arcs = arcsOf(entry.line);
