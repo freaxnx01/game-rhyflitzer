@@ -245,6 +245,7 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
     buildings,
     *detailSteps(record, view) {
       const group = yield* buildTile(record, view, materials, DETAIL_STAGES);
+      view.setTileProps?.(record.id, group.userData.props);   // #2780: the car's obstacles, indexed with the tile and gone with it
       detail.set(record.id, group);
       return group;
     },
@@ -1342,6 +1343,9 @@ async function initApp() {
     heightAt: (x, z) => view.heightAt(x, z),
     /** #1989: what a car standing at (x, z) would stand on -- a deck, a street cutting's floor or bench, else the terrain. */
     groundAt: (x, z) => view.bridges.groundAt(x, z, Infinity),
+    /** #2780: the solid props the car collides with within r of (x, z) on the level of y (default: the ground there): [{ kind, x, z, r, y0, y1 }]. */
+    propsNear: (x, z, r, y = view.bridges.groundAt(x, z, Infinity)) => view.propRingsNear(x, z, r, y)
+      .map(({ prop }) => ({ kind: prop.kind, x: prop.x, z: prop.z, r: prop.r ?? null, y0: prop.y0, y1: prop.y1 })),
     /** #1989: the names of the meshes the loaded tiles have drawn (`cutting-walls`, `tunnel-portals`, `roads` …). */
     meshNames: () => [...new Set(detailGroups().flatMap(meshesIn).map((mesh) => mesh.name))],
     /** #1551: resolves once the streamer has nothing left to load, build or fade. */
