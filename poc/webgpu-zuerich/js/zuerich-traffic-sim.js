@@ -280,7 +280,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
     placePose(car);
     for (let i = 0; i < active.length; i++) {   // not on top of a car of another lane (crossing lanes, a car in a junction)
       const o = active[i];
-      if (Math.abs(o.x - car.x) < 9 && Math.abs(o.z - car.z) < 9 && boxGap(o, car) < SPAWN_GAP) {
+      if (Math.abs(o.x - car.x) < 9 && Math.abs(o.z - car.z) < 9 && boxGap(o, car) < (margin >= 0 ? 0 : SPAWN_GAP)) {
         car.active = false;
         free.push(car);
         return null;
