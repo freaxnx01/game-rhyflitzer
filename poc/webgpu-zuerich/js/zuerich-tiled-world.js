@@ -4,6 +4,7 @@
 // the tiles it fetched, ensureLoaded only waits for them.
 import { ringIndex, roadIndex } from './zuerich-worldview.js';
 import { fountainFootprint } from './zuerich-fountains.js';
+import { createPropIndex } from './zuerich-props.js';
 import { buildRoadGrid, nearestRoad, REACH as ROAD_REACH, CELL as ROAD_CELL, FAR } from './zuerich-driveworld.js';
 import { bridgesFromPieces } from './zuerich-bridges.js';
 import { createTerrainField } from './zuerich-terrain-field.js';
@@ -135,6 +136,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
   const waterRingsNear = ringIndex(water.flatMap((body) => body.rings), (ring) => ring, WATER_CELL);
 
   const tilesMeeting = (x, z, r) => [...tiles.values()].filter((tile) => meets(tile.reach, x - r, z - r, x + r, z + r));
+  const roadsNear = (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.roadsNear(x, z, r));
 
   function emit(change) {
     for (const fn of listeners) fn(change);
@@ -234,7 +236,20 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     buildingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.buildingsNear(x, z, r)),
     tramRingsNear: () => [],   // #2685: the page replaces it with the drawn trams' boxes
     fountainRingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.fountainRingsNear(x, z, r)),
-    roadsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.roadsNear(x, z, r)),
+    // #2780: the solid props (lamp posts and masts, tree trunks, signal masts, pier columns) of the loaded tiles on the car's level y
+    propRingsNear(x, z, r, y) {
+      const rings = [];
+      for (const tile of tiles.values()) {
+        if (tile.props && meets(tile.props.box, x - r, z - r, x + r, z + r)) rings.push(...tile.props.near(x, z, r, y, roadsNear));
+      }
+      return rings;
+    },
+    // #2780: the tile's props, as its stages drew them (buildTile's group.userData.props), indexed with the tile and gone with it
+    setTileProps(id, props) {
+      const tile = tiles.get(id);
+      if (tile) tile.props = createPropIndex(props);
+    },
+    roadsNear,
     // #1778: the parks, woods and meadows of the loaded tiles meeting the circle (their whole tile pieces: the map clips them)
     greenNear: (x, z, r) => mergeGreen(tilesMeeting(x, z, r).map((tile) => tile.green)),
     nearestRoad: nearestRoadAt,

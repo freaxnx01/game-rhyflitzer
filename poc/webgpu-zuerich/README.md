@@ -643,6 +643,36 @@ without one.
 
 #2681: the fountains are car obstacles. `fountainFootprint` (zuerich-fountains.js) gives each row's drawn basin as a ring (trough, column and wall: the box — for the wall the whole slab, slots closed; figure: the octagon) from the same `FOUNTAIN_SIZE` constants the shapes use; the view's `fountainRingsNear` (built per loaded tile, so unloaded tiles cost nothing) feeds them to the car's wall response like building footprints.
 
+### Solid street props (#2780)
+
+Everything solid that stands at street level stops the car, as the houses, fountains (#2681) and trams (#2685) do: **lamp posts, the masts that hold a hanging lamp's span wire, tree trunks (forest, park and street trees), traffic-signal masts (car and pedestrian heads) and bridge pier columns** (the pier of a bridge piece and the grid piers of a deck area). Each drawing stage lists the props it just drew, from the very list and ground it drew them from, and `buildTile` hands them over as `group.userData.props`: `lampProps` (zuerich-roads.js: a post, and a mast per wire end that a mast holds; a hanging lamp itself has no post), `treeProps` (zuerich-trees.js: the forest `treeSpots` after the tile budget and the house keep-out, the street `streetTreeRows` budget, the park trees `dedupeParkTrees` keeps — nothing is scattered a second time), `signalProps` (zuerich-signal-mesh.js; a deck head is lifted with its mast by `seatDeckHeads`) and `pierProps` (zuerich-bridge-mesh.js, the corners of the drawn column). `js/zuerich-props.js` (pure) indexes them per tile (`createPropIndex`, a 16 m grid; the page does it in `detailSteps` after the tile is built, `view.setTileProps`) and `view.propRingsNear(x, z, r, y)` gives the car's wall response (`pushOutOfRings`) their rings. The index is part of the tile record: freed with it, nothing is searched over the city.
+
+- **Radius** is the drawn foot radius: lamp post and mast 0.13 m, forest trunk 0.26 m, park and street trunk 0.30 m, signal mast 0.06 m (the drawn cylinders' constants are the collider's), a pier its drawn square. A prop is a six-sided ring, the car's capsule (r 1.0 m) and its yaw nudge slide it along the trunk.
+- **Height** (`onCarLevel`): the prop's top over the car's ground + 0.3 m, its foot under the car's roof (+1.5 m) and not more than 3 m under the car's ground (a lamp under a deck). So a lamp on a deck does not stop the car below it, a tree on the hill does not stop the car in the tunnel or the cutting, and a flying car passes over. A pier has no lower limit (it stands from the bed up to the slab: solid for the car at its foot, not for the car on the deck over it). The crown, the lamp arm and the signal housing hang over the car and are not part of a prop.
+- **On a carriageway** (`propOnRoad`, the rule the lamps are placed by, `lampDepth`/`LAMP_ON_ROAD`): a prop whose foot is deeper than 0.3 m inside the ribbon of a drivable ground road (not a deck, a footway, steps, path, cycleway or a tunnel tube) has **no collision** — the car could not drive round it, so it would be an unfair wall in a street. The test runs the first time the car comes near the prop, against the roads the world has by then (the neighbour tile's too), and the answer is kept.
+- **Put down inside a prop** (`setPose`: the start, R, a beam, the patrol's Hin): the props the car overlaps are passed through until it has left them, then solid again.
+- Not solid: flat things (markings, rail sleepers, stop lines, kerbs, walks), the hanging parts above, debug posts (road-gap posts), and the trams' displays (on the tram, which is solid already). No overhead-line masts or tram-stop furniture are drawn, so there is nothing to collide with.
+
+Inventory of the whole frame (`node poc/webgpu-zuerich/tools/prop-census.mjs`, 345 tiles; **on road** = no collision):
+
+| prop | drawn | on a carriageway | solid |
+|---|---:|---:|---:|
+| lamp post | 20 645 | 0 | 20 645 |
+| lamp mast (span wire) | 3 994 | 0 | 3 994 |
+| forest tree | 83 842 | 2 | 83 840 |
+| park tree | 1 415 | 29 | 1 386 |
+| street tree | 65 203 | 0 | 65 203 |
+| signal mast (car) | 1 119 | 16 | 1 103 |
+| signal mast (pedestrian) | 1 968 | 21 | 1 947 |
+| bridge pier column | 2 491 | 239 | 2 252 |
+| **all** | **180 677** | **307** | **180 370** |
+
+The lamps are already kept off the carriageways by their placement (#2057), the register's street trees are not on a ribbon at all. The 307 on a carriageway are left without collision; most of the 239 piers stand in a street under a viaduct.
+
+Patrol: the autopilot's whole Limmatquai route (r 400, 11 225 m) passes no solid prop closer than the car's radius (one mast at 1.6 m from the line), and a patrol run (`patrol_shots.py --r 400 --modes derived`, 560 s) reported no `stuck` finding, before or after. `__poc.propsNear(x, z, r, y)` lists the props the car collides with around a point (`y` the level, default the ground there: a deck over a pier's foot hides it, so pass `__poc.heightAt`).
+
+Cost: building a tile's index takes 0.5 to 3 ms (the densest tile has 1 122 props, a median tile 600); a step asks the index about 2 to 20 µs more (a 16 m grid cell lookup, no search over tiles' props) than before, and a prop's first-touch carriageway test is under 20 µs.
+
 ### Brunnen-Sammler (#2686)
 
 A game mode: `C` or a tap on the ⛲ chip switches it on and off (default off, remembered in `zh-fountains-on`).
@@ -888,6 +918,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
 | Lampe über Tunnel | a street lamp post (`lamps` key) whose foot lies inside a road tunnel's footprint (`data/tunnels.json`, half its width) | any | PR#2677 (563 city lamps stood on the hill over the Uetlibergtunnel and others) |
   | Spannseil in der Luft | a hanging lamp's wire end (`e0`, `e1`) farther than 0.3 m from a tall-enough facade outline and from every mast the tile draws | 0.3 m | #2725 (a lamp's wire hung in the air on Weinbergstrasse: neither end held by anything) |
   | Lampenwald | more than 3 lamp posts (`lamps` key, kind 0) within 10 m of each other | over 3 | #2734 (a dense row of full-height posts along both footways of the Rudolf-Brun-Brücke: the city lists one point per luminaire) |
+  | Fester Gegenstand auf der Fahrbahn (`propOnRoad`, proposed) | a solid prop the car would collide with (`group.userData.props`: lamp post or mast, tree trunk, signal mast, pier column) whose foot lies deeper than `LAMP_ON_ROAD` inside a drivable ground road's ribbon (`propOnRoad`); the car drives through it, so a finding says where the placement should move it | 0.3 m inside the ribbon | #2780 (307 of 180 677 props: 29 park trees, 37 signal masts, 239 pier columns, 2 forest trees; the lamps are placed clear since #2057) |
   | Tram knickt | slope between two neighbouring modules of a drawn tram (height difference over distance), `__poc.trams.modules()` with trams on | 0.12 | PR#2717 (deck or ground was picked by the OSM span alone, so trams dived up to 5 m where a deck ran on past its span or had a gap) |
   | Trams ineinander (`tramOverlap`, proposed) | two trams heading the same way whose bodies (43 m behind the front) are closer than 2 m, from `__poc.trams` positions | under 2 m | #2765 (trams drove into each other at shared stops: 5703 events on a Tuesday, 2215 on a Sunday) |
   | Spannseil zu lang | a span wire's ends against the kerbs of the road it hangs over: either end beyond the ribbon edge + `WIRE_REACH` | 1 m | PR#2677 (the wire was centred on the lamp, the far end 3 m past the kerb on median, up to 17.8 m) |

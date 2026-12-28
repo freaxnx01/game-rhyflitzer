@@ -7,6 +7,7 @@ import { buildRoadGrid, nearestRoad } from './zuerich-driveworld.js';
 import { createTunnelIndex } from './zuerich-tunnels.js';
 import { fountainFootprint } from './zuerich-fountains.js';
 import { createCuttingIndex } from './zuerich-cuttings.js';
+import { createPropIndex } from './zuerich-props.js';
 
 /**
  * @typedef {object} WorldBridges
@@ -28,6 +29,7 @@ import { createCuttingIndex } from './zuerich-cuttings.js';
  * @property {(x: number, z: number) => {gap: number, bridge: boolean}} nearestRoad  m to the nearest carriageway edge (negative on it)
  * @property {(x: number, z: number, r: number, y: number) => Array<Array<[number, number]>>} tramRingsNear  #2685: the boxes of the drawn tram modules near (x, z) on the car's level y; none by default
  * @property {(x: number, z: number, r: number) => Array<Array<[number, number]>>} fountainRingsNear  #2681: the footprints of the fountains holding (x, z) or within r
+ * @property {(x: number, z: number, r: number, y: number) => Array<Array<[number, number]>>} propRingsNear  #2780: the rings of the solid props (lamp posts and masts, tree trunks, signal masts, pier columns) near (x, z) on the car's level y, none carriageway-bound; none by default
  * @property {(x: number, z: number, r: number) => Array<Array<[number, number]>>} waterRingsNear  water rings holding (x, z) or within r
  * @property {object[]} water  the water bodies (levels, names)
  * @property {WorldBridges} bridges  the decks the car drives on and their parapets
@@ -115,14 +117,17 @@ export function viewFromSlice(slice, terrain = null, bridges = null) {
   const water = slice.water || [];
   const roadGrid = buildRoadGrid(slice.roads || []);
   const waterRings = water.flatMap((body) => body.rings);
+  const roadsNear = roadIndex(slice.roads || []);
+  const props = createPropIndex(slice.props || []);   // #2780: the solid props, in the frame as the tiles' stages draw them
   return {
     box: SLICE,
     heightAt,
     buildingsNear: ringIndex(slice.buildings || [], (building) => building.ring, BUILDING_CELL),
-    roadsNear: roadIndex(slice.roads || []),
+    roadsNear,
     nearestRoad: (x, z) => nearestRoad(roadGrid, x, z),
     fountainRingsNear: ringIndex((slice.fountains || []).map(fountainFootprint), (ring) => ring, FOUNTAIN_CELL),
     tramRingsNear: () => [],   // #2685: the page replaces it with the drawn trams' boxes
+    propRingsNear: (x, z, r, y) => props.near(x, z, r, y, roadsNear),
     waterRingsNear: ringIndex(waterRings, (ring) => ring, WATER_CELL),
     water,
     bridges: bridgesOf(bridges, heightAt),

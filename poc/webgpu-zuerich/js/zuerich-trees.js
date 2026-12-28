@@ -19,6 +19,9 @@ const TREE_DENSITY = 0.006;
 const TREE_BUDGET = 4000;
 const SCATTER_SEED = 0x5155;
 
+/** m: the drawn trunks' foot radius -- the forest's five-sided trunk and the park and street trees' six-sided one (#2780: the car obstacle is this wide). */
+export const TRUNK_RADIUS = Object.freeze({ forest: 0.26, park: 0.3 });
+
 /**
  * A forest tree's size from its own coordinates (a deterministic spread, no random state): `height` 9..20 m, `radius` of the lower
  * crown cone (its widest part), `trunk` the bare stem under the crown.
@@ -47,7 +50,7 @@ export function buildTrees(scene, slice, terrain) {
   const trees = treePositions(slice.forests);
   if (trees.length === 0) return { count: 0, group: null };
 
-  const trunkGeometry = new THREE.CylinderGeometry(0.16, 0.26, 1, 5);
+  const trunkGeometry = new THREE.CylinderGeometry(0.16, TRUNK_RADIUS.forest, 1, 5);
   trunkGeometry.translate(0, 0.5, 0);
   const trunks = new THREE.InstancedMesh(trunkGeometry, createStructureMaterial(0x4a3a2a, 0.95), trees.length);
   trunks.castShadow = true;
@@ -132,7 +135,7 @@ function groundNormal(terrain, x, z, out) {
 export function buildParkTrees(scene, trees, terrain) {
   if (trees.length === 0) return { count: 0, group: null, setRealShadows: () => {} };
 
-  const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.3, 1, 6);
+  const trunkGeometry = new THREE.CylinderGeometry(0.18, TRUNK_RADIUS.park, 1, 6);
   trunkGeometry.translate(0, 0.5, 0);
   const trunks = new THREE.InstancedMesh(trunkGeometry, createStructureMaterial(0x4a3a2a, 0.95), trees.length);
 
@@ -333,7 +336,7 @@ function instanced(name, geometry, material, count, cell, lib) {
 function* forestTreeSteps(spots, heightOf, materials, cell, lib) {
   if (spots.length === 0) return null;
   const { THREE } = lib;
-  const trunkGeometry = new THREE.CylinderGeometry(0.16, 0.26, 1, 5);
+  const trunkGeometry = new THREE.CylinderGeometry(0.16, TRUNK_RADIUS.forest, 1, 5);
   trunkGeometry.translate(0, 0.5, 0);
   const crownCone = new THREE.ConeGeometry(1, 1, 7);
   crownCone.translate(0, 0.5, 0);
@@ -365,7 +368,7 @@ function* forestTreeSteps(spots, heightOf, materials, cell, lib) {
 function* parkTreeSteps(spots, heightOf, materials, cell, lib) {
   if (spots.length === 0) return null;
   const { THREE } = lib;
-  const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.3, 1, 6);
+  const trunkGeometry = new THREE.CylinderGeometry(0.18, TRUNK_RADIUS.park, 1, 6);
   trunkGeometry.translate(0, 0.5, 0);
   const blobGeometry = new THREE.PlaneGeometry(2, 2);
   blobGeometry.rotateX(-Math.PI / 2);
@@ -418,7 +421,7 @@ export function* streetTreeSteps(rows, heightOf, materials, cell, lib) {
   const { THREE } = lib;
   let broadleaves = 0, conifers = 0;
   for (const row of rows) (row[4] === 1 ? conifers++ : broadleaves++);
-  const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.3, 1, 6);
+  const trunkGeometry = new THREE.CylinderGeometry(0.18, TRUNK_RADIUS.park, 1, 6);
   trunkGeometry.translate(0, 0.5, 0);
   const blobGeometry = new THREE.PlaneGeometry(2, 2);
   blobGeometry.rotateX(-Math.PI / 2);
@@ -467,6 +470,29 @@ export function* streetTreeSteps(rows, heightOf, materials, cell, lib) {
 }
 
 /**
+ * #2780: the solid trunks of what a tile draws -- its forest `spots` ({ x, z }), street `rows` (the sidecar rows) and park `spots` --
+ * each from the ground `heightOf` gives up to the top of the drawn trunk (the crown over it hangs above the car). Pure; the same lists
+ * the meshes are made from, so a tree dropped by the budget or the dedupe has no trunk here either.
+ */
+export function treeProps(forestSpots, streetRows, parkSpots, heightOf) {
+  const props = [];
+  for (const { x, z } of forestSpots) {
+    const ground = heightOf(x, z);
+    props.push({ kind: 'forestTree', x, z, r: TRUNK_RADIUS.forest, y0: ground, y1: ground + forestTreeShape(x, z).trunk });
+  }
+  for (const [x, z, height, crown, kind] of streetRows) {
+    const ground = heightOf(x, z);
+    props.push({ kind: 'streetTree', x, z, r: TRUNK_RADIUS.park, y0: ground, y1: ground + streetTreeShape({ height, crown, kind }).trunkScale });
+  }
+  for (const { x, z } of parkSpots) {
+    const ground = heightOf(x, z);
+    const shape = parkTreeShape(x, z);
+    props.push({ kind: 'parkTree', x, z, r: TRUNK_RADIUS.park, y0: ground, y1: ground + shape.crownBase + shape.crownHeight * 0.3 });
+  }
+  return props;
+}
+
+/**
  * The forest, street and park trees of one tile (THREE.Groups), a generator that yields after each
  * forest and after every TREE_BATCH trees. `view.heightAt` is the ground; materials `tree/foliage`,
  * `tree/trunk`, `parkTree/blob|crown|trunk` (layer detail) come from `materials`; every geometry carries
@@ -480,14 +506,17 @@ export function* treeTileSteps(tile, view, materials, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = 'tile-trees';
   const rows = streetTreeRows(tile);
-  const forest = yield* forestTreeSteps(yield* treeSpotSteps(tile), view.heightAt, materials, tile.cell, lib);
+  const forestSpots = yield* treeSpotSteps(tile);
+  const parkSpots = dedupeParkTrees(tile.data.parkTrees ?? [], rows);
+  const forest = yield* forestTreeSteps(forestSpots, view.heightAt, materials, tile.cell, lib);
   const street = yield* streetTreeSteps(rows, view.heightAt, materials, tile.cell, lib);
-  const park = yield* parkTreeSteps(dedupeParkTrees(tile.data.parkTrees ?? [], rows), view.heightAt, materials, tile.cell, lib);
+  const park = yield* parkTreeSteps(parkSpots, view.heightAt, materials, tile.cell, lib);
   for (const part of [forest, street, park]) if (part) group.add(part);
   group.userData = {
     forestCount: forest ? forest.children[0].count : 0,
     parkCount: park ? park.children[0].count : 0,
     streetCount: street ? street.children[0].count : 0,
+    props: treeProps(forestSpots, rows, parkSpots, view.heightAt),   // #2780: the trunks the car cannot drive through
     setRealShadows: (on) => {
       if (park) {
         const [blobs, trunks, crowns] = park.children;
