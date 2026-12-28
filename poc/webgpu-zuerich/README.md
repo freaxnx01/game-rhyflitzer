@@ -669,6 +669,8 @@ Inventory of the whole frame (`node poc/webgpu-zuerich/tools/prop-census.mjs`, 3
 
 The lamps are already kept off the carriageways by their placement (#2057), the register's street trees are not on a ribbon at all. The 307 on a carriageway are left without collision; most of the 239 piers stand in a street under a viaduct.
 
+Patrol: the autopilot's whole Limmatquai route (r 400, 11 225 m) passes no solid prop closer than the car's radius (one mast at 1.6 m from the line), and a patrol run (`patrol_shots.py --r 400 --modes derived`, 560 s) reported no `stuck` finding, before or after. `__poc.propsNear(x, z, r, y)` lists the props the car collides with around a point (`y` the level, default the ground there: a deck over a pier's foot hides it, so pass `__poc.heightAt`).
+
 Cost: building a tile's index takes 0.5 to 3 ms (the densest tile has 1 122 props, a median tile 600); a step asks the index about 2 to 20 µs more (a 16 m grid cell lookup, no search over tiles' props) than before, and a prop's first-touch carriageway test is under 20 µs.
 
 ### Brunnen-Sammler (#2686)
