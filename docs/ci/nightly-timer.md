@@ -25,9 +25,14 @@ dispatched the same way, **after** the test run: the guard waits up to 150 min f
 two never fight over the GPU runners, and the cron (`30 4 * * *` UTC) is only the fallback (ended after 09:00 Zurich time
 or after the timer's run). Only a dispatch with `nightly=true` counts as the night's run; a manual one does not.
 
-- **Timer side (not in this repo):** a second timer next to `gh-runner-gpu-dispatch.timer` on CT 142, 05:30 Europe/Zurich,
-  running the same token's `gh workflow run patrol.yml --repo freaxnx01/game-rhyflitzer --ref main -f nightly=true -f game=both`
-  (`OnCalendar=*-*-* 05:30:00`, `Persistent=false`, timezone Europe/Zurich as the tests' timer).
+- **Timer side:** `tools/nightly-patrol/` in this repo, installed on agent-dev as a systemd user timer at 05:30 Europe/Zurich
+  (the CT 142 timer planned first was never set up). `nightly_patrol.py` dispatches `patrol.yml` with `nightly=true` for both
+  games, waits for the end and sends one push to the ntfy topic `pipeline-alerts`: new findings per game (against the anomaly
+  service's state before the run), "nichts Neues", or a warning when a run failed, hung or did not start. It uses the direnv
+  GitHub PAT and the Passbolt login of the ntfy user `pipeline`, both read at runtime.
+  Install: `install -m 755 tools/nightly-patrol/nightly_patrol.py ~/bin/`, copy the two units to `~/.config/systemd/user/`,
+  `systemctl --user daemon-reload && systemctl --user enable --now rhyflitzer-patrol.timer`.
+  Log: `journalctl --user -u rhyflitzer-patrol`. If agent-dev is down, no patrol and no push happens.
 - **Pool:** the Windows desktop (`gpu-windows`) by default; `pool=linux|any` per dispatch. The runner must reach
   `https://anomaly.home.freaxnx01.ch`; `tests.yml` and `tools/windows-runner/README.md` say the Linux homelab runners
   cannot reach the LAN and the Windows runners may have a firewall rule that blocks it. Open the service's address only
