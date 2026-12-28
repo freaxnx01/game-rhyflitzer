@@ -306,6 +306,36 @@ lies in its own shadow rather than being lit through the hill.
 20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
 `tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
 
+## Street underpasses (#2773)
+
+swissTLM3D files a street that dives under a square or a railway as `Unterführung`, not as a tunnel, and the tunnel filter left those
+out: at the Bahnhofquai the ramps climbed back up to the square. Worse, the road bed (below) took the open ramps for a street that
+banks and pulled the square down to them, by up to 2 m, with the tram tracks and the platform house in the hollow.
+
+`pipeline/tunnels_tlm.py --underpasses` writes the axes with their floor heights to `data/underpass-axes.json` (UPA1), and
+`node poc/webgpu-zuerich/tools/underpasses.mjs --list` bakes `data/underpasses.json` (UPS1) from them (`js/zuerich-underpasses.js`). It
+holds tunnels, portals and ramp walls in the formats of `tunnels.json`, `portals.json` and `cuttings.json`, with ids that follow theirs;
+the page adds them at load, so those three files stay as they are. An underpass is a road tube with less over it (`UNDERPASS`: the ground
+stays from 3.6 m over the floor, the ceiling is 3.2 m or more) with an open portal at each mouth, and its ramps are street cuttings whose
+floor falls to TLM's floor at the mouth. The axis is moved sideways onto the OSM streets. A ramp's wall stands nearer where a house or a
+street stands in its line (`kerbs`, per sample), none stands between the two ramps of a twin, and it runs down to the street at its end.
+The 4 m grid smears a ramp's edge into the square, so the grid points beside the ramps and over the mouths are raised to the level behind
+them (the portals' `batter`), and the road bed leaves them alone. Sidewalk slabs are cut along the walls.
+
+An underpass is taken where a street the car drives leads into both mouths, the ground covers its whole length by 3.6 m, and both ramps
+come up to the ground. Of the 44 in the frame that is six: **Bahnhofquai** (both carriageways), **Langstrasse**, **Remisenstrasse**,
+**Stallikonerstrasse** and **Uitikonerstrasse**. The other 38 stand in the file under `left`, each with the reason:
+
+- **Tunnelstrasse** (both carriageways), **Bändlistrasse**, **Leonhardstrasse**: a baked street cutting starts at the mouth with its floor 0.4 to
+  1.4 m over the underpass's (the smeared grid again). `cuttings.json` would have to be baked with the underpasses known.
+- **Winterthurerstrasse** (both carriageways) and the two service lanes beside it: four mouths side by side on two levels, about 5 m apart.
+- **Altenhofstrasse**: only 3.54 m of ground over the floor.
+- **Bändliweg** and the unnamed one at (-1470, 1794): a ramp does not come up to the ground on the street's line.
+- 27 more: no street the car drives leads into both mouths (foot and cycle ways, service tunnels).
+
+**Order of the bakes:** portals, cuttings, underpasses, rail bed, road bed. `tests/poc-zuerich-underpasses-data.test.mjs` rebuilds the file,
+turns red when it is stale, and drives the car through every underpass both ways.
+
 ## Street cuttings
 
 Where a street lies well below the ground beside it, it runs in a **cutting between retaining walls**, not in a trench of soft
@@ -384,7 +414,7 @@ samples reach up to `hold` past the end. At Central and at the Wasserwerkstrasse
 crest behind it; 772 of the 1328 run ends in the frame were affected.
 
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
-the portals and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
+the portals, the underpasses and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
 `tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
 `tests/poc-zuerich-road-bed.test.mjs` over a synthetic slope. Without the file the ground stays as it was.
 
@@ -772,6 +802,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Kind (panel) | Measured | Threshold | Found in |
   |---|---|---|---|
   | Stützmauer fehlt | drawn ground at the kerb line over the road ribbon, no cutting wall within 2 m, three or more samples in a row | 3 m over 6 m | #2621 (Weinbergstrasse over the Hirschengrabentunnel) |
+  | Unterführung fehlt (`missingUnderpass`, proposed) | the end of a drivable street where OSM has a `tunnel=yes` way (or TLM an `Unterführung`) going on, no road tube starting within 6 m, and the drawn ground climbing along that way's line | 2 m within 12 m | #2773 (the Bahnhofquai's ramps climbed back up to the square) |
   | Gelände über Fahrbahn | drawn (cut and re-seated) terrain over the ribbon inside the carriageway | 0.5 m | #2621 |
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long; and a both-ends-free wall whose peak is over 0.4 of its length (the trapezoid the quarter fade left, #2635) | peak 6 m | #2621 (Seilergraben), #2635 |
   | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
@@ -966,6 +997,8 @@ node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain 
   --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/portals.mjs
 node poc/webgpu-zuerich/tools/cuttings.mjs
+python pipeline/tunnels_tlm.py --meta poc/webgpu-zuerich/data/meta.json --underpasses --out poc/webgpu-zuerich/data/underpass-axes.json
+node poc/webgpu-zuerich/tools/underpasses.mjs
 python pipeline/crossings_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/crossings.json
 python pipeline/surface_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/surfaces.json --tiles poc/webgpu-zuerich/data/tiles
 python pipeline/aerial_bake.py tiles --tiles poc/webgpu-zuerich/data/tiles --meta poc/webgpu-zuerich/data/meta.json \

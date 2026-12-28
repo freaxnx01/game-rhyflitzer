@@ -134,7 +134,7 @@ async function loadGroundCoarse() {
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, tramData, railBed, roadBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, tramData, railBed, roadBed, underpasses, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
@@ -145,6 +145,7 @@ async function loadFrame(setStatus) {
     // (not baked yet) or with ?trams=0 trams are simply off and nothing is requested
     loadTramData(),
     loadOptionalJson(`${DATA_URL}rail-bed.json`), loadOptionalJson(`${DATA_URL}road-bed.json`),
+    loadOptionalJson(`${DATA_URL}underpasses.json`),   // #2773: the street underpasses, their portals and their ramps' walls
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`),
@@ -154,7 +155,9 @@ async function loadFrame(setStatus) {
   ]);
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
-    tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
+    tunnels: [...tunnels.tunnels ?? [], ...underpasses.tunnels ?? []], portals: [...portals.portals ?? [], ...underpasses.portals ?? []],
+    cuttings: [...(cuttings.cuttings ?? []).map((cutting) => (underpasses.continues?.includes(cutting.id) ? { ...cutting, ramp: true } : cutting)),
+      ...underpasses.cuttings ?? []],
     crossings: crossings.crossings ?? [], tram: tram.ways ?? [], tramLines: tramData.lines, tramTimetable: tramData.timetable,
     railBed: railBed.points ?? [], roadBed: roadBed.points ?? [],
     landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces

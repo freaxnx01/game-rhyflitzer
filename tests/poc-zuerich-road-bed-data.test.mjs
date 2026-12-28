@@ -17,7 +17,9 @@ import { ROAD_BED } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
 const readJson = (name) => JSON.parse(readFileSync(new URL(name, DATA), 'utf8'));
 const frame = readJson('index.json');
-const { portals } = readJson('portals.json');
+// #2773: the page loads the street underpasses beside them: their portals' batter is ground, their ramps are cuttings
+const underpasses = readJson('underpasses.json');
+const portals = [...readJson('portals.json').portals, ...underpasses.portals];
 const railBed = readJson('rail-bed.json');
 
 // #1877's ten cells: the patrol's 24 m cell id (zuerich-patrol-checks.js cellId) and the spot the issue measured.
@@ -36,7 +38,8 @@ const CELLS = [
 
 // The whole frame loaded as the page loads it, with the rail bed and the road bed or without either.
 function frameWith(railBedPoints, roadBed) {
-  const view = createTiledWorld({ index: frame, coarse: readFileSync(new URL('coarse.zth', DATA)), global: readJson('global.json'), portals, railBed: railBedPoints, roadBed });
+  const view = createTiledWorld({ index: frame, coarse: readFileSync(new URL('coarse.zth', DATA)), global: readJson('global.json'), portals,
+    cuttings: underpasses.cuttings, railBed: railBedPoints, roadBed });
   for (const id of Object.keys(frame.tiles)) {
     if (!existsSync(new URL(`tiles/${id}.json`, DATA))) continue;
     view.addTile(id, { json: readJson(`tiles/${id}.json`), zth: readFileSync(new URL(`tiles/${id}.zth`, DATA)) });
@@ -143,7 +146,8 @@ test('roadCrossfall_withTheRoadBed_leavesTheStatedResidue', async () => {
       .filter(Boolean);
     assert.ok(roads.length > 0, `${cell.id} has a road to measure`);
     for (const road of roads) {
-      const found = checkRoadCrossfall(road, withBed.heightAt);
+      // #2773: a carriageway that is an underpass's ramp lies on the ramp's floor, which is what the page draws and drives there
+      const found = checkRoadCrossfall(road, (x, z) => withBed.cuttings.roadAt(x, z, withBed.heightAt, road.id) ?? withBed.heightAt(x, z));
       if (found && Math.hypot(found.x - cell.x, found.z - cell.z) <= 12) {
         const raw = checkRoadCrossfall(road, without.heightAt);
         findings.push({ cell: cell.id, road: road.id, value: found.value, raw: raw?.value ?? 0 });

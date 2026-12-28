@@ -316,7 +316,10 @@ function* twinPairs(tubes) {
   }
   for (const group of byName.values()) {
     for (let a = 0; a < group.length; a++) {
-      for (let b = a + 1; b < group.length; b++) yield [group[a], group[b]];
+      for (let b = a + 1; b < group.length; b++) {
+        // #2773: the two carriageways of an underpass each stand between their own walls
+        if (!group[a].tunnel.underpass && !group[b].tunnel.underpass) yield [group[a], group[b]];
+      }
     }
   }
 }
@@ -445,8 +448,11 @@ function addClosingWall(out, portal) {
   const lats = wallColumns(portal, PORTAL.close);
   for (let k = 1; k < lats.length; k++) {
     const [a, b] = [lats[k - 1], lats[k]];
+    // #2773: at an underpass the pier beside an opening stands on its foot right up to the edge; the other portals keep the wedge
+    // columnFoot leaves there
+    const pier = portal.underpass && !portal.openings.some(([lo, hi]) => (a + b) / 2 > lo && (a + b) / 2 < hi);
     addUpright(out, toWorld(portal, 0, a), toWorld(portal, 0, b),
-      [columnFoot(portal, a, portal.foot), columnFoot(portal, b, portal.foot)], [portal.top, portal.top]);
+      pier ? [portal.foot, portal.foot] : [columnFoot(portal, a, portal.foot), columnFoot(portal, b, portal.foot)], [portal.top, portal.top]);
   }
 }
 

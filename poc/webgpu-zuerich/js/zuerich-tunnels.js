@@ -17,6 +17,10 @@ export const SLAB = 0.5;         // m of roof slab between a road tube's ceiling
 // ceiling instead -- 4.5 m is a real Swiss road tunnel's clear height plus its slab, and the depth of a cut-and-cover box is 5 to
 // 7 m, so the old `ceiling + COVER` = 7 m opened a slot along every such tube. Rail keeps that rule: a rail tube is not drawn.
 export const KEEP = Object.freeze({ road: MIN_CLEAR + SLAB, rail: CEILING.rail + COVER });
+// #2773: a street underpass has far less over it than a tunnel -- 4 to 5 m from its floor to the square (the Bahnhofquai: 4.4 m) --
+// so it is drawn lower and keeps the ground over it from less. Its axis ends at the real mouths and its ramps are street cuttings
+// (zuerich-underpasses.js), so nothing of it reaches past its ends.
+export const UNDERPASS = Object.freeze({ clear: 3.2, slab: 0.4, keep: 3.6 });
 export const BELOW = 1.5;        // m under a floor a car still counts as in the tube
 export const WALL_THICK = 0.6;   // m: the collision wall just outside the carriageway
 export const MOUTH = 3;          // m the floor reaches out of a portal
@@ -54,7 +58,7 @@ export function prepareTube(tunnel) {
   const line = tunnel.pts.map(([x, z]) => [x, z]);
   return {
     tunnel, line, ys: tunnel.pts.map((p) => p[2]), lengths: arcLengths(line),
-    hw: tunnel.w / 2, ceiling: ceilingOf(tunnel.kind), keep: keepOf(tunnel.kind)
+    hw: tunnel.w / 2, ceiling: ceilingOf(tunnel.kind), keep: tunnel.underpass ? UNDERPASS.keep : keepOf(tunnel.kind)
   };
 }
 
@@ -73,6 +77,7 @@ function segmentAt(tube, s) {
  * floor) the tube stands in the open and keeps its full ceiling, and a rail tube is not drawn at all, so it keeps its own too.
  */
 export function ceilingAt(tube, floor, ground) {
+  if (tube.tunnel.underpass) return Math.min(tube.ceiling, Math.max(UNDERPASS.clear, ground - floor - UNDERPASS.slab));
   if (tube.tunnel.kind !== 'road' || ground < floor + KEEP.road) return tube.ceiling;
   return Math.min(tube.ceiling, Math.max(MIN_CLEAR, ground - floor - SLAB));
 }
@@ -153,7 +158,7 @@ function segmentGrid(tubes) {
     for (let i = 1; i < tube.line.length; i++) {
       const [ax, az] = tube.line[i - 1];
       const [bx, bz] = tube.line[i];
-      const item = { tube, ax, az, bx, bz, s0: tube.lengths[i - 1], length: tube.lengths[i] - tube.lengths[i - 1] };
+      const item = { tube, i, ax, az, bx, bz, s0: tube.lengths[i - 1], length: tube.lengths[i] - tube.lengths[i - 1] };
       gridAddSegment(grid, ax, az, bx, bz, tube.hw + SHARE_SLACK, item);
     }
   }
@@ -161,14 +166,19 @@ function segmentGrid(tubes) {
 }
 
 
+// Whether a place `along` a segment lies past the end of an underpass: its ramp's floor counts there, not the tube's.
+const pastTheMouth = ({ tube, i }, along) => tube.tunnel.underpass === true
+  && ((i === 1 && along < 0) || (i === tube.line.length - 1 && along > 1));
+
 // Where (x, z) lies on an axis segment: `gap` from the axis, `s` along the tunnel, the `floor` and the signed `edge` offset
 // (positive left of the axis direction).
 function hitOn(segment, x, z) {
   const ex = segment.bx - segment.ax;
   const ez = segment.bz - segment.az;
   const span = ex * ex + ez * ez;
-  const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((x - segment.ax) * ex + (z - segment.az) * ez) / span));
-  const gap = Math.hypot(x - (segment.ax + ex * u), z - (segment.az + ez * u));
+  const along = span === 0 ? 0 : ((x - segment.ax) * ex + (z - segment.az) * ez) / span;
+  const u = Math.max(0, Math.min(1, along));
+  const gap = pastTheMouth(segment, along) ? Infinity : Math.hypot(x - (segment.ax + ex * u), z - (segment.az + ez * u));
   const side = Math.sign(ex * (z - segment.az) - ez * (x - segment.ax)) || 1;
   const s = segment.s0 + u * segment.length;
   return { tube: segment.tube, tunnel: segment.tube.tunnel, gap, s, floor: floorAlong(segment.tube, s), edge: side * gap };
@@ -200,7 +210,7 @@ function sideWall(tube, i, s0, s1, sign) {
   const inner = tube.hw * sign;
   const outer = (tube.hw + WALL_THICK) * sign;
   return { ring: [at(s0, inner), at(s1, inner), at(s1, outer), at(s0, outer)], mid: at((s0 + s1) / 2, (inner + outer) / 2),
-    floor: floorAlong(tube, (s0 + s1) / 2) };
+    keep: tube.keep, floor: floorAlong(tube, (s0 + s1) / 2) };
 }
 
 // The wall that closes an end the frame box cut off ("edge"): a quad across the whole opening, reaching WALL_THICK inwards.
@@ -282,7 +292,7 @@ const portalsByEnd = (portals) => new Map(portals.flatMap((portal) =>
 /**
  * What the hill does to a tube: `shell` the arc range the hill covers (the ceiling and side walls start at a hill portal's face,
  * not at its mouth -- in between the road runs in the open cutting), `daylight` per end, true where the tube opens to the day, and
- * `faces` per end, the hill portal whose face the shell starts at (null at any other end).
+ * `faces` per end, the portal in whose plane the shell ends: a hill portal at its face, an underpass's at its mouth (null at any other end).
  * An end no portal names stands in the open, so a frame without portal data behaves as it did before #1940.
  */
 function hillRange(tube, byEnd) {
@@ -297,6 +307,8 @@ function hillRange(tube, byEnd) {
       continue;
     }
     daylight[end] = found.portal.cls !== 'buried';
+    // #2773: an underpass's lining ends in the plane of its portal wall as well, or a slit stands open between the two
+    if (found.portal.underpass) faces[end] = { ...found.portal, face: 0 };
     if (found.portal.cls !== 'hill') continue;
     shell[end] = end === 0 ? found.end.s : total - found.end.s;
     faces[end] = found.portal;
@@ -304,12 +316,12 @@ function hillRange(tube, byEnd) {
   return { shell, daylight, faces };
 }
 
-/** The tube's axis with MOUTH m added beyond every end `openEnd` accepts, and the floor heights to match. */
+/** The tube's axis with MOUTH m added beyond every end `openEnd` accepts (an underpass's ends stay), and the floor heights to match. */
 export function runPast(tube, openEnd) {
   const pts = tube.line.map(([x, z]) => [x, z]);
   const ys = [...tube.ys];
   for (const end of [0, 1]) {
-    if (!openEnd(end)) continue;
+    if (tube.tunnel.underpass || !openEnd(end)) continue;
     const mouth = mouthOf(tube, end);
     const lip = [mouth.x + mouth.ux * MOUTH, mouth.z + mouth.uz * MOUTH];
     if (end === 0) {
@@ -465,7 +477,7 @@ export function createTunnelIndex(given = [], portals = []) {
   function floorAt(x, z, y) {
     let best = null;
     for (const hit of hitsAt(grid, x, z)) {
-      if (hit.tunnel.kind !== 'road' || y < hit.floor - BELOW || y >= hit.floor + KEEP.road) continue;
+      if (hit.tunnel.kind !== 'road' || y < hit.floor - BELOW || y >= hit.floor + hit.tube.keep) continue;
       if (best === null || hit.floor > best) best = hit.floor;
     }
     return best;
@@ -492,7 +504,7 @@ export function createTunnelIndex(given = [], portals = []) {
     floorAt,
     inTube: (x, z, y) => floorAt(x, z, y) !== null,
     wallsNear: (x, z, r, y) => [...gridQuery(wallGrid, x, z, r)]
-      .filter((wall) => y >= wall.floor - BELOW && y < wall.floor + KEEP.road).map((wall) => wall.ring),
+      .filter((wall) => y >= wall.floor - BELOW && y < wall.floor + (wall.keep ?? KEEP.road)).map((wall) => wall.ring),
     shapesAt: (x, z) => shapeCells.get(shapeKey(x, z)) ?? NO_SHAPES,
     cuttingFloorAt,
     roadFloorAt,
