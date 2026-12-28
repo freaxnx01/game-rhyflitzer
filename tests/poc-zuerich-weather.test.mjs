@@ -253,3 +253,13 @@ test('tramFronts_oneNosePerTram_aheadOfItsFirstModule', () => {
   assert.ok(fronts[1].z > 54 && Math.abs(fronts[1].x - 50) < 1e-9);
   assert.deepEqual(tramFronts([]), []);
 });
+
+test('shelterGrid_aRoofAlsoCoversTheCellsBesideIt_butNotTwoCellsOn', () => {
+  // a tube 4 m wide along z: the cell centres at x = -1 and x = 1 are inside
+  const grid = createShelterGrid((x) => (Math.abs(x) < 2 ? 410 : null));
+  grid.aim(0, 400, 0);
+  while (grid.pending) grid.step(4096);
+  assert.ok(grid.roofAt(1, 0) > 409);
+  assert.ok(grid.roofAt(3, 0) > 409, 'the cell beside the tube is sheltered too: the tube edge runs through it');
+  assert.equal(grid.roofAt(5, 0), null);
+});

@@ -39,7 +39,7 @@ const tune = {
   ambient: uniform(0.1),
   lamp: uniform(0.06),
   spot: uniform(0.09),
-  spray: uniform(0.6)
+  spray: uniform(0.45)
 };
 
 /** The light a drop at `point` catches: the sky's ambient, the nearest street lamps and the headlight cones. */
@@ -268,11 +268,11 @@ export function createRain({ scene, camera, view, lighting, lamps, headlights, c
 
   function updateShelter(dt, centre) {
     sinceRefresh += dt;
-    if (sinceRefresh > SHELTER_REFRESH) {
+    shelter.aim(centre.x, camera.position.y, centre.z);
+    if (sinceRefresh > SHELTER_REFRESH && !shelter.pending) {
       sinceRefresh = 0;
       shelter.refresh();
     }
-    shelter.aim(centre.x, camera.position.y, centre.z);
     if (!shelter.step(SHELTER_CELLS)) return;
     rainUniforms.shelterMap.image.data.set(shelter.data);
     rainUniforms.shelterMap.needsUpdate = true;
@@ -365,6 +365,7 @@ export function createRain({ scene, camera, view, lighting, lamps, headlights, c
     stats: () => ({
       on, amount, shown, updates, streaks: LAYERS.reduce((sum, layer) => sum + layer.count, 0), spray: pool.live,
       inScene: meshes.filter((mesh) => mesh.parent !== null).length,
+      eye: camera.position.toArray().map((v) => Math.round(v)),
       shelter: { x: shelter.origin.x, z: shelter.origin.z, base: shelter.base, roofed: shelter.data.reduce((n, v) => n + (v > 0 ? 1 : 0), 0) }
     })
   };

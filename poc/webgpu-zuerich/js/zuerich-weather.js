@@ -130,6 +130,24 @@ const encodeRoof = (roof, base) => {
 };
 const decodeRoof = (byte, base) => (byte === 0 ? null : base + SHELTER.low + (byte - 1) * SHELTER.step);
 
+// A roof also covers the cells around it: a cell is looked up at its centre only, and the edge of a tube or a deck runs
+// through cells whose centre lies outside it. Open cells take the highest roof among their eight neighbours.
+function spreadRoofs(from, to, size) {
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      let roof = from[j * size + i];
+      for (let dj = -1; dj <= 1 && roof === 0; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const ni = i + di;
+          const nj = j + dj;
+          if (ni >= 0 && nj >= 0 && ni < size && nj < size) roof = Math.max(roof, from[nj * size + ni]);
+        }
+      }
+      to[j * size + i] = roof;
+    }
+  }
+}
+
 /**
  * The roofs around the viewer as bytes for a texture: `aim(x, y, z)` asks for the grid to be centred there (it moves
  * only once the viewer left the middle by SHELTER.margin), `step(cells)` fills that many cells of the pass and answers
@@ -175,7 +193,7 @@ export function createShelterGrid(roofOf) {
       }
       pass.next = end;
       if (end < size * size) return false;
-      data.set(back);
+      spreadRoofs(back, data, size);
       origin.x = pass.x;
       origin.z = pass.z;
       base = pass.base;
