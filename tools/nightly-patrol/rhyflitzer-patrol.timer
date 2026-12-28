@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly patrol of game-rhyflitzer at 05:30 Europe/Zurich
+
+[Timer]
+OnCalendar=*-*-* 05:30:00 Europe/Zurich
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
