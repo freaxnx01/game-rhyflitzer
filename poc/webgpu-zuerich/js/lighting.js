@@ -15,7 +15,8 @@ import {
   max,
   exp,
   abs,
-  select
+  select,
+  dot
 } from 'three/tsl';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
@@ -131,6 +132,9 @@ const TIME_PRESETS = {
 };
 
 const CLEAR_NIGHT_SKY = 0x0b1528;
+// #2769: how bright the rain sky's deck is against the preset's horizon colour, and how much of the scattered sky it covers
+const CLOUD_DECK_GAIN = 1.45;
+const CLOUD_DECK_WEIGHT = 0.88;
 
 class LightingSystem {
   constructor(scene, renderer = null) {
@@ -169,12 +173,19 @@ class LightingSystem {
     this.uNightSkyColor = uniform(new THREE.Color(CLEAR_NIGHT_SKY));
     // #2769: the city's light on the underside of a rain sky at night, strongest towards the horizon; black (nothing added) otherwise
     this.uCityGlow = uniform(new THREE.Color(0x000000));
+    this.uCloudDeck = uniform(new THREE.Color(0x000000));
+    this.uCloudDeckWeight = uniform(0.0);
     const rawSkyNode = this.sky.material.colorNode;
     this.sky.material.colorNode = Fn(() => {
       const raw = rawSkyNode;
-      const dayCol = raw.rgb.mul(this.uSkyExposure);
-      const finalSky = mix(dayCol, this.uNightSkyColor, this.uNightFactor);
+      const clearCol = raw.rgb.mul(this.uSkyExposure);
       const low = float(1.0).sub(max(normalize(positionWorld.sub(cameraPosition)).y, 0.0));
+      // #2769: a rain sky is a grey deck, a little lighter towards the horizon, with some of the clouds' own light and
+      // dark left in it; at weight 0 (no rain) the sky is exactly the scattered one
+      const clouds = vec3(dot(clearCol, vec3(0.2126, 0.7152, 0.0722)));
+      const deck = mix(this.uCloudDeck.mul(low.mul(low).mul(0.3).add(0.85)), clouds, 0.4);
+      const dayCol = mix(clearCol, deck, this.uCloudDeckWeight);
+      const finalSky = mix(dayCol, this.uNightSkyColor, this.uNightFactor);
       return vec4(finalSky.add(this.uCityGlow.mul(low.mul(low).mul(0.8).add(0.2))), float(1.0));
     })();
 
@@ -320,6 +331,8 @@ class LightingSystem {
     this.uNightFactor.value = p.nightFactor;
     this.uNightSkyColor.value.setHex(p.nightSky ?? CLEAR_NIGHT_SKY);
     this.uCityGlow.value.setHex(p.cityGlow ?? 0x000000);
+    this.uCloudDeck.value.setHex(p.cloudDeck ?? 0x000000).multiplyScalar(CLOUD_DECK_GAIN);
+    this.uCloudDeckWeight.value = p.cloudDeck === undefined ? 0 : CLOUD_DECK_WEIGHT;
 
     cityUniforms.uSunColor.value.setHex(p.sunColor);
     cityUniforms.uSkyTopColor.value.setHex(p.skyTop);

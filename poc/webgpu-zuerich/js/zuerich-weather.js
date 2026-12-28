@@ -54,6 +54,7 @@ export function overcastPreset(preset) {
     cloudDensity: 0.9,
     skyExposure: preset.skyExposure * 0.55,
     nightSky: 0x10141d,
+    cloudDeck: horizon,
     cityGlow: mixHex(0x000000, CITY_GLOW, preset.nightFactor)
   };
 }

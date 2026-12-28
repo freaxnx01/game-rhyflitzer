@@ -36,10 +36,10 @@ const HALF_TRACK = 0.78;
 // How much of a light a drop sends on to the viewer. Tuned by eye on the GPU browser: rain barely shows against a
 // grey sky, stands out in a lamp's cone and in the headlights.
 const tune = {
-  ambient: uniform(0.05),
+  ambient: uniform(0.1),
   lamp: uniform(0.06),
   spot: uniform(0.09),
-  spray: uniform(0.35)
+  spray: uniform(0.6)
 };
 
 /** The light a drop at `point` catches: the sky's ambient, the nearest street lamps and the headlight cones. */
