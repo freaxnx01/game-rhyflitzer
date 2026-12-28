@@ -3,7 +3,7 @@
 // and only the heads whose lit lamps changed. The same phase gives the map its dots, the debug window its line and the page's
 // test hooks (`__poc.signals`) their answers. Pure apart from the typed arrays it writes: no three.js, no DOM.
 import { phaseAt, lampStates, lampColour, CYCLE } from './zuerich-signal-phase.js';
-import { LAMP_COLOURS, lampCount, lampSlot } from './zuerich-signal-mesh.js';
+import { LAMP_COLOURS, lampCount, lampSlot, seatDeckHeads } from './zuerich-signal-mesh.js';
 import { EMPTY_TRAFFIC, setsById } from './zuerich-traffic.js';
 
 /** s of clock time between two lamp updates. */
@@ -88,7 +88,9 @@ export function createSignals({ traffic = EMPTY_TRAFFIC, tiles = () => new Map()
       const phases = new Map();
       for (const group of tiles().values()) {
         const signals = signalsOf(group);
-        if (signals) updateTile(signals, phases);
+        if (!signals) continue;
+        seatDeckHeads(signals);   // a deck that arrived after this tile was built
+        updateTile(signals, phases);
       }
     },
     /** Pins the clock to `t` seconds, or releases it (null). */

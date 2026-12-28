@@ -2,7 +2,7 @@
 // three.js is not installed in node: tiny fakes through the `lib` argument and a stub material cache that never calls a factory.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { signalParts, signalTileSteps, stopLineCorners, lampCount, LAMP_COLOURS, SIGNAL } from '../poc/webgpu-zuerich/js/zuerich-signal-mesh.js';
+import { signalParts, signalTileSteps, seatDeckHeads, stopLineCorners, lampCount, LAMP_COLOURS, SIGNAL } from '../poc/webgpu-zuerich/js/zuerich-signal-mesh.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
 class FakeGeometry {
@@ -118,6 +118,28 @@ test('signalParts_onBridgeDeck_usesDeckHeight', () => {
   const masts = group.children.find((mesh) => mesh.name === 'signal-masts');
   assert.equal(masts.instanceMatrix.array[13], 12, 'a deck head stands on the deck');
   assert.equal(masts.instanceMatrix.array[16 + 13], 2, 'a ground head under the deck stays on the ground');
+});
+
+test('seatDeckHeads_deckArrivesAfterTheBuild_liftsMastHousingAndLampsTogether', () => {
+  let deck = null;
+  const ctx = { groundAt: () => 2, deckAt: () => deck, walkLift: () => 0 };
+  const deckHead = { ...CAR, deck: true };
+  const group = finish(signalTileSteps({ heads: [CAR, deckHead], stopLines: [] }, ctx, stubCache(), 1, fakeLib));
+  const part = (name) => group.children.find((mesh) => mesh.name === name).instanceMatrix.array;
+  const before = { masts: part('signal-masts').slice(), housings: part('signal-housings').slice(), lamps: part('signal-lamps').slice() };
+  assert.deepEqual(group.userData.waiting, [1], 'the deck head waits for its deck');
+  assert.equal(seatDeckHeads(group.userData), 0, 'no deck yet: nothing moves');
+  deck = 12;
+  assert.equal(seatDeckHeads(group.userData), 1);
+  const up = (name, index) => part(name)[index * 16 + 13] - before[name.replace('signal-', '')][index * 16 + 13];
+  assert.ok(Math.abs(up('signal-masts', 1) - 10) < 1e-4, 'the mast moves from the ground (2) to the deck (12)');
+  assert.ok(Math.abs(up('signal-masts', 0)) < 1e-6, 'the other head stays');
+  const second = group.userData.housingBase[1];
+  assert.ok(Math.abs(up('signal-housings', second) - 10) < 1e-4 && Math.abs(up('signal-housings', second + 3) - 10) < 1e-4, 'housing and its visors move');
+  assert.ok(Math.abs(up('signal-lamps', group.userData.lampBase[1] + 2) - 10) < 1e-4, 'lamps move');
+  assert.ok(Math.abs(up('signal-housings', 0)) < 1e-6 && Math.abs(up('signal-lamps', 0)) < 1e-6);
+  assert.deepEqual(group.userData.waiting, []);
+  assert.equal(seatDeckHeads(group.userData), 0, 'seated once only');
 });
 
 test('signalParts_onASidewalk_standsOnTheSlab', () => {

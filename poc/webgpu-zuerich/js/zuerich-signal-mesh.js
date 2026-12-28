@@ -53,7 +53,7 @@ function inFront(head, base, forward, up) {
 /**
  * The instances of `heads` standing on the ground `baseAt(head)` gives: `masts` [{ matrix }] (a unit tube scaled to the mast's
  * height), `housings` [{ matrix }] (unit boxes: each head's housing, then its visors), `lamps` [{ head, slot, matrix }] in
- * head order, and `lampBase[h]`, the index of head h's first lamp. A car head's mast is 3.4 m, a pedestrian head's 2.6 m; the
+ * head order, `lampBase[h]`, the index of head h's first lamp, `housingBase[h]` the index of its housing (its visors follow) and `bases[h]` the ground it stands on. A car head's mast is 3.4 m, a pedestrian head's 2.6 m; the
  * housing hangs on the mast's side that faces the traffic. Pure.
  */
 export function signalParts(heads, baseAt) {
@@ -61,8 +61,12 @@ export function signalParts(heads, baseAt) {
   const housings = [];
   const lamps = [];
   const lampBase = new Int32Array(heads.length);
+  const housingBase = new Int32Array(heads.length);
+  const bases = new Float32Array(heads.length);
   heads.forEach((head, index) => {
     const base = baseAt(head);
+    bases[index] = base;
+    housingBase[index] = housings.length;
     const kind = head.ped ? SIGNAL.ped : SIGNAL.car;
     const mastHeight = head.ped ? SIGNAL.pedMast : SIGNAL.carMast;
     const theta = facingTheta(head.th);
@@ -80,7 +84,7 @@ export function signalParts(heads, baseAt) {
       housings.push({ matrix: matrix(vx, vy, vz, theta, SIGNAL.visor.width, SIGNAL.visor.thickness, SIGNAL.visor.depth) });
     });
   });
-  return { masts, housings, lamps, lampBase };
+  return { masts, housings, lamps, lampBase, housingBase, bases };
 }
 
 /** The corners of a stop line `{ x, z, th, w }` as a rectangle wound to face up, across the road: w wide, 0.35 m deep along `th` (the way the traffic drives). */
@@ -137,6 +141,36 @@ function* stopLineMesh(lines, ctx, materials, cell, lib) {
   return mesh;
 }
 
+// Moves `count` instances from `first` on by `dy` up.
+function lift(mesh, first, count, dy) {
+  const array = mesh.instanceMatrix.array;
+  for (let k = first; k < first + count; k++) array[k * 16 + 13] += dy;
+}
+
+/**
+ * Lifts the deck heads of one tile's signal group (`userData`) that had no deck when the tile was built onto the deck, now that it
+ * answers: their mast, housing with visors and lamps move up by the difference. Returns how many were seated. The group keeps the
+ * rest in `waiting` for the next call.
+ */
+export function seatDeckHeads(signals) {
+  if (!signals?.waiting?.length) return 0;
+  const { heads, bases, masts, housings, lamps, housingBase, lampBase, deckAt } = signals;
+  let seated = 0;
+  signals.waiting = signals.waiting.filter((index) => {
+    const y = deckAt(heads[index].x, heads[index].z);
+    if (y === null || y === undefined) return true;
+    const dy = y - bases[index];
+    lift(masts, index, 1, dy);
+    lift(housings, housingBase[index], 1 + lampCount(heads[index]), dy);
+    lift(lamps, lampBase[index], lampCount(heads[index]), dy);
+    bases[index] = y;
+    seated++;
+    return false;
+  });
+  if (seated > 0) for (const mesh of [masts, housings, lamps]) mesh.instanceMatrix.needsUpdate = true;
+  return seated;
+}
+
 function instanced(name, geometry, material, items, cell, lib) {
   if (cell !== null) addTileCell(geometry, cell, lib);
   const array = new Float32Array(items.length * 16);
@@ -159,7 +193,7 @@ function darkColours(count, lib) {
  * housings with their visors, the lamps and the stop lines. `ctx`: `groundAt(x, z)` the ground the road lies on (the roads stage's),
  * `deckAt(x, z, y?)` the bridge deck under the point (null off a deck; `y` limits it to decks that height reaches), `walkLift(x, z)`
  * how far a sidewalk raises the ground there, `ribbon` the roads stage's plain surface for the stop lines. `group.userData` =
- * { heads (the bucket's heads in instance order), lampBase, lamps (the lamp mesh), masts (the mast mesh, one instance per head) } for zuerich-signals.js. A generator.
+ * { heads (the bucket's heads in instance order), lampBase, lamps (the lamp mesh), masts (the mast mesh, one instance per head), housings, waiting (the deck heads still without their deck), deckAt, housingBase, bases } for zuerich-signals.js. A generator.
  */
 export function* signalTileSteps(bucket, ctx, materials, cell, lib = threeLib) {
   startStep();
@@ -168,9 +202,13 @@ export function* signalTileSteps(bucket, ctx, materials, cell, lib = threeLib) {
   const { THREE } = lib;
   const group = new THREE.Group();
   group.name = 'signals';
+  // a deck head whose deck is not loaded yet (the bridge belongs to a neighbouring tile that arrives later) first stands on the
+  // ground; seatDeckHeads lifts it onto the deck once that tile is there
+  const waiting = new Set();
   const baseAt = (head) => {
     const ground = ctx.groundAt(head.x, head.z);
     const deck = head.deck ? ctx.deckAt(head.x, head.z) : ctx.deckAt(head.x, head.z, ground + 0.5);
+    if (head.deck && deck === null) waiting.add(head);
     return deck ?? ground + ctx.walkLift(head.x, head.z);
   };
   const parts = signalParts(heads, baseAt);
@@ -185,10 +223,12 @@ export function* signalTileSteps(bucket, ctx, materials, cell, lib = threeLib) {
       materials.get('signal/lamp', 'detail', () => city.createSignalLampMaterial()), parts.lamps, cell, lib);
     lamps.instanceColor = darkColours(parts.lamps.length, lib);
     group.add(masts, housings, lamps);
-    group.userData = { heads, lampBase: parts.lampBase, lamps, masts, stopLines: stopLines.length, discs: discs.length };
+    group.userData = {
+      heads, lampBase: parts.lampBase, housingBase: parts.housingBase, bases: parts.bases, lamps, masts, housings,
+      waiting: heads.flatMap((head, index) => (waiting.has(head) ? [index] : [])), deckAt: (x, z) => ctx.deckAt(x, z), stopLines: stopLines.length, discs: discs.length };
     yield;
   } else {
-    group.userData = { heads, lampBase: new Int32Array(0), lamps: null, masts: null, stopLines: stopLines.length, discs: discs.length };
+    group.userData = { heads, lampBase: new Int32Array(0), lamps: null, masts: null, waiting: [], stopLines: stopLines.length, discs: discs.length };
   }
   const lines = yield* stopLineMesh(stopLines, ctx, materials, cell, lib);
   if (lines) group.add(lines);
