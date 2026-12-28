@@ -188,7 +188,9 @@ def load_rendered_page(page, extra=""):
     backend = getattr(page, "backend", "webgl")
     # #2685: no trams unless the test asks for them (their time of day would change what the other tests see)
     trams_off = "" if "trams=" in extra else "&trams=0"
-    page.goto(poc_backends.page_url(backend, page.poc_server, "rt=1000&rb=1000" + extra + trams_off))
+    # #2787: no traffic unless the test asks for it (a driving crowd would change what the other tests see; a GPU browser is no webdriver)
+    traffic_off = "" if "traffic=" in extra else "&traffic=0"
+    page.goto(poc_backends.page_url(backend, page.poc_server, "rt=1000&rb=1000" + extra + trams_off + traffic_off))
     if backend == "webgpu":
         require_webgpu_adapter(page)
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
@@ -2572,4 +2574,93 @@ def test_trams_follow_the_timetable(poc_page):
     assert drawn_during(29100, 2), "the 08:05 trip on a Tuesday was not drawn"
     assert not drawn_during(29100, 6), "a Tuesday trip ran on a Saturday"
     assert not drawn_during(32400, 2), "the trip ran at 09:00"
+    assert errors == [], errors
+
+
+BELLEVUE = {"x": 164, "z": 533, "th": 2.9}
+
+
+def traffic_stats(page):
+    return page.evaluate("() => window.__poc.traffic.stats()")
+
+
+def wait_for_cars(page, minimum, timeout=90000):
+    page.wait_for_function(f"() => window.__poc.traffic.stats().cars >= {minimum}", timeout=timeout)
+
+
+def test_traffic_off_by_default_in_tests_loads_and_computes_nothing(poc_page):
+    """#2787: a page without traffic does not even fetch the lane network."""
+    requests = []
+    poc_page.on("request", lambda request: requests.append(request.url))
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page)
+    poc_page.evaluate("() => new Promise((done) => setTimeout(done, 2000))")
+    stats = traffic_stats(poc_page)
+    assert poc_page.evaluate("() => window.__poc.traffic.on") is False
+    assert stats["loaded"] is False and stats["cars"] == 0 and stats["steps"] == 0, stats
+    assert not [url for url in requests if url.endswith("lanes.json")], "the lane network was fetched with traffic off"
+    assert errors == [], errors
+
+
+def test_traffic_switch_key_o_turns_cars_on_and_off_and_is_remembered(poc_page):
+    """#2787: O switches the traffic; the choice is kept in localStorage; the link parameter wins."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    poc_page.keyboard.press("KeyO")
+    wait_for_cars(poc_page, 8)
+    assert poc_page.evaluate("() => localStorage.getItem('zh-traffic')") == "1"
+    poc_page.keyboard.press("KeyO")
+    poc_page.wait_for_function("() => window.__poc.traffic.stats().cars === 0", timeout=20000)
+    assert poc_page.evaluate("() => localStorage.getItem('zh-traffic')") == "0"
+    poc_page.evaluate("() => localStorage.removeItem('zh-traffic')")
+    assert errors == [], errors
+
+
+def test_traffic_cars_appear_away_from_the_player_and_stand_on_the_ground(poc_page):
+    """#2787: cars spawn out of the player's way (45 m and more), on lanes, on the drawn ground."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&traffic=1")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    poc_page.evaluate("() => window.__poc.settle()")
+    wait_for_cars(poc_page, 10)
+    cars = poc_page.evaluate("() => window.__poc.traffic.snapshot()")
+    near = [car for car in cars if math.hypot(car["x"] - BELLEVUE["x"], car["z"] - BELLEVUE["z"]) < 25]
+    assert near == [], f"cars right on top of the player: {near}"
+    for car in cars:
+        ground = poc_page.evaluate("([x, z, y]) => window.__poc.groundAt(x, z)", [car["x"], car["z"], car["y"]])
+        if car["level"] == 0:
+            assert abs(car["y"] - ground) < 0.5, f"car {car['id']} floats {car['y'] - ground:.2f} m off the ground"
+    assert errors == [], errors
+
+
+def test_traffic_car_brakes_for_the_standing_player_and_never_pushes_it(poc_page):
+    """#2787: a car put on a lane behind the standing player stops before the player's car; the player stays where it is."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&traffic=1&cars=1")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    poc_page.evaluate("() => window.__poc.settle()")
+    poc_page.wait_for_function("() => window.__poc.traffic.stats().loaded", timeout=60000)
+    placed = poc_page.evaluate("""(s) => {
+      const net = window.__poc.traffic.net();
+      for (const hit of net.lanesNear(s.x, s.z, 40, 0)) {
+        const lane = net.lane(hit.lane);
+        if (lane.length < 60 || net.nextMovements(hit.lane).length === 0 || hit.s < 22 || lane.length - hit.s < 10) continue;
+        const p = net.posAt(hit.lane, hit.s);
+        window.__poc.setPose({ x: p.x, z: p.z, th: p.th });
+        return { id: hit.lane, at: hit.s - 18, x: p.x, z: p.z };
+      }
+      return null;
+    }""", BELLEVUE)
+    assert placed is not None, "no lane passes near the pose at Bellevue"
+    car = poc_page.evaluate("([id, at]) => { const c = window.__poc.traffic.sim().spawn(id, at, 8); return c ? c.id : null; }", [placed["id"], placed["at"]])
+    assert car is not None
+    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && c.v < 0.3)", arg=car, timeout=60000)
+    poc_page.evaluate("() => new Promise((done) => setTimeout(done, 3000))")
+    after = poc_page.evaluate("() => ({ p: window.__poc.carPose(), cars: window.__poc.traffic.snapshot() })")
+    assert abs(after["p"]["x"] - placed["x"]) < 0.5 and abs(after["p"]["z"] - placed["z"]) < 0.5, "the player was pushed"
+    ours = [c for c in after["cars"] if c["id"] == car]
+    assert ours and ours[0]["v"] < 0.3, "the car does not stand behind the player"
+    gap = math.hypot(ours[0]["x"] - after["p"]["x"], ours[0]["z"] - after["p"]["z"]) - ours[0]["len"] / 2 - 2.75
+    assert gap > 0.2, f"the car touches the player's car ({gap:.2f} m)"
     assert errors == [], errors

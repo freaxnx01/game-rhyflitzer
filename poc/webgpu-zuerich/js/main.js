@@ -1386,7 +1386,7 @@ async function initApp() {
     /** #1551: the terrain height the world answers at (x, z) (a loaded tile's 4 m grid, else the coarse one). */
     heightAt: (x, z) => view.heightAt(x, z),
     /** #1989: what a car standing at (x, z) would stand on -- a deck, a street cutting's floor or bench, else the terrain. */
-    groundAt: (x, z) => view.bridges.groundAt(x, z, Infinity),
+    groundAt: (x, z, hint = Infinity) => view.bridges.groundAt(x, z, hint),
     /** #2780: the solid props the car collides with within r of (x, z) on the level of y (default: the ground there): [{ kind, x, z, r, y0, y1 }]. */
     propsNear: (x, z, r, y = view.bridges.groundAt(x, z, Infinity)) => view.propRingsNear(x, z, r, y)
       .map(({ prop }) => ({ kind: prop.kind, x: prop.x, z: prop.z, r: prop.r ?? null, y0: prop.y0, y1: prop.y1 })),
