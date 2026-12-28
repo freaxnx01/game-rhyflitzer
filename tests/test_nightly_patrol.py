@@ -85,6 +85,7 @@ def test_area_ok_needsExitZeroAndMostOfTheRoute():
     assert patrol.area_ok(0, DONE)
     assert not patrol.area_ok(1, DONE)
     assert not patrol.area_ok(0, {})
+    assert not patrol.area_ok(0, {"drive": {"counts": {}, "completed": True, "reached_m": 0, "route_m": 0}})
     assert not patrol.area_ok(0, {"drive": {"counts": {}, "completed": False, "reached_m": 300, "route_m": 900}})
     assert patrol.area_ok(0, {"drive": {"counts": {}, "completed": False, "reached_m": 760, "route_m": 900}})
 
@@ -185,3 +186,93 @@ def test_keys_of_readsTheAreaFile_andRefusesGarbage():
     for bad in ({}, {"areas": []}, {"areas": [{"cx": "x", "cz": 1}]}, {"areas": [{"cx": 1}]}):
         with pytest.raises(ValueError):
             patrol.keys_of(bad)
+
+
+# --- the picture of the night's new findings ---------------------------------------------------------------------------
+
+def record(game, kind, number, png=True):
+    return {"fingerprint": f"{game}:{kind}:{number}", "game": game, "kind": kind, "text": f"Strasse {number} / Ecke", "png": "x.png" if png else None}
+
+
+def test_pick_tiles_interleavesGames_capsAtTwelve_andCountsTheRest():
+    new = {"zuerich": [record("zuerich", "road", n) for n in range(20)], "hochrhein": [record("hochrhein", "water", n) for n in range(3)]}
+    tiles, more = patrol.pick_tiles(new, 12)
+    assert len(tiles) == 12 and more == 11
+    assert [t["game"] for t in tiles[:4]] == ["zuerich", "hochrhein", "zuerich", "hochrhein"]
+
+
+def test_pick_tiles_findingsWithoutPictureAreOnlyCounted():
+    tiles, more = patrol.pick_tiles({"zuerich": [record("zuerich", "road", 1, png=False), record("zuerich", "road", 2)]}, 12)
+    assert [t["fingerprint"] for t in tiles] == ["zuerich:road:2"] and more == 1
+
+
+def test_pick_tiles_nothingNew_isNoTiles():
+    assert patrol.pick_tiles({"zuerich": []}, 12) == ([], 0)
+
+
+def test_caption_namesGameKindAndShortPlace():
+    text = patrol.caption(record("zuerich", "road", 7) | {"text": "x" * 80})
+    assert text.startswith("Zürich · road · ") and len(text) < 70
+
+
+def png_bytes(color):
+    from io import BytesIO
+    from PIL import Image
+    buffer = BytesIO()
+    Image.new("RGB", (1280, 720), color).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def test_make_sheet_pillow_givesASmallJpegWithAllTiles():
+    pytest.importorskip("PIL")
+    from io import BytesIO
+    from PIL import Image
+    items = [(record("zuerich", "road", n), png_bytes((n * 20, 90, 200))) for n in range(12)]
+    data = patrol.make_sheet(items, 5)
+    assert data[:2] == b"\xff\xd8" and len(data) < 1_000_000
+    assert Image.open(BytesIO(data)).size[0] >= 900
+
+
+def test_make_sheet_withoutPillow_triesFfmpeg(monkeypatch):
+    monkeypatch.setattr(patrol, "sheet_with_pillow", lambda items, more: (_ for _ in ()).throw(ImportError("no PIL")))
+    monkeypatch.setattr(patrol, "sheet_with_ffmpeg", lambda items: b"\xff\xd8ffmpeg")
+    assert patrol.make_sheet([(record("zuerich", "road", 1), b"png")], 0) == b"\xff\xd8ffmpeg"
+
+
+def test_make_sheet_everythingFails_isNone_notAnError(monkeypatch):
+    monkeypatch.setattr(patrol, "sheet_with_pillow", lambda items, more: (_ for _ in ()).throw(ImportError("no PIL")))
+    monkeypatch.setattr(patrol, "sheet_with_ffmpeg", lambda items: (_ for _ in ()).throw(OSError("no ffmpeg")))
+    assert patrol.make_sheet([(record("zuerich", "road", 1), b"png")], 0) is None
+
+
+def test_night_sheet_keepsALocalCopy_andPrunesOldOnes(tmp_path, monkeypatch):
+    monkeypatch.setattr(patrol, "reports", lambda game: [record(game, "road", n) for n in range(3)])
+    monkeypatch.setattr(patrol, "fetch_png", lambda fp: b"png")
+    monkeypatch.setattr(patrol, "make_sheet", lambda items, more: b"\xff\xd8sheet")
+    sheets = tmp_path / "sheets"
+    sheets.mkdir()
+    (sheets / "2026-10-01.jpg").write_bytes(b"old")
+    (sheets / "2026-12-20.jpg").write_bytes(b"recent")
+    data = patrol.night_sheet({"zuerich": {"zuerich:road:0"}}, {"zuerich": {"zuerich:road:0", "zuerich:road:1", "zuerich:road:2"}}, sheets, date(2026, 12, 28))
+    assert data == b"\xff\xd8sheet" and (sheets / "2026-12-28.jpg").read_bytes() == data
+    assert not (sheets / "2026-10-01.jpg").exists() and (sheets / "2026-12-20.jpg").exists()
+
+
+def test_night_sheet_noNewFinding_orUnreadableService_isNone(tmp_path):
+    assert patrol.night_sheet({"zuerich": {"a"}}, {"zuerich": {"a"}}, tmp_path, date(2026, 12, 28)) is None
+    assert patrol.night_sheet({"zuerich": None}, {"zuerich": {"a"}}, tmp_path, date(2026, 12, 28)) is None
+
+
+def test_night_sheet_failure_isNone_notAnError(tmp_path, monkeypatch):
+    monkeypatch.setattr(patrol, "reports", lambda game: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert patrol.night_sheet({"zuerich": set()}, {"zuerich": {"a"}}, tmp_path, date(2026, 12, 28)) is None
+
+
+def test_push_failedPicture_stillSendsTheText(monkeypatch):
+    sent = []
+    monkeypatch.setattr(patrol, "ntfy_login", lambda: "Basic x")
+    monkeypatch.setattr(patrol, "put_picture", lambda *args: (_ for _ in ()).throw(OSError("too big")))
+    monkeypatch.setattr(patrol, "post_text", lambda *args: sent.append(args))
+    monkeypatch.setattr(patrol.time, "sleep", lambda s: None)
+    patrol.push("T", "text", 3, ["mag"], None, b"\xff\xd8")
+    assert sent and sent[0][0] == "T"

@@ -22,9 +22,10 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib import request as urlrequest
+from urllib.parse import quote, urlencode
 
 REPO = "freaxnx01/game-rhyflitzer"
 GH = ["direnv", "exec", str(Path.home() / "repos/github/freaxnx01/public"), "gh"]
@@ -51,15 +52,28 @@ def gh(*args):
     return done.stdout
 
 
+def reports(game):
+    """The anomaly service's records for `game`; raises OSError, ValueError, KeyError or TypeError when it cannot be read."""
+    env = dict(line.split("=", 1) for line in SERVICE_ENV.read_text().splitlines() if "=" in line and not line.startswith("#"))
+    ask = urlrequest.Request(f"{SERVICE}/reports?game={game}", headers={"Authorization": f"Bearer {env['ANOMALY_TOKEN'].strip()}"})
+    with urlrequest.urlopen(ask, timeout=15) as answer:
+        return json.load(answer)
+
+
 def fingerprints(game):
     """The anomaly service's fingerprints for `game`, or None when it cannot be read."""
     try:
-        env = dict(line.split("=", 1) for line in SERVICE_ENV.read_text().splitlines() if "=" in line and not line.startswith("#"))
-        ask = urlrequest.Request(f"{SERVICE}/reports?game={game}", headers={"Authorization": f"Bearer {env['ANOMALY_TOKEN'].strip()}"})
-        with urlrequest.urlopen(ask, timeout=15) as answer:
-            return {record["fingerprint"] for record in json.load(answer)}
+        return {record["fingerprint"] for record in reports(game)}
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def fetch_png(fingerprint):
+    """One finding's screenshot from the anomaly service."""
+    env = dict(line.split("=", 1) for line in SERVICE_ENV.read_text().splitlines() if "=" in line and not line.startswith("#"))
+    ask = urlrequest.Request(f"{SERVICE}/reports/{quote(fingerprint, safe='')}/png", headers={"Authorization": f"Bearer {env['ANOMALY_TOKEN'].strip()}"})
+    with urlrequest.urlopen(ask, timeout=20) as answer:
+        return answer.read()
 
 
 def ntfy_login():
@@ -69,22 +83,151 @@ def ntfy_login():
     return "Basic " + base64.b64encode(f"{entry['username']}:{entry['password']}".encode("utf-8")).decode("ascii")
 
 
-def push(title, text, priority, tags, link=None):
-    """Send one push, trying three times; the last error is raised, so systemd marks the run as failed."""
+def post_text(title, text, priority, tags, link):
     body = {"topic": NTFY_TOPIC, "title": title, "message": text, "priority": priority, "tags": tags}
     if link:
         body["click"] = link
+    ask = urlrequest.Request(NTFY, data=json.dumps(body).encode("utf-8"), headers={"Authorization": ntfy_login()})
+    with urlrequest.urlopen(ask, timeout=20) as answer:
+        print(f"Pushed to ntfy (HTTP {answer.status}): {title}")
+
+
+def put_picture(title, text, priority, tags, link, image):
+    """The push with the picture as ntfy attachment: PUT the JPEG, the texts as query parameters (umlauts arrive intact)."""
+    query = {"title": title, "message": text, "priority": priority, "tags": ",".join(tags), "filename": "neue-funde.jpg"}
+    if link:
+        query["click"] = link
+    ask = urlrequest.Request(f"{NTFY}{NTFY_TOPIC}?{urlencode(query)}", data=image, method="PUT",
+                             headers={"Authorization": ntfy_login(), "Content-Type": "image/jpeg"})
+    with urlrequest.urlopen(ask, timeout=60) as answer:
+        print(f"Pushed to ntfy with a picture of {len(image) // 1024} KB (HTTP {answer.status}): {title}")
+
+
+def push(title, text, priority, tags, link=None, image=None):
+    """Send one push, trying three times; the last error is raised, so systemd marks the run as failed. A picture that
+    cannot be sent (two tries) never stops the text: the push goes out without it."""
     for left in (2, 1, 0):
         try:
-            ask = urlrequest.Request(NTFY, data=json.dumps(body).encode("utf-8"), headers={"Authorization": ntfy_login()})
-            with urlrequest.urlopen(ask, timeout=20) as answer:
-                print(f"Pushed to ntfy (HTTP {answer.status}): {title}")
-                return
+            if image and left:
+                try:
+                    return put_picture(title, text, priority, tags, link, image)
+                except (OSError, ValueError, subprocess.SubprocessError) as error:
+                    print(f"The picture push failed, {left - 1} tries left: {type(error).__name__} {getattr(error, 'code', '')}")
+                    if left == 1:
+                        image = None
+                    else:
+                        time.sleep(10)
+                        continue
+            return post_text(title, text, priority, tags, link)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(f"The push failed, {left} tries left: {type(error).__name__} {getattr(error, 'code', '')}")
             if not left:
                 raise
             time.sleep(30)
+
+
+# --- the picture of the night's new findings -----------------------------------------------------------------------------
+
+TILES = 12
+TILE_W, TILE_H, CAPTION_H, COLUMNS = 320, 180, 30, 3
+KEEP_DAYS = 30
+
+
+def caption(record):
+    """"Zürich · road · Strasse 7 / Ecke": game, kind and a short place from the finding's text."""
+    place = " ".join(str(record.get("text") or "").split())
+    return f"{GAMES.get(record['game'], record['game'])} · {record['kind']}" + (f" · {place[:40]}" if place else "")
+
+
+def pick_tiles(new, limit=TILES):
+    """(records for the sheet, number of findings left out). `new` is {game: [records]}; the games take turns so one cannot fill the sheet,
+    findings without a screenshot are only counted."""
+    queues = [[r for r in sorted(records, key=lambda r: (r["kind"], r["fingerprint"])) if r.get("png")] for records in new.values()]
+    total = sum(len(records) for records in new.values())
+    tiles = []
+    while any(queues) and len(tiles) < limit:
+        for queue in queues:
+            if queue and len(tiles) < limit:
+                tiles.append(queue.pop(0))
+    return tiles, total - len(tiles)
+
+
+def sheet_with_pillow(items, more):
+    from io import BytesIO
+    from PIL import Image, ImageDraw, ImageFont
+    rows = -(-len(items) // COLUMNS)
+    footer = 28 if more else 0
+    sheet = Image.new("RGB", (COLUMNS * TILE_W, rows * (TILE_H + CAPTION_H) + footer), (20, 22, 28))
+    draw, font = ImageDraw.Draw(sheet), ImageFont.load_default()
+    for index, (record, data) in enumerate(items):
+        x, y = index % COLUMNS * TILE_W, index // COLUMNS * (TILE_H + CAPTION_H)
+        with Image.open(BytesIO(data)) as shot:
+            shot = shot.convert("RGB")
+            shot.thumbnail((TILE_W, TILE_H))
+            sheet.paste(shot, (x, y))
+        draw.text((x + 4, y + TILE_H + 8), caption(record)[:56], fill=(235, 235, 235), font=font)
+    if more:
+        draw.text((6, rows * (TILE_H + CAPTION_H) + 8), f"+{more} weitere", fill=(255, 200, 80), font=font)
+    for quality in (85, 70, 55, 40):
+        out = BytesIO()
+        sheet.save(out, "JPEG", quality=quality)
+        if out.tell() < 900_000:
+            break
+    return out.getvalue()
+
+
+def sheet_with_ffmpeg(items):
+    """Without Pillow: ffmpeg tiles the screenshots, without captions (the push text names the games)."""
+    with tempfile.TemporaryDirectory() as folder:
+        for index, (_, data) in enumerate(items):
+            (Path(folder) / f"t{index:02d}.png").write_bytes(data)
+        target = Path(folder) / "sheet.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(Path(folder) / "t%02d.png"), "-vf",
+                        f"scale={TILE_W}:{TILE_H}:force_original_aspect_ratio=decrease,pad={TILE_W}:{TILE_H}:(ow-iw)/2:(oh-ih)/2,tile={COLUMNS}x{-(-len(items) // COLUMNS)}",
+                        "-frames:v", "1", "-q:v", "6", str(target)], check=True, capture_output=True, timeout=120)
+        return target.read_bytes()
+
+
+def make_sheet(items, more):
+    """The sheet as JPEG bytes (Pillow, else ffmpeg), or None: a failed sheet never stops the push."""
+    for build in (lambda: sheet_with_pillow(items, more), lambda: sheet_with_ffmpeg(items)):
+        try:
+            return build()
+        except Exception as error:   # noqa: BLE001 - any failure of the picture is only logged
+            print(f"No contact sheet this way: {type(error).__name__} {error}")
+    return None
+
+
+def night_sheet(before, after, folder, day):
+    """The contact sheet of the night's new findings (all games), also kept in `folder` as <day>.jpg for KEEP_DAYS days; None when there is
+    nothing new or no picture could be made. `before`/`after` are {game: fingerprint set or None}."""
+    try:
+        new = {}
+        for game, was in before.items():
+            now = after.get(game)
+            if was is None or now is None:
+                continue
+            new[game] = [r for r in reports(game) if r["fingerprint"] in now - was]
+        tiles, more = pick_tiles(new)
+        if not any(new.values()):
+            return None
+        items = []
+        for tile in tiles:
+            try:
+                items.append((tile, fetch_png(tile["fingerprint"])))
+            except (OSError, ValueError):
+                more += 1
+        data = make_sheet(items, more) if items else None
+        if data:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{day.isoformat()}.jpg").write_bytes(data)
+            for old in folder.glob("*.jpg"):
+                if old.stem < (day - timedelta(days=KEEP_DAYS)).isoformat():
+                    old.unlink(missing_ok=True)
+        return data
+    except Exception as error:   # noqa: BLE001
+        print(f"No picture of the new findings: {type(error).__name__} {error}")
+        return None
 
 
 def start(extra, ref="main"):
@@ -194,7 +337,8 @@ def area_ok(code, summary):
     """An area counts as patrolled when its process ended well and the car drove the route (or most of it)."""
     if code != 0 or not summary:
         return False
-    return all(record.get("completed") or (record.get("route_m") and (record.get("reached_m") or 0) >= MIN_SHARE * record["route_m"])
+    # a route of 0 m is no patrol (the page found no road), even though its run "completed" at once
+    return all(record.get("route_m") and (record.get("completed") or (record.get("reached_m") or 0) >= MIN_SHARE * record["route_m"])
                for record in summary.values())
 
 
@@ -292,6 +436,7 @@ def parse_args(argv):
     ap.add_argument("-f", dest="fields", action="append", default=[], metavar="KEY=VALUE", help="an input for `gh workflow run`")
     ap.add_argument("--ref", default="main", help="the branch whose workflow and area lists are used (default main)")
     ap.add_argument("--state", type=Path, default=STATE, help=f"the state file (default {STATE})")
+    ap.add_argument("--title-prefix", default="", help='put this before the push title, e.g. "Probelauf · " (trials)')
     ap.add_argument("--no-push", action="store_true", help="print the push instead of sending it (trials)")
     for game in GAMES:
         ap.add_argument(f"--{game}-areas", type=int, default=AREAS_PER_NIGHT[game], help=f"areas of {game} tonight")
@@ -309,21 +454,23 @@ def main(argv):
     plan = {name: pick(keys, state.get(name, {}), getattr(args, f"{name}_areas")) if keys else None for name, keys in areas.items()}
     before = {name: fingerprints(name) for name in games}
     print(f"Starting the patrol for {', '.join(games)}: " + "; ".join(f"{name} {';'.join(keys or ['fixed centre'])}" for name, keys in plan.items()))
-    send = (lambda title, text, priority, tags, link=None: print(f"[no push] {title}\n{text}\n{link or ''}")) if args.no_push else push
+    send = (lambda title, text, priority, tags, link=None, image=None: print(f"[no push] {title}\n{text}\n{link or ''} picture: {len(image or b'')} bytes")) if args.no_push else push
     try:
         run_id = start([f"{k}={v}" for k, v in dispatch_fields(plan, day).items()] + extra, args.ref)
     except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as error:
-        send("Patrouille: nicht gestartet", str(error), 4, ["warning"])
+        send(args.title_prefix + "Patrouille: nicht gestartet", str(error), 4, ["warning"])
         return 1
     link = f"https://github.com/{REPO}/actions/runs/{run_id}"
     print(f"Started: {link}")
     jobs = wait(run_id)
     if jobs is None:
-        send("Patrouille: hängt", "Nach 4,5 Stunden noch nicht fertig.", 4, ["warning"], link)
+        send(args.title_prefix + "Patrouille: hängt", "Nach 4,5 Stunden noch nicht fertig.", 4, ["warning"], link)
         return 1
     pushed = report(run_id, jobs, before, games, areas, state, day)
     save_state(args.state, state)   # before the push: a failed push must not repeat tonight's areas
-    send(*pushed, link)
+    title, text, priority, tags = pushed
+    image = night_sheet(before, {name: fingerprints(name) for name in games}, args.state.parent / "sheets", day) if title.endswith("neue Funde") else None
+    send(args.title_prefix + title, text, priority, tags, link, **({"image": image} if image else {}))
     return 0
 
 

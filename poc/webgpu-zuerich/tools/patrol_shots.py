@@ -68,7 +68,12 @@ POLL_MS = 400
 SETTLE_MS = 700        # after a beam: the chase camera snaps on the next frame, the shadows and SSR take a few more
 SHEET = "scale=480:-1,tile=4x4"
 MODES = ("derived", "procedural", "photo")   # zuerich-buildings.js FACADE_MODES; the page starts on derived
-START = "(o) => { window.__poc.setFacadeMode(o.mode); window.__poc.patrol.start({ cx: o.cx, cz: o.cz, r: o.r }); return window.__poc.facadeMode; }"
+# #2645: patrol.start is async (it moves the car to a given centre and waits for the tiles there); without awaiting it the first
+# state read came before the route existed and a patrol at any centre but the page's start ended at once with 0 of 0 m.
+# `false` (no route from the centre) makes the script refuse, exit 3, instead of a green run that drove nothing.
+START = """async (o) => { window.__poc.setFacadeMode(o.mode);
+  await window.__poc.patrol.start({ cx: o.cx, cz: o.cz, r: o.r });
+  return window.__poc.patrol.running ? window.__poc.facadeMode : false; }"""
 
 # #2633: the game's own page. The patrol plans around the given centre but does not move the car, so --cx/--cz place it
 # first; the state is mapped onto the script's shape (span and the total are lower bounds, so reached_m may exceed
