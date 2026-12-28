@@ -2,7 +2,7 @@
 export const DATA_HASHES = Object.freeze({
   './data/bake_hochrhein_full_roads.bin': { hash: 'ee8ce886', size: 3644279 },
   './data/bake_hochrhein_full_terrain.bin': { hash: 'd18f3f2f', size: 5414566 },
-  './data/bake_hochrhein_light_fields.bin': { hash: 'def53aa6', size: 1477629 },
+  './data/bake_hochrhein_light_fields.bin': { hash: 'e545b2fe', size: 1609878 },
   './data/bake_hochrhein_light_fine.bin': { hash: 'fd363f1c', size: 591220 },
   './data/bake_hochrhein_light_ground.bin': { hash: '52e21233', size: 2392487 },
   './data/bake_hochrhein_light_roads.bin': { hash: '71922f25', size: 3644284 },

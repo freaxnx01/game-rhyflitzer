@@ -1069,7 +1069,7 @@ function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: tod
   list.forEach((f, idx) => {
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
     let s;
-    if (baked) { const rec = baked.get(idx); const r = surfaceBaked(f, rec && rec.y, opts, bakedCoarse(rec)); s = r.s; if (r.live) live++; }
+    if (baked) { const rec = baked.get(idx); const r = surfaceBaked(f, rec && rec.y, opts, bakedCoarse(rec), rec?.splits); s = r.s; if (r.live) live++; }
     else s = surfaceLive(f, opts);
     if (!s) return;
     const { pts, tris, y } = s, { cx, cz } = ringCentroid(f);

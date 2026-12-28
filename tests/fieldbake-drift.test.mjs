@@ -30,6 +30,7 @@ test('field bake drift: the committed light field bake matches the live build an
       const cr = c.get(k);
       assert.ok(within(rec.y, cr.y), `${STALE} (list ${list} index ${k} heights differ by more than 0.01 m)`);
       assert.deepEqual(Array.from(rec.coarse), Array.from(cr.coarse), `${STALE} (list ${list} index ${k} coarse triangles differ)`);
+      assert.deepEqual(rec.splits, cr.splits, `${STALE} (list ${list} index ${k} splits differ)`);
     }
   }
 });
