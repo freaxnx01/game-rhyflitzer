@@ -452,6 +452,73 @@ ground. One `crossings` mesh per tile in the `markings` stage after `roads` (`js
 `data/crossings.json` the page loads and draws no stripes** (`loadOptionalJson` answers an empty list), so the code ships before
 the data does. Bike lanes and tram rails in the pavement are the follow-up #2378.
 
+## Junctions and traffic lights (#1578)
+
+Stages 1 and 2 of #1578: the signals stand and switch. **Stage 3 (red-light detection, the player running a red) is not built.**
+Trams run on their timetable and **ignore the signals for now** (#2685, #1585).
+
+**Data.** `data/traffic.json` (format `TRF1`, written by `pipeline/traffic_osm.py`, tests in `pipeline/tests/test_traffic_osm.py`) comes
+from the same cut as the tiles and the zebras: `python pipeline/traffic_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out
+poc/webgpu-zuerich/data/traffic.json --tiles poc/webgpu-zuerich/data --crossings poc/webgpu-zuerich/data/crossings.json --no-discs` (about
+80 s, under a 2 GB cap). **The next full data rebuild must run it too**, after `crossings_osm.py`: it reads the tiles (carriageways,
+tram corridors, buildings, water, sidewalks, bridge decks) to place masts and the zebras to keep stop lines off them. The file is compact
+arrays, not the spec's objects: `sets` `[id, x, z, kind, group]` (0 junction, 1 crossing; `group` the lowest set id of the junction area the set belongs to), `heads` `[set, x, z, th, axis, ped, deck]`
+(`th` = the way the head faces, towards the oncoming traffic), `stopLines` `[x, z, th, w]` (`th` = travel direction, `w` the width),
+`junctions` `[x, z, r]` (empty, see below). **Without it the page loads and draws no signals** (a `console.warn`).
+Counts in the frame: **704 sets (240 junction, 464 crossing), 1120 car heads, 1968 pedestrian heads, 1120 stop lines, 0 discs.**
+
+**Rules.**
+- A junction is an OSM node with at least 3 drivable arms (bridges count, tunnels do not). OSM `highway=traffic_signals` nodes within 30 m
+  along the road belong to it only when the junction is clearly signalled (a signal on its node, or at least two signal nodes in reach);
+  a lone signal beside a side street is its own **crossing set** with a head per direction.
+- A signalled junction gets a head on **every inbound street arm** (main, unclassified, residential), also where OSM maps none: those are
+  inferred, not mapped. Axis 0 is the widest arm (ties: lower way id) and the arms within 45° of it; the others are axis 1.
+- A signalled pedestrian crossing (`crossing=traffic_signals`) gets two pedestrian heads (red/green) at the road edges; it joins the set
+  within 40 m, else it becomes its own set **with** car heads.
+- The mast stands 0.6 m right of the carriageway edge, and is searched outward (up to 4.5 m sideways and 4.5 m along) for a spot that is
+  not in a carriageway, tram corridor, building or water; a sidewalk is preferred. On a bridge it stands 0.25 m inside the parapet. A head
+  without a free spot is **dropped** (stats of the real run: 1232 masts moved, 184 dropped, 46 duplicate heads merged; "moved" counts any
+  shift). Two heads facing the same way within 2.5 m are one (an OSM node per lane).
+- A deck head (89 of them) stands on the deck surface. A bridge belongs to the tile its piece is cut into, so when that tile arrives
+  after the tile holding the mast the deck is not known at build time: the head first stands on the ground and
+  `seatDeckHeads` (every 0.25 s, from `signals.update()`) lifts its mast, housing and lamps onto the deck once it answers. Checked on the GPU
+  browser for all 89: the foot of every mast lies within 0.09 m of `__poc.groundAt` (before the lift, 3 of 48 checkable ones stood
+  on the ground under the bridge, 1.3 to 10.2 m too low).
+- The stop line lies 1.5 m upstream of its head, across the inbound lanes only, at most 6.5 m long, hugging the right kerb, 0.35 m deep,
+  and is shifted upstream until it is clear of a zebra. It is laid on the drawn road ribbon like the zebras (`signal-stoplines`, the lane
+  marking material).
+
+**Look.** Dark slim mast, black housing with three round lamps (red on top, amber, green) and a visor, a pedestrian head with red and green.
+Four meshes per tile in the new `signals` stage after `markings` (`js/zuerich-signal-mesh.js`): `signal-masts`, `signal-housings`,
+`signal-lamps` (one instance per lamp, unlit material, per-instance colour switched by the CPU), `signal-stoplines`. The lamps are
+emissive, so they glow at night without a white blob; rain reflections come with the wet streets (not tuned here).
+
+**Junction areas.** Sets within 40 m of each other, chained, form one group (the bounding box of a group never exceeds 150 m, so a whole
+street does not become one); the group, not the set, picks the offset into the cycle, so neighbouring sets switch together. A car head's
+axis is judged against its **group's** main road (the widest way among the group's heads, ties: the lower way id): 0 within 45 degrees
+of it, else 1. Heads for one direction of one street therefore show one colour along the group, and a lone signal on a side street goes
+with the cross axis. In the frame this makes 462 groups from 704 sets (largest 5). Pairs of car heads facing the same way within 40 m
+along one street (78 of them): **77 disagreed at some time before, 3 do now**; the share of the cycle in which a pair disagrees went
+from 53 % to 3 %. The 3 left lie across a group border or on two axes of one group.
+
+**Phases are invented.** Stadt Zürich publishes no signal plans. `js/zuerich-signal-phase.js`: a 70 s cycle, the same for every set but
+shifted by a per-set hash: axis 0 red+amber 1 s, green 26 s, amber 3 s, all red 2 s; axis 1 the same from 32 s (green 18 s); pedestrians
+green 10 s (56-66 s), all red 4 s. The lamps are refreshed every 0.25 s and only where they changed. Build cost of the `signals` stage on the busiest tile (about 100 heads, 30 stop lines, node, fake three): about 2.5 ms in its longest step and 10 extra steps; `signalParts` runs in one go in about 0.2 ms (0.6 ms worst). The minimap and the big map (when the
+shown span is 3 km or less) show a dot per head; the debug window names the nearest set and its phase.
+
+**Hooks.** `__poc.signals`: `count()` (sets, heads, pedHeads, stopLines, discs of the loaded tiles), `phase(setId)`, `freeze(t | null)`
+(pin the signal clock), `lampAt(index, tileId)` (the lit lamps of a head), `mastFoot(index, tileId)` (where its mast stands), `nearest(x, z, reach)`, `heads(tileId)`.
+
+**Junction discs: not drawn.** The ground height at a junction comes from the road bed and lies under several layered surfaces (sidewalks,
+squares, tram tracks, lane markings, zebras); a flat disc would have to dodge all of them or z-fight and make bumps. It was not built;
+`traffic.json` therefore carries no `junctions` and the page reads them if a later rebuild adds them (`--no-discs` is the default
+for the shipped file). No pictures: the decision rests on the layering, not on a trial.
+
+**Zebras (#1902).** Signalled crossings without any `crossing:markings` tag were not drawn. Eleven of them were compared with SWISSIMAGE
+(the aerial photo): **9 lie on or beside yellow stripes**, two show none. So `crossings_osm.py` now
+treats `crossing=traffic_signals` without a markings tag as marked stripes (an explicit `crossing:markings=no` or `dots` still is not):
+3233 -> 3295 crossings in `data/crossings.json`. No second zebra system, nothing about zebras in `traffic.json`.
+
 ## Street trees (#1900)
 
 The city's real trees instead of scattered placeholders: the Stadt Zürich register — the **Bauminventar** (height for every
@@ -1000,6 +1067,8 @@ node poc/webgpu-zuerich/tools/cuttings.mjs
 python pipeline/tunnels_tlm.py --meta poc/webgpu-zuerich/data/meta.json --underpasses --out poc/webgpu-zuerich/data/underpass-axes.json
 node poc/webgpu-zuerich/tools/underpasses.mjs
 python pipeline/crossings_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/crossings.json
+python pipeline/traffic_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/traffic.json \
+  --tiles poc/webgpu-zuerich/data --crossings poc/webgpu-zuerich/data/crossings.json --no-discs
 python pipeline/surface_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/surfaces.json --tiles poc/webgpu-zuerich/data/tiles
 python pipeline/aerial_bake.py tiles --tiles poc/webgpu-zuerich/data/tiles --meta poc/webgpu-zuerich/data/meta.json \
   --index poc/webgpu-zuerich/data/index.json --surfaces poc/webgpu-zuerich/data/surfaces.json

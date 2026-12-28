@@ -280,7 +280,7 @@ test('buildTile_yieldsPerStage', () => {
   // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'; #1634: 'walks' after 'roads';
   // #1719: 'squares' after 'terrain', before 'roads' (its own paving sits under the road ribbons the roads stage draws);
   // #1720: 'fountains' last (after the roads and squares it aligns against and the walks it may stand on)
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'squares', 'roads', 'walks', 'markings', 'signals', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
@@ -1334,6 +1334,62 @@ test('buildTile_crossingAtABridgehead_liesOnTheDrawnDeckNotUnderIt', () => {
     assert.ok(top !== null, `no ribbon drawn under the corner (${x}, ${z})`);
     assert.ok(Math.abs(y - (top + 0.04)) < 1e-4, `the corner (${x.toFixed(1)}, ${z.toFixed(1)}) lies at ${y.toFixed(3)}, the drawn ribbon at ${top.toFixed(3)}`);
   }
+});
+
+// ---------------------------------------------------------------- #1578: the traffic lights stage
+
+// a level stretch of ground road in tile 1_1: the middle of its longest non-bridge segment and the way it runs
+function plainRoadSpot() {
+  const json = out.tiles.get('1_1').json;
+  const data = typeof json === 'string' ? JSON.parse(json) : json;
+  let best = null;
+  for (const road of data.roads.filter((r) => !r.bridge && r.w >= 5)) {
+    for (let k = 1; k < road.pts.length; k++) {
+      const [ax, az] = road.pts[k - 1];
+      const [bx, bz] = road.pts[k];
+      const length = Math.hypot(bx - ax, bz - az);
+      if (!best || length > best.length) best = { length, x: (ax + bx) / 2, z: (az + bz) / 2, th: Math.atan2(bz - az, bx - ax), w: road.w };
+    }
+  }
+  return best;
+}
+
+test('buildTile_runsTheSignalsStage_andLaysTheStopLineOnTheDrawnRibbon', () => {
+  const spot = plainRoadSpot();
+  const head = { set: 1, x: spot.x, z: spot.z, th: spot.th + Math.PI, axis: 0, ped: false, deck: false };
+  const line = { x: spot.x, z: spot.z, th: spot.th, w: spot.w / 2 };
+  const traffic = new Map([['1_1', { discs: [], heads: [head], stopLines: [line] }]]);
+  const signalView = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, traffic });
+  const files = out.tiles.get('1_1');
+  signalView.addTile('1_1', { ...files, json: typeof files.json === 'string' ? files.json : structuredClone(files.json) });   // the stage writes `traffic` into the tile json: not into the shared one
+  const steps = buildTile(signalView.tile('1_1'), signalView, stubCache(), ['roads', 'markings', 'signals'], fakeLib);
+  const names = [];
+  let step = steps.next();
+  while (!step.done) {
+    if (typeof step.value === 'string') names.push(step.value);
+    step = steps.next();
+  }
+  assert.deepEqual(names, ['roads', 'markings', 'signals']);
+  const group = step.value;
+  const signals = group.children.find((child) => child.name === 'signals');
+  assert.deepEqual(signals.children.map((child) => child.name), ['signal-masts', 'signal-housings', 'signal-lamps', 'signal-stoplines']);
+  assert.equal(group.userData.signals.heads.length, 1);
+  assert.equal(group.userData.signals.stopLines, 1);
+  const roads = meshesOf(group).find((mesh) => mesh.name === 'roads');
+  const stop = signals.children.find((child) => child.name === 'signal-stoplines');
+  const reach = signalView.heightAt(spot.x, spot.z) + RIBBON_LIFT + 1.5;
+  const corners = vertices(stop);
+  assert.ok(corners.length >= 4);
+  for (const [x, y, z] of corners) {
+    const top = drawnTop(roads, x, z, reach);
+    assert.ok(top !== null && Math.abs(y - (top + 0.04)) < 1e-4, `the corner (${x.toFixed(1)}, ${z.toFixed(1)}) lies at ${y.toFixed(3)}, the ribbon at ${top?.toFixed(3)}`);
+  }
+});
+
+test('buildTile_withoutTraffic_hasNoSignalsGroup', () => {
+  const group = build('1_1');
+  assert.ok(!group.children.some((child) => child.name === 'signals'));
+  assert.equal(group.userData.signals, null);
 });
 
 // ---------------------------------------------------------------- #1657: the frame boundary's outer skirts

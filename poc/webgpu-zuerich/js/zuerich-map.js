@@ -252,6 +252,26 @@ export function paintChurchCrosses(ctx, dots, pixels) {
   for (const dot of dots) if (dot.found) paintCross(ctx, dot, arm, CHURCH_FOUND);
 }
 
+// #1578: the traffic lights' car heads as dots in their colour now -- red, amber (red-amber too) or green -- on both maps.
+const SIGNAL_COLOURS = { red: '#ff3b2f', amber: '#ffb020', green: '#33e07a' };
+const SIGNAL_EDGE = '#0b0d12';
+/** m: the big map draws the dots only when it shows this much or less across: zoomed out they would be a mist. */
+export const SIGNAL_DOT_SPAN = 3000;
+
+/** `dots` ([{ x, z, colour }], world metres) painted into `ctx`; `at(x, z)` gives canvas pixels, `radius` the dot's size in pixels. */
+export function paintSignalDots(ctx, dots, at, radius) {
+  ctx.lineWidth = Math.max(1, radius * 0.4);
+  ctx.strokeStyle = SIGNAL_EDGE;
+  for (const dot of dots) {
+    const p = at(dot.x, dot.z);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = SIGNAL_COLOURS[dot.colour] ?? SIGNAL_COLOURS.red;
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
 function drawArrow(ctx, px, py, th, size) {
   const [tip, left, right] = arrowPoints(px, py, th, size);
   ctx.beginPath();
@@ -350,9 +370,10 @@ export function paintSharpView({ ctx, box, w, h, view, far, map, green, tunnels 
  * the frame's box, `far` far.json, `fetchMap()` resolves with map.json, `spots` [{ name, x, z }] the named places, `tunnels`
  * data/tunnels.json's list (#1590), drawn dashed over the roads on both maps. The canvases `mini` and `big` are in the page;
  * `onBeam({ x, z })` is called on a double-click. #2686: `dots(box, pixels)` gives the minimap's fountain dots for the shown
- * world box, #2763 `churchDots(box, pixels)` its church crosses.
+ * world box, #2763 `churchDots(box, pixels)` its church crosses, #1578 `signalDots(box)` the traffic lights' heads
+ * ([{ x, z, colour }], world metres) drawn as dots on both maps.
  */
-export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big, tunnels = [], onBeam = () => {}, dots = () => [], churchDots = () => [] }) {
+export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big, tunnels = [], onBeam = () => {}, dots = () => [], churchDots = () => [], signalDots = () => [] }) {
   const aspect = (frame.x1 - frame.x0) / (frame.z1 - frame.z0);
   const rolling = rollingLayer({ span: ROLLING_SPAN, recentre: ROLLING_RECENTRE });
   let rollingPaint = null;   // the finished layer being shown: { layer, layout }
@@ -459,6 +480,7 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
     const shown = miniView(car, MINI_SPAN);
     paintFountainDots(miniCtx, dots(shown, pixels), pixels);
     paintChurchCrosses(miniCtx, churchDots(shown, pixels), pixels);
+    paintSignalDots(miniCtx, signalDots(shown), (x, z) => worldToMap(x, z, { box: shown, w: pixels, h: pixels }), Math.max(1.5, pixels * 0.012));
     drawArrow(miniCtx, pixels / 2, pixels / 2, car.th, pixels * 0.07);
     miniCtx.fillStyle = COLORS.ink;
     miniCtx.font = `bold ${Math.round(pixels * 0.08)}px system-ui, sans-serif`;
@@ -513,6 +535,7 @@ export function createMaps({ view, world, frame, far, fetchMap, spots, mini, big
       const p = worldToMap(x, z, mapped);
       return { x: p.x + ox, y: p.y + oy };
     };
+    if (shown.x1 - shown.x0 <= SIGNAL_DOT_SPAN) paintSignalDots(bigCtx, signalDots(shown), at, Math.max(1.5, mapH * 0.004));
     for (const spot of spots) drawSpot(spot, at, mapH);
     const p = at(car.x, car.z);
     drawArrow(bigCtx, p.x, p.y, car.th, mapH * 0.014);
