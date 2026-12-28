@@ -18,7 +18,8 @@ Since #1551 the page covers **Zürich from the city boundary at Schlieren to the
 
 - `W` / `↑` / `Space` gas, `S` / `↓` brake and reverse, `A` / `D` / `←` / `→` steer, `Ctrl` handbrake, `N` nitro:
   the game's keys and the game's handling (see below)
-- `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `Shift+R` wet roads (#1547: was `R`)
+- `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `Shift+R` steps the weather trocken, nass, Regen and back (#1547: wet
+  roads were `R`; #2769: the rain). The top-right status names the state; its weather word is a button that steps the same way (touch)
 - `R` resets the car (#1547): upright and stopped on the nearest drivable road point, heading along the road the way it was going; nothing while flying
 - `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
 - `Shift+F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
@@ -43,7 +44,7 @@ Since #1551 the page covers **Zürich from the city boundary at Schlieren to the
   once and keeps it in `localStorage` — never in the repo, the URL or the page source. Outside the LAN (network error,
   timeout, 5xx, a second 401) the same press downloads the pair `<stem>.png` and `<stem>.json` instead, and the label says
   `Meldedienst nicht erreichbar, als Download gespeichert`. The receiver (dev only, never exposed past the LAN) lives in
-  `tools/anomaly-receiver/`. Every report carries a repro link, `?at=<x>,<z>,<th>&time=<id>&wet=1` appended to any Zürich
+  `tools/anomaly-receiver/`. Every report carries a repro link, `?at=<x>,<z>,<th>&time=<id>&wet=1` (or `&rain=1`, #2769, which implies wet roads) appended to any Zürich
   page URL: it puts the car at that pose with that look (broken values are ignored).
 - `1` / `2` / `3` / `4` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse, Zürich HB
   (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
@@ -209,6 +210,38 @@ wall for the car only while no part of it stands on a deck or a ground road. Are
 (`tunnel`, `covered=yes`, `location=underground|indoor`; in this frame only the Sihl under the Hauptbahnhof) is left out by the
 pipeline, so the track field over it is neither carved to a river bed nor drawn as a river, and the Sihl north and south of the
 station — no longer chained through the culvert — is levelled separately (#1589).
+
+## Rain (#2769)
+
+The third step of `Shift+R` (`__poc.setRain(true)`, `?rain=1`). `look.rain` implies `look.wet`; `__poc.setWet` ends the rain.
+
+- **Streaks** (`js/zuerich-rain.js`): two meshes of quads, 12 000 drops in a 56 x 30 x 56 m box and 7 000 in an 18 x 12 x 18 m box
+  right in front of the camera. A drop is a seed in the unit box; the vertex shader wraps it around the box's centre
+  (`fract(seed + offset)`), so the drops are fixed in the world and fall through it while the box follows the camera. The page
+  moves a handful of uniforms a frame and no drop. A streak is the drop's path relative to the camera over 1/25 s (`rainStreak`,
+  `js/zuerich-weather.js`): vertical with a light wind at rest, leaning against the direction of travel at speed. Far streaks are
+  never thinner than a pixel and fainter for it.
+- **Light**: each drop sums, in the vertex shader, the sky's ambient, the 16 pooled street lamps, the two headlight cones and the
+  noses of the four nearest trams (`tramFronts`), so at night the rain shows where there is light and nearly vanishes elsewhere.
+- **Not in the picture's bookkeeping**: the materials are additive, write no depth, and put zeros into the reflection pass's
+  `normal` and `metalRough` targets (`material.mrtNode`), so SSR, bloom's input depth and every depth-based pass see dry air.
+  The meshes join the scene in the first frame that rains (never in the start-up `compileAsync`, whose target has no such
+  attachments) and leave it when the fade-out ends; while it does not rain `rain.update` is one test.
+- **Shelter**: a 48 x 48 grid of 2 m cells around the viewer (`createShelterGrid`), one byte a cell: the height under which no rain
+  falls -- the highest road bridge deck, or the hill over a tunnel tube -- or 0 for the open sky. It is filled 400 cells a
+  frame, swapped in when complete, moved once the viewer is 12 m from its middle and refreshed every 2.5 s for tiles that loaded
+  since. The streaks and the road's rings sample it as a texture (`rainReaches`). Rail viaducts, arcades and trees do not shelter.
+- **Road** (`createRoadSurfaceMaterial`): behind `rainUniforms.uRain > 0` the normal gets rings on standing water (two layers of
+  cells, one spreading drop per cell at a time), small splashes on the wet film, and further off a shiver; past that the puddles'
+  roughness rises a little so no mirror stays still. With `uRain` at 0 the branch is skipped and every added term is exactly zero.
+  The tunnel floor has no wetness, so it has no rings either.
+- **Spray**: a pool of 96 puffs (`createSprayPool`) fed at the rear wheels from 18 km/h on, full at 72 km/h; not under a roof.
+- **Sky** (`overcastPreset`, `js/lighting.js` `setOvercast`): an overcast copy of the active time preset -- a fifth of the sun, grey
+  hemisphere light, 2.4 times the haze, a grey cloud deck over the scattered sky, and at night a dim warm city glow on it.
+  `TIME_PRESETS` is never written, so leaving the rain gives the preset back exactly (`__poc.lightingState()`, `__poc.fog()`).
+  The grade loses some saturation and bloom gains half (`RAIN_GRADE`).
+- **Hooks**: `__poc.setRain(on)`, `__poc.state().rain`, `__poc.rain.stats()` ({ on, amount, shown, inScene, updates, streaks,
+  spray, shelter }), `__poc.rain.settle()` (skips the fade), `__poc.rain.tune()` (the scatter gains, debug).
 
 ## Tunnels (#1590, #1940)
 

@@ -109,8 +109,7 @@ export function createHorizon(zhr, lighting, reversedDepth = true) {
     group,
     /** Sets the ring's haze to `presetId`'s own fog and sky colours, sun and ambient factor (the night presets
      * darken the ring with the scene's envIntensity against golden's). */
-    applyPreset(presetId) {
-      const preset = TIME_PRESETS[presetId] ?? TIME_PRESETS.golden;
+    applyPreset(presetId, preset = TIME_PRESETS[presetId] ?? TIME_PRESETS.golden) {   // #2769: the overcast copy while it rains
       uFog.value.setHex(preset.fogColor);
       uSky.value.setHex(preset.skyHorizon);
       uSun.value.copy(preset.sunDir);

@@ -6,7 +6,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { LightingSystem, TIME_PRESETS } from './lighting.js';
 import { driveShadowRange, flightShadowRange } from './zuerich-shadow-range.js';
-import { createPostProcessing } from './post-processing.js';
+import { createPostProcessing, RAIN_GRADE } from './post-processing.js';
 import { cityUniforms } from './zuerich-materials.js';
 import { buildGlobalWater } from './zuerich-ground.js';
 import { createLampLights } from './zuerich-roads.js';
@@ -67,7 +67,9 @@ import { createBuildBudget } from './zuerich-build-budget.js';
 import { ringCentre } from './zuerich-building-facts.js';
 import { isDebugKey } from '../../../debug.js';
 import { backendName, hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
-import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
+import { nextTimePreset, roadWetness, isLookKey, nextWeather, weatherOf, lookOfWeather, WEATHER_LABELS } from './poc-look.js';
+import { createRain } from './zuerich-rain.js';
+import { tramFronts } from './zuerich-weather.js';
 import { isNightPreset } from './poc-car.js';
 import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
 import { buildFingerprint } from './zuerich-poc-fingerprint.js';
@@ -421,7 +423,14 @@ async function initApp() {
   const buildingGroups = () => layers.buildings.values();
   const totals = () => buildingTotals(buildingGroups());
 
-  const look = { time: 'golden', wet: false, facade: 'derived', spot: 'Limmatquai' };
+  // #2769: `rain` implies `wet`; Shift+R steps trocken -> nass -> Regen -> trocken (stepWeather)
+  const look = { time: 'golden', wet: false, rain: false, facade: 'derived', spot: 'Limmatquai' };
+  const headlights = [];
+  car.root.traverse((node) => { if (node.isSpotLight) headlights.push(node); });
+  const rain = createRain({
+    scene, camera, view, lighting, lamps: lampLights.lights, headlights, car,
+    tramFronts: () => (isNightPreset(look.time) ? tramFronts(trams.modules) : [])
+  });
   const elTime = document.getElementById('hud-time');
   const elWet = document.getElementById('hud-wet');
   const elFps = document.getElementById('hud-fps');
@@ -431,14 +440,25 @@ async function initApp() {
 
   function applyLook() {
     const night = isNightPreset(look.time);
+    lighting.setOvercast(look.rain);
     lighting.applyPreset(look.time);
-    colorGrade.applyPreset(look.time);
+    colorGrade.applyPreset(look.time, look.rain ? RAIN_GRADE : undefined);
+    rain.setOn(look.rain);
     cityUniforms.uRoadWetness.value = roadWetness(TIME_PRESETS[look.time].roadWetness, look.wet);
     lampLights.setNight(night);
     car.setNight(night);
     if (elTime) elTime.textContent = TIME_LABELS[look.time];
-    if (elWet) elWet.textContent = look.wet ? 'nass' : 'trocken';
+    if (elWet) elWet.textContent = WEATHER_LABELS[weatherOf(look)];
   }
+  function stepWeather() {
+    Object.assign(look, lookOfWeather(nextWeather(weatherOf(look))));
+    applyLook();
+  }
+  // the HUD's weather word is a button: the touch way to what Shift+R does
+  elWet?.addEventListener('click', () => {
+    stepWeather();
+    elWet.blur();   // Space is gas: a focused button would be pressed again by the next gameplay key
+  });
   applyLook();
   const startCameraLabel = car.cameraLabel;
   if (elCamera) elCamera.textContent = startCameraLabel;
@@ -450,6 +470,7 @@ async function initApp() {
     car.setPose(linked);
     if (linked.time) look.time = linked.time;
     look.wet = linked.wet;
+    look.rain = linked.rain;
     applyLook();
   }
 
@@ -800,7 +821,7 @@ async function initApp() {
         position: camera.position.toArray(),
         direction: camera.getWorldDirection(new THREE.Vector3()).toArray()
       },
-      look: { time: look.time, wet: look.wet, facade: look.facade },
+      look: { time: look.time, wet: look.wet, rain: look.rain, facade: look.facade },
       tile: { id: meta.id, pipelineVersion: meta.pipelineVersion, built: meta.built },
       build: {
         gameVersion: window.GAME_VERSION ?? null,
@@ -856,7 +877,7 @@ async function initApp() {
     await Promise.all(queued.map(({ finding, view }) => {
       const { pose, repro } = patrolPoseAndRepro(finding, view, {
         origin: meta.origin ?? index.origin, base: location.origin + location.pathname,
-        look: { time: look.time, wet: look.wet }, y: car.root.position.y
+        look: { time: look.time, wet: look.wet, rain: look.rain }, y: car.root.position.y
       });
       return patrolReporter.report(finding, { pose, repro, source: 'patrol', snapshot });
     }));
@@ -925,7 +946,7 @@ async function initApp() {
     const key = isLookKey(event);
     if (key === 'reset') return resetCar();
     if (key === 'time') look.time = nextTimePreset(look.time);
-    else if (key === 'wet') look.wet = !look.wet;
+    else if (key === 'wet') return stepWeather();
     else if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     else if (event.code === 'KeyF' && event.shiftKey) {
       setFacadeMode(nextFacadeMode(look.facade, facadeCounts()));
@@ -1078,8 +1099,10 @@ async function initApp() {
     }
     look.time = 'golden';
     look.wet = false;
+    look.rain = false;
     look.spot = 'Limmatquai';
     applyLook();
+    rain.settle();   // no fading rain carried into the next test
     while (car.cameraLabel !== startCameraLabel) car.cycleCamera();
     if (elCamera) elCamera.textContent = startCameraLabel;
     sound.reset();
@@ -1111,7 +1134,7 @@ async function initApp() {
       backend: backendName(renderer),
       pose: { x: at.x, y: at.y, z: at.z, th: car.heading, speed: car.speed },
       tiles: stats.loaded, buildingsLayers: stats.layers.buildings, queued: stats.queued, building: stats.building,
-      facadeMode: look.facade, time: look.time, wet: look.wet, spot: look.spot, camera: flight.on ? 'Flug' : car.cameraLabel,
+      facadeMode: look.facade, time: look.time, wet: look.wet, rain: look.rain, spot: look.spot, camera: flight.on ? 'Flug' : car.cameraLabel,
       fly: flight.on, map: maps.mode, mapFull: maps.full, audio: sound.state, debug: debug.on,
       recording: recorder.recording, recordingsSaved: recorder.saved, driving: driving !== null, driveSnaps: driveSnaps.length,
       teleporting: teleporting !== null,
@@ -1141,7 +1164,7 @@ async function initApp() {
       .then((buffer) => {
         const t0 = performance.now();
         const made = createHorizon(parseZhr(buffer), lighting, renderer.reversedDepthBuffer);
-        made.applyPreset(look.time);
+        made.applyPreset(look.time, lighting.activePreset);
         lighting.onPreset(made.applyPreset);
         scene.add(made.group);
         horizonState.group = made.group;
@@ -1180,10 +1203,30 @@ async function initApp() {
       look.time = id;
       applyLook();
     },
+    /** Wet roads without rain (`true`) or dry ones (`false`); either way it stops raining. */
     setWet: (wet) => {
       look.wet = Boolean(wet);
+      look.rain = false;
       applyLook();
     },
+    /** #2769: rain on (which makes the roads wet) or off (the roads stay as wet as they are). */
+    setRain: (on) => {
+      look.rain = Boolean(on);
+      look.wet = look.wet || look.rain;
+      applyLook();
+    },
+    /** #2769: the rain as drawn -- { on, amount (0 ... 1, fading), shown, inScene (its meshes in the scene), updates (frames it
+     * worked), streaks, spray (live puffs), shelter }; `settle()` skips the fade, `tune()` is the look's debug knobs. */
+    rain: { stats: rain.stats, settle: rain.settle, tune: rain.tune },
+    /** #2769: what the lighting applied last, for the presets-unchanged check: sun, hemisphere, sky and cloud values. */
+    lightingState: () => ({
+      overcast: lighting.appliedOvercast, sunIntensity: lighting.sunLight.intensity, sunColor: lighting.sunLight.color.getHex(),
+      hemiIntensity: lighting.hemiLight.intensity, hemiSky: lighting.hemiLight.color.getHex(), hemiGround: lighting.hemiLight.groundColor.getHex(),
+      cloudCoverage: lighting.sky.cloudCoverage.value, cloudDensity: lighting.sky.cloudDensity.value, skyExposure: lighting.uSkyExposure.value,
+      turbidity: lighting.sky.turbidity.value, rayleigh: lighting.sky.rayleigh.value, envIntensity: scene.environmentIntensity,
+      interiorGlow: cityUniforms.uInteriorGlow.value, canyonBounce: cityUniforms.uCanyonBounce.value,
+      skyTop: cityUniforms.uSkyTopColor.value.getHex(), skyHorizon: cityUniforms.uSkyHorizonColor.value.getHex()
+    }),
     /** #1538: the jump directory -- open, its entries; the test reads the poses from it (jump.json; a house number has none). */
     jump: {
       load: loadJumpIndex,
@@ -1419,6 +1462,7 @@ async function initApp() {
         roofMeshes: [...new Set([...buildingGroups()].flatMap((group) => group.children.filter((mesh) => /Roof$/.test(mesh.name)).map((mesh) => mesh.name)))],
         time: look.time,
         wet: look.wet,
+        rain: look.rain,
         roadWetness: cityUniforms.uRoadWetness.value,
         buildings: tileStats().buildings,
         roads: sumOf(loadedRecords(), (record) => record.data.roads.length),
@@ -1563,6 +1607,7 @@ async function initApp() {
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     lampLights.update(elapsed, car.root.position, lampSpots);
     lighting.update(flight.on ? flightShadowRange(flight.eye.agl) : driveShadowRange(car.root.position.y));
+    rain.update(dt, flight.on);   // #2769: nothing but a test while it does not rain
     for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
     renderPipeline.render();
     renderedFrames++;

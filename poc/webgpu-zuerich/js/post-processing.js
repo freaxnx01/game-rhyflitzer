@@ -29,6 +29,10 @@ const LOOKS = {
   midnight: { exposure: 1.04, contrast: 1.08, saturation: 1.06, balance: [0.985, 1.00, 1.035], bloom: 0.30, threshold: 1.00 }
 };
 
+// #2769: a rainy day is flatter and greyer, and wet air blooms more around the lamps
+const CLEAR_GRADE = Object.freeze({ exposure: 1, contrast: 1, saturation: 1, bloom: 1 });
+const RAIN_GRADE = Object.freeze({ exposure: 1, contrast: 0.97, saturation: 0.88, bloom: 1.5 });
+
 function createPostProcessing(renderer, sceneColor, reflections) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // Exposure is applied before bloom so its threshold follows the image's exposed brightness.
@@ -72,13 +76,14 @@ function createPostProcessing(renderer, sceneColor, reflections) {
     return vec4(color.mul(vignette), 1.0);
   })();
 
-  function applyPreset(id) {
+  // #2769: `grade` scales a look for the weather (RAIN_GRADE while it rains); CLEAR_GRADE leaves every value as it is
+  function applyPreset(id, grade = CLEAR_GRADE) {
     const look = LOOKS[id] || LOOKS.golden;
-    exposure.value = look.exposure;
-    contrast.value = look.contrast;
-    saturation.value = look.saturation;
+    exposure.value = look.exposure * grade.exposure;
+    contrast.value = look.contrast * grade.contrast;
+    saturation.value = look.saturation * grade.saturation;
     balance.value.set(...look.balance);
-    bloomPass.strength.value = look.bloom;
+    bloomPass.strength.value = look.bloom * grade.bloom;
     bloomPass.threshold.value = look.threshold;
   }
 
@@ -86,4 +91,4 @@ function createPostProcessing(renderer, sceneColor, reflections) {
   return { outputNode, applyPreset };
 }
 
-export { createPostProcessing };
+export { createPostProcessing, RAIN_GRADE };

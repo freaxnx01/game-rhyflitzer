@@ -276,6 +276,7 @@ export function createLampLights(scene) {
   let litAt = -Infinity;
   let lampsOn = false;
   return {
+    lights,   // #2769: the rain reads where the lit lamps stand, so the drops near them glow
     setNight(isNight) {
       lampsOn = isNight;
       litAt = -Infinity; // re-place at once, rather than at the next refresh

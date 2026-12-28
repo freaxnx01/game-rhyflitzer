@@ -742,8 +742,92 @@ def test_dry_roads_have_no_standing_water_at_golden_hour(poc_page):
     assert state["time"] == "golden" and state["wet"] is False and state["roadWetness"] == 0.08
     poc_page.keyboard.press("Shift+KeyR")
     assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.9
+    poc_page.keyboard.press("Shift+KeyR")   # #2769: the second step is Regen (still wet), the third is trocken again
+    assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.9
     poc_page.keyboard.press("Shift+KeyR")
     assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.08
+    assert errors == []
+
+
+RAIN_STATS = "window.__poc.rain.stats()"
+HUD_WEATHER = "document.getElementById('hud-wet').textContent"
+LOOK_STATE = "({ lighting: window.__poc.lightingState(), fog: window.__poc.fog(), wetness: window.__poc.state().roadWetness })"
+
+
+@BOTH_BACKENDS
+def test_shift_r_steps_dry_wet_rain_and_leaves_nothing_behind(poc_page):
+    """#2769: Shift+R steps trocken -> nass -> Regen -> trocken and the HUD names the state. Rain closes the sky and puts its
+    meshes into the scene; back on trocken the lighting, the fog and the road's wetness are exactly what they were, the
+    meshes are out of the scene again and the rain does no more work per frame -- also after three rounds."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    before = poc_page.evaluate(LOOK_STATE)
+    assert before["lighting"]["overcast"] is False and poc_page.evaluate(RAIN_STATS)["inScene"] == 0
+    for _ in range(3):
+        assert poc_page.evaluate(HUD_WEATHER) == "trocken"
+        poc_page.keyboard.press("Shift+KeyR")
+        state = poc_page.evaluate("window.__poc.state()")
+        assert poc_page.evaluate(HUD_WEATHER) == "nass" and state["wet"] is True and state["rain"] is False
+        assert poc_page.evaluate(RAIN_STATS)["inScene"] == 0, "wet roads alone draw no rain"
+        poc_page.keyboard.press("Shift+KeyR")
+        state = poc_page.evaluate("window.__poc.state()")
+        assert poc_page.evaluate(HUD_WEATHER) == "Regen" and state["wet"] is True and state["rain"] is True
+        assert state["roadWetness"] == 0.9
+        poc_page.wait_for_function(f"() => {RAIN_STATS}.amount > 0 && {RAIN_STATS}.inScene === 3", timeout=60000)
+        raining = poc_page.evaluate(LOOK_STATE)["lighting"]
+        assert raining["overcast"] is True and raining["cloudCoverage"] > 0.9
+        assert raining["sunIntensity"] < before["lighting"]["sunIntensity"] * 0.4
+        assert poc_page.evaluate("window.__poc.fog().density") > before["fog"]["density"]
+        poc_page.keyboard.press("Shift+KeyR")
+        state = poc_page.evaluate("window.__poc.state()")
+        assert state["wet"] is False and state["rain"] is False
+        # the streaks fade out over a second and a half, then the meshes leave the scene
+        poc_page.wait_for_function(f"() => {RAIN_STATS}.inScene === 0 && {RAIN_STATS}.amount === 0", timeout=60000)
+        assert poc_page.evaluate(LOOK_STATE) == before
+    worked = poc_page.evaluate(RAIN_STATS)["updates"]
+    wait_frames_after(poc_page, 10)
+    assert poc_page.evaluate(RAIN_STATS)["updates"] == worked, "no rain, no work per frame"
+    assert errors == []
+
+
+def test_weather_button_steps_like_shift_r(poc_page):
+    """#2769: the HUD's weather word is a button -- the touch way to Shift+R; it does not keep the focus (Space is gas)."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    for label in ["nass", "Regen", "trocken"]:
+        poc_page.click("#hud-wet")
+        assert poc_page.evaluate(HUD_WEATHER) == label
+        assert poc_page.evaluate("document.activeElement.id") != "hud-wet"
+    assert poc_page.evaluate("window.__poc.state().rain") is False
+    assert errors == []
+
+
+def test_set_rain_hook_implies_wet_and_set_wet_stops_the_rain(poc_page):
+    """#2769: `__poc.setRain(true)` rains on wet roads; `setWet` (the older hook, used by the shot tests) ends the rain."""
+    open_rendered_page(poc_page)
+    poc_page.evaluate("window.__poc.setRain(true)")
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["rain"] is True and state["wet"] is True and state["roadWetness"] == 0.9
+    poc_page.evaluate("window.__poc.setWet(true)")
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["rain"] is False and state["wet"] is True
+    poc_page.evaluate("window.__poc.setWet(false)")
+    assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.08
+
+
+@fresh_page
+def test_rain_link_starts_raining_on_wet_roads(poc_page):
+    """#2769: `&rain=1` in the repro link starts the page in the rain, which implies wet roads; nothing fails to compile."""
+    errors = watch_console_errors(poc_page)
+    pose = AT_LINK_POSE
+    poc_page.goto(poc_page.poc_url + f"?webgl=1&rt=1000&rb=1000&at={pose['x']},{pose['z']},{pose['th']}&time=midnight&rain=1&trams=0")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
+    poc_page.wait_for_function(f"() => {RAIN_STATS}.amount === 1", timeout=60000)
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["time"] == "midnight" and state["wet"] is True and state["rain"] is True
+    assert poc_page.evaluate(HUD_WEATHER) == "Regen"
+    assert poc_page.evaluate(RAIN_STATS)["inScene"] == 3
     assert errors == []
 
 

@@ -19,15 +19,18 @@ export function reportStem(date) {
   return manualId('zuerich', date);
 }
 
-/** `?at=<x>,<z>,<th>` (1, 1 and 2 decimals, no trailing zeros) plus the time preset and `wet=1`, so poseFromSearch reads it back. */
+/** `?at=<x>,<z>,<th>` (1, 1 and 2 decimals, no trailing zeros) plus the time preset and `wet=1` or, raining, `rain=1`
+ * (#2769: rain implies wet roads), so poseFromSearch reads it back. */
 export function reproLink(base, pose, look) {
   const round = (value, dp) => String(Number(value.toFixed(dp)));
   const time = TIME_ORDER.includes(look?.time) ? `&time=${look.time}` : '';
   const wet = look?.wet ? '&wet=1' : '';
-  return `${base}?at=${round(pose.x, 1)},${round(pose.z, 1)},${round(pose.th, 2)}${time}${wet}`;
+  const weather = look?.rain ? '&rain=1' : wet;
+  return `${base}?at=${round(pose.x, 1)},${round(pose.z, 1)},${round(pose.th, 2)}${time}${weather}`;
 }
 
-/** `?at=<x>,<z>,<th>&time=<preset>&wet=1` -> { x, z, th, time, wet }, or null without exactly three finite numbers. */
+/** `?at=<x>,<z>,<th>&time=<preset>&wet=1` (or `&rain=1`) -> { x, z, th, time, wet, rain }, or null without exactly three
+ * finite numbers. */
 export function poseFromSearch(search) {
   const params = new URLSearchParams(search);
   const parts = params.get('at')?.split(',');
@@ -36,7 +39,8 @@ export function poseFromSearch(search) {
   if (!numbers.every(Number.isFinite)) return null;
   const [x, z, th] = numbers;
   const time = params.get('time');
-  return { x, z, th, time: TIME_ORDER.includes(time) ? time : null, wet: params.get('wet') === '1' };
+  const rain = params.get('rain') === '1';
+  return { x, z, th, time: TIME_ORDER.includes(time) ? time : null, wet: rain || params.get('wet') === '1', rain };
 }
 
 /**
