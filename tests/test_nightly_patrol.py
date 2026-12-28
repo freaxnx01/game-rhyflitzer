@@ -173,12 +173,12 @@ def test_report_failedJob_ranksOverNewFindings(monkeypatch):
 
 def test_dispatch_fields_carryCentresAndTheNightsMode():
     fields = patrol.dispatch_fields({"zuerich": ["1,1", "2,2"], "hochrhein": ["3,3"]}, date(2026, 12, 28))
-    assert fields == {"zuerich_centres": "1,1;2,2", "hochrhein_centres": "3,3", "modes": patrol.mode_of(date(2026, 12, 28))}
+    assert fields == {"zuerich_centres": "1,1;2,2", "hochrhein_centres": "3,3", "modes": patrol.mode_of(date(2026, 12, 28)), "budget": "28"}
 
 
 def test_dispatch_fields_gameWithoutAreaList_isLeftToTheWorkflowsDefault():
     assert patrol.dispatch_fields({"zuerich": None, "hochrhein": ["3,3"]}, date(2026, 12, 28)) == {
-        "hochrhein_centres": "3,3", "modes": patrol.mode_of(date(2026, 12, 28))}
+        "hochrhein_centres": "3,3", "modes": patrol.mode_of(date(2026, 12, 28)), "budget": "28"}
 
 
 def test_keys_of_readsTheAreaFile_andRefusesGarbage():
@@ -276,3 +276,20 @@ def test_push_failedPicture_stillSendsTheText(monkeypatch):
     monkeypatch.setattr(patrol.time, "sleep", lambda s: None)
     patrol.push("T", "text", 3, ["mag"], None, b"\xff\xd8")
     assert sent and sent[0][0] == "T"
+
+
+def test_night_sheet_blackScreenshotsAreSkipped_andCounted(tmp_path, monkeypatch):
+    pytest.importorskip("PIL")
+    seen = {}
+    monkeypatch.setattr(patrol, "reports", lambda game: [record(game, "road", n) for n in range(4)])
+    monkeypatch.setattr(patrol, "fetch_png", lambda fp: png_bytes((0, 0, 0) if fp.endswith(("0", "1")) else (90, 120, 200)))
+    monkeypatch.setattr(patrol, "make_sheet", lambda items, more: seen.update(n=len(items), more=more) or b"\xff\xd8")
+    now = {f"zuerich:road:{n}" for n in range(4)}
+    assert patrol.night_sheet({"zuerich": set()}, {"zuerich": now}, tmp_path, date(2026, 12, 28))
+    assert seen == {"n": 2, "more": 2}
+
+
+def test_is_black_tellsBlackFromScene_andNeverRaises():
+    pytest.importorskip("PIL")
+    assert patrol.is_black(png_bytes((0, 0, 0))) and not patrol.is_black(png_bytes((90, 120, 200)))
+    assert not patrol.is_black(b"not an image")

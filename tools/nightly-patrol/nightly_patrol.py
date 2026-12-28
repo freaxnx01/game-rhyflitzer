@@ -40,6 +40,7 @@ AREAS_DIR_ENV = "PATROL_AREAS_DIR"   # a folder with the two area files instead 
 STATE = Path.home() / ".local/state/rhyflitzer-patrol/areas.json"
 AREAS_PER_NIGHT = {"zuerich": 9, "hochrhein": 4}   # Zürich: 3 parallel jobs of 3, about 8 min each; Hochrhein: one job, real time
 MODES = ("derived", "procedural", "photo")
+NIGHTLY_BUDGET = "28"    # minutes per job, workflow maximum 30
 MIN_SHARE = 0.8          # an area counts as patrolled when the car drove this share of the route (or all of it)
 LIMIT_S = 4.5 * 3600     # the guard waits up to 150 min for the full test run, then 45 min per game
 POLL_S = 60
@@ -152,20 +153,45 @@ def pick_tiles(new, limit=TILES):
     return tiles, total - len(tiles)
 
 
+def is_black(data):
+    """True for a (nearly) black screenshot, which says nothing on a phone; False when it cannot tell (no Pillow, not an image)."""
+    try:
+        from io import BytesIO
+        from PIL import Image, ImageStat
+        with Image.open(BytesIO(data)) as shot:
+            return ImageStat.Stat(shot.convert("L").resize((64, 36))).mean[0] < 6
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def caption_font(size=13):
+    """A font with umlauts: DejaVu or Liberation when installed, else Pillow's own."""
+    from PIL import ImageFont
+    for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"):
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size)
+
+
 def sheet_with_pillow(items, more):
     from io import BytesIO
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
     rows = -(-len(items) // COLUMNS)
     footer = 28 if more else 0
     sheet = Image.new("RGB", (COLUMNS * TILE_W, rows * (TILE_H + CAPTION_H) + footer), (20, 22, 28))
-    draw, font = ImageDraw.Draw(sheet), ImageFont.load_default()
+    draw, font = ImageDraw.Draw(sheet), caption_font()
     for index, (record, data) in enumerate(items):
         x, y = index % COLUMNS * TILE_W, index // COLUMNS * (TILE_H + CAPTION_H)
         with Image.open(BytesIO(data)) as shot:
             shot = shot.convert("RGB")
             shot.thumbnail((TILE_W, TILE_H))
             sheet.paste(shot, (x, y))
-        draw.text((x + 4, y + TILE_H + 8), caption(record)[:56], fill=(235, 235, 235), font=font)
+        text = caption(record)
+        while len(text) > 8 and draw.textlength(text, font=font) > TILE_W - 10:
+            text = text[:-2].rstrip() + "…"
+        draw.text((x + 4, y + TILE_H + 8), text, fill=(235, 235, 235), font=font)
     if more:
         draw.text((6, rows * (TILE_H + CAPTION_H) + 8), f"+{more} weitere", fill=(255, 200, 80), font=font)
     for quality in (85, 70, 55, 40):
@@ -208,15 +234,20 @@ def night_sheet(before, after, folder, day):
             if was is None or now is None:
                 continue
             new[game] = [r for r in reports(game) if r["fingerprint"] in now - was]
-        tiles, more = pick_tiles(new)
         if not any(new.values()):
             return None
+        candidates, _ = pick_tiles(new, 2 * TILES)   # spare ones: a black screenshot is skipped, not shown
         items = []
-        for tile in tiles:
+        for tile in candidates:
+            if len(items) == TILES:
+                break
             try:
-                items.append((tile, fetch_png(tile["fingerprint"])))
+                data = fetch_png(tile["fingerprint"])
             except (OSError, ValueError):
-                more += 1
+                continue
+            if not is_black(data):
+                items.append((tile, data))
+        more = sum(len(records) for records in new.values()) - len(items)
         data = make_sheet(items, more) if items else None
         if data:
             folder.mkdir(parents=True, exist_ok=True)
@@ -330,7 +361,8 @@ def mode_of(day):
 def dispatch_fields(plan, day):
     """The workflow inputs for tonight's plan {game: [keys] or None}; a game without a list keeps the workflow's default."""
     fields = {f"{game}_centres": ";".join(keys) for game, keys in plan.items() if keys}
-    return {**fields, "modes": mode_of(day)}
+    # budget 28: three Zürich areas of 11 to 13 km take about 450 s each plus 100 s of page load; the job's limit is 45 min
+    return {**fields, "modes": mode_of(day), "budget": NIGHTLY_BUDGET}
 
 
 def area_ok(code, summary):
