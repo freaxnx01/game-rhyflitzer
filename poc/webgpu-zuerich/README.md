@@ -448,6 +448,11 @@ Counts in the frame: **704 sets (240 junction, 464 crossing), 1120 car heads, 19
   not in a carriageway, tram corridor, building or water; a sidewalk is preferred. On a bridge it stands 0.25 m inside the parapet. A head
   without a free spot is **dropped** (stats of the real run: 1232 masts moved, 184 dropped, 46 duplicate heads merged; "moved" counts any
   shift). Two heads facing the same way within 2.5 m are one (an OSM node per lane).
+- A deck head (89 of them) stands on the deck surface. A bridge belongs to the tile its piece is cut into, so when that tile arrives
+  after the tile holding the mast the deck is not known at build time: the head first stands on the ground and
+  `seatDeckHeads` (every 0.25 s, from `signals.update()`) lifts its mast, housing and lamps onto the deck once it answers. Checked on the GPU
+  browser for all 89: the foot of every mast lies within 0.09 m of `__poc.groundAt` (before the lift, 3 of 48 checkable ones stood
+  on the ground under the bridge, 1.3 to 10.2 m too low).
 - The stop line lies 1.5 m upstream of its head, across the inbound lanes only, at most 6.5 m long, hugging the right kerb, 0.35 m deep,
   and is shifted upstream until it is clear of a zebra. It is laid on the drawn road ribbon like the zebras (`signal-stoplines`, the lane
   marking material).
