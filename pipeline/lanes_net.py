@@ -39,6 +39,12 @@ HEAD_SIDE = 10.0
 THROUGH = math.radians(35)
 UTURN = math.radians(150)
 MIN_LANE = 1.0
+MAX_CHORD = 40.0           # m: a movement whose curve would have to span more than this is dropped (a chain of staggered junctions)
+FRAME_INSET = 4.0          # m: lanes end this far inside the frame (the drawn roads stop about 3 m inside it)
+CAR_HALF = 0.9             # m: half the width of a car
+LANE_MIN = 2.2             # m: the narrowest lane the geometry makes (twin in lanes_geom.lane_widths)
+FIT_SLACK = 0.3            # m: a lane may reach this far past the drawn carriageway edge
+SERVICE_IN_BUILDING = 0.5  # a service way with this share of its length inside buildings is no road (garage, passage)
 
 CLASS_CODE = {"motorway": 0, "motorway_link": 0, "trunk": 0, "trunk_link": 0, "primary": 1, "primary_link": 1, "secondary": 2,
               "secondary_link": 2, "tertiary": 3, "tertiary_link": 3, "unclassified": 4, "residential": 5, "living_street": 6,
@@ -159,6 +165,27 @@ def lane_plan(tags, n: int, forward: bool, oneway: int, stats):
     return plan
 
 
+def fit_lanes(n_this: int, n_other: int, w: float) -> int:
+    """The most lanes (<= n_this) of one direction that stay on a carriageway `w` m wide: the OSM tag may name more lanes than
+    the road the game draws has room for (its width comes from the class, not from `lanes`)."""
+    for n in range(n_this, 1, -1):
+        lw = G.lane_widths(w, n, n_other)
+        outer = abs(G.lane_offset(n - 1, n, n_other, w)) if n_other else (n - 1) / 2 * lw
+        if outer + CAR_HALF <= w / 2 + FIT_SLACK:
+            return n
+    return min(n_this, 1)
+
+
+def cap_plan(plan, n: int):
+    """`plan` reduced to `n` lanes: the extra lanes on the left merge into the first one, their turn sets united."""
+    if len(plan) <= n:
+        return plan
+    head = plan[:len(plan) - n + 1]
+    turns = [p["turn"] for p in head]
+    merged = None if any(t is None for t in turns) else frozenset().union(*turns)
+    return [{"turn": merged}] + plan[len(plan) - n + 1:]
+
+
 def way_attrs(tags, stats):
     """The car attributes of an OSM way, or None when cars do not drive on it (the reason is counted in `stats['skip']`)."""
     highway = tags.get("highway")
@@ -205,6 +232,16 @@ def way_attrs(tags, stats):
     except ValueError:
         w = None
     w = round(w, 1) if w and 2.0 <= w <= 30 else {0: 7.5, 1: 9.0, 2: 8.0, 3: 7.0, 4: 5.5, 5: 5.5, 6: 5.0, 7: 4.0}[cls]
+    for side in ("f", "b"):
+        plan, other = (plan_f, plan_b) if side == "f" else (plan_b, plan_f)
+        fits = fit_lanes(len(plan), len(other), w)
+        if fits < len(plan):
+            stats["lanesCapped"] += len(plan) - fits
+            capped = cap_plan(plan, fits)
+            if side == "f":
+                plan_f = capped
+            else:
+                plan_b = capped
     level = LEVEL_GROUND
     if tags.get("bridge", "no") != "no":
         level = LEVEL_BRIDGE
@@ -299,6 +336,28 @@ def make_edges(ways, frame, stats):
                 "startway": run["way"], "endway": run["way"], "ways": {run["way"]},
                 "cutS": run["cutS"] and a == 0, "cutE": run["cutE"] and b == last, "dead": False})
     return edges, cut_nodes
+
+
+def drop_service_in_buildings(edges, buildings, stats):
+    """Service ways (garages, passages, courtyards) that run through houses are no roads for cars."""
+    if not buildings:
+        return edges
+    import shapely
+    tree = shapely.STRtree(buildings)
+    kept = []
+    for e in edges:
+        if e["cls"] != CLASS_CODE["service"] or e["level"] != LEVEL_GROUND:
+            kept.append(e)
+            continue
+        line = shapely.LineString(e["pts"])
+        inside = 0.0
+        for i in tree.query(line, predicate="intersects"):
+            inside += shapely.intersection(line, buildings[i]).length
+        if line.length > 0 and inside / line.length >= SERVICE_IN_BUILDING:
+            stats["serviceInBuildingsDropped"] += 1
+        else:
+            kept.append(e)
+    return kept
 
 
 def flip(edge):
@@ -493,7 +552,9 @@ def build(ways, relations, signals, signs, frame, drawn=None, buildings=None, un
     role}]}]; `signals`: the parsed traffic.json document (sets, heads) or None; `signs`: [{id, x, z, kind: 'stop'|'give_way'}]."""
     stats = defaultdict(int)
     stats["skip"] = defaultdict(int)
-    edges, cut_nodes = make_edges(ways, frame, stats)
+    inner = {"x0": frame["x0"] + FRAME_INSET, "x1": frame["x1"] - FRAME_INSET, "z0": frame["z0"] + FRAME_INSET, "z1": frame["z1"] - FRAME_INSET}
+    edges, cut_nodes = make_edges(ways, inner, stats)
+    edges = drop_service_in_buildings(edges, buildings, stats)
     stats["edgesBeforeMerge"] = len(edges)
     edges = merge_through_nodes(edges, stats)
     mark_underpasses(edges, underpasses, stats)
@@ -554,7 +615,7 @@ def set_trims(edges, root_edges, cut_nodes):
             elif arms <= 2:
                 t = 0.6
             else:
-                t = max(3.0, half[root] + 1.0)
+                t = max(4.5, half[root] + 2.0)
             e["trim"][end] = t
         total = e["length"]
         room = total - MIN_LANE
@@ -668,6 +729,7 @@ def make_movements(edges, lanes, root_edges, internal, clusters, pos, cut_nodes,
                         candidates[key] = (ex, ex_fwd, dist, path_nodes, path_edges)
             a_lanes = by_edge[edge["id"]]
             a_lanes = [ln for ln in a_lanes if ln.fwd == fwd]
+            came_from = edge["ca"] if fwd else edge["cb"]
             if not a_lanes:
                 continue
             a_head = a_lanes[0].head1
@@ -676,9 +738,16 @@ def make_movements(edges, lanes, root_edges, internal, clusters, pos, cut_nodes,
                 b_lanes = [ln for ln in by_edge[ex["id"]] if ln.fwd == ex_fwd]
                 if not b_lanes:
                     continue
+                if (ex["cb"] if ex_fwd else ex["ca"]) == came_from:
+                    stats["uturnsViaParallelEdge"] += 1      # back to the junction it came from along a second road: a U-turn too
+                    continue
                 kind = classify(G.wrap(b_lanes[0].head0 - a_head))
                 if kind is None:
                     stats["uturnsSkipped"] += 1
+                    continue
+                p_a, p_b = a_lanes[0].rail[-1], b_lanes[0].rail[0]
+                if math.hypot(p_a[0] - p_b[0], p_a[1] - p_b[1]) > MAX_CHORD:
+                    stats["longMovementsDropped"] += 1
                     continue
                 pairs.append({"edge": ex, "fwd": ex_fwd, "kind": kind, "nodes": path_nodes, "links": path_edges, "lanes": b_lanes})
             apply_restrictions(edge, fwd, node, pairs, restr_state, by_way, stats)
@@ -791,6 +860,9 @@ def prune(lanes, moves, stats):
             adj[lane.id].append(hub)
         if lane.entry:
             adj[hub].append(lane.id)
+    stats["lanesBeforePrune"] = n
+    if n == 0:
+        return
     comp = scc(adj)
     sizes = defaultdict(int)
     for lane in lanes:
@@ -995,13 +1067,12 @@ def violations(lanes, moves, drawn, buildings, stats, limit=400):
     if drawn is None:
         return out
     import shapely
-    for name in ("ground", "bridge"):
-        if drawn.get(name) is not None:
-            shapely.prepare(drawn[name])
+    if drawn.get("all") is not None:
+        shapely.prepare(drawn["all"])
     tree = shapely.STRtree(buildings) if buildings else None
 
     def outside(line, level, tol):
-        geom = drawn["bridge" if level == LEVEL_BRIDGE else "ground"]
+        geom = drawn["all"]
         if geom is None or shapely.contains(geom, line):
             return 0.0, None
         diff = shapely.difference(line, geom)

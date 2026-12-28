@@ -72,7 +72,8 @@ def drawn_roads(world: dict):
             continue
         line = shapely.LineString(road["pts"]).buffer(road["w"] / 2 + 0.6, cap_style="round")
         (bridge if road.get("bridge") else ground).append(line)
-    return {"ground": unary_union(ground) if ground else None, "bridge": unary_union(bridge) if bridge else None}
+    # a lane is checked against every drawn carriageway: the deck of a bridge the data files as a road at ground level is still a road
+    return {"all": unary_union(ground + bridge) if ground or bridge else None}
 
 
 def building_polygons(world: dict):

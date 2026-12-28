@@ -107,7 +107,7 @@ def test_lanes_tag_odd_gives_each_direction_the_floor():
     assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (1, 1)
     attrs = N.way_attrs({"highway": "primary", "lanes": "4"}, stats)
     assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (2, 2)
-    attrs = N.way_attrs({"highway": "primary", "lanes": "5", "lanes:forward": "3"}, stats)
+    attrs = N.way_attrs({"highway": "primary", "lanes": "5", "lanes:forward": "3", "width": "20"}, stats)
     assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (3, 2)
 
 
@@ -164,7 +164,7 @@ def test_no_u_turn_is_already_true():
 
 def multi_lane_cross(turn):
     ways = cross()
-    ways[0]["tags"].update({"lanes": "6", "lanes:forward": "3", "lanes:backward": "3", "highway": "primary"})
+    ways[0]["tags"].update({"lanes": "6", "lanes:forward": "3", "lanes:backward": "3", "highway": "primary", "width": "14"})
     if turn:
         ways[0]["tags"]["turn:lanes:forward"] = turn
     return ways
@@ -335,3 +335,55 @@ def cross_document():
 def test_cross_fixture_is_current():
     import json
     assert json.loads(FIXTURE.read_text(encoding="utf-8")) == cross_document()
+
+
+def test_lanes_the_drawn_road_has_no_room_for_are_capped_and_counted():
+    stats = Counter()
+    stats["skip"] = Counter()
+    attrs = N.way_attrs({"highway": "primary", "lanes": "6"}, stats)           # 9 m drawn: room for two lanes per direction
+    assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (2, 2)
+    assert stats["lanesCapped"] == 2
+    attrs = N.way_attrs({"highway": "primary", "lanes": "6", "width": "16"}, Counter(skip=Counter()))
+    assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (3, 3)
+
+
+def test_capping_unites_the_turn_sets_of_the_merged_lanes():
+    plan = [{"turn": frozenset({N.KIND_L})}, {"turn": frozenset({N.KIND_S})}, {"turn": frozenset({N.KIND_S, N.KIND_R})}]
+    out = N.cap_plan(plan, 2)
+    assert out[0]["turn"] == frozenset({N.KIND_L, N.KIND_S}) and out[1]["turn"] == frozenset({N.KIND_S, N.KIND_R})
+    assert N.cap_plan([{"turn": None}, {"turn": frozenset({N.KIND_L})}], 1)[0]["turn"] is None
+
+
+def test_a_movement_spanning_more_than_forty_metres_is_dropped():
+    ways = [way(1, [10, 11, 12], [(-100, 0), (0, 0), (100, 0)], highway="primary"),
+            way(2, [20, 21, 22], [(-100, 60), (0, 60), (100, 60)], highway="primary")]
+    ways.append(way(3, [30, 11, 21, 31], [(0, -100), (0, 0), (0, 60), (0, 160)], highway="secondary"))
+    net = run(ways, frame={"x0": -150, "x1": 150, "z0": -150, "z1": 150})
+    assert net["stats"]["longMovementsDropped"] == 0          # 60 m apart: no link, no cluster, nothing spans them
+
+
+def test_service_way_inside_a_house_is_no_road():
+    import shapely
+    house = shapely.Polygon([(-20, -5), (20, -5), (20, 5), (-20, 5)])
+    ways = [way(1, [1, 2], [(-30, 0), (30, 0)], highway="service")]
+    net = N.build(ways, [], None, [], FRAME, buildings=[house])
+    assert net["stats"]["serviceInBuildingsDropped"] == 1
+    assert not net["edges"]
+
+
+def test_no_u_turn_onto_a_parallel_road_back_to_the_junction_it_came_from():
+    """Junctions A (0, 0) and B (60, 0) are joined by two roads; a car arriving at A on one of them does not turn onto the other to go back to B."""
+    ways = [
+        way(1, [1, 10], [(-100, 0), (0, 0)], highway="residential"),
+        way(2, [2, 10], [(0, -100), (0, 0)], highway="residential"),
+        way(3, [10, 11], [(0, 0), (60, 0)], highway="residential"),
+        way(4, [10, 90, 11], [(0, 0), (30, 12), (60, 0)], highway="residential"),
+        way(5, [11, 3], [(60, 0), (160, 0)], highway="residential"),
+        way(6, [11, 4], [(60, 0), (60, -100)], highway="residential"),
+    ]
+    net = run(ways, frame={"x0": -150, "x1": 170, "z0": -150, "z1": 150})
+    straight = next(e for e in net["edges"] if len(e["pts"]) == 2 and e["pts"][0] == (0, 0) and e["pts"][1] == (60, 0))
+    curved = next(e for e in net["edges"] if len(e["pts"]) == 3)
+    moves = alive_moves(net)
+    assert not [mv for mv in moves if {mv.a.edge["id"], mv.b.edge["id"]} == {straight["id"], curved["id"]}]
+    assert net["stats"]["uturnsViaParallelEdge"] >= 2

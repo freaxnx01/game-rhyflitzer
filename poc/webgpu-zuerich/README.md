@@ -519,6 +519,63 @@ for the shipped file). No pictures: the decision rests on the layering, not on a
 treats `crossing=traffic_signals` without a markings tag as marked stripes (an explicit `crossing:markings=no` or `dots` still is not):
 3233 -> 3295 crossings in `data/crossings.json`. No second zebra system, nothing about zebras in `traffic.json`.
 
+## Lane network (#2783)
+
+A directed lane network for car traffic, baked from OpenStreetMap into `data/lanes.json` (format `LAN1`, about 865 KB, 12k lanes).
+It is loaded only with `?lanes=1` (the debug view below); no other page code reads it yet. Stage 1b of epic #2782 will drive
+and draw cars on it.
+
+**Bake:** `pipeline/lanes_osm.py --pbf <cut.osm.pbf> --meta meta.json --data data --world world.json --out data/lanes.json --report data/lanes-report.json`
+(`pipeline/lanes_net.py` builds, `lanes_geom.py` holds the pure geometry). OSM is read directly; `world.json` only checks
+the lanes against the drawn roads and houses. The report (`lanes-report.json`) lists every restriction with its status and
+reason, and every violation with its place.
+
+**Rules:**
+
+- Right-hand traffic. Index 0 is the leftmost lane in the direction of travel. Ways are clipped 4 m inside the frame; a cut
+  end becomes an exit or an entry.
+- One-way (`oneway`, motorways, roundabouts); `oneway=reversible` counts as two-way.
+- Lane counts: `lanes:forward/backward`, else `lanes` (odd: the smaller half each way), else 1 per direction (2 on motorway
+  and trunk). Lanes closed to cars (bus, psv, access) are dropped. The count is capped to what fits in the drawn road width
+  (the drawn width ignores `lanes`; see the patrol proposal below).
+- `turn:lanes` is read when its token count equals the lane count. Without it the leftmost lane takes left turns, the
+  rightmost right turns, all take straight; a lane with no movement borrows its neighbour's.
+- Turn restrictions (`no_*`, `only_*`, `no_u_turn`) are matched over the approach edge and the internal links of the junction;
+  ones with `except=motorcar` or on a way closed to cars do not apply. Unmatched ones stay in the report with the reason.
+- U-turns are not generated (also not onto a parallel carriageway back to the junction a car came from).
+- Junctions: dual carriageways and tram medians within 25 m (diameter 45 m) and signal groups of `traffic.json` (diameter 90 m)
+  form one cluster, one conflict area. Movements run from the approach lane end to the exit lane start as a Bezier (handle
+  0.38 of the chord) and are dropped past a 40 m chord. Each movement lists its crossing and merging conflicts.
+- Controls per approach: signal (group and axis of #1578), stop, give way, priority to the right, roundabout entry (give
+  way), minor road (implicit give way), free.
+- No dead ends: the network is cut down to its largest strongly connected part, with exits feeding back through entries.
+  Cul-de-sacs and dead ends are pruned, so cars stay out of them.
+- Levels: ground, bridge, tunnel, underpass (tunnels at the street underpasses of #2773).
+- Skipped: pedestrian streets, building passages, driveways and parking aisles, service roads mostly inside houses.
+
+**File:** `edges` rows `[points, attr, width, trimStart, trimEnd, controlStart, controlEnd]`, `pts` as decimetre deltas, `moves`,
+`conflicts` and `junctions` flat arrays. Lane ids run edge by edge, forward lanes first. Rails and curves are built lazily
+in `js/zuerich-lanes.js`, whose geometry (`js/zuerich-lane-geom.js`) is tested against golden vectors from the Python bake.
+
+**API** (`js/zuerich-lanes.js`): `parseLanes(doc)` returns a network with `lane(id)`, `rail(id)`, `posAt(id, s)` (`{x, z, th}`),
+`nextMovements(id)`, `movement(id)`, `curve(id)`, `movementPosAt(id, s)`, `conflictsOf(id)`, `controlOf(id)`, `junction(i)`,
+`lanesNear(x, z, r, level?)` (`[{lane, d, s}]`), `exits()`, `entries()`, `edge(id)`, `edgesNear`, `lanesOfEdge`, and
+`laneCount`, `movementCount`, `parseMs`. Exports `LEVEL`, `KIND`, `CONTROL`, `CONFLICT`, `CLASS`.
+
+**Simulation:** `node tools/lane-sim.mjs data/lanes.json --cars 200 --minutes 10 --seed 1 [--around x,z,r]` drives cars with
+the demo's follow model (IDM: a 2.0, b 3.0, T 1.2, s0 2.0), claims conflicting movements first come first served, honours
+signals through `phaseAt`, and reports stuck cars (still for over 150 s) with place and cause, the deviation from the rail
+and the cost per step.
+
+**Debug view:** `?lanes=1` draws the lanes around the car (white, by level), the movements (red left, green straight, blue
+right) and a ring at each approach control. `__poc.lanes.stats()` and `__poc.lanes.net()` are the test hooks.
+
+**Violations** are counted and listed in the report, not hidden: lanes in a house, movements off road and junction surface,
+movements in a house. They come from OSM geometry the drawn road does not follow (wide junction mouths, slip roads).
+
+Credits: OpenStreetMap contributors (ODbL). The curve helper and the follow model are adapted from the demo
+(`poc/webgpu/js/road-network.js`, `traffic.js`, MIT, Mr.doob); the demo files are unchanged.
+
 ## Street trees (#1900)
 
 The city's real trees instead of scattered placeholders: the Stadt Zürich register — the **Bauminventar** (height for every
@@ -858,6 +915,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
   | Einschnitt endet mit Stufe | a cutting's FREE end (#2404): the steepest rise of its baked bench top over the ground at the wall foot, per m, over the first 12 m in from the end | 1 m per m |
   | Stützmauer fehlt | per drivable road side, every 2 m: the bank as the bake reads it (the ground 8 m past the carriageway edge over the road's own ground, less the slope that carries on), where no wall stands within 2 m and no tube owns the ground (#2621) | 3 m over a run of 12 m |
+  | Fahrstreifen breiter als Strasse (`laneOverRoad`, proposed) | a baked lane (`data/lanes.json`) whose rail leaves the drawn carriageway; the drawn road width is class-default and ignores OSM `lanes` | any lane | #2783 (340 lanes had to be capped to the drawn width) |
   | Gelände über Fahrbahn | the drawn terrain (the tile's own cut surface, `surfaceHeightAt`) standing over the road ribbon inside the carriageway (lat -hw … hw, every 2 m); a point the surface does not cover -- a tube, a corridor -- is skipped (#2621) | 0.5 m |
   | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621); or both ends free and the peak over 0.4 of the plan length (`CUTTING.freeRatio`, #2635) | peak ≥ 6 m and the plateau < 4 m, or peak / length > 0.4 |
   | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |

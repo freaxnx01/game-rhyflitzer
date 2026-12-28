@@ -22,6 +22,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Added
 
+- `2026-12-28 22:30` Mit `?lanes=1` zeigt eine **Debug-Ansicht** das neue **Fahrstreifen-Netz** für den Autoverkehr: Spuren, Abbiegekurven (rot links, grün geradeaus, blau rechts) und Ringe an Ampeln, Stopp, Vortritt. Noch fahren keine Autos darauf.
+  - en: With `?lanes=1` a **debug view** shows the new **lane network** for car traffic: lanes, turning curves (red left, green straight, blue right) and rings at signals, stop and give-way signs. No cars drive on it yet.
 - `2026-12-28 16:55` **Ampeln** stehen an den Kreuzungen und Fussgängerstreifen: dunkler Mast am rechten Bordstein, schwarzes Gehäuse mit rot, gelb und grün, dazu Haltelinien vor jeder Ampel. Die Lichter wechseln nach einem **erfundenen Phasenplan** (70 s, die Stadt veröffentlicht keine), nachts leuchten sie, ohne zu blenden. Tram und Rotlicht-Erkennung folgen später; auf der Karte zeigen **Punkte**, wo Ampeln stehen.
   - en: **Traffic lights** stand at the junctions and pedestrian crossings: a dark mast at the right kerb, a black housing with red, amber and green, and stop lines before each signal. The lamps switch on an **invented phase plan** (70 s; the city publishes none) and glow at night without glare. Trams ignoring them and red-light detection come later; **dots** on the map show where signals stand.
 - `2026-12-28 17:15` Nahe beieinander liegende **Ampeln** einer Kreuzung schalten jetzt **gemeinsam**: Wer die Hauptstrasse entlangfährt, sieht an der nächsten Ampel nicht mehr grün und gleich danach rot, sondern dieselbe Farbe.
