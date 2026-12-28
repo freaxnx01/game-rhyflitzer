@@ -239,7 +239,8 @@ The third step of `Shift+R` (`__poc.setRain(true)`, `?rain=1`). `look.rain` impl
 - **Sky** (`overcastPreset`, `js/lighting.js` `setOvercast`): an overcast copy of the active time preset -- a fifth of the sun, grey
   hemisphere light, 2.4 times the haze, a grey cloud deck over the scattered sky, and at night a dim warm city glow on it.
   `TIME_PRESETS` is never written, so leaving the rain gives the preset back exactly (`__poc.lightingState()`, `__poc.fog()`).
-  The grade loses some saturation and bloom gains half (`RAIN_GRADE`).
+  The grade loses some saturation and bloom gains half (`RAIN_GRADE`). The horizon ring then fades by the scene's own fog
+  (`horizonFog`, `sceneFogExpression`): with only its thin haze the hills hung dark in the air behind a city already gone.
 - **Hooks**: `__poc.setRain(on)`, `__poc.state().rain`, `__poc.rain.stats()` ({ on, amount, shown, inScene, updates, streaks,
   spray, shelter }), `__poc.rain.settle()` (skips the fade), `__poc.rain.tune()` (the scatter gains, debug).
 
@@ -778,6 +779,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Flussbett zu hoch | drawn ground under a water body's surface (`waterAt`), sampled every 4 m inside the ring and 2 m in from its outline | ground over surface − 0.2 m | PR#2641 (the road bed raised the Limmat's bed at the Rathaus and the Rudolf-Brun-Brücke) |
   | Horizont zu dunkel | in a day preset, the ring's pixels (the frame with the horizon on against `__poc.horizon(false)`) darker than the sky row just above the horizon line; a shader haze outside 0..1 extrapolates the colour to black | luminance under 0.35 of the sky's on more than 0.5 % of the ring's pixels | PR#2653 (the colour node's haze used exp(+x): −2 to −6 on 35 % of band 1, black streaks along the horizon) |
   | Horizont-Dunst andersfarbig | the ring's first pixel row behind the frame edge against the world's fogged terrain right in front of it (both near full haze from the air) | colour distance over 0.08 (RGB 0..1) | PR#2653 (the ring hazed into the preset's beige `fogColor`, the world into the baked sky radiance: a sand band behind a white one) |
+  | Horizont klarer als die Stadt | per weather and day preset: the haze share of the ring at the frame edge (`horizonHaze`, or `sceneFog` with `horizonFog`) against the scene fog's share of the world right in front of it (`sceneFog`) | scene fog over 0.95 while the ring's haze is under 0.6, in the rain | #2769 (hills hung dark over the lake while the city below them was gone in the rain haze) |
   | Alpen-Grat am Datenrand | the distance of `horizon.zhr`'s layer-0 ridge points from the frame centre: the share within 3 km of `ridges.from`, and whether layers 1–2 hold any point | over 50 % near `from`, or layers 1–2 empty | PR#2653 (the ridge DEM covered band 1's 25 km square only and clamped beyond it: every ridge on the border at 25–28 km, the Alps missing) |
   | Mauer quer über Weg | a cutting wall's foot within the carriageway plus kerb of another way the car drives (`isDrivable`, pedestrian ways included) whose ground lies within `rise` of the cutting floor | any sample | #2654 (the Oetenbachgasse wall across the Schipfe ramp, terrain 4.8 m over its carriageway) |
   | Bett über Einschnittsohle | the graded ground (`heightAt`, road bed written in) inside a cutting run's corridor and on its far side out to the hold, over the run's floor | 0.5 m | #2654 (the Hirschengraben's road-bed fade lifted the Seilergraben 4 m over its cutting floor) |

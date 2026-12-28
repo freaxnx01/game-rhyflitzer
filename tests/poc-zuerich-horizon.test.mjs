@@ -9,7 +9,7 @@ import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import {
   HORIZON, CLASS_TINTS, CURTAIN_TINTS, ringGeometry, curtainGeometry,
-  horizonScale, horizonDepth, horizonHaze, hazeStart, horizonColour, hazeExpression
+  horizonScale, horizonDepth, horizonHaze, hazeStart, horizonColour, hazeExpression, sceneFog, sceneFogExpression
 } from '../poc/webgpu-zuerich/js/zuerich-horizon.js';
 
 const rgbOf = (hex) => {
@@ -162,6 +162,16 @@ test('hazeExpression_numberOps_isHorizonHaze_andStaysIn0to1', () => {
       }
     }
   }
+});
+
+test('sceneFog_isTheAerialFog_halfAtHazeStart_goneInRain', () => {
+  assert.ok(Math.abs(sceneFog(hazeStart(0.0004), 0.0004) - 0.5) < 1e-9, 'half where the scene fog is half');
+  assert.equal(sceneFog(0, 0.0004), 0);
+  assert.equal(sceneFogExpression(NUMBER_OPS, 3000, 0.0003), sceneFog(3000, 0.0003));
+  // midday in the rain: the Albis 5 km off is as gone as the city in front of it, where its own haze left it dark
+  const rain = 0.0003 * 2.4;
+  assert.ok(sceneFog(5000, rain) > 0.99, `scene fog ${sceneFog(5000, rain)}`);
+  assert.ok(horizonHaze(5000, 400, { fogDensity: rain, kind: 'ring' }) < 0.5, "the ring's own haze is far thinner");
 });
 
 test('horizonMesh_hazeNode_isTheTestedExpression', () => {

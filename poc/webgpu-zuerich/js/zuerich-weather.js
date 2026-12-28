@@ -44,6 +44,7 @@ export function overcastPreset(preset) {
     skyHorizon: horizon,
     fogColor: mixHex(preset.fogColor, cloudGrey(preset.fogColor, 0.85), 0.85),
     fogDensity: preset.fogDensity * 2.4,
+    horizonFog: 1,
     interiorGlow: Math.max(preset.interiorGlow, 0.55),
     canyonBounce: preset.canyonBounce * 0.35,
     turbidity: 14,
