@@ -18,6 +18,8 @@ import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
 import { cuttingTileSteps } from './zuerich-cutting-mesh.js';
 import { crossingTileSteps } from './zuerich-crossing-mesh.js';
+import { signalTileSteps } from './zuerich-signal-mesh.js';
+import { WALK_TOP } from './zuerich-walks.js';
 import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
 import { tramTileSteps } from './zuerich-tram-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
@@ -27,7 +29,7 @@ import { coarseWeight } from './zuerich-ground-map.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'signals', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it. #1657: the tiles on the frame boundary hang 25 m
@@ -146,6 +148,21 @@ export const STAGES = {
     const tram = yield* tramTileSteps(view.tram.inBox(tile.box), roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
     if (tram) group.add(tram);
   },
+  // #1578: the traffic lights of the tile -- masts with their heads and lamps on the sidewalk or kerb (a deck where they stand on
+  // one), and the stop lines laid on the ribbon the roads stage drew, after the zebra stripes so a line never lies under one
+  *signals(context) {
+    const { tile, view, materials, lib, group } = context;
+    const ctx = {
+      groundAt: roadGroundOf(context),
+      deckAt: (x, z, y) => view.bridges.surfaceAt(x, z, y),
+      walkLift: (x, z) => (view.walkAt(x, z) ? WALK_TOP : 0),
+      ribbon: context.ribbon
+    };
+    const signals = yield* signalTileSteps(tile.data.traffic, ctx, materials, tile.cell, lib);
+    if (!signals) return;
+    group.add(signals);
+    context.signals = signals.userData;
+  },
   *rail(context) {
     const { tile, view, materials, lib, group } = context;
     const rail = yield* railTileSteps(tile.data.rail, view, materials, tile.cell, tile.box, lib);
@@ -216,13 +233,14 @@ function assignGroundColour(group, ground, materials) {
  * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), lamps (#1903:
  * { real, posts, hanging } of the roads stage's lamp spots, or null if it did not run), rail (the rail tile's
  * update, sleepersNear, stats …, or null), squares (#1719: { count, area } of the tile's squares mesh, or null without
- * one), fountains (#1720: { count, byKind, water } of the tile's fountains, or null without one), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
+ * one), fountains (#1720: { count, byKind, water } of the tile's fountains, or null without one), signals (#1578: the signals
+ * group's userData { heads, lampBase, lamps, stopLines, discs } for zuerich-signals.js, or null without any), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
  * or null), groundBitmap (its bitmap, closed with the tile) }.
  */
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = `tile ${tile.id}`;
-  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], lampInfo: null, rail: null, ribbon: null, squares: null, fountains: null };
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], lampInfo: null, rail: null, ribbon: null, squares: null, fountains: null, signals: null };
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);
@@ -235,7 +253,7 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
-    fountains: context.fountains, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
+    fountains: context.fountains, signals: context.signals, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
 

@@ -1,6 +1,6 @@
 """#1902: the zebra crossings of the Zürich PoC frame -> data/crossings.json (CRX1).
 
-OSM `highway=crossing` nodes with zebra or marked stripes (Swiss Fussgängerstreifen) on ways the game draws as
+OSM `highway=crossing` nodes with zebra or marked stripes, or signalled without any markings tag (#1578; Swiss Fussgängerstreifen) on ways the game draws as
 drivable road ribbons at ground level -- bridges and tunnels are left out, the stripes would not lie on their decks
 or floors. A node mapped on two road ways becomes one crossing of the wider way. Input: a regional cut of the Swiss
 extract (`osmium extract -b ... -s simple`, nodes before ways as osmium orders them); output world x/z of the frame
@@ -43,6 +43,10 @@ def crossing_kind(tags) -> int | None:
     if markings == "zebra":
         return ZEBRA
     if markings == "yes":
+        return MARKED
+    # #1578: a signalled crossing nobody tagged with markings still carries stripes in Zürich -- checked against SWISSIMAGE:
+    # 9 of 11 sampled nodes lie on or beside yellow stripes. Only an explicit crossing:markings (no, dots ...) says otherwise.
+    if tags.get("crossing") == "traffic_signals" and markings is None:
         return MARKED
     return None
 

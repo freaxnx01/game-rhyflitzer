@@ -34,6 +34,8 @@ import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { parseTraffic, bucketTraffic } from './zuerich-traffic.js';
+import { createSignals } from './zuerich-signals.js';
 import { isGridKey, gridStrings } from './zuerich-metre-grid.js';
 import { loadGrid, saveGrid, createRoadGapPosts } from './zuerich-road-gap.js';
 import { createGroundGrid, tileChangeNear, loadGroundGrid, saveGroundGrid, groundGridStrings } from './zuerich-ground-grid.js';
@@ -134,7 +136,7 @@ async function loadGroundCoarse() {
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, tramData, railBed, roadBed, underpasses, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, tramData, railBed, roadBed, trafficDoc, underpasses, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
@@ -145,6 +147,8 @@ async function loadFrame(setStatus) {
     // (not baked yet) or with ?trams=0 trams are simply off and nothing is requested
     loadTramData(),
     loadOptionalJson(`${DATA_URL}rail-bed.json`), loadOptionalJson(`${DATA_URL}road-bed.json`),
+    // #1578: the traffic lights (TRF1); without the file the page draws none
+    loadOptionalJson(`${DATA_URL}traffic.json`),
     loadOptionalJson(`${DATA_URL}underpasses.json`),   // #2773: the street underpasses, their portals and their ramps' walls
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
@@ -159,7 +163,7 @@ async function loadFrame(setStatus) {
     cuttings: [...(cuttings.cuttings ?? []).map((cutting) => (underpasses.continues?.includes(cutting.id) ? { ...cutting, ramp: true } : cutting)),
       ...underpasses.cuttings ?? []],
     crossings: crossings.crossings ?? [], tram: tram.ways ?? [], tramLines: tramData.lines, tramTimetable: tramData.timetable,
-    railBed: railBed.points ?? [], roadBed: roadBed.points ?? [],
+    railBed: railBed.points ?? [], roadBed: roadBed.points ?? [], traffic: parseTraffic(trafficDoc),
     landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces
   };
 }
@@ -313,7 +317,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, tramLines, tramTimetable, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, tramLines, tramTimetable, railBed, roadBed, traffic, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
   const grid = index.tile;
   const GROUND_GRID_SLICE_MS = 3;   // ms a frame may spend rebuilding the Bodengitter
   const GROUND_GRID_TILE_REACH = 60;   // m: a tile this near the viewpoint reaches the Bodengitter's 40 m round it
@@ -360,7 +364,8 @@ async function initApp() {
   // the water cover the whole frame from the start, the streamer swaps tiles in and out around the focus.
   setStatus('Gelände, See und Limmat …');
   await breathe();
-  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings, tram, railBed, roadBed });
+  if (traffic.heads.length === 0) console.warn('Zürich: data/traffic.json is missing or empty; no traffic lights are drawn.');
+  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, traffic: bucketTraffic(traffic, grid) });
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
@@ -383,6 +388,8 @@ async function initApp() {
   const facadeSwitch = createFacadeSwitch('derived');
   const buildingOptions = { photos, facadeParams, landmarks: { replaces: { ...landmarkReplaces, ...churchReplaces }, remainders: landmarkRemainders, missing: missingLandmarks } };
   const layers = createTileLayers({ materials, buildingOptions, facadeSwitch, churches: { index: churchIndex, gltfs: churchGltfs, yOffset: churchYOffset, triangles: churchTriangles, status: churchStatus } });
+  // #1578: the traffic lights' lamps take the colours of their set's invented phase, from the loaded tiles' signal groups
+  const signals = createSignals({ traffic, tiles: () => layers.detail });
   const distances = viewDistances(location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
   const streamer = createStreamer({
     world, grid, distances, fetchTile, scene, coarseMeshes, farCity: farMeshes, fade, now: () => performance.now(),
@@ -665,7 +672,7 @@ async function initApp() {
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
     onBeam: beamTo, view, world, frame: index.frame, far, fetchMap: () => fetchOk(`${DATA_URL}map.json`).then((response) => response.json()), mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
-    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels, dots: hunt.dots, churchDots: hunt.churchDots
+    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels, dots: hunt.dots, churchDots: hunt.churchDots, signalDots: (box) => signals.headsIn(box)
   });
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
@@ -709,7 +716,9 @@ async function initApp() {
     roadGap: () => (gridOn ? posts.stats() : null),
     // #2735: the Bodengitter's checkbox and its nearest-edge line (null while it is off or the window shut)
     onGroundGrid: (on) => setGroundGridOn(on),
-    groundGap: () => (groundGrid.on ? groundGrid.stats : null)
+    groundGap: () => (groundGrid.on ? groundGrid.stats : null),
+    // #1578: the nearest traffic-light set and its phase
+    signalAt: (x, z) => signals.nearest(x, z)
   });
   // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
   // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
@@ -1111,6 +1120,7 @@ async function initApp() {
     sound.reset();
     hunt.reset();   // #2686: before the zh- key wipe below, so a restore() just after never sees stale state
     for (const key of Object.keys(window.localStorage)) if (key.startsWith('zh-')) window.localStorage.removeItem(key);
+    signals.freeze(null);   // #1578: no pinned signal clock carried into the next test
     streamer.resetMaxBuildMs();
   }
   async function resetPage() {
@@ -1440,6 +1450,16 @@ async function initApp() {
     railNear: (x, z, r) => sumOf(detailGroups(), (group) => group.userData.rail?.sleepersNear(x, z, r) ?? 0),
     /** Debug only (#1553): the sleepers in the chunks within reach of the camera, over the loaded tiles. */
     railShown: () => sumOf(detailGroups(), (group) => group.userData.rail?.sleepersShown() ?? 0),
+    /**
+     * #1578: the traffic lights. `count()` -> { sets, heads, pedHeads, stopLines, discs } of the loaded tiles; `phase(setId)` -> the set's
+     * { axis0, axis1, ped } now; `freeze(t | null)` pins the signal clock to `t` seconds (null releases it); `lampAt(index, tileId)` -> the
+     * lit lamps of that tile's head as drawn ('red', 'red+amber', 'amber', 'green'), null if not loaded; `mastFoot(index, tileId)` -> { x, y, z } where that head's mast stands; `nearest(x, z, reach)` -> the
+     * nearest set { id, kind, distance, phase }; `heads(tileId)` -> the loaded tile's heads in instance order.
+     */
+    signals: {
+      count: signals.count, phase: signals.phase, freeze: signals.freeze, lampAt: signals.lampAt, mastFoot: signals.mastFoot, nearest: signals.nearest,
+      heads: (id) => layers.detail.get(id)?.userData.signals?.heads ?? null
+    },
     /** #1763: back to the state of a fresh load (the start pose, look, no dialog or patrol, counters cleared); resolves with `stateFingerprint()` once the start tiles are settled. */
     reset: resetPage,
     /** #1763: resolves once the streamer has been idle for several frames in a row (`waitTiles` can resolve before the ring is queued). */
@@ -1609,6 +1629,7 @@ async function initApp() {
     sound.update(dt);
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     lampLights.update(elapsed, car.root.position, lampSpots);
+    signals.update();   // #1578: the lamps of the loaded tiles, at most every 0.25 s
     lighting.update(flight.on ? flightShadowRange(flight.eye.agl) : driveShadowRange(car.root.position.y));
     rain.update(dt, flight.on);   // #2769: nothing but a test while it does not rain
     for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);

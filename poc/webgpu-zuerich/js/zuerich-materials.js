@@ -428,6 +428,14 @@ function createCrossingMaterial() {
 }
 
 /**
+ * #1578: the lamps of the traffic lights -- unlit, so a lit lens shows its own colour at noon and in the dark alike and a dark one
+ * stays dark; each instance's colour (set by zuerich-signals.js from the phase) is the lens.
+ */
+function createSignalLampMaterial() {
+  return new THREE.MeshBasicNodeMaterial({ color: 0xffffff });
+}
+
+/**
  * #2412: the tram rails set into the pavement -- dark steel (a Rillenschiene's head seen from the street). Fully rough:
  * the paint's 0.75 let the sky's specular wash a thin strip out to pale blue-grey at a low camera.
  */
@@ -815,6 +823,7 @@ export {
   createTunnelFloorMaterial,
   createRoadMarkingMaterial,
   createCrossingMaterial,
+  createSignalLampMaterial,
   createTramRailMaterial,
   createPlasterFacadeMaterial,
   createIndustrialWallMaterial,
