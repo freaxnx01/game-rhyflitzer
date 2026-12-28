@@ -448,9 +448,9 @@ function addClosingWall(out, portal) {
   const lats = wallColumns(portal, PORTAL.close);
   for (let k = 1; k < lats.length; k++) {
     const [a, b] = [lats[k - 1], lats[k]];
-    // #2773: at an underpass the pier beside an opening stands on its foot right up to the edge; the other portals keep the wedge
-    // columnFoot leaves there
-    const pier = portal.underpass && !portal.openings.some(([lo, hi]) => (a + b) / 2 > lo && (a + b) / 2 < hi);
+    // #2773, #2762: at a road's mouth the pier beside an opening stands on its foot right up to the edge, or the sky shows through the
+    // wedge columnFoot leaves there; a rail portal keeps it
+    const pier = portal.kind === 'road' && !portal.openings.some(([lo, hi]) => (a + b) / 2 > lo && (a + b) / 2 < hi);
     addUpright(out, toWorld(portal, 0, a), toWorld(portal, 0, b),
       pier ? [portal.foot, portal.foot] : [columnFoot(portal, a, portal.foot), columnFoot(portal, b, portal.foot)], [portal.top, portal.top]);
   }

@@ -7,6 +7,7 @@ import { ROAD_BED, bedLiftedSegments, roadBedPoints } from '../poc/webgpu-zueric
 import { gradedHeightAt } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 import { buildPortals, toLocal, toWorld } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { APPROACH, createTunnelIndex, lineSamples } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { tunnelGeometry } from '../poc/webgpu-zuerich/js/zuerich-tunnel-mesh.js';
 import { CUTTING, buildCuttings, createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { createTiledWorld } from '../poc/webgpu-zuerich/js/zuerich-tiled-world.js';
 import { joinedRoads } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
@@ -121,6 +122,18 @@ test('buildPortals_batter_buriesNoStreetBeforeTheCutting', () => {
   assert.deepEqual(under(buildPortals([tube()], ground, LATTICE, [into])[0]), []);
 });
 
+test('tunnelGeometry_openRoadMouth_pierStandsOnItsFootAtTheOpeningsEdge', () => {
+  // the edge column of the pier used to start at the arch, and the sky showed through the wedge under it
+  const index = createTunnelIndex([tube()], buildPortals([tube()], () => 14));
+  const { portals } = tunnelGeometry(index, { x0: -50, z0: -50, x1: 150, z1: 50 }, () => 14);
+  const atEdge = [];
+  for (let i = 0; i < portals.positions.length; i += 3) {
+    const [x, y, z] = portals.positions.slice(i, i + 3);
+    if (Math.abs(x) < 0.01 && Math.abs(Math.abs(z) - 3.5) < 0.01) atEdge.push([Math.sign(z), y]);
+  }
+  for (const side of [-1, 1]) assert.ok(Math.min(...atEdge.filter(([s]) => s === side).map(([, y]) => y)) <= 10, `side ${side}`);
+});
+
 // --- a street on the bench beside a cutting ---
 
 const trench = (x, z) => (z <= 4 ? 0 : 4);
@@ -204,6 +217,13 @@ test('spot_2 Bucheggstrasse_theTrenchRunsDownToTheTunnel', () => {
   const ys = drawnLine(31289259, -325, -2957, 30);
   assert.ok(ys.every((y) => y < 78.5), ys.map((y) => y.toFixed(1)).join(' '));
   assert.ok(Math.abs(Math.min(...ys) - 75.25) < 0.05, `ends at ${Math.min(...ys)}`);
+});
+
+test('spot_8 Wasserwerkstrasse_acrossTheMilchbucksCutting_liesOnItsFloor', () => {
+  drawnLine(90004169, -457, -1476, 30);
+  const road = view.roadsNear(-462, -1483, 20).find((one) => one.id === 90004169);
+  assert.equal(view.tunnels.cuttingFloorAt(-462.6, -1483.8), 30.83);
+  assert.equal(view.tunnels.roadFloorAt(-462.6, -1483.8, view.heightAt(-462.6, -1483.8), road, view.heightAt), 30.83);
 });
 
 test('spot_7 motorway link_runsDownToTheTunnel', () => {

@@ -516,7 +516,8 @@ export function createTunnelIndex(given = [], portals = []) {
       const { d, lat } = toLocal(mouth.portal, x, z);
       if (d < mouth.front || d > mouth.face || lat < mouth.left || lat > mouth.right) continue;
       if (!leadsInto(mouth, road) || runsOver(mouth, road, heightAt)) continue;
-      return Math.min(terrain, approachLine(laneOf(mouth.portal, lat).floor, -d));
+      // a hill portal's cutting beside the mouth is paved at its own floor (the Milchbucktunnel's beside the Wasserwerkstrasse's)
+      return cuttingFloorAt(x, z) ?? Math.min(terrain, approachLine(laneOf(mouth.portal, lat).floor, -d));
     }
     for (const approach of approaches) {
       if (x < approach.box[0] || x > approach.box[2] || z < approach.box[1] || z > approach.box[3]) continue;
