@@ -32,7 +32,7 @@ export const RAMP = Object.freeze({
   runOut: 3,        // samples over which it does
   level: 0.35,      // m of bank under which the ramp has come up
   bench: Object.freeze([4, 6, 8]),   // m past the wall line the ground behind it is read at (its highest: a ramp's smear only lowers it)
-  inner: 1.2,       // m the wall may stand inside the carriageway's edge at a house
+  inner: 1.2,       // m the wall may stand inside the carriageway's edge where a house or a street up on the bench needs it
   clear: 0.15,      // m between the wall and what stands behind it
   smear: 4.5,       // m past the wall line, and out of a mouth, the grid points are raised to the bench
   probe: 5          // m into the tube the ground over it is read at for that
@@ -193,7 +193,7 @@ function wallAt(context, sample, floor, hw, side, own) {
     if (foot !== null) continue;
     if (lat > wanted + RAMP.clear) foot = wanted;
     else if (context.inHouse(x, z)) foot = Math.max(hw - RAMP.inner, lat - RAMP.clear);
-    else if (other) foot = context.heightAt(...other.at) - floor < RAMP.twin ? NaN : Math.max(hw, lat - RAMP.clear);
+    else if (other) foot = context.heightAt(...other.at) - floor < RAMP.twin ? NaN : Math.max(hw - RAMP.inner, lat - RAMP.clear);
   }
   return Number.isNaN(foot) ? null : { foot, twin: false };
 }
@@ -274,6 +274,7 @@ function wallsOf({ rows, side, hw, roads }) {
       road: roads[0].id, roads: roads.map((road) => road.id), hw, side,
       pts: line.map((row) => [round2(row.x), round2(row.z), round2(row.floor), round2(row.top)]),
       kerbs: line.map((row) => round2(row.wall - hw)),
+      fars: line.map((row) => round2(row.far)),
       ramp: true,
       mouth: from === 0,
       free: [false, false]
@@ -291,6 +292,12 @@ function rampOf(context, tube, end, way) {
   const taken = samples.map((sample) => (bakedAt(context.baked, sample, 1) ?? bakedAt(context.baked, sample, -1))?.floor ?? null);
   const floors = rampFloors(samples, mouth.floor, context.heightAt, taken);
   const sides = [1, -1].map((side) => rowsOf(context, samples, floors, hw, side, own));
+  // a side's corridor ends at the other side's wall where that stands inside the carriageway
+  const facing = (row) => (row.wall === null ? hw : Math.min(hw, row.wall));
+  sides[0].forEach((row, k) => {
+    const other = sides[1][k];
+    [row.far, other.far] = [facing(other), facing(row)];
+  });
   const last = endOf(sides);
   if (last < 1) return { left: NO_RAMP };
   const step = Math.max(...floors.slice(1, last + 1).map((floor, k) => Math.abs(floor - floors[k])));

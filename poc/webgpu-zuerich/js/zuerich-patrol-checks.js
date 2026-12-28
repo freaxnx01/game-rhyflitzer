@@ -1190,6 +1190,9 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   const drawnAt = tile.surface ? (x, z) => surfaceHeightAt(tile.surface, x, z) : null;
   const ribbonAt = (x, z) => view.tunnels?.roadFloorAt(x, z,
     view.cuttings?.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z)) ?? view.heightAt(x, z);
+  // #2773: an underpass's own street lies on its ramp's floor, not on the grid that mixes the bench beside it into the carriageway
+  const rampRoads = new Set((view.cuttings?.cuttings ?? []).flatMap((cutting) => cutting.roads ?? []));
+  const rampGround = (road) => (rampRoads.has(road.id) ? (x, z) => view.cuttings.roadAt(x, z, ground, road.id) ?? ground(x, z) : ground);
   const checkedRoads = new Set();
   const uneven = unevenChecker(tile, view);
   for (const road of data.roads) {
@@ -1202,7 +1205,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
       if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt }));
       return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths),
-        checkRoadCrossfall(road, ground), ...walls, ...uneven(road)];
+        checkRoadCrossfall(road, rampGround(road)), ...walls, ...uneven(road)];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
     if (count()) yield flush('roads');

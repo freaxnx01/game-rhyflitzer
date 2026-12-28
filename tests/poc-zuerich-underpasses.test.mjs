@@ -126,3 +126,11 @@ test('slabOutside_sidewalkOverARamp_isCutAlongTheWallAndKeepsTheBench', () => {
     assert.ok(out.positions[v + 2] >= 3.5 + CUTTING.kerb - 0.01, `a piece lies in the ramp at z ${out.positions[v + 2]}`);
   }
 });
+
+test('cuttingIndex_behindAWallInsideTheCarriageway_theOtherSideCutsNothing', () => {
+  const index = createCuttingIndex(build({ buildings: [{ id: 9, ring: [[24, 3], [60, 3], [60, 10], [24, 10]] }] }).cuttings);
+  for (let x = 30; x <= 54; x += 2) {
+    assert.equal(index.floorAt(x, 3.2), null, `the ramp reaches under the house at x ${x}`);
+    assert.notEqual(index.floorAt(x, 0), null);
+  }
+});
