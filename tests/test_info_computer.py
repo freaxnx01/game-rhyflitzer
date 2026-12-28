@@ -149,3 +149,24 @@ def test_info_computer_art_edits_wait_for_send(server):
         assert lit() == 2   # only Senden puts the editor's art on the boards
         assert page.errors == []
         b.close()
+
+
+# SisselnOS sits in the top right corner with no dimming backdrop, so the board behind it stays in view while the
+# text, the art and the Laufschrift are sent (the centred window used to cover the board).
+@needs_world
+def test_info_computer_window_sits_top_right_and_leaves_the_board_in_view(server):
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.wait_for_function("() => (window.__mm.infoBoards(0)?.boards?.length ?? 0) === 2", timeout=60000)
+        page.evaluate("() => window.__mm.infoComputerOpen()")
+        page.wait_for_function("() => !document.querySelector('#sisselnos').hidden", timeout=60000)
+        view = page.viewport_size
+        box = page.locator("#sisselnos .pc").bounding_box()
+        assert box is not None, box
+        assert view["width"] - (box["x"] + box["width"]) <= 40, (box, view)   # flush with the right edge
+        assert box["y"] <= 40, (box, view)                                    # at the top
+        assert box["x"] >= view["width"] / 2 - 40, (box, view)                # the left half stays free
+        backdrop = page.evaluate("() => getComputedStyle(document.querySelector('#sisselnos')).backgroundColor")
+        assert backdrop in ("rgba(0, 0, 0, 0)", "transparent"), backdrop      # the game is not dimmed
+        assert page.errors == []
+        b.close()

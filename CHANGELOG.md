@@ -73,6 +73,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-28 09:36` **SisselnOS** öffnet sich jetzt **oben rechts** und dunkelt das Bild nicht mehr ab: Die Infotafel bleibt beim Schreiben im Blick, auch die **Laufschrift**. Im ASCII-Feld zeigt ein grau vorgezeichnetes Herz, wie es geht.
+  - en: **SisselnOS** now opens in the **top right** corner and no longer dims the picture: the info board stays in view while writing, the **Laufschrift** too. A grey heart in the ASCII field shows how it works.
 - `2026-12-24 09:58` **Flüssiger fahren** auf schwachen Tablets: Tacho, Distanz und **Rennuhr** aktualisieren ihre Ziffern jetzt, ohne dass der Browser das ganze **HUD** neu berechnen muss (rund 1,5 ms weniger pro Bild, gedrosselt etwa 5 ms).
   - en: **Smoother driving** on slow tablets: the speedo, the distance and the **race clock** now update their digits without making the browser restyle the whole **HUD** (about 1.5 ms less per frame, about 5 ms when throttled).
 - `2026-12-24 10:06` **Leichte Grafik** (Tablets): Was hinter dem Nebel liegt, wird nach dem Laden in kleinen Häppchen **vorab auf die Grafikkarte** geladen. Fährst Du in eine neue Gegend, **ruckelt** es nicht mehr, wenn Häuser und Strassen aus dem Nebel auftauchen.
