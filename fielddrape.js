@@ -1,7 +1,7 @@
 // #2210: the field-draping core of fieldMeshes, moved verbatim from game.js (C2); every input is an argument (C1)
 // #2212: split into topology (triangulate + cut, shared by the live and baked paths), the lift (meshLift, live-only
 // cost the bake skips) and the draped triangles (shared again) -- drapeField and drapeFieldBaked compose them.
-import { subdivideTris, cutRect, refineDraped, meshLift } from './world.js';
+import { subdivideTris, cutRect, refineDraped, replaySplits, meshLift } from './world.js';
 import { vertexNormals } from './normals.js';
 
 // #506: the real parcels, draped on the terrain. Kept 1 m off every road by the pipeline (world_fields), so a ray from a
@@ -14,6 +14,10 @@ import { vertexNormals } from './normals.js';
 // 0.30 % over 0.6 m, ~831 k triangles (the test budget is 1 M). FIELD_TOL/FIELD_MIN_EDGE/FIELD_STEP are measured in the
 // spec -- 0.25/6 costs 1.03 M triangles for nothing at the Staffelweg, 0.2/4 runs the page out of memory.
 export const FIELD_LIFT = 0.02, FIELD_EDGE = 48, FIELD_TOL = 0.3, FIELD_MIN_EDGE = 8, FIELD_STEP = 4;
+// The light profile's looser pair. Without any refinement a 40 m triangle over the Rhine's bank at Sisseln hung in the air
+// as a wedge: 150 000 m2 of the map's fields sat more than 2 m over the ground, worst 7.1 m. 1/4 leaves 220 m2 for 11 %
+// more triangles (367 k -> 407 k); 1.5/4 saves 30 k of them and leaves 19 000 m2.
+export const FIELD_TOL_LIGHT = 1, FIELD_MIN_EDGE_LIGHT = 4;
 
 // #2285 (A1): the cheap deterministic part after earcut -- split long edges, cut the depot's slab out -- from the
 // coarse earcut triangles (index triples into [ring, ...holes].flat()). The browser runs it on the baked coarse
@@ -37,6 +41,11 @@ function boxMisses(pts, { x0, x1, z0, z1 }) {
 // #2212: the 2D part -- triangulate (earcut, the expensive step), then topologyFrom. Same on the live and baked path.
 export function fieldTopology(f, opts) {
   return topologyFrom(f, opts.triangulate(f.ring, f.holes || []), opts);
+}
+
+// the light profile's refinement ({ pts, tris, splits }); the bake stores `splits`, the browser replays them
+export function refineLight(pts, tris, terrainH) {
+  return refineDraped(pts, tris, ([x, z]) => terrainH(x, z), FIELD_TOL_LIGHT, FIELD_MIN_EDGE_LIGHT, FIELD_STEP);
 }
 
 // #2212: the live-only cost the bake skips -- each point's final world y (terrain height + FIELD_LIFT + meshLift's rise)
@@ -67,16 +76,17 @@ export function ringCentroid(f) {
 export function surfaceLive(f, opts) {
   const { terrainH, refine } = opts;
   const topo = fieldTopology(f, opts); if (!topo) return null;
-  let { pts, tris } = topo;
-  if (refine) ({ pts, tris } = refineDraped(pts, tris, ([x, z]) => terrainH(x, z), FIELD_TOL, FIELD_MIN_EDGE, FIELD_STEP));   // #1943: follow the ground; #2146: skipped in the light profile
+  const { pts, tris } = refine   // #1943: follow the ground; #2146: the light profile only where it would visibly float
+    ? refineDraped(topo.pts, topo.tris, ([x, z]) => terrainH(x, z), FIELD_TOL, FIELD_MIN_EDGE, FIELD_STEP)
+    : refineLight(topo.pts, topo.tris, terrainH);
   return { pts, tris, y: liftField(pts, tris, terrainH) };
 }
 
 // #2200: drapeFieldBaked without the draped triangles -- { s: { pts, tris, y } or null, live }
-export function surfaceBaked(f, y, opts, coarse = null) {
+export function surfaceBaked(f, y, opts, coarse = null, splits = []) {
   const topo = coarse ? topologyFrom(f, coarse, opts) : fieldTopology(f, opts);
   if (!topo) return { s: null, live: false };
-  const { pts, tris } = topo;
+  const { pts, tris } = splits.length ? replaySplits(topo.pts, topo.tris, splits) : topo;
   if (!y || y.length !== pts.length) return { s: surfaceLive(f, opts), live: true };
   return { s: { pts, tris, y }, live: false };
 }

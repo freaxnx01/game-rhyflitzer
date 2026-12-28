@@ -1955,8 +1955,9 @@ export function edgeKey(a, b) { return a < b ? a * EDGE_BASE + b : b * EDGE_BASE
 // #1943: split the draped triangles that do not follow hAt: corners on hAt, the worst |hAt - plane| on a lattice <= step m
 // apart (early out past tol). Over tol and longest edge > minEdge: that edge is split at its midpoint, shared by both
 // neighbours, so no T-junction opens a crack. Children are checked again, accepted triangles not. Winding kept.
+// `splits` lists the [a, b] edges split in each pass: replaySplits makes the same mesh from them without hAt.
 export function refineDraped(pts, tris, hAt, tol, minEdge, step) {
-  const P = pts.slice(), h = P.map((p) => hAt(p)), mid = new Map(), done = new Set();
+  const P = pts.slice(), h = P.map((p) => hAt(p)), mid = new Map(), done = new Set(), splits = [];
   const edgeLen = (a, b) => Math.hypot(P[b][0] - P[a][0], P[b][1] - P[a][1]);
   let list = tris.slice();
   for (let pass = 0; pass < 12; pass++) {
@@ -1969,22 +1970,39 @@ export function refineDraped(pts, tris, hAt, tol, minEdge, step) {
       marked.add(edgeKey(t[i], t[(i + 1) % 3]));
     }
     if (!marked.size) break;
-    const next = [], stack = list.slice();
-    while (stack.length) {                                                      // a child may still hold another marked edge
-      const t = stack.pop();
-      let i = -1, longest = 0;
-      for (let k = 0; k < 3; k++) {
-        const l = edgeLen(t[k], t[(k + 1) % 3]);
-        if (l > longest && marked.has(edgeKey(t[k], t[(k + 1) % 3]))) { longest = l; i = k; }
-      }
-      if (i < 0) { next.push(t); continue; }
-      const p = t[i], q = t[(i + 1) % 3], r = t[(i + 2) % 3], key = edgeKey(p, q);
-      let m = mid.get(key);
-      if (m === undefined) { m = P.length; P.push([(P[p][0] + P[q][0]) / 2, (P[p][1] + P[q][1]) / 2]); h.push(hAt(P[m])); mid.set(key, m); }
-      stack.push([p, m, r], [m, q, r]);
-    }
-    list = next;
+    splits.push([...marked].map((key) => [Math.floor(key / EDGE_BASE), key % EDGE_BASE]));
+    list = splitMarked(P, mid, list, marked);
+    while (h.length < P.length) h.push(hAt(P[h.length]));
   }
+  return { pts: P, tris: list, splits };
+}
+
+// one pass of refineDraped: every triangle holding a marked edge split at that edge's midpoint (appended to P, kept in mid)
+function splitMarked(P, mid, list, marked) {
+  const edgeLen = (a, b) => Math.hypot(P[b][0] - P[a][0], P[b][1] - P[a][1]);
+  const next = [], stack = list.slice();
+  while (stack.length) {                                                        // a child may still hold another marked edge
+    const t = stack.pop();
+    let i = -1, longest = 0;
+    for (let k = 0; k < 3; k++) {
+      if (!marked.has(edgeKey(t[k], t[(k + 1) % 3]))) continue;
+      const l = edgeLen(t[k], t[(k + 1) % 3]);
+      if (l > longest) { longest = l; i = k; }
+    }
+    if (i < 0) { next.push(t); continue; }
+    const p = t[i], q = t[(i + 1) % 3], r = t[(i + 2) % 3], key = edgeKey(p, q);
+    let m = mid.get(key);
+    if (m === undefined) { m = P.length; P.push([(P[p][0] + P[q][0]) / 2, (P[p][1] + P[q][1]) / 2]); mid.set(key, m); }
+    stack.push([p, m, r], [m, q, r]);
+  }
+  return next;
+}
+
+// refineDraped's mesh from its recorded `splits`, point for point -- no terrain lookups
+export function replaySplits(pts, tris, splits) {
+  const P = pts.slice(), mid = new Map();
+  let list = tris;
+  for (const pass of splits) list = splitMarked(P, mid, list, new Set(pass.map(([a, b]) => edgeKey(a, b))));
   return { pts: P, tris: list };
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // #2212: bakes the light-profile field ground (today's fields and the 1952 eraFields) into
-// data/bake_hochrhein_light_fields.bin (FPB3) -- the browser's fieldMeshes loads the baked height per point instead
+// data/bake_hochrhein_light_fields.bin (FPB4) -- the browser's fieldMeshes loads the baked height per point instead
 // of running meshLift live, falling back per parcel on a point-count mismatch (A4) or as a whole if the file is
 // missing, stale or undecodable (G5). `--check` re-bakes in memory and compares against the committed file instead
 // of overwriting it, for CI's drift check (tests/fieldbake-drift.test.mjs). Light only (A5/C7): the full profile
@@ -12,7 +12,7 @@ import { loadHochrheinNode } from './hochrhein-node.mjs';
 import { profileSettings } from '../gfxprofile.js';
 import { bakeKey } from '../terrainbake.js';
 import { encodeFieldBake, decodeFieldBake } from '../fieldbake.js';
-import { topologyFrom, liftField } from '../fielddrape.js';
+import { topologyFrom, refineLight, liftField } from '../fielddrape.js';
 import { triangulateRing } from '../triangulate.js';
 import { depotFieldRect } from '../depot.js';
 import { FIELD_KINDS } from '../world.js';
@@ -33,10 +33,10 @@ function bakeList(list, fields, terrainH, depotRect) {
     if (!FIELD_KINDS[f.kind]) return;
     const coarse = triangulateRing(f.ring, f.holes || []);
     const topo = topologyFrom(f, coarse, { depotRect }); if (!topo) return;
-    const { pts, tris } = topo;
+    const { pts, tris, splits } = refineLight(topo.pts, topo.tris, terrainH);
     const y = liftField(pts, tris, terrainH);
     const [cx, cz] = centroid(f.ring);
-    records.push({ list, index, cx, cz, y, coarse });
+    records.push({ list, index, cx, cz, y, coarse, splits });
     points += pts.length; triangles += tris.length;
   });
   return { records, points, triangles };
@@ -79,6 +79,7 @@ export function checkFields({ terrainKey, encoded }, path = fileFor()) {
       const cr = c.get(k);
       if (!within(rec.y, cr.y, 0.01)) { console.error(`field bake is stale (list ${list} index ${k} differs by more than 0.01 m) -- ${RERUN}`); return false; }
       if (!same(rec.coarse, cr.coarse)) { console.error(`field bake is stale (list ${list} index ${k} coarse triangles differ) -- ${RERUN}`); return false; }
+      if (JSON.stringify(rec.splits) !== JSON.stringify(cr.splits)) { console.error(`field bake is stale (list ${list} index ${k} splits differ) -- ${RERUN}`); return false; }
     }
   }
   console.log(`fields: matches the committed bake (key ${terrainKey})`);
