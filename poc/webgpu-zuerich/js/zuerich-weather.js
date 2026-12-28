@@ -23,6 +23,9 @@ export function luminance(hex) {
 const CLOUD_TINT = [0.95, 1.0, 1.06];
 const cloudGrey = (hex, gain = 1) => fromChannels(CLOUD_TINT.map((tint) => luminance(hex) * 255 * tint * gain));
 
+// The city's own light on the cloud base at night: sodium-warm, dim.
+const CITY_GLOW = 0x3a2b20;
+
 /**
  * The time-of-day preset `preset` under a closed rain sky, as a new object (the preset itself is never written, so
  * leaving the rain gives back exactly what was there): a dim, grey sun whose shadows nearly vanish, a grey sky dome
@@ -50,7 +53,8 @@ export function overcastPreset(preset) {
     cloudCoverage: 0.96,
     cloudDensity: 0.9,
     skyExposure: preset.skyExposure * 0.55,
-    nightSky: 0x10141d
+    nightSky: 0x10141d,
+    cityGlow: mixHex(0x000000, CITY_GLOW, preset.nightFactor)
   };
 }
 
@@ -185,6 +189,22 @@ export function createShelterGrid(roofOf) {
       return decodeRoof(data[j * size + i], base);
     }
   };
+}
+
+/**
+ * Where the drawn trams' noses are ({ x, y, z }, `lift` m over the rail): the first module of each tram, half its
+ * length on along its heading. The rain glows there at night, as it does around a street lamp.
+ */
+export function tramFronts(modules, lift = 1.1) {
+  const seen = new Set();
+  const fronts = [];
+  for (const module of modules) {
+    if (seen.has(module.tram)) continue;
+    seen.add(module.tram);
+    const reach = module.length / 2 + 0.5;
+    fronts.push({ x: module.x + Math.cos(module.th) * reach, y: module.y + lift, z: module.z + Math.sin(module.th) * reach });
+  }
+  return fronts;
 }
 
 // Spray: the mist the rear wheels throw up on a wet road, from SPRAY.minSpeed m/s on.

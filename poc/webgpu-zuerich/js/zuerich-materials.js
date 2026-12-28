@@ -6,6 +6,7 @@ import { CROSSING_PAINT, MARKING_COLOURS } from './zuerich-marking-colours.js';
 import { TILE } from './zuerich-tile-grid.js';
 import { MAP_PX, EDGE_FADE_M, ASPHALT_DARK, ASPHALT_LIGHT, ROAD_WARMTH } from './zuerich-ground-map.js';
 import { groundPlaceholder } from './zuerich-ground-texture.js';
+import { SHELTER } from './zuerich-weather.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn,
@@ -61,6 +62,25 @@ const cityUniforms = {
   uCanyonBounce: uniform(0.52),
   uMetreGrid: uniform(0)
 };
+
+// #2769: what the rain shares between the falling streaks (zuerich-rain.js) and the road: its strength (0 when it does
+// not rain -- the road's rain branch is then skipped), and the shelter grid around the viewer as a texture -- one byte a
+// cell, 0 for the open sky, else the roof's height (zuerich-weather.js createShelterGrid) -- with where it lies.
+const rainUniforms = {
+  uRain: uniform(0),
+  uShelterOrigin: uniform(new THREE.Vector2()),
+  uShelterBase: uniform(0),
+  shelterMap: new THREE.DataTexture(new Uint8Array(SHELTER.size * SHELTER.size), SHELTER.size, SHELTER.size, THREE.RedFormat, THREE.UnsignedByteType)
+};
+rainUniforms.shelterMap.needsUpdate = true;
+
+/** 1 where rain reaches the world point `point`, 0 under a bridge deck or in a tunnel; `slack` m under a roof still count as on it. */
+function rainReaches(point, slack) {
+  const at = point.xz.sub(rainUniforms.uShelterOrigin).div(SHELTER.size * SHELTER.cell);
+  const byte = texture(rainUniforms.shelterMap, at).level(0).r.mul(255.0);
+  const roof = rainUniforms.uShelterBase.add(SHELTER.low).add(byte.sub(1.0).mul(SHELTER.step));
+  return select(byte.lessThan(0.5), float(1.0), step(roof.sub(slack), point.y));
+}
 
 // Fast deterministic 2D -> 1D hash in TSL
 const hash2D = Fn(([p]) => {
@@ -130,6 +150,68 @@ function roadWetMasks(field, drainage = 0.0, wetness = cityUniforms.uRoadWetness
   const puddle = smoothstep(level, level.add(0.022), field).mul(smoothstep(0.1, 0.22, w));
   const film = smoothstep(0.2, 0.8, w);
   return vec3(damp, puddle, film);
+}
+
+// #2769: rain on standing water. The road is cut into cells, each with one drop at a time: a ring that spreads from a
+// new place in the cell on the cell's own clock and dies before it reaches the cell's edge, so no neighbour is needed.
+const RING = Object.freeze({ reach: 0.27, width: 0.035, height: 0.0022, fade: 0.05 });
+const SPLASH = Object.freeze({ cells: 6.5, rate: 7.0, share: 0.86, height: 0.003, fade: 0.03 });
+// Further off, where single rings cannot be told apart, the same water just shivers (RIPPLE), and past that its mirror
+// only blurs (PUDDLE_BLUR, added to the puddles' roughness).
+const RIPPLE = Object.freeze({ height: 0.0011, fade: 0.28 });
+const PUDDLE_BLUR = 0.16;
+
+/** A cell's drop: xy its place in the cell (`margin` from the edges), z its age 0 ... 1. One drop after another, `rate` a second. */
+const cellDrop = Fn(([cell, rate, margin]) => {
+  const beat = time.mul(rate).add(hash2D(cell.add(3.7))).toVar();
+  const cycle = floor(beat);
+  const drop = cell.add(vec2(fract(cycle.mul(0.137)), fract(cycle.mul(0.731))).mul(53.0)).toVar();
+  const place = vec2(hash2D(drop), hash2D(drop.add(11.9))).mul(float(1.0).sub(margin.mul(2.0))).add(margin);
+  return vec3(place, fract(beat));
+});
+
+/** The water's height (in ring heights) at `p`: a trough and a crest running outwards from each cell's drop, fading as they go. */
+const rainRingLayer = Fn(([p, scale, shift, rate]) => {
+  const q = p.mul(scale).add(shift).toVar();
+  const drop = cellDrop(floor(q), rate, float(0.3)).toVar();
+  const band = length(fract(q).sub(drop.xy)).sub(drop.z.mul(RING.reach)).div(RING.width).toVar();
+  const calm = float(1.0).sub(drop.z);
+  return sin(band.mul(3.14159)).mul(smoothstep(1.0, 0.0, abs(band))).mul(calm).mul(calm);
+});
+
+/** The splash of a drop on the wet road: a small bump that stands for a moment in some of the cells. */
+const rainSplashLayer = Fn(([p]) => {
+  const q = p.mul(SPLASH.cells).toVar();
+  const drop = cellDrop(floor(q), float(SPLASH.rate), float(0.25)).toVar();
+  const hit = step(SPLASH.share, hash2D(floor(q).add(drop.xy.mul(91.0))));
+  return hit.mul(smoothstep(0.22, 0.0, length(fract(q).sub(drop.xy)))).mul(float(1.0).sub(drop.z));
+});
+
+/** The rings and splashes at `p`, in metres: only called near the viewer, where they can be told apart. */
+function rainDrops(p, px, puddle, film) {
+  const rings = rainRingLayer(p, float(1.15), vec2(0.0, 0.0), float(1.25)).add(rainRingLayer(p, float(1.73), vec2(13.7, 5.2), float(1.6)));
+  const splash = rainSplashLayer(p).mul(smoothstep(SPLASH.fade, SPLASH.fade * 0.4, px)).mul(film).mul(float(1.0).sub(puddle));
+  return rings.mul(RING.height).mul(puddle).mul(smoothstep(RING.fade, RING.fade * 0.4, px)).add(splash.mul(SPLASH.height));
+}
+
+/**
+ * The relief the rain adds to the road at `px` metres a pixel, in metres: rings where water stands (`puddle`) and
+ * splashes on the wet film near the viewer, a shiver on the standing water further off. Zero -- and none of it
+ * computed -- while it does not rain, past the distance the shiver shows at, and where no rain reaches (under a deck).
+ */
+function rainRelief(px, puddle, film) {
+  const relief = float(0.0).toVar();
+  If(rainUniforms.uRain.greaterThan(0.001).and(px.lessThan(RIPPLE.fade)), () => {
+    const p = positionWorld.xz;
+    const drift = vec2(time.mul(1.7), time.mul(-1.3));
+    const shiver = noise2D(p.mul(7.0).add(drift)).add(noise2D(p.mul(11.0).sub(drift.mul(1.3)))).sub(1.0)
+      .mul(RIPPLE.height).mul(puddle).mul(smoothstep(RIPPLE.fade, RIPPLE.fade * 0.4, px)).toVar();
+    If(px.lessThan(RING.fade), () => {
+      shiver.addAssign(rainDrops(p, px, puddle, film));
+    });
+    relief.assign(shiver.mul(rainUniforms.uRain).mul(rainReaches(positionWorld, 0.6)));
+  });
+  return relief;
 }
 
 /**
@@ -227,7 +309,9 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial =
     const dry = float(0.90).add(microRough);
     // The wet film only takes the edge off the mattness; real gloss is kept for damp stains and standing water
     const filmed = mix(dry, float(0.68), film.mul(0.7));
-    return mix(mix(filmed, float(0.4), damp.mul(0.85)), float(0.1), puddle);
+    // #2769: rain roughens the standing water where its rings are too far off to draw, so no puddle stays a still mirror
+    const water = float(0.1).add(rainUniforms.uRain.mul(PUDDLE_BLUR).mul(smoothstep(0.03, 0.2, px)));
+    return mix(mix(filmed, float(0.4), damp.mul(0.85)), water, puddle);
   })();
 
   // Water's Fresnel (F0 = 0.02) weights SSR and trades diffuse for reflection in the pools
@@ -241,7 +325,8 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial =
     const swell = noise2D(vec2(wx.mul(0.55), wz.mul(0.55)).add(23.0)).sub(0.5).mul(0.02);
     const grit = fadedDetail(px.lessThan(0.12), 0.0, () =>
       noise2D(vec2(wx.mul(8.5), wz.mul(8.5))).sub(0.5).mul(0.006).mul(smoothstep(0.12, 0.035, px)));
-    return bumpNormal(swell.add(grit).mul(float(1.0).sub(puddle)));
+    // #2769: the rain's rings and splashes ride on top; without rain the term is zero and its branch is not taken
+    return bumpNormal(swell.add(grit).mul(float(1.0).sub(puddle)).add(rainRelief(px, puddle, film)));
   })();
 
   // The sky the standing water mirrors, as a cheap base under the screen-space reflection, plus the warm light the
@@ -722,6 +807,8 @@ export {
   bumpNormal,
   roadPuddleField,
   roadWetMasks,
+  rainUniforms,
+  rainReaches,
   createRoadSurfaceMaterial,
   createWalkSurfaceMaterial,
   createSquareSurfaceMaterial,

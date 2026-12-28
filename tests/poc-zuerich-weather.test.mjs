@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { WEATHER_ORDER, WEATHER_LABELS, nextWeather, weatherOf, lookOfWeather, roadWetness } from '../poc/webgpu-zuerich/js/poc-look.js';
 import {
   overcastPreset, mixHex, luminance, rainStreak, RAIN, stepAmount, roofAt, createShelterGrid, SHELTER,
-  sprayRate, createSprayPool, wrapOffset
+  sprayRate, createSprayPool, wrapOffset, tramFronts
 } from '../poc/webgpu-zuerich/js/zuerich-weather.js';
 
 const MIDDAY = {
@@ -235,4 +235,21 @@ test('sprayPool_clear_killsEveryParticle', () => {
   pool.emit({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 5, size: 0.3 });
   pool.clear();
   assert.equal(pool.live, 0);
+});
+
+test('overcastPreset_cityGlow_onlyAtNight', () => {
+  assert.equal(overcastPreset(MIDDAY).cityGlow, 0x000000);
+  assert.ok(luminance(overcastPreset({ ...MIDDAY, nightFactor: 0.86 }).cityGlow) > 0);
+});
+
+test('tramFronts_oneNosePerTram_aheadOfItsFirstModule', () => {
+  const modules = [
+    { tram: 'a', x: 0, y: 400, z: 0, th: 0, length: 10 }, { tram: 'a', x: -10, y: 400, z: 0, th: 0, length: 10 },
+    { tram: 'b', x: 50, y: 401, z: 50, th: Math.PI / 2, length: 8 }
+  ];
+  const fronts = tramFronts(modules);
+  assert.equal(fronts.length, 2);
+  assert.ok(fronts[0].x > 5 && Math.abs(fronts[0].z) < 1e-9 && fronts[0].y > 400);
+  assert.ok(fronts[1].z > 54 && Math.abs(fronts[1].x - 50) < 1e-9);
+  assert.deepEqual(tramFronts([]), []);
 });
