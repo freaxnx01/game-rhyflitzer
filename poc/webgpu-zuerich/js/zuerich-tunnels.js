@@ -7,7 +7,7 @@
 // of having a slot cut down to it, and an end that runs into another tube is a join, not a mouth (withJoins).
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
-import { toLocal } from './zuerich-portals.js';
+import { toLocal, toWorld } from './zuerich-portals.js';
 
 export const CEILING = Object.freeze({ road: 5.5, rail: 7 });   // m of clear height in a tube, by kind
 export const COVER = 1.5;        // m of ground over a ceiling below which the terrain is cut away
@@ -25,6 +25,12 @@ export const BELOW = 1.5;        // m under a floor a car still counts as in the
 export const WALL_THICK = 0.6;   // m: the collision wall just outside the carriageway
 export const MOUTH = 3;          // m the floor reaches out of a portal
 export const ROAD_SIDE = 4;      // m beside a cutting a road still lies on its floor, under the hill (see roadFloorAt)
+// #2762: a road that never comes down to within this many metres of a mouth's floor runs over the tunnel, not into it
+export const ON_THE_HILL = 3;
+// #2762: the last metres of a road into an open mouth. The 4 m grid smears the hill over the mouth out to a triangle's diagonal in front
+// of it, and an OSM way runs up to `over` m past TLM's mouth. There the road lies on the tunnel's floor, and within `lead` m in front of
+// it no higher than `rise` per m over it, which is steeper than any street in the frame that dives into a tunnel.
+export const APPROACH = Object.freeze({ lead: 14, over: 6, rise: 0.2 });
 export const ROAD_LEAD = 8;      // m before a cutting a road's edge beside the cutting's width is kept down the same way
 
 const CELL = 32;            // m: cell size of the segment, wall and shape grids
@@ -285,6 +291,17 @@ function approachOf(portal) {
   return { portal, front: frontLeft.d, face: faceLeft.d, sidesAt, box: [x0 - pad, z0 - pad, x1 + pad, z1 + pad] };
 }
 
+// The mouth of an open road portal in its own frame, with the world box of everything roadFloorAt answers for. An underpass has none:
+// its ramps are cuttings with floors of their own (#2773).
+function mouthApproachOf(portal) {
+  const [left, right] = [portal.openings[0][0] - ROAD_SIDE, portal.openings[portal.openings.length - 1][1] + ROAD_SIDE];
+  const corners = [[-APPROACH.lead, left], [-APPROACH.lead, right], [APPROACH.over, right], [APPROACH.over, left]].map(([d, lat]) => toWorld(portal, d, lat));
+  return { portal, left, right, front: -APPROACH.lead, face: APPROACH.over, box: ringBox(corners) };
+}
+
+// How high a road lies at most `out` m in front of a mouth with the floor `floor` (negative: past the mouth, in the hill).
+const approachLine = (floor, out) => floor + APPROACH.rise * Math.max(0, out);
+
 /** Every end of `portals` by its tunnel id and end, so a tube can ask what stands at its own ends. */
 const portalsByEnd = (portals) => new Map(portals.flatMap((portal) =>
   portal.ends.map((end) => [`${end.tunnel}/${end.end}`, { portal, end }])));
@@ -404,7 +421,8 @@ export function lineSamples(pts, step) {
  * - `wallsNear(x, z, r, y)` the collision rings of the road tubes and of the portals' wing walls around the point whose window holds `y`
  * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops(x, z, y) }`
  * - `cuttingFloorAt(x, z)` the lane floor inside a hill portal's cutting, else null
- * - `roadFloorAt(x, z, terrain)` the ground a road ribbon lies on there: the lane floor in and beside a cutting, else `terrain`
+ * - `roadFloorAt(x, z, terrain, road, heightAt)` the ground the ribbon of `road` lies on there: the lane floor in and beside a cutting
+ *   and at an open mouth (#2762), else `terrain`; a road that runs over the portal on the hill keeps `terrain`
  * - `undergroundShare(pts, kind)` the share of the polyline's samples running along a tube of that kind
  * - `inTube(x, z, y)` whether the car is inside a road tube
  * - `tubes` the prepared tubes with their `shell`, `daylight` and `faces`, `portals` the baked portals
@@ -438,6 +456,40 @@ export function createTunnelIndex(given = [], portals = []) {
   }
   const cuttingBoxes = cuttings.map((portal) => ({ portal, box: ringBox(portal.ring) }));
   const approaches = cuttings.map((portal) => approachOf(portal));
+  const mouths = portals.filter((portal) => portal.cls === 'open' && portal.kind === 'road' && !portal.underpass && portal.openings)
+    .map(mouthApproachOf);
+
+  // #2762: whether a road runs over a portal on the hill instead of into it: wherever its line passes the portal the ground stands more
+  // than ON_THE_HILL over the floor. Asked once per road and portal.
+  const onHill = new WeakMap();
+  function runsOver(approach, road, heightAt) {
+    if (!road?.pts || !heightAt) return false;
+    const known = onHill.get(road) ?? new Map();
+    onHill.set(road, known);
+    if (!known.has(approach)) {
+      const pad = (road.w || 4) / 2;
+      const beside = lineSamples(road.pts, SHARE_STEP).filter(({ x, z }) => x >= approach.box[0] - pad && x <= approach.box[2] + pad
+        && z >= approach.box[1] - pad && z <= approach.box[3] + pad);
+      const level = Math.min(...beside.map(({ x, z }) => heightAt(x, z) - laneOf(approach.portal, toLocal(approach.portal, x, z).lat).floor));
+      known.set(approach, beside.length > 0 && level > ON_THE_HILL);
+    }
+    return known.get(approach);
+  }
+
+  // #2762: whether a road's line runs through an open mouth, not past it (the Wasserwerkstrasse on the bank beside its tunnel).
+  const into = new WeakMap();
+  function leadsInto(mouth, road) {
+    if (!road.pts) return false;
+    const known = into.get(road) ?? new Map();
+    into.set(road, known);
+    if (!known.has(mouth)) {
+      known.set(mouth, lineSamples(road.pts, 1).some(({ x, z }) => {
+        const { d, lat } = toLocal(mouth.portal, x, z);
+        return d >= -ROAD_SIDE && d <= APPROACH.over && lat >= mouth.left + ROAD_SIDE && lat <= mouth.right - ROAD_SIDE;
+      }));
+    }
+    return known.get(mouth);
+  }
 
   // The lane a point of a cutting belongs to: the end whose lateral offset is nearest, which is the floor the apron lies at there.
   function cuttingFloorAt(x, z) {
@@ -451,10 +503,22 @@ export function createTunnelIndex(given = [], portals = []) {
   // The ground a road ribbon lies on over `terrain`: the lane floor in a cutting, and beside it (and beside its width for ROAD_LEAD
   // before it) too where the hill stands higher. The approach road is wider than the cutting, and an edge left up on the hill made
   // the ribbon climb out of the cutting as a mound of road surface; kept level it runs on under the hill, where the wing wall and
-  // the slope hide it.
-  function roadFloorAt(x, z, terrain) {
+  // the slope hide it. #2762: `road` (its `pts`) is the road that asks and `heightAt` the ground: a road that crosses the hill over
+  // the portal keeps the ground it is on -- the Winterthurerstrasse dropped 15 m to the Milchbuck's floor. In front of an open mouth the
+  // road comes down to the tunnel's floor (approachLine) instead of climbing the grid's smeared edge of the hill.
+  function roadFloorAt(x, z, terrain, road = null, heightAt = null) {
+    for (const mouth of mouths) {
+      if (x < mouth.box[0] || x > mouth.box[2] || z < mouth.box[1] || z > mouth.box[3]) continue;
+      const { d, lat } = toLocal(mouth.portal, x, z);
+      if (d < mouth.front || d > mouth.face || lat < mouth.left || lat > mouth.right) continue;
+      // whatever else asks (a track, a sidewalk) lies on the tunnel's floor in front of the opening only, not on the hill over it
+      if (road === null && (d > 0 || lat < mouth.left + ROAD_SIDE || lat > mouth.right - ROAD_SIDE)) continue;
+      if (road !== null && (!leadsInto(mouth, road) || runsOver(mouth, road, heightAt))) continue;
+      return Math.min(terrain, approachLine(laneOf(mouth.portal, lat).floor, -d));
+    }
     for (const approach of approaches) {
       if (x < approach.box[0] || x > approach.box[2] || z < approach.box[1] || z > approach.box[3]) continue;
+      if (runsOver(approach, road, heightAt)) continue;
       const { d, lat } = toLocal(approach.portal, x, z);
       if (d < approach.front - ROAD_LEAD || d > approach.face) continue;
       const [left, right] = approach.sidesAt(Math.max(d, approach.front));

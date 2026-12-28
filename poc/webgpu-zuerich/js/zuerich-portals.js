@@ -6,8 +6,8 @@
 // yet (and only its 20 m coarse heights), so the wall would differ between loads. Pure: no three.js, no DOM.
 // zuerich-tunnels.js reads the frame math (toWorld, toLocal) back from here, which is why the two modules import each other;
 // both only ever call across at call time, so the cycle resolves.
-import { CEILING, KEEP, UNDERPASS, prepareTube, mouthOf } from './zuerich-tunnels.js';
-import { batterOf, batterOfMouth, gradedHeightAt } from './zuerich-portal-batter.js';
+import { APPROACH, CEILING, KEEP, ON_THE_HILL, UNDERPASS, prepareTube, mouthOf, lineSamples } from './zuerich-tunnels.js';
+import { BATTER, batterOf, batterOfMouth, gradedHeightAt } from './zuerich-portal-batter.js';
 
 export const PORTAL = Object.freeze({
   pier: 1.2,        // m of head wall beside the outermost opening
@@ -15,11 +15,14 @@ export const PORTAL = Object.freeze({
   join: 1,          // m: openings closer than this are one opening
   faceCover: 1.5,   // m of terrain over the crown from which the hill covers the tube (= COVER)
   faceHold: 4,      // m the cover has to hold behind the face
+  faceKept: 16,     // m of ground the tube itself keeps (KEEP) the cutting in front of a face may take away (#2762)
   faceReach: 45,    // m: a face further in than this means the tube stands in the open
   buried: 1,        // m of terrain over the crown at the mouth from which there is no portal at all
   toeReach: 12,     // m in front of the mouth the cutting may start at the earliest
   toeStep: 0.3,     // m: terrain this close to the floor counts as level
   flare: 0.5,       // m per m the wing walls open towards the road
+  flareStep: 0.1,   // m per m by which a wing opens less where a street runs along the hill beside it (#2762)
+  buries: 1,        // m of batter on a street before a cutting from which it is a bank across the street (#2762)
   coping: 0.35,     // m the wall top stands over the terrain
   copingDepth: 0.4, // m the coping's top face reaches back
   step: 0.5,        // m between the depths the face and the front are looked for at
@@ -205,18 +208,43 @@ function sillLine(frame, front, from, to, heightAt) {
 }
 
 /**
+ * #2762: how far a wing (`side` -1 left, 1 right, starting at the lateral offset `from` on the face) opens per metre: PORTAL.flare, or
+ * less where the cutting would take the carriageway of a street that runs along the hill beside it (its ground more than ON_THE_HILL
+ * over the floor) -- the first opening that takes the least of it. The Milchbuck's portal had 2 m of the Winterthurerstrasse in its
+ * cutting, 15 m under the street.
+ */
+function clearFlare(frame, side, from, face, front, floor, heightAt, streets) {
+  const near = streets.filter(({ x, z }) => {
+    const { d, lat } = toLocal(frame, x, z);
+    return d >= front - PORTAL.toeReach && d <= face + PORTAL.toeReach && Math.abs(lat - from) <= 2 * PORTAL.toeReach
+      && heightAt(x, z) > floor + ON_THE_HILL;
+  });
+  const taken = (flare) => spread(front, face, PORTAL.bake).filter((d) => {
+    const [x, z] = toWorld(frame, d, from + side * flare * (face - d));
+    return near.some((street) => Math.hypot(street.x - x, street.z - z) < street.hw);
+  }).length;
+  let best = { flare: PORTAL.flare, count: taken(PORTAL.flare) };
+  for (let flare = PORTAL.flare - PORTAL.flareStep; best.count > 0 && flare > -1e-9; flare -= PORTAL.flareStep) {
+    const count = taken(flare);
+    if (count < best.count) best = { flare: Math.max(0, flare), count };
+  }
+  return best.flare;
+}
+
+/**
  * The cutting in front of a hill portal: where it starts, its convex ring, the grid points of the batter beside its wings (#2073,
  * zuerich-portal-batter.js; none without a `lattice`) and the lines the wing walls and the sill stand on -- `shape` -- and the
  * ground with that batter, `groundAt`, which the head wall's top follows too. Where the cutting lies is found on the ground as it
  * is, so the batter never moves a portal.
  */
-function hillShape(frame, group, lanes, openings, face, heightAt, lattice) {
+function hillShape(frame, group, lanes, openings, face, heightAt, lattice, streets) {
   const left = openings[0][0] - PORTAL.pier;
   const right = openings[openings.length - 1][1] + PORTAL.pier;
   const front = frontAt(frame, face, left, right, Math.max(...group.map((mouth) => mouth.floor)), heightAt);
-  const flare = PORTAL.flare * (face - front);
+  const flareAt = (side, from) => clearFlare(frame, side, from, face, front, laneFloor(lanes, from), heightAt, streets) * (face - front);
+  const [frontLeft, frontRight] = [left - flareAt(-1, left), right + flareAt(1, right)];
   const ring = [toWorld(frame, face, left), toWorld(frame, face, right),
-    toWorld(frame, front, right + flare), toWorld(frame, front, left - flare)].map(point2);
+    toWorld(frame, front, frontRight), toWorld(frame, front, frontLeft)].map(point2);
   const batter = lattice ? batterOf(ring, heightAt, lattice) : [];
   const groundAt = lattice ? gradedHeightAt(heightAt, lattice, batter) : heightAt;
   return {
@@ -224,9 +252,9 @@ function hillShape(frame, group, lanes, openings, face, heightAt, lattice) {
       face,
       front,
       ring,
-      wings: [wingLine(frame, lanes, face, front, left, left - flare, groundAt),
-        wingLine(frame, lanes, face, front, right, right + flare, groundAt)],
-      sill: sillLine(frame, front, left - flare, right + flare, groundAt),
+      wings: [wingLine(frame, lanes, face, front, left, frontLeft, groundAt),
+        wingLine(frame, lanes, face, front, right, frontRight, groundAt)],
+      sill: sillLine(frame, front, frontLeft, frontRight, groundAt),
       batter
     },
     groundAt
@@ -243,6 +271,18 @@ const NO_SHAPE = Object.freeze({ face: null, front: null, ring: null, wings: nul
 // themselves in the ground the interpolated cells lift.
 function openShape(frame, openings, heightAt, lattice, kind) {
   return { ...NO_SHAPE, batter: lattice ? batterOfMouth({ ...frame, openings }, heightAt, lattice, kind === 'rail') : null };
+}
+
+/**
+ * #2762: whether the face at `face` lies too far behind ground the tube keeps over itself. A road tube keeps the ground from KEEP.road
+ * over its floor, a face asks for the crown and faceCover (7 m): at a ramp that dives under a street with 5 to 7 m over it the face was
+ * only found some 35 to 45 m in, and the cutting in front of it opened the streets over the tunnel (the Winterthurerstrasse). Such a
+ * mouth stands in the open, like the ones that never reach a face at all.
+ */
+function opensKeptGround(frame, group, lats, face, heightAt) {
+  const kept = (d) => lats.every((lat) => heightAt(...toWorld(frame, d, lat)) >= Math.max(...group.map((mouth) => mouth.floor)) + KEEP.road);
+  const from = spread(0, face, PORTAL.step).find((d) => spread(d, d + PORTAL.faceHold, PORTAL.step).every(kept));
+  return from !== undefined && face - from > PORTAL.faceKept;
 }
 
 // The height from which the ground over a mouth has closed it: a road tube keeps the ground over it from KEEP.road m over its
@@ -287,7 +327,7 @@ function underpassCrown(frame, floor, lats, heightAt) {
   return floor + Math.min(CEILING.road, Math.max(UNDERPASS.clear, over - floor - UNDERPASS.slab));
 }
 
-function portalOf(id, group, heightAt, lattice) {
+function portalOf(id, group, heightAt, lattice, streets) {
   const frame = frameOf(group);
   const kind = group[0].tube.tunnel.kind;
   const floors = group.map((mouth) => mouth.floor);
@@ -299,9 +339,10 @@ function portalOf(id, group, heightAt, lattice) {
   const crown = underpass ? underpassCrown(frame, top, lats, heightAt) : top + ceilingOf(kind);
   const lanes = group.map((mouth, k) => ({ lat: lateral[k], floor: mouth.floor }));
   const buried = !underpass && lats.every((lat) => heightAt(...toWorld(frame, 0, lat)) >= buriedFrom(kind, laneFloor(lanes, lat), crown));
-  const face = kind === 'rail' || underpass || buried ? null : faceAt(frame, group, lats, crown, heightAt);
+  const found = kind === 'rail' || underpass || buried ? null : faceAt(frame, group, lats, crown, heightAt);
+  const face = found !== null && opensKeptGround(frame, group, lats, found, heightAt) ? null : found;
   const cls = classOf(kind, buried, face);
-  const { shape, groundAt } = cls === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt, lattice)
+  const { shape, groundAt } = cls === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt, lattice, streets)
     : { shape: cls === 'open' ? openShape(frame, openings, heightAt, lattice, kind) : NO_SHAPE, groundAt: heightAt };
   const ends = group.map((mouth, k) => ({ tunnel: mouth.tube.tunnel.id, end: mouth.end, lat: round2(lateral[k]),
     floor: round2(mouth.floor), s: shape.face === null ? 0 : faceArc(mouth.tube, mouth.end, frame, shape.face) }));
@@ -326,8 +367,28 @@ function portalOf(id, group, heightAt, lattice) {
  * The portals of `tunnels` (the frame's tunnels.json array) over the terrain `heightAt(x, z)`: one per group of tunnel ends, in a
  * fixed order, with everything the terrain cut and the meshes need baked in (see the module comment and PORTAL). `lattice`
  * ({ x0, z0, step }, the grid `heightAt` interpolates) lets a hill portal bake the batter beside its wings (#2073); without it
- * there is none.
+ * there is none. `roads` ({ pts, w }) are the streets a hill portal's wings keep clear of where they run on the hill (#2762).
  */
-export function buildPortals(tunnels, heightAt, lattice = null) {
-  return groupMouths(portalMouths(tunnels)).map((group, id) => portalOf(id, group, heightAt, lattice));
+export function buildPortals(tunnels, heightAt, lattice = null, roads = []) {
+  const streets = roads.flatMap((road) => lineSamples(road.pts, PORTAL.bake).map(({ x, z }) => ({ x, z, hw: Math.max(road.w || 4, 2.5) / 2 })));
+  const portals = groupMouths(portalMouths(tunnels)).map((group, id) => portalOf(id, group, heightAt, lattice, streets));
+  return portals.map((portal) => (portal.batter ? { ...portal, batter: clearOfMouths(portal, portals, streets, heightAt, lattice) } : portal));
+}
+
+// #2762: a portal's batter without the grid points that lie on a road into a mouth, for the grid has that road's own level: the ones in
+// another portal's open mouth (the hill portal of the Milchbucktunnel's one tube filled the approach to the Wasserwerkstrasse's mouth
+// beside it by up to 2.4 m) and the ones under a street before the portal's cutting, on its own level (3 m on the Winterthurerstrasse's
+// ramp into the other Milchbuck portal).
+function clearOfMouths(own, portals, streets, heightAt, lattice) {
+  const mouths = portals.filter((portal) => portal !== own && portal.cls === 'open' && portal.kind === 'road');
+  const approach = streets.filter(({ x, z }) => Math.hypot(x - own.origin[0], z - own.origin[1]) < 3 * BATTER.reach
+    && own.front !== null && toLocal(own, x, z).d < own.front && heightAt(x, z) < own.floor + ON_THE_HILL);
+  const inLine = (x, z) => {
+    const { d, lat } = toLocal(own, x, z);
+    return d < own.front && lat > own.openings[0][0] - lattice.step && lat < own.openings[own.openings.length - 1][1] + lattice.step;
+  };
+  return own.batter.filter(([x, z, y]) => !(y - heightAt(x, z) > PORTAL.buries && inLine(x, z) && approach.some((street) => Math.hypot(street.x - x, street.z - z) < street.hw)) && !mouths.some((portal) => {
+    const { d, lat } = toLocal(portal, x, z);
+    return d < 0 && d > -APPROACH.lead && lat > portal.openings[0][0] && lat < portal.openings[portal.openings.length - 1][1];
+  }));
 }

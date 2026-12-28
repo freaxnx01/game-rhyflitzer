@@ -302,6 +302,22 @@ The portal concrete is `0x7d7b74`, matte and weathered (`createPortalConcreteMat
 over the first 20 m from the nearest daylight end (a `depth` vertex attribute), and the shell casts shadows, so the floor inside
 lies in its own shadow rather than being lit through the hill.
 
+**A road only comes down to a portal it runs into** (#2762). `roadFloorAt` takes the road that asks: one whose ground stays over 3 m
+above the portal's floor wherever it passes (`ON_THE_HILL`) runs over the hill and keeps its ground; before that the Winterthurerstrasse
+dropped 15 m to the Milchbucktunnel's floor and rose again behind it. At an **open** mouth the 4 m grid smears the edge of the hill up to
+5.7 m out over the street (swissALTI3D reads 75.5 m at the Hirschwiesentunnel's mouth, the grid 77.3 m, TLM's floor lies at 75.25 m), so
+a street that runs through the opening lies no higher than the tunnel's floor plus 0.2 m per metre in front of it (`APPROACH`). The street
+cuttings and the road bed read the same heights when they are baked.
+
+In the bake of the portals (#2762):
+
+- a **face** counts only where the cutting before it takes at most 16 m of ground the tube itself keeps (`faceKept`). Three ramps with 5 to
+  7 m of ground over them (portals 59, 66, 70) had their face 34 to 43 m in, and the cutting opened the streets over the tunnel; they stand
+  in the open now, like their neighbours. The footpath tube's two ends (5 and 13 m) stay hill portals;
+- a **wing** opens less where a street runs along the hill beside it (portals 46, 57, 74), or the cutting takes its carriageway;
+- the **batter** leaves out the grid points on a street in line with the opening before the cutting where it would stand over 1 m on it (it
+  buried the ramps into portals 46, 57 and 74 by up to 6 m), and those in another portal's open mouth (the Wasserwerkstrasse's, by portal 40).
+
 **`data/portals.json` is baked, not computed at runtime**: a tile would sample a neighbour that is not loaded yet, and only its
 20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
 `tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
@@ -328,7 +344,8 @@ come up to the ground. Of the 44 in the frame that is six: **Bahnhofquai** (both
 
 - **Tunnelstrasse** (both carriageways), **Bändlistrasse**, **Leonhardstrasse**: a baked street cutting starts at the mouth with its floor 0.4 to
   1.4 m over the underpass's (the smeared grid again). `cuttings.json` would have to be baked with the underpasses known.
-- **Winterthurerstrasse** (both carriageways) and the two service lanes beside it: four mouths side by side on two levels, about 5 m apart.
+- **Winterthurerstrasse** (both carriageways) and the two service lanes beside it, at (261, -2876): four mouths side by side on two levels,
+  about 5 m apart. (The two places of #2762 on the Winterthurerstrasse lie 200 m farther north and are no underpasses.)
 - **Altenhofstrasse**: only 3.54 m of ground over the floor.
 - **Bändliweg** and the unnamed one at (-1470, 1794): a ramp does not come up to the ground on the street's line.
 - 27 more: no street the car drives leads into both mouths (foot and cycle ways, service tunnels).
@@ -358,6 +375,11 @@ are **lifted** to the top of the wall so the ground up there lies level instead 
 and a concrete wall with a 0.35 m coping stands on the wall line (`cuttings` tile stage, `js/zuerich-cutting-mesh.js`, the
 portals' concrete). The road ribbon and its lamps lie on the cutting floor, the car's ground in the corridor is the floor and on
 the bench the top, and a wall is a collision ring, so the car cannot climb the bank; a bridge deck over a cutting still wins.
+
+Where a **street up on the bench** reaches over the wall line, the wall stands nearer, up to 1.2 m inside the carriageway's edge (`kerbs` per
+sample, #2762), as an underpass's does; without that the corridor cut the upper street's carriageway away and its ribbon fell onto the
+lower floor (the Bucheggstrasse's side lane, 5.7 m beside a trench 4 m deeper). 31 cuttings have such a stretch, 1.1 km together. Where
+the upper ribbon's edge still reaches over the wall it keeps its own level (`roadAt`).
 
 The hole, the floor and the wall share **one outline, mitred at the bends** (#2391), so nothing is open where two samples meet; a step
 in a bend tighter than the corridor is wide keeps its square ends. The grid points inside the corridor count as lifted only for the
@@ -407,6 +429,14 @@ carriageway and its 4 m (a lane's mouth keeps the street level), and it does not
 stretch, whose transition is its own terrace. Frame-wide `roadCrossfall` findings went from 907 (345 of them made by the bed) to
 591 (61 made by the bed), measured over each road's first tile fragment on 2026-12-26. 50290646 still banks 0.14: it banks 0.15 on
 the raw ground already (its T junction with 64442901), so the bed did not make it.
+
+A road the first pass moves off its **own level** gets it back in the second (#2762). The bed never moves a road's own centre line, so where
+that stands more than 1.2 m off its ground a neighbour on another level did it: in the north interchange the strips of ways 8 to 10 m apart
+and 4 to 5 m apart in height overlap, and the motorway near Irchel climbed 4 m and fell again within 40 m; a lane that ends on a steep street
+laid a flat step across it (Chapfstrasse). There the road keeps its own terrace (or its raw ground, where that lies level), and of two such
+roads the one whose carriageway is nearer has the grid point. Two lines side by side within 5 m on two levels stay blended, for a 4 m grid
+holds no edge between them, and a jump of the raw ground is no level to keep. The price is a little more crossfall at the edges where two
+levels part.
 
 In front of a cutting's wall the grid points take the cutting's floor (#2654), but only beside its run: a point whose nearest place on
 the **whole** run is one of its ends, and that lies beyond it, has no floor (#2726). Asking each 2 m step of the run by itself let the inner
@@ -829,6 +859,11 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Bett hinter Einschnittende (`floorPastCutting`, proposed) | the graded ground against the bed-less ground on a cutting road's centre line, over the first 8 m past a run's end | 0.2 m higher | #2726 (the cutting's inner floor samples claimed two grid rows of the junctions at Central and the Wasserwerkstrasse) |
   | Strassenrand passt nicht zum Boden (`roadEdge`) | the ground grid's edge gap (`edgeGaps` of `groundgap.js`) measured on the drawn road ribbon of a drivable ground road (`tile.ribbon`, the heights the roads stage wrote, own tile and loaded neighbours), every 0.5 m along its edges; the smaller of the gap and the ribbon's lift off the ground under the edge point; only a ribbon OVER its ground; edges under a deck, in a cutting or on a tunnel floor left out (`edgeViewOf(view).excused`) | over 1.0 m | #2746 (the 2.4 m wedge of the Stampfenbachstrasse across the Wasserwerkstrasse junction and the 1.7 m one at Central, #2726: a ribbon kept the coarse grid's height past its tile edge) |
   | Buckel in der Fahrbahn (`roadBump`) | two measures on the drawn ribbons, one finding per place: the centre line (every 2 m) against the chord between the points 6 m before and after it, and a ribbon over another ribbon drawn at the same point (the wedge); both left out under a deck, in a cutting and on a tunnel floor | line over 1.5 m, ribbon over ribbon 1.0 m | #2746 (the Weinbergstrasse crest at Central, 0.5 m, the two ribbons across the Wasserwerkstrasse junction, 2.4 m) |
+  | Bett hebt Strasse (`bedLift`, proposed) | the graded ground against the bed-less ground on a drivable road's own centre line, cutting runs and tubes left out: the seat is that line's own height, so any move is a neighbour's | 1.2 m over 6 m | #2762 (motorway near Irchel 4 m, Bucheggstrasse, Hirschwiesenstrasse, Chapfstrasse 1.3 m) |
+  | Strasse fällt ins Portal (`ribbonBelowGround`, proposed) | a road's ribbon under the terrain on its own centre line, where the road runs neither through a mouth nor along the cutting whose floor it took | 3 m | #2762 (the Winterthurerstrasse 15 m down to the Milchbuck's floor, its links 6.4 m, the Bucheggstrasse's side lane 3.5 m) |
+  | Strasse klettert im Tunnelmund (`mouthClimb`, proposed) | the ribbon of a street that runs through an open mouth, over TLM's floor at the mouth line | 0.5 m | #2762 (3.2 m at the Hirschwiesentunnel, 2.6 m at the Wasserwerkstrasse) |
+  | Böschung auf Fahrbahn (`batterOnStreet`, proposed) | a portal's `batter` point under a drivable street's carriageway in front of the opening, over the raw grid | 1 m | #2762 (up to 6 m on the ramps into portals 74, 57 and 46) |
+  | Strasse auf dem Deckel (`streetOnSlab`, proposed) | a street with OSM `covered=yes` whose ground halfway stands over the ground 8 m outside its two ends | 3 m | #2762 (the Bullingerstrasse climbs 6.8 m onto the park slab it runs under; the only one of 97 covered ways in the frame) |
 
 The proposed rows `floorPastCutting` and `groundThroughRibbon` stay proposed (the cause in the data and the ground over a ribbon's
 triangles: neither is what `roadEdge` and `roadBump` measure); `ribbonAtTileEdge` is gone, the two kinds above cover it (#2746).

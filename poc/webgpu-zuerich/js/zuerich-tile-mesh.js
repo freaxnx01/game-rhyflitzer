@@ -73,7 +73,7 @@ const roadGroundOf = (context) => {
   const terrainAt = tileTerrainAt(tile, view);
   // #2773: the roads stage names the road whose ribbon asks: an underpass's own street lies on its ramp's floor all over
   context.roadGroundAt ??= (x, z, road) =>
-    view.tunnels.roadFloorAt(x, z, view.cuttings.roadAt(x, z, terrainAt, road?.id) ?? terrainAt(x, z));
+    view.tunnels.roadFloorAt(x, z, view.cuttings.roadAt(x, z, terrainAt, road?.id, road) ?? terrainAt(x, z), road, terrainAt);
   return context.roadGroundAt;
 };
 
