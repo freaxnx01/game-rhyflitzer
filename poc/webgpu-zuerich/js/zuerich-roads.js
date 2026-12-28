@@ -78,7 +78,7 @@ function* addRoadSteps(surface, road, groundAt, bridges, lib) {
   const width = Math.max(road.w || 4, 2.5);
   const ribbon = roadRibbon(piece ? piece.pts : road.pts, width, piece ? 1 : ribbonStrips(width));
   if (ribbon.indices.length === 0) return;
-  yield* liftRibbonSteps(ribbon, piece, groundAt);
+  yield* liftRibbonSteps(ribbon, piece, (x, z) => groundAt(x, z, road));
   appendSurface(surface, ribbon);
 }
 
