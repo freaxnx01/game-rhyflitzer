@@ -11,6 +11,11 @@ older entries written before this rule show unchanged in both languages.
 
 ## [Unreleased]
 
+### Fixed
+
+- `2026-12-27 23:25` Die **Trams** fahren nicht mehr **ineinander**: Wo mehrere Linien dieselben Gleise nutzen (etwa Bahnhofquai, Central, Bürkliplatz), wartet eine Tram an der Haltestelle etwas länger oder reiht sich bis zu 92 m davor ein, bis das Gleis frei ist. Zwischen zwei Trams bleiben mindestens 2 m. Dienstag: im Median keine Verspätung, 95 % unter 15 s, die längste 6 Minuten.
+  - en: The **trams** no longer drive **into each other**: where several lines share track (such as Bahnhofquai, Central, Bürkliplatz) a tram waits a little longer at the stop, or queues up to 92 m short of it, until the track is free. At least 2 m stay between two trams. Tuesday: no delay at the median, 95 % under 15 s, the longest 6 minutes.
+
 ### Added
 
 - `2026-12-27 22:25` Die **Trams** fahren im **Zürcher Blau** und zeigen an, wohin sie fahren: vorne und an den Seiten die **Liniennummer** auf der Linienfarbe und das **Ziel** in gelber Leuchtschrift, hinten die Nummer. Wer früher wendet, zeigt seine echte Endhaltestelle (etwa eine 13 nur bis „Escher-Wyss-Platz“). Die Anzeigen leuchten auch nachts.

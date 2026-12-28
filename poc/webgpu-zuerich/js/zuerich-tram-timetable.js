@@ -3,6 +3,7 @@
 // runs use (zuerich-tram-run.js), so a tram is still a pure function of (line, day, second): no state, a jump costs
 // nothing. Pure: no three.js, no DOM.
 import { TRAM_CFG, legProfile, sOfRun } from './zuerich-tram-run.js';
+import { applyHolds, MAX_BACK } from './zuerich-tram-holds.js';
 
 /** The first cut's numbers plus the timetable's: a stop may shrink to 8 s, a drive is stretched at most 1.5 times. */
 export const TIMETABLE_CFG = Object.freeze({ ...TRAM_CFG, minDwell: 8, stretch: 1.5 });
@@ -42,16 +43,18 @@ function driveBetween(from, to, free, start, cfg) {
   return { type: 'drive', from, to, profile: legProfile(Math.abs(to - from), cfg), start, duration: seconds, rate: drive / seconds };
 }
 
-const plainDrive = (from, to, start, cfg) => {
+const plainDrive = (from, to, start, fromStop, toStop, cfg) => {
   const profile = legProfile(to - from, cfg);
-  return { type: 'drive', from, to, profile, start, duration: profile.duration };
+  return { type: 'drive', from, to, fromStop, toStop, profile, start, duration: profile.duration };
 };
 
 /**
  * One pattern as a timeline `{ legs, duration, lead }`: `lead` is the second of the timeline at which the first
  * departure minute starts, so a trip starting at minute `m` is at timeline second `t - m * 60 + lead` at wall second `t`.
  * `in` / `out` trips run from the line's start to its end (unstretched), the others stand at their first stop for
- * `dwell` before leaving and at their last one for `dwell` after the last departure.
+ * `dwell` before leaving and at their last one for `dwell` after the last departure. A dwell leg carries the pattern
+ * stop it stands at (`stop`), a drive leg the stop it leaves and the one it reaches (`fromStop`, -1 for the drive in from the line's
+ * start; `toStop`, -1 for the drive out to the line's end), so a hold (zuerich-tram-holds.js) knows where it goes.
  */
 export function patternTimeline(line, pattern, cfg) {
   const stopS = pattern.stops.map((index) => line.stopS[index]);
@@ -59,23 +62,25 @@ export function patternTimeline(line, pattern, cfg) {
   const legs = [];
   let t = 0;
   const push = (leg) => { legs.push(leg); t += leg.duration; };
-  if (pattern.in && stopS[0] > NEAR) push(plainDrive(0, stopS[0], t, cfg));
-  push({ type: 'dwell', s: stopS[0], start: t, duration: cfg.dwell });
+  if (pattern.in && stopS[0] > NEAR) push(plainDrive(0, stopS[0], t, -1, 0, cfg));
+  push({ type: 'dwell', s: stopS[0], stop: 0, start: t, duration: cfg.dwell });
   const lead = t;
   for (let k = 1; k < stopS.length; k++) {
     const free = departures[k] - departures[k - 1];
     const leg = driveBetween(stopS[k - 1], stopS[k], free, t, cfg);
+    leg.fromStop = k - 1;
+    leg.toStop = k;
     push(leg);
-    if (free - leg.duration > 0) push({ type: 'dwell', s: stopS[k], start: t, duration: free - leg.duration });
+    if (free - leg.duration > 0) push({ type: 'dwell', s: stopS[k], stop: k, start: t, duration: free - leg.duration });
   }
   const last = stopS[stopS.length - 1];
-  if (pattern.out && line.length - last > NEAR) push(plainDrive(last, line.length, t, cfg));
-  else push({ type: 'dwell', s: last, start: t, duration: cfg.dwell });
+  if (pattern.out && line.length - last > NEAR) push(plainDrive(last, line.length, t, stopS.length - 1, -1, cfg));
+  else push({ type: 'dwell', s: last, stop: stopS.length - 1, start: t, duration: cfg.dwell });
   return { legs, duration: t, lead };
 }
 
 // A pattern fits a line when it has two or more stops, all of them stops of the line, and the lists match in length.
-function fits(line, pattern) {
+export function patternFits(line, pattern) {
   const { stops, gaps, starts } = pattern ?? {};
   return Array.isArray(stops) && Array.isArray(gaps) && Array.isArray(starts)
     && stops.length >= 2 && gaps.length === stops.length - 1 && starts.length === DAY_TYPES
@@ -95,12 +100,41 @@ function lowerBound(values, limit) {
   return lo;
 }
 
+// The holds of one line entry as `Map('type:start index' -> Map(stop -> { hold, back }))`: rows `[pattern, type, i, stop,
+// seconds, back]` (zuerich-tram-holds.js). A row that does not fit the pattern is skipped.
+function holdsOf(entry, pattern, index) {
+  const byTrip = new Map();
+  for (const row of entry.holds ?? []) {
+    if (!Array.isArray(row) || row.length !== 6 || row[0] !== index) continue;
+    const [, type, i, stop, hold, back] = row;
+    if (![type, i, stop, hold, back].every(Number.isInteger) || hold < 0 || back < 0 || back > MAX_BACK || hold + back === 0) continue;
+    if (type < 0 || type >= DAY_TYPES || stop < -1 || stop >= pattern.stops.length || i < 0 || i >= pattern.starts[type].length) continue;
+    const key = `${type}:${i}`;
+    if (!byTrip.has(key)) byTrip.set(key, new Map());
+    byTrip.get(key).set(stop, { hold, back });
+  }
+  return byTrip;
+}
+
+// The most a trip with these holds can run later than planned: all its added standing time, plus room for the queue levels' re-timed
+// drive legs. A bound, so the timelines are only built (and kept) for the trips that are on the line.
+const QUEUE_ROOM = 30;   // s per queue level
+const slackBound = (holds) => [...holds.values()].reduce((sum, { hold, back }) => sum + hold + (back > 0 ? QUEUE_ROOM : 0), 0);
+
+// `{ index, timeline, starts, held, slack, last }`: `held` maps 'type:i' to `{ holds, resolved }` -- that trip's own timeline (planned plus holds)
+// is built on first use; `slack` bounds how much later than planned any trip runs.
 function prepare(entry, line, cfg) {
   const prepared = [];
   (entry.patterns ?? []).forEach((pattern, index) => {
-    if (!fits(line, pattern)) return;
+    if (!patternFits(line, pattern)) return;
     const timeline = patternTimeline(line, pattern, cfg);
-    prepared.push({ index, timeline, starts: pattern.starts.map(undelta), last: pattern.out ? null : pattern.stops[pattern.stops.length - 1] });
+    const held = new Map();
+    let slack = 0;
+    for (const [key, holds] of holdsOf(entry, pattern, index)) {
+      held.set(key, { holds, resolved: null });
+      slack = Math.max(slack, slackBound(holds));
+    }
+    prepared.push({ index, timeline, starts: pattern.starts.map(undelta), held, slack, last: pattern.out ? null : pattern.stops[pattern.stops.length - 1] });
   });
   return prepared;
 }
@@ -124,14 +158,19 @@ export function createTimetable(file, lines, cfg = TIMETABLE_CFG) {
   }
   if (patterns.size === 0) return null;
 
+  const ownTimeline = (entry, planned) => (entry ? (entry.resolved ??= applyHolds(planned, entry.holds, cfg)) : planned);
+
   function serviceDay(lineId, found, day, t, out) {
     const type = dayType.get(day);
     if (type === undefined) return;
-    for (const { index, timeline, starts, last } of found) {
+    for (const { index, timeline, starts, held, slack, last } of found) {
       const minutes = starts[type];
-      const first = lowerBound(minutes, (t + timeline.lead - timeline.duration) / MINUTE);
+      const first = lowerBound(minutes, (t + timeline.lead - timeline.duration - slack) / MINUTE);
       for (let i = first; i < minutes.length && minutes[i] * MINUTE <= t + timeline.lead; i++) {
-        out.push({ key: `${lineId}:${index}:${day}:${minutes[i]}`, s: sOfRun(timeline, t - minutes[i] * MINUTE + timeline.lead), last });
+        const own = ownTimeline(held.get(`${type}:${i}`), timeline);
+        const second = t - minutes[i] * MINUTE + timeline.lead - (own.shift ?? 0);
+        if (second < 0 || second > own.duration) continue;
+        out.push({ key: `${lineId}:${index}:${day}:${minutes[i]}`, s: sOfRun(own, second), last });
       }
     }
   }
