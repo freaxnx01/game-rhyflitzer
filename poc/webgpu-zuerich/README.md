@@ -440,7 +440,7 @@ laid a flat step across it (Chapfstrasse). There the road keeps its own terrace 
 roads the one whose carriageway is nearer has the grid point. Two lines side by side within 5 m on two levels stay blended, for a 4 m grid
 holds no edge between them, and a jump of the raw ground is no level to keep. The price is a little more crossfall at the edges where two
 levels part. Service ways and pedestrian lanes are left out: they lie a few metres apart on one slope, and keeping their level brought the
-hill back into the street beside them (#1877 cell 6,-17).
+hill back into the street beside them (#1877 cell 6,-17). A third pass protects the lanes the kept levels bank, by the rule of #2657.
 
 In front of a cutting's wall the grid points take the cutting's floor (#2654), but only beside its run: a point whose nearest place on
 the **whole** run is one of its ends, and that lies beyond it, has no floor (#2726). Asking each 2 m step of the run by itself let the inner

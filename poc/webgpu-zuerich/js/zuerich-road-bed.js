@@ -640,5 +640,11 @@ export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set
   const protect = protectedRoads(considered, heightAt, gradedAt);
   const lifted = liftedRoads(considered, gradedAt, context);
   if (protect.size === 0 && lifted.size === 0) return first;
+  const second = pointsOf(claimsOf(considered, context, protect, lifted), heightAt);
+  if (lifted.size === 0) return second;
+  // #2762: a road kept on its level can bank a lane beside it that the first pass left alone: that lane is protected as well
+  for (const [road, flags] of protectedRoads(considered, heightAt, gradedHeightAt(heightAt, lattice, second))) {
+    protect.set(road, flags.map((flag, k) => flag || (protect.get(road)?.[k] ?? false)));
+  }
   return pointsOf(claimsOf(considered, context, protect, lifted), heightAt);
 }
