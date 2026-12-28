@@ -356,6 +356,53 @@ def test_real_street_lamps_per_tile(poc_page):
         pytest.skip("no loaded tile carries real street lamps yet (data/street-lamps.json not applied, #1903 Task 3)")
 
 
+SIGNALS = "window.__poc.signals"
+
+
+def lamp_snapshot(page, at):
+    """The lit lamps of every car head of the loaded tiles at signal time `at` (seconds), as { 'tile:index': state }."""
+    page.evaluate(f"(t) => {SIGNALS}.freeze(t)", at)
+    page.wait_for_timeout(1500)
+    return page.evaluate(
+        f"""() => {{
+          const out = {{}};
+          for (const id of {TILES}.loaded) {{
+            const heads = {SIGNALS}.heads(id) ?? [];
+            heads.forEach((h, i) => {{ if (!h.ped) out[id + ':' + i] = {SIGNALS}.lampAt(i, id); }});
+          }}
+          return out;
+        }}"""
+    )
+
+
+def test_signals_drawn_at_limmatquai(poc_page):
+    """#1578: the tiles around the start carry traffic-light heads and stop lines from data/traffic.json."""
+    open_rendered_page(poc_page)
+    count = poc_page.evaluate(f"{SIGNALS}.count()")
+    assert count["heads"] > 0 and count["stopLines"] > 0 and count["sets"] > 0, count
+
+
+def test_signals_switch_when_the_clock_moves(poc_page):
+    """#1578: with the clock pinned, the lamps follow the invented phase table: within one 70 s cycle the lit lamps of the
+    loaded heads change, and one pinned time reads the same twice."""
+    open_rendered_page(poc_page)
+    first = lamp_snapshot(poc_page, 10)
+    later = lamp_snapshot(poc_page, 40)
+    again = lamp_snapshot(poc_page, 10)
+    assert first and first == again
+    assert first != later
+    assert {"red", "green"} <= set(first.values()) | set(later.values())
+
+
+@fresh_page
+def test_page_without_traffic_data_still_loads(poc_page):
+    """#1578: without data/traffic.json the page loads and draws no signals (like crossings.json)."""
+    poc_page.route(re.compile(r".*/data/traffic\.json$"), lambda route: route.fulfill(status=404, body=""))
+    open_rendered_page(poc_page)
+    count = poc_page.evaluate(f"{SIGNALS}.count()")
+    assert count["heads"] == 0 and count["stopLines"] == 0, count
+
+
 @fresh_page
 def test_teleport_settles_on_a_tile_that_fails_to_load(poc_page):
     # #1551 fix round 1: a tile whose file does not load stays coarse (the streamer does not retry it in range); a teleport into

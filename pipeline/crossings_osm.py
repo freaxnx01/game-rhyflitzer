@@ -45,7 +45,7 @@ def crossing_kind(tags) -> int | None:
     if markings == "yes":
         return MARKED
     # #1578: a signalled crossing nobody tagged with markings still carries stripes in Zürich -- checked against SWISSIMAGE:
-    # 9 of 12 sampled nodes lie on or beside yellow stripes. Only an explicit crossing:markings (no, dots ...) says otherwise.
+    # 9 of 11 sampled nodes lie on or beside yellow stripes. Only an explicit crossing:markings (no, dots ...) says otherwise.
     if tags.get("crossing") == "traffic_signals" and markings is None:
         return MARKED
     return None
