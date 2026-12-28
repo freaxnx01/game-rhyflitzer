@@ -1,7 +1,13 @@
 """#2645: the nightly patrol's bookkeeping around patrol_shots.py (.github/workflows/patrol.yml), stdlib only.
 
     patrol_ci_summary.py snapshot <service> <game> <file>      fingerprints the service lists now, as JSON (null: unreadable)
-    patrol_ci_summary.py summary  <out> <game> <before-file>   markdown for the job summary on stdout (PATROL_SERVICE env)
+    patrol_ci_summary.py summary  <out> <game> <before-file> [shared]
+                                                               markdown for the job summary on stdout (PATROL_SERVICE env,
+                                                               PATROL_SHARD env: the job's number)
+
+`out` holds summary.json (one centre) or area-N/summary.json (one per centre of the job). With `shared` (several jobs of one
+game run in parallel and post to the same service) the new-fingerprint count would include the other jobs' findings, so the
+summary does not claim it; the nightly push counts the night's total.
 
 `snapshot` never fails: a dead service, a 401 or a dropped connection write `null`, and the summary says "unknown"
 instead of claiming zero new findings. The token comes from the ANOMALY_TOKEN env only, never an argument.
@@ -34,8 +40,19 @@ def kind_counts(summary):
     return total
 
 
-def render(game, summary, before, after):
-    lines = [f"### Patrol {game}", ""]
+def collect_summaries(out):
+    """The job's summary.json files as one dict (keys prefixed with the area folder), or None when there is none."""
+    if (out / "summary.json").is_file():
+        return json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    found = sorted(out.glob("area-*/summary.json"), key=lambda path: int(path.parent.name.split("-")[1]))
+    if not found:
+        return None
+    return {f"{path.parent.name}/{name}": record
+            for path in found for name, record in json.loads(path.read_text(encoding="utf-8")).items()}
+
+
+def render(game, summary, before, after, shared=False, shard=None):
+    lines = [f"### Patrol {game}" + (f" #{shard}" if shard else ""), ""]
     counts = kind_counts(summary)
     lines.append("Findings per kind: " + (", ".join(f"{k} {n}" for k, n in sorted(counts.items())) if counts else "none"))
     for name, record in sorted(summary.items()):
@@ -44,6 +61,9 @@ def render(game, summary, before, after):
     if before is None or after is None:
         lines += ["", "**Warning:** the anomaly service could not be read "
                       f"({'before' if before is None else 'after'} the patrol): new fingerprints are unknown. The patrol itself ran."]
+    elif shared:
+        lines += ["", "New fingerprints: not counted per job, several jobs of this game run in parallel and post to the same service; "
+                      "the nightly push counts the night's total."]
     else:
         new = sorted(set(after) - set(before))
         lines += ["", f"New fingerprints (against the service's state before the patrol): **{len(new)}**"]
@@ -55,16 +75,16 @@ def main(argv):
     if len(argv) == 5 and argv[1] == "snapshot":
         Path(argv[4]).write_text(json.dumps(listed_fingerprints(argv[2], argv[3], os.environ.get("ANOMALY_TOKEN") or None)), encoding="utf-8")
         return 0
-    if len(argv) == 5 and argv[1] == "summary":
+    if len(argv) in (5, 6) and argv[1] == "summary":
         out, game, before_file = Path(argv[2]), argv[3], Path(argv[4])
-        summary_file = out / "summary.json"
-        if not summary_file.is_file():
+        summary = collect_summaries(out)
+        if summary is None:
             print(f"### Patrol {game}\n\n**No summary.json: the patrol did not finish.**")
             return 0
         service = os.environ.get("PATROL_SERVICE", "")
         before = json.loads(before_file.read_text(encoding="utf-8")) if before_file.is_file() else None
         after = listed_fingerprints(service, game, os.environ.get("ANOMALY_TOKEN") or None) if service else None
-        print(render(game, json.loads(summary_file.read_text(encoding="utf-8")), before, after))
+        print(render(game, summary, before, after, shared=len(argv) == 6 and argv[5] == "shared", shard=os.environ.get("PATROL_SHARD") or None))
         return 0
     print(__doc__, file=sys.stderr)
     return 2
