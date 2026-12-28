@@ -13,6 +13,7 @@ import { createCrossingIndex } from './zuerich-crossing-marks.js';
 import { createTramIndex } from './zuerich-tram-marks.js';
 import { walkIndex, WALK_TOP } from './zuerich-walks.js';
 import { parseZth } from './zuerich-zth.js';
+import { EMPTY_BUCKET } from './zuerich-traffic.js';
 import { gradeTile } from './zuerich-portal-batter.js';
 import { greenAreas, mergeGreen } from './zuerich-map-green.js';
 import { parseTileId, tileBox, tileCell, tileId, boxDistance } from './zuerich-tile-grid.js';
@@ -67,9 +68,10 @@ const meets = (box, x0, z0, x1, z1) => box.x0 <= x1 && box.x1 >= x0 && box.z0 <=
 // #1900: `trees` (fetchTile's third file) is the tile's street-tree sidecar rows; they ride on record.data.streetTrees.
 // #2445: `ground` is the tile's decoded ground colour map bitmap; the record takes it over here, before the streamer's
 // detailJob clears layer.files -- the build reads it from the record.
-function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainAt, portals, railBed, roadBed) {
+function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainAt, portals, railBed, roadBed, traffic) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   data.streetTrees = Array.isArray(trees) ? trees : [];
+  data.traffic = traffic.get(id) ?? EMPTY_BUCKET;   // #1578: the tile's signals, stop lines and junction discs
   const { i, j } = parseTileId(id);
   const heights = parseZth(zth);
   gradeTile(heights, portals, railBed, roadBed);
@@ -116,9 +118,10 @@ function finish(steps) {
  * (#1989, data/cuttings.json), `crossings` the baked zebra crossings (#1902, data/crossings.json) and `tram` the baked
  * tram ways (#2412, data/tram.json) -- global like the water, answered by the view's `tunnels`, `cuttings`,
  * `crossings` and `tram` indexes. `railBed` is the baked grid points lowered beside the rail tracks (#2503, data/rail-bed.json),
- * `roadBed` the baked grid points moved onto the streets' seats (#1877, data/road-bed.json).
+ * `roadBed` the baked grid points moved onto the streets' seats (#1877, data/road-bed.json). `traffic` is the traffic lights'
+ * data cut by tile (#1578, bucketTraffic of data/traffic.json): each tile record carries its bucket as `data.traffic`.
  */
-export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [], cuttings = [], crossings = [], tram = [], railBed = [], roadBed = [] }) {
+export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [], cuttings = [], crossings = [], tram = [], railBed = [], roadBed = [], traffic = new Map() }) {
   const field = createTerrainField(parseZth(coarse), grid);
   const tunnelIndex = createTunnelIndex(tunnels, portals);
   const cuttingIndex = createCuttingIndex(cuttings);
@@ -147,7 +150,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
 
   function* addTileSteps(id, files) {
     if (tiles.has(id)) removeTile(id);
-    const tile = yield* buildTileSteps(id, files, grid, field.heightAt, portals, railBed, roadBed);
+    const tile = yield* buildTileSteps(id, files, grid, field.heightAt, portals, railBed, roadBed, traffic);
     tiles.set(id, tile);
     field.addTile(id, tile.record.heights);
     emit({ added: [id], removed: [] });

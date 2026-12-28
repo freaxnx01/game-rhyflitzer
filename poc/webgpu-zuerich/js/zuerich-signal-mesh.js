@@ -185,10 +185,10 @@ export function* signalTileSteps(bucket, ctx, materials, cell, lib = threeLib) {
       materials.get('signal/lamp', 'detail', () => city.createSignalLampMaterial()), parts.lamps, cell, lib);
     lamps.instanceColor = darkColours(parts.lamps.length, lib);
     group.add(masts, housings, lamps);
-    group.userData = { heads, lampBase: parts.lampBase, lamps };
+    group.userData = { heads, lampBase: parts.lampBase, lamps, stopLines: stopLines.length, discs: bucket.discs.length };
     yield;
   } else {
-    group.userData = { heads, lampBase: new Int32Array(0), lamps: null };
+    group.userData = { heads, lampBase: new Int32Array(0), lamps: null, stopLines: stopLines.length, discs: bucket.discs.length };
   }
   const lines = yield* stopLineMesh(stopLines, ctx, materials, cell, lib);
   if (lines) group.add(lines);
