@@ -421,6 +421,14 @@ const crossingPaintOutput = Fn(() => {
  * #1902: a zebra crossing's stripes -- traffic yellow, as the Swiss Fussgängerstreifen are (SSV Art. 77). The paint holds its
  * yellow in full sun and in the shade (crossingPaintOutput); the white markings keep the plain paint material.
  */
+/**
+ * #1578: the lamps of the traffic lights -- unlit, so a lit lens shows its own colour at noon and in the dark alike and a dark one
+ * stays dark; each instance's colour (set by zuerich-signals.js from the phase) is the lens.
+ */
+function createSignalLampMaterial() {
+  return new THREE.MeshBasicNodeMaterial({ color: 0xffffff });
+}
+
 function createCrossingMaterial() {
   const mat = createPaintMaterial(MARKING_COLOURS.crossing);
   mat.outputNode = crossingPaintOutput();
@@ -815,6 +823,7 @@ export {
   createTunnelFloorMaterial,
   createRoadMarkingMaterial,
   createCrossingMaterial,
+  createSignalLampMaterial,
   createTramRailMaterial,
   createPlasterFacadeMaterial,
   createIndustrialWallMaterial,

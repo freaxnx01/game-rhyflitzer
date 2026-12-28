@@ -22,10 +22,11 @@ def node(osm_id, x, z, **tags):
 PRIMARY = dict(highway="primary")                 # 9 m
 RESIDENTIAL = dict(highway="residential")         # 5.5 m
 # a cross at (0, 0), node 2: the primary road runs west-east, the residential one north-south
-EW = way(100, [1, 2, 6, 3], [(-100, 0), (0, 0), (20, 0), (100, 0)], **PRIMARY)
+EW = way(100, [1, 9, 2, 6, 3], [(-100, 0), (-20, 0), (0, 0), (20, 0), (100, 0)], **PRIMARY)
 NS = way(200, [4, 2, 5], [(0, -100), (0, 0), (0, 100)], **RESIDENTIAL)
 CENTRE_SIGNAL = node(2, 0, 0, highway="traffic_signals")
 ARM_SIGNAL = node(6, 20, 0, highway="traffic_signals")
+WEST_SIGNAL = node(9, -20, 0, highway="traffic_signals")
 
 
 def heads(doc):
@@ -59,22 +60,39 @@ def test_junctionDiscs_wayContinuingThroughANode_isNoJunction() -> None:
 
 
 def test_signalNearJunction_joinsItsSetAndStandsAtTheRightKerb() -> None:
-    doc, stats = T.build([EW, NS], [ARM_SIGNAL], [])
+    doc, stats = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [])
     assert sets(doc) == [{"id": 2, "x": 0.0, "z": 0.0, "kind": T.JUNCTION}]
-    (head,) = heads(doc)
-    assert head["set"] == 2 and not head["ped"]
-    assert head["x"] == pytest.approx(20, abs=0.1) and head["z"] == pytest.approx(-(4.5 + 0.6), abs=0.1)
-    assert head["th"] == pytest.approx(0.0)           # faces east, at the traffic driving west
-    assert head["axis"] == 0
-    assert stats["junctionSets"] == 1 and stats["carHeads"] == 1
+    east = min(heads(doc), key=lambda h: -h["x"])
+    assert east["set"] == 2 and not east["ped"]
+    assert east["x"] == pytest.approx(20, abs=0.1) and east["z"] == pytest.approx(-(4.5 + 0.6), abs=0.1)
+    assert east["th"] == pytest.approx(0.0)           # faces east, at the traffic driving west
+    assert east["axis"] == 0
+    assert stats["junctionSets"] == 1
 
 
-def test_signalOnTheOtherSideOfTheJunction_standsAtTheKerbOfItsOwnTraffic() -> None:
-    west = way(100, [1, 6, 2, 3], [(-100, 0), (-20, 0), (0, 0), (100, 0)], **PRIMARY)
-    doc, _ = T.build([west, NS], [node(6, -20, 0, highway="traffic_signals")], [])
-    (head,) = heads(doc)
-    assert head["x"] == pytest.approx(-20, abs=0.1) and head["z"] == pytest.approx(5.1, abs=0.1)   # eastbound: right is south
-    assert abs(head["th"]) == pytest.approx(math.pi, abs=0.02)
+def test_signalNearJunction_westernArmStandsAtTheKerbOfItsOwnTraffic() -> None:
+    doc, _ = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [])
+    west = min(heads(doc), key=lambda h: h["x"])
+    assert west["x"] == pytest.approx(-20, abs=0.1) and west["z"] == pytest.approx(5.1, abs=0.1)   # eastbound: right is south
+    assert abs(west["th"]) == pytest.approx(math.pi, abs=0.02)
+
+
+def test_signalledJunction_withMappedSignalsOnTwoArms_getsAHeadOnEveryInboundStreetArm() -> None:
+    doc, _ = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [])
+    assert len(heads(doc)) == 4
+    assert {h["axis"] for h in heads(doc)} == {0, 1}
+
+
+def test_signalledJunction_leavesServiceArmsWithoutAHead() -> None:
+    service = way(200, [4, 2, 5], [(0, -100), (0, 0), (0, 100)], highway="service")
+    doc, _ = T.build([EW, service], [ARM_SIGNAL, WEST_SIGNAL], [])
+    assert len(heads(doc)) == 2
+
+
+def test_loneSignalNearASideStreet_isAMidBlockCrossingNotThatJunctionsSignal() -> None:
+    doc, stats = T.build([EW, NS], [ARM_SIGNAL], [])
+    assert sets(doc) == [{"id": 6, "x": 20.0, "z": 0.0, "kind": T.CROSSING}]
+    assert len(heads(doc)) == 2 and stats["junctionSets"] == 0
 
 
 def test_signalAtTheJunctionNode_givesOneHeadPerInboundApproachAtTheDiscEdge() -> None:
@@ -117,8 +135,8 @@ def test_loneSignal_withDirectionForward_hasOneHead() -> None:
 
 
 def test_stopLine_sitsBeforeEachHeadAcrossItsHalfOfTheCarriageway() -> None:
-    doc, _ = T.build([EW, NS], [ARM_SIGNAL], [])
-    (line,) = lines(doc)
+    doc, _ = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [])
+    line = min(lines(doc), key=lambda ln: -ln["x"])
     assert line["x"] == pytest.approx(20 + 1.5, abs=0.05)       # before the head: upstream, the traffic comes from the east
     assert line["z"] == pytest.approx(-9 / 4, abs=0.05)         # the middle of the inbound half
     assert line["w"] == 4.5 and abs(line["th"]) == pytest.approx(math.pi, abs=0.02)
@@ -133,17 +151,17 @@ def test_stopLine_onAOneWayRoad_spansTheWholeWidth() -> None:
 
 def test_stopLine_keepsClearOfAZebra() -> None:
     zebra = [18.0, 0.0, 0, 9.0, 0]                               # stripes from x = 16.5 to 19.5 over the whole road
-    plain, _ = T.build([EW, NS], [ARM_SIGNAL], [])
-    doc, _ = T.build([EW, NS], [ARM_SIGNAL], [], zebras=[[40.0, 0.0, 0, 9.0, 0]])
-    cleared, _ = T.build([EW, NS], [ARM_SIGNAL], [], zebras=[zebra])
+    plain, _ = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [])
+    doc, _ = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [], zebras=[[40.0, 0.0, 0, 9.0, 0]])
+    cleared, _ = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [], zebras=[zebra])
     assert lines(doc) == lines(plain)
-    assert lines(cleared)[0]["x"] > 19.5 + T.ZEBRA_CLEAR
+    assert max(ln["x"] for ln in lines(cleared)) > 19.5 + T.ZEBRA_CLEAR
 
 
 def test_signalledCrossingNearAJunctionSet_givesTwoPedHeadsInThatSet() -> None:
     near = node(7, 25, 0, highway="crossing", crossing="traffic_signals")
-    road = way(100, [1, 2, 6, 7, 3], [(-100, 0), (0, 0), (20, 0), (25, 0), (100, 0)], **PRIMARY)
-    doc, _ = T.build([road, NS], [ARM_SIGNAL], [near])
+    road = way(100, [1, 9, 2, 6, 7, 3], [(-100, 0), (-20, 0), (0, 0), (20, 0), (25, 0), (100, 0)], **PRIMARY)
+    doc, _ = T.build([road, NS], [ARM_SIGNAL, WEST_SIGNAL], [near])
     ped = [h for h in heads(doc) if h["ped"]]
     assert len(ped) == 2 and {h["set"] for h in ped} == {2}
     assert ped[0]["z"] * ped[1]["z"] < 0                           # one at each edge
@@ -171,11 +189,13 @@ def test_signalOutsideTheFrame_isDropped() -> None:
     assert doc["heads"] == [] and doc["sets"] == []
 
 
-def test_duplicateSignalNodes_giveOneHead() -> None:
+def test_duplicateSignalNodes_neverGiveTwoHeadsOnTheSameSpot() -> None:
     twin = node(8, 20.3, 0, highway="traffic_signals")
-    road = way(100, [1, 2, 6, 8, 3], [(-100, 0), (0, 0), (20, 0), (20.3, 0), (100, 0)], **PRIMARY)
+    road = way(100, [1, 2, 6, 8, 3], [(-100, 0), (0, 0), (20, 0), (20.3, 0), (100, 0)], **PRIMARY)   # lone: a crossing
     doc, stats = T.build([road, NS], [ARM_SIGNAL, twin], [])
-    assert len(heads(doc)) == 1 and stats["duplicates"] == 1
+    found = heads(doc)
+    assert stats["duplicates"] >= 1
+    assert all(math.hypot(a["x"] - b["x"], a["z"] - b["z"]) >= T.DUPLICATE for i, a in enumerate(found) for b in found[i + 1:])
 
 
 class Blocking:
@@ -195,36 +215,37 @@ class Blocking:
 
 
 def test_mast_inACarriageway_movesOutwardsToTheFreeSpot() -> None:
-    obstacles = Blocking(blocked_at=lambda x, z: z > -6.5)           # something fills the first 1.4 m past the edge
-    doc, stats = T.build([EW, NS], [ARM_SIGNAL], [], obstacles)
-    (head,) = heads(doc)
-    assert head["z"] <= -6.5 and stats["moved"] == 1
+    obstacles = Blocking(blocked_at=lambda x, z: z > -6.5 and x > 0)           # something fills the first 1.4 m past the edge
+    doc, stats = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [], obstacles)
+    east = min(heads(doc), key=lambda h: -h["x"])
+    assert east["z"] <= -6.5 and stats["moved"] >= 1
 
 
 def test_mast_prefersTheSidewalkOverCloserFreeGround() -> None:
     obstacles = Blocking(walk=lambda x, z: -7.5 < z < -6.0)
-    doc, _ = T.build([EW, NS], [ARM_SIGNAL], [], obstacles)
-    (head,) = heads(doc)
-    assert -7.5 < head["z"] < -6.0
+    doc, _ = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [], obstacles)
+    east = min(heads(doc), key=lambda h: -h["x"])
+    assert -7.5 < east["z"] < -6.0
 
 
 def test_mast_withNoFreeSpot_isDropped() -> None:
     doc, stats = T.build([EW, NS], [ARM_SIGNAL], [], Blocking(blocked_at=lambda x, z: True))
-    assert doc["heads"] == [] and doc["sets"] == [] and doc["stopLines"] == [] and stats["dropped"] == 1
+    assert doc["heads"] == [] and doc["sets"] == [] and doc["stopLines"] == [] and stats["dropped"] == 2
 
 
 def test_mast_onADeck_standsInsideTheParapet() -> None:
     doc, _ = T.build([EW, NS], [ARM_SIGNAL], [], Blocking(deck=4.5))
-    (head,) = heads(doc)
-    assert head["deck"] is True or head["deck"] == 1
-    assert head["z"] == pytest.approx(-(4.5 - T.DECK_INSET), abs=0.1)
+    for head in heads(doc):
+        assert head["deck"] == 1
+        assert abs(head["z"]) == pytest.approx(4.5 - T.DECK_INSET, abs=0.1)
 
 
 def test_mast_onATaggedBridgeWay_isADeckMast() -> None:
     bridge = way(100, EW["refs"], EW["pts"], bridge="yes", **PRIMARY)
     doc, _ = T.build([bridge, NS], [ARM_SIGNAL], [])
-    (head,) = heads(doc)
-    assert head["deck"] in (True, 1) and abs(head["z"]) < 4.5
+    assert heads(doc)
+    for head in heads(doc):
+        assert head["deck"] == 1 and abs(head["z"]) < 4.5
 
 
 def test_signalOnATunnelOrFootway_isIgnored() -> None:

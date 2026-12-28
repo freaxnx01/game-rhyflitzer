@@ -40,6 +40,8 @@ SEARCH_LATERAL = 4.5    # m: a blocked mast looks this far beyond its edge for a
 SEARCH_ALONG = (0.0, 1.5, -1.5, 3.0, -3.0, 4.5, -4.5)
 WALK_PENALTY = 3.0      # cost of a spot that is no sidewalk, in m of moving
 DISC_MIN_ARMS = 3
+# the arms of a signalled junction that get a head even where OSM maps none: streets cars queue on, not service ways
+SIGNALLED_ARMS = world_roads.MAIN | {"unclassified", "residential"}
 SOURCE = "© OpenStreetMap contributors, ODbL"
 FORMAT = "TRF1"
 
@@ -256,11 +258,13 @@ def build(ways, signal_nodes, crossing_nodes, obstacles=None, zebras=(), frame=N
         heads.append({"set": set_id, "x": round(px, 1), "z": round(pz, 1), "th": _angle(facing), "axis": axis,
                       "ped": ped, "deck": deck, "_axis": axis_pos, "_t": t, "_half": half, "_way": way})
 
-    # car heads of the signal nodes
+    # car heads of the signal nodes: a junction takes the signals within reach once it is clearly signalled, any other
+    # signal is a crossing of its own
+    near_junction: dict = {}
     for node in signal_nodes:
         if not inside(node["x"], node["z"]):
             continue
-        host = [(w, k) for w, k in by_node.get(node["id"], [])]
+        host = by_node.get(node["id"], [])
         if not host:
             continue
         stats["signals"] += 1
@@ -268,14 +272,17 @@ def build(ways, signal_nodes, crossing_nodes, obstacles=None, zebras=(), frame=N
         found = junction_in_reach(way, k, junctions)
         if found is None:
             _crossing_set_heads(node, way, k, sets, add_head)
+        else:
+            near_junction.setdefault(found[1], []).append((node, way, k, found[0]))
+    for jref, members in near_junction.items():
+        if not _signalled(members):
+            for node, way, k, _ in members:
+                _crossing_set_heads(node, way, k, sets, add_head)
             continue
-        dist, jref = found
         jx, jz = _junction_pos(junctions, jref)
         jset = _new_set(sets, jref, jx, jz, JUNCTION)
-        jset["signal_nodes"] = jset.get("signal_nodes", []) + [(node, way, k, dist)]
-    for jref, jset in list(sets.items()):
-        if jset["kind"] == JUNCTION:
-            _junction_heads(jset, junctions, add_head)
+        jset["members"] = members
+        _junction_heads(jset, junctions, add_head)
 
     # pedestrian heads of signalled crossings
     ped_nodes = [n for n in crossing_nodes if classify_zebra_signals(n["tags"])]
@@ -348,18 +355,22 @@ def _crossing_set_heads(node, way, k, sets, add_head):
     return cset
 
 
+def _signalled(members) -> bool:
+    """A junction is signalled when a signal sits on its node or two signal nodes lie within reach (a lone signal near a
+    side street is a mid-block crossing, not that junction's)."""
+    return any(dist < 0.5 for _, _, _, dist in members) or len({node["id"] for node, _, _, _ in members}) >= 2
+
+
 def _junction_heads(jset, junctions, add_head):
-    """One head per inbound arm: where an arm carries a mapped signal node at its own spot, there; the arms left over
-    when a signal sits on the junction node itself, at the disc's edge."""
+    """One head per inbound arm of a signalled junction: where an arm carries a mapped signal node at its own spot,
+    there; every other inbound arm of a street class (SIGNALLED_ARMS) at the disc's edge, as its traffic is held too."""
     ref = jset["id"]
     arms = junctions.arms(ref)
     main = main_heading(arms)
     radius = max(world_roads.width(a[0]["tags"]) for a in arms) / 2 + 0.3
     covered = set()
-    centre = False
-    for node, way, k, dist in jset.get("signal_nodes", []):
+    for node, way, k, dist in jset["members"]:
         if dist < 0.5:
-            centre = True
             continue
         tangent = tangent_at(way["pts"], k)
         direction = world_roads.oneway_dir(way["tags"])
@@ -370,10 +381,8 @@ def _junction_heads(jset, junctions, add_head):
             axis = heading_axis(main, math.atan2(t[1], t[0]))
             add_head(ref, tuple(way["pts"][k]), t, world_roads.width(way["tags"]) / 2, axis, False, way)
             covered.add((way["id"], -s))
-    if not centre:
-        return
     for way, k, step in arms:
-        if not inbound(way, step) or (way["id"], step) in covered:
+        if not inbound(way, step) or (way["id"], step) in covered or way["tags"].get("highway") not in SIGNALLED_ARMS:
             continue
         (px, pz), u = point_along(way["pts"], k, step, radius + JUNCTION_HEAD)
         t = (-u[0], -u[1])
