@@ -1,0 +1,8 @@
+[Unit]
+Description=Nightly patrol of game-rhyflitzer (Zürich and Hochrhein), result to ntfy
+
+[Service]
+Type=oneshot
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 %h/bin/nightly_patrol.py
+TimeoutStartSec=5h
