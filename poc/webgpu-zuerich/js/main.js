@@ -73,6 +73,8 @@ import { nextTimePreset, roadWetness, isLookKey, nextWeather, weatherOf, lookOfW
 import { createRain } from './zuerich-rain.js';
 import { tramFronts } from './zuerich-weather.js';
 import { isNightPreset } from './poc-car.js';
+import { createCarTraffic } from './zuerich-car-traffic.js';
+import { isTrafficKey, trafficStrings, trafficWanted, trafficProfile, trafficCount, saveTraffic } from './zuerich-car-traffic-settings.js';
 import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
 import { buildFingerprint } from './zuerich-poc-fingerprint.js';
 import { parseZhr } from './zuerich-horizon-data.js';
@@ -682,6 +684,39 @@ async function initApp() {
     onBeam: beamTo, view, world, frame: index.frame, far, fetchMap: () => fetchOk(`${DATA_URL}map.json`).then((response) => response.json()), mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
     spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels, dots: hunt.dots, churchDots: hunt.churchDots, signalDots: (box) => signals.headsIn(box)
   });
+  // #2787: the car traffic (stage 1b of #2782). Off, nothing is loaded and nothing is computed: lanes.json and the drawing are
+  // fetched on the first switch-on only. On by default, except in an automated browser (the page tests' fresh-load state and the
+  // scripted drives run without traffic unless `?traffic=1` or `__poc.traffic.set(true)` asks); `?traffic=0|1` wins, then the
+  // remembered choice (localStorage zh-traffic, written on a real toggle only, like the grid's).
+  const trafficFrustum = new THREE.Frustum();
+  const trafficMatrix = new THREE.Matrix4();
+  const trafficSphere = new THREE.Sphere();
+  const trafficSeen = (x, y, z) => {
+    trafficSphere.center.set(x, y, z);
+    trafficSphere.radius = 3;
+    return trafficFrustum.intersectsSphere(trafficSphere);
+  };
+  const carTraffic = createCarTraffic({
+    scene, view, lib: threeLib, visible: trafficSeen, clock: signals.time, trams: () => trams.modules,
+    count: trafficCount({ search: location.search, profile: trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory }) }),
+    loadNet: async () => (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`))
+  });
+  view.carRingsNear = carTraffic.ringsNear;   // #2787: the traffic cars are obstacles for the player's car
+  function setTraffic(on, { silent = false } = {}) {
+    const loading = carTraffic.set(on);
+    document.getElementById('hint-traffic')?.classList.toggle('off', !on);
+    if (!silent) saveTraffic(window.localStorage, on);
+    if (!silent) showSpotLabel(trafficStrings(currentLang())[on ? 'on' : 'off']);
+    return loading;
+  }
+  const freshTraffic = () => trafficWanted({ search: location.search, storage: window.localStorage, webdriver: navigator.webdriver });
+  setTraffic(freshTraffic(), { silent: true });
+  const trafficHint = document.getElementById('hint-traffic');
+  function applyTrafficStrings() {
+    if (trafficHint) trafficHint.querySelector('span').textContent = trafficStrings(currentLang()).hint;
+  }
+  applyTrafficStrings();
+  window.addEventListener('gg-langchange', applyTrafficStrings);
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
   const flight = createFlight({ car, view });
@@ -978,6 +1013,7 @@ async function initApp() {
       event.preventDefault();   // the J must not be typed into the search field it opens
       return jump.open();
     } else if (isGridKey(event)) return setMetreGrid(!gridOn);
+    else if (isTrafficKey(event)) return void setTraffic(!carTraffic.on);   // #2787
     else if (event.code === 'KeyC') { hunt.toggle(); return; }
     else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
@@ -1129,6 +1165,7 @@ async function initApp() {
     hunt.reset();   // #2686: before the zh- key wipe below, so a restore() just after never sees stale state
     for (const key of Object.keys(window.localStorage)) if (key.startsWith('zh-')) window.localStorage.removeItem(key);
     signals.freeze(null);   // #1578: no pinned signal clock carried into the next test
+    setTraffic(freshTraffic(), { silent: true });   // #2787: the fresh load's traffic (off in an automated browser)
     streamer.resetMaxBuildMs();
   }
   async function resetPage() {
@@ -1467,6 +1504,16 @@ async function initApp() {
      * lit lamps of that tile's head as drawn ('red', 'red+amber', 'amber', 'green'), null if not loaded; `mastFoot(index, tileId)` -> { x, y, z } where that head's mast stands; `nearest(x, z, reach)` -> the
      * nearest set { id, kind, distance, phase }; `heads(tileId)` -> the loaded tile's heads in instance order.
      */
+    /** #2787: the car traffic -- `set(on)` (a promise: resolves when the network is loaded), `on`, `stats()`, `snapshot()` (every car: pose,
+     * size, level, speed, lane, why it waits), `sim()` (the pure simulation, for the checks), `net()`, `clear()`. */
+    traffic: {
+      set: (on) => setTraffic(on, { silent: true }),
+      get on() { return carTraffic.on; },
+      stats: () => carTraffic.stats(),
+      snapshot: () => carTraffic.snapshot(),
+      sim: () => carTraffic.sim,
+      net: () => carTraffic.net
+    },
     signals: {
       count: signals.count, phase: signals.phase, freeze: signals.freeze, lampAt: signals.lampAt, mastFoot: signals.mastFoot, nearest: signals.nearest,
       heads: (id) => layers.detail.get(id)?.userData.signals?.heads ?? null
@@ -1643,6 +1690,15 @@ async function initApp() {
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     lampLights.update(elapsed, car.root.position, lampSpots);
     signals.update();   // #1578: the lamps of the loaded tiles, at most every 0.25 s
+    // #2787: the traffic follows the car or the flying camera; a patrol or a scripted drive's findings must not depend on it
+    if (patrol.drive ?? driving) carTraffic.hide();
+    else if (carTraffic.on) {
+      camera.updateMatrixWorld();
+      trafficMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      trafficFrustum.setFromProjectionMatrix(trafficMatrix, renderer.coordinateSystem);
+      const at = flight.on ? flight.eye : car.root.position;
+      carTraffic.update(dt, { x: at.x, y: at.y, z: at.z }, camera.position, isNightPreset(look.time), { x: car.P.x, y: car.P.y, z: car.P.z, th: car.P.th, vx: car.P.vx, vz: car.P.vz });
+    }
     laneView?.update(car.root.position);   // #2783
     lighting.update(flight.on ? flightShadowRange(flight.eye.agl) : driveShadowRange(car.root.position.y));
     rain.update(dt, flight.on);   // #2769: nothing but a test while it does not rain

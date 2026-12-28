@@ -13,7 +13,7 @@ test('simulate_twelveCarsOnTheCross_crossTheJunctionAndNeverGetStuck', () => {
   const result = simulate(net, { cars: 12, minutes: 4, seed: 7 });
   assert.ok(result.junctionsCrossed > 20, `cars drive: ${result.junctionsCrossed}`);
   assert.equal(result.stuckCars, 0);
-  assert.ok(result.maxDeviationFromRail < 0.01);
+  assert.ok(result.maxDeviationFromRail < 0.5, `a car stays within half a metre of its path: ${result.maxDeviationFromRail}`);   // #2787: the pose is the middle of two axle points, so it cuts a tight bend a little
   assert.ok(result.stepMs.mean >= 0);
 });
 

@@ -8,6 +8,7 @@ import { ringPush } from '../../../world.js';
 import { keepInBox } from './zuerich-driveworld.js';
 
 export const STEP = 1 / 60;   // fixed simulation step, s
+const STANDING = 0.3;   // m/s: below this the player's car stands (#2787)
 const TRAM_HIT_GAP = 2;   // s without contact before the next one counts as a new hit (#2685)
 const NEAR_RINGS = BULLDOG.collision.r + BULLDOG.collision.hl + 2;   // m around the car in which footprints are tested: the capsule's reach plus the game's margin
 
@@ -52,6 +53,14 @@ export function createCarSim(view) {
     lastContact = clock;
   }
 
+  // #2787: the traffic cars are kinematic walls as well: they brake for the player and are never pushed. A car that stands (below
+  // STANDING m/s) is not pushed out of a car that drives into it -- the pushing force never acts on a standing player; the car
+  // brakes for it and the contact ends by itself. A player who drives into a car is pushed out and bounces off it.
+  function pushOutOfCars() {
+    if (Math.hypot(P.vx, P.vz) < STANDING) return;
+    pushOutOfRings(P, view.carRingsNear?.(P.x, P.z, NEAR_RINGS, P.y) ?? [], body.collision, body.mass);
+  }
+
   // #2780: lamp posts, tree trunks, signal masts and pier columns on the car's level. A prop the car is inside when it is put
   // down (setPose: a beam, a reset, the start) lets it drive out of it, and is solid again once the car has left it: nobody is
   // placed inside an obstacle for good, and nobody is thrown out of one either.
@@ -72,6 +81,7 @@ export function createCarSim(view) {
   // #1590: inside a tunnel tube only the tube's own walls count -- the houses and the river above it are 20 m overhead.
   function collide() {
     const inTube = view.tunnels.inTube(P.x, P.z, P.y);
+    pushOutOfCars();   // #2787: cars drive in tunnels and underpasses too
     if (!inTube) pushOutOfTrams();   // #2685
     if (!inTube) pushOutOfRings(P, view.buildingsNear(P.x, P.z, NEAR_RINGS).map((building) => building.ring), body.collision, body.mass);
     if (!inTube) pushOutOfRings(P, view.fountainRingsNear(P.x, P.z, NEAR_RINGS), body.collision, body.mass);   // #2681

@@ -235,6 +235,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     heightAt: field.heightAt,
     buildingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.buildingsNear(x, z, r)),
     tramRingsNear: () => [],   // #2685: the page replaces it with the drawn trams' boxes
+    carRingsNear: () => [],   // #2787: the page replaces it with the traffic cars' boxes
     fountainRingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.fountainRingsNear(x, z, r)),
     // #2780: the solid props (lamp posts and masts, tree trunks, signal masts, pier columns) of the loaded tiles on the car's level y
     propRingsNear(x, z, r, y) {
