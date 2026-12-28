@@ -41,3 +41,35 @@ or after the timer's run). Only a dispatch with `nightly=true` counts as the nig
 - **Receiver origin:** the page is served from `http://127.0.0.1:<port>` (the browser is local to the runner), which the
   receiver always allows. A runner with a remote `PW_CDP_ENDPOINT` would serve from its LAN address: then add
   `http://<that address>:*` to `ANOMALY_ORIGINS` on the receiver.
+
+### Area rotation (different streets every night)
+
+One fixed centre would drive the same streets every night. The nightly patrol therefore works through the whole map:
+
+- **Area lists:** `tools/nightly-patrol/areas-zuerich.json` (600 m cells, patrol radius 400) and `areas-hochrhein.json` (400 m cells,
+  radius 200), made by `tools/nightly-patrol/make_areas.py <game>` from the shipped road data (Zürich tiles, `data/world_hochrhein.json`).
+  A cell is an area when it has at least 1000 m (Hochrhein 400 m) of drivable road; the centre is the point of a drivable road nearest
+  the cell's middle, so the car stands on a road. Sorted by distance from the usual start, so the first nights are the best known streets.
+  Regenerate after the road data changes; `tests/test_make_areas.py` fails while a list is out of date.
+- **Choice:** `nightly_patrol.py` reads the lists from `main` (no reinstall needed when a list changes), takes the areas never patrolled
+  (in list order), then the longest ago: 9 for Zürich, 4 for Hochrhein per night. It passes them to `patrol.yml` as `zuerich_centres` and
+  `hochrhein_centres` ("x,z;x,z"). A game whose list cannot be read falls back to the workflow's fixed centre. Zürich drives one facade
+  mode per night (`modes`, rotated by date; the three modes gave identical results over one route), so mode-only defects still show up now and then.
+- **Jobs:** `guard` validates the inputs strictly (`scripts/patrol_matrix.py`; the centres only travel through env, never a shell
+  command) and builds the matrix. Zürich areas are spread round-robin over at most 3 jobs `patrol (zuerich #1..3)`, Hochrhein is one job
+  `patrol (hochrhein #1)`; each job patrols its areas one after the other (one `patrol_shots.py` process each, budget divided evenly) and
+  uploads the artifact `patrol-<game>-<job number>` with `areas.json` (centre and exit code per area). Without the inputs a dispatch
+  behaves as before (one job per game, page start / Sisseln).
+- **State:** `~/.local/state/rhyflitzer-patrol/areas.json` on agent-dev (`{game: {"x,z": "YYYY-MM-DD"}}`), written atomically after the
+  run and only for areas whose process exited 0 and drove at least 80 % of the route, so a failed night is repeated. A missing or
+  corrupt file starts the rotation over (logged in the journal). Delete it to restart on purpose.
+- **Push:** also says the coverage, e.g. `Zürich: 3 neue (118 Funde auf der Strecke) · 27 von 190 Gebieten geprüft`. "New" is
+  `nightly_patrol.py`'s own before/after count of the anomaly service per game. The job summaries of parallel Zürich jobs do not
+  count new fingerprints themselves (they would overlap), they say so.
+- **Picture:** with new findings the push carries one contact sheet of them (all games, game / kind / short place as caption, at most 12
+  tiles, "+N weitere" for the rest) as ntfy attachment (PUT, JPEG under 1 MB). The screenshots come from the anomaly service
+  (`GET /reports/<fingerprint>/png`); findings without one are only counted. Pillow of `/usr/bin/python3` draws it, else ffmpeg tiles it
+  without captions. A failed sheet or attachment never stops the text push. A copy stays in `~/.local/state/rhyflitzer-patrol/sheets/<date>.jpg`
+  for 30 days (ntfy drops the attachment after about 3 h).
+- **Trial of a branch:** `python3 tools/nightly-patrol/nightly_patrol.py --ref <branch> --state /tmp/areas.json --title-prefix 'Probelauf · ' --zuerich-areas 2 --hochrhein-areas 1 -f nightly=false -f budget=5`
+  (reads the lists and the workflow from that branch, own state file, title prefixed; `--no-push` prints instead of pushing).
