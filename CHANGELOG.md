@@ -142,6 +142,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-28 22:57` In der **leichten Grafik** hängen keine **Wiesen** mehr in der Luft: Am steilen **Rheinufer** in Sisseln stand ein grosser grüner Keil über dem Wasser, und an weiteren Hängen schwebten Felder mehrere Meter über dem Boden. Sie liegen jetzt auf dem Gelände.
+  - en: In the **light graphics** no **meadows** hang in the air any more: on the steep **Rhine bank** in Sisseln a big green wedge stood over the water, and on other slopes fields floated several metres above the ground. They now lie on the terrain.
 - `2026-12-28 22:07` Die **Laufschrift** läuft jetzt schon, während **SisselnOS** offen ist: Vorher blieb die Infotafel hinter dem Fenster schwarz, bis man es schloss.
   - en: The **scrolling text** now runs while **SisselnOS** is open: before, the info board stayed black behind the window until it was closed.
 - `2026-12-26 22:41` Die Bilder der **Patrouille** für **Versinken**, **Steckenbleiben** und **Fall** sind nicht mehr schwarz: Sie zeigen wieder die Verfolgeransicht des Autos.
