@@ -37,9 +37,9 @@ function shapeOf(THREE, points) {
 }
 
 function extrudeOutline(THREE, points, width) {
-  const bevel = 0.045;
+  const bevel = 0.08;
   const geometry = new THREE.ExtrudeGeometry(shapeOf(THREE, points), {
-    depth: Math.max(0.1, width - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 4
+    depth: Math.max(0.1, width - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 4
   });
   geometry.translate(0, 0, -(width - 2 * bevel) / 2);
   return geometry;
@@ -97,8 +97,7 @@ function blobTexture(THREE) {
       const d = Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2;
       const a = Math.max(0, 1 - d);
       const k = (y * size + x) * 4;
-      data[k] = data[k + 1] = data[k + 2] = 0;
-      data[k + 3] = Math.round(255 * Math.min(1, a * 1.6) ** 1.6);
+      data[k] = data[k + 1] = data[k + 2] = data[k + 3] = Math.round(255 * Math.min(1, a * 1.6) ** 1.6);   // alphaMap reads the green channel
     }
   }
   const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
@@ -121,8 +120,8 @@ export function createCarMesh({ scene, capacity, lib = threeLib }) {
   const glassMaterial = new THREE.MeshStandardNodeMaterial({ color: 0x0d1218, roughness: 0.07, metalness: 0.3 });
   const wheelMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.0 });
   const lampMaterial = new THREE.MeshBasicNodeMaterial({ color: 0xffffff });
-  const shadowMaterial = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, opacity: SHADOW_ALPHA, depthWrite: false });
-  shadowMaterial.alphaMap = blobTexture(THREE);
+  const shadowMaterial = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false });
+  shadowMaterial.opacityNode = lib.tsl.texture(blobTexture(THREE), lib.tsl.uv()).r.mul(SHADOW_ALPHA);
   shadowMaterial.polygonOffset = true;
   shadowMaterial.polygonOffsetFactor = -2;
   shadowMaterial.polygonOffsetUnits = -2;
