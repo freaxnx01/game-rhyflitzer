@@ -16,7 +16,7 @@ test('encodeFieldBake/decodeFieldBake: round trips 3 records over 2 tiles within
 
   assert.equal(header.terrainKey, 'abcd-1234-n2-v1');
   assert.equal(header.version, FIELD_BAKE_VERSION);
-  assert.equal(FIELD_BAKE_VERSION, 3);
+  assert.equal(FIELD_BAKE_VERSION, 4);
   assert.deepEqual(header.counts, [2, 1]);
   assert.equal(header.tiles.length, 2);
 
@@ -68,5 +68,22 @@ test('encodeFieldBake: an offset outside int16 range throws', () => {
 
 test('encodeFieldBake: a coarse index above 65535 throws, naming uint16', () => {
   const records = [{ list: 0, index: 0, cx: 0, cz: 0, y: Float32Array.from([1, 2, 3]), coarse: [[0, 1, 65536]] }];
+  assert.throws(() => encodeFieldBake({ terrainKey: 'k', profile: 'light', records }), /uint16/);
+});
+
+test('encodeFieldBake/decodeFieldBake: the splits per pass survive, a parcel without any gets none', () => {
+  const y = Float32Array.from([1, 2, 3]), splits = [[[0, 1]], [[1, 3], [2, 3]]];
+  const records = [
+    { list: 0, index: 0, cx: 0, cz: 0, y, coarse: [[0, 1, 2]], splits },
+    { list: 0, index: 1, cx: 0, cz: 0, y, coarse: [[0, 1, 2]] },
+  ];
+  const { lists } = decodeFieldBake(encodeFieldBake({ terrainKey: 'k', profile: 'light', records }));
+  assert.deepEqual(lists[0].get(0).splits, splits);
+  assert.deepEqual(lists[0].get(1).splits, []);
+  assert.deepEqual(Array.from(lists[0].get(1).coarse), [0, 1, 2]);
+});
+
+test('encodeFieldBake: a split index above 65535 throws, naming uint16', () => {
+  const records = [{ list: 0, index: 0, cx: 0, cz: 0, y: Float32Array.from([1]), coarse: [], splits: [[[0, 65536]]] }];
   assert.throws(() => encodeFieldBake({ terrainKey: 'k', profile: 'light', records }), /uint16/);
 });
