@@ -142,6 +142,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-28 22:07` Die **Laufschrift** läuft jetzt schon, während **SisselnOS** offen ist: Vorher blieb die Infotafel hinter dem Fenster schwarz, bis man es schloss.
+  - en: The **scrolling text** now runs while **SisselnOS** is open: before, the info board stayed black behind the window until it was closed.
 - `2026-12-26 22:41` Die Bilder der **Patrouille** für **Versinken**, **Steckenbleiben** und **Fall** sind nicht mehr schwarz: Sie zeigen wieder die Verfolgeransicht des Autos.
   - en: The **patrol** pictures for **sinking**, **getting stuck** and **falling** are no longer black: they show the car's chase view again.
 

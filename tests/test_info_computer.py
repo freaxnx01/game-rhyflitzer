@@ -170,3 +170,27 @@ def test_info_computer_window_sits_top_right_and_leaves_the_board_in_view(server
         assert backdrop in ("rgba(0, 0, 0, 0)", "transparent"), backdrop      # the game is not dimmed
         assert page.errors == []
         b.close()
+
+
+# Maintainer playtest 2026-12-28: "Laufschrift … Senden. Passiert nichts." -- an open dialog freezes the game loop, and
+# the board's page clock froze with it: the scroll stayed on its first step, the text still off the right edge, so the
+# board looked blank behind the window. The boards keep running while SisselnOS is open; only real frames step them
+# here (infoBoards(0) adds no time).
+@needs_world
+def test_info_computer_board_keeps_scrolling_while_the_window_is_open(server):
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.wait_for_function("() => (window.__mm.infoBoards(0)?.boards?.length ?? 0) === 2", timeout=60000)
+        page.evaluate("() => window.__mm.infoComputerOpen()")
+        page.wait_for_function("() => !document.querySelector('#sisselnos').hidden", timeout=60000)
+        page.click("#icicon")
+        page.fill("#icline0", "hallo klasse 4")
+        page.check("#icscroll")
+        page.click("#ic-send")
+        sent = page.evaluate("() => window.__mm.infoBoards(0).redraws")
+        page.wait_for_function(
+            "() => { const s = window.__mm.infoBoards(0); return s.page === 0 && s.redraws > %d + 2 && !s.key.endsWith(':0'); }" % sent,
+            timeout=60000)
+        assert not page.locator("#sisselnos").is_hidden()   # still open: the board moved under the window
+        assert page.errors == []
+        b.close()
