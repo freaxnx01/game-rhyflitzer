@@ -66,5 +66,10 @@ One fixed centre would drive the same streets every night. The nightly patrol th
 - **Push:** also says the coverage, e.g. `Zürich: 3 neue (118 Funde auf der Strecke) · 27 von 190 Gebieten geprüft`. "New" is
   `nightly_patrol.py`'s own before/after count of the anomaly service per game. The job summaries of parallel Zürich jobs do not
   count new fingerprints themselves (they would overlap), they say so.
-- **Trial of a branch:** `python3 tools/nightly-patrol/nightly_patrol.py --ref <branch> --state /tmp/areas.json --no-push --zuerich-areas 2 --hochrhein-areas 1 -f nightly=false -f budget=5`
-  (reads the lists and the workflow from that branch, own state file, prints instead of pushing).
+- **Picture:** with new findings the push carries one contact sheet of them (all games, game / kind / short place as caption, at most 12
+  tiles, "+N weitere" for the rest) as ntfy attachment (PUT, JPEG under 1 MB). The screenshots come from the anomaly service
+  (`GET /reports/<fingerprint>/png`); findings without one are only counted. Pillow of `/usr/bin/python3` draws it, else ffmpeg tiles it
+  without captions. A failed sheet or attachment never stops the text push. A copy stays in `~/.local/state/rhyflitzer-patrol/sheets/<date>.jpg`
+  for 30 days (ntfy drops the attachment after about 3 h).
+- **Trial of a branch:** `python3 tools/nightly-patrol/nightly_patrol.py --ref <branch> --state /tmp/areas.json --title-prefix 'Probelauf · ' --zuerich-areas 2 --hochrhein-areas 1 -f nightly=false -f budget=5`
+  (reads the lists and the workflow from that branch, own state file, title prefixed; `--no-push` prints instead of pushing).
