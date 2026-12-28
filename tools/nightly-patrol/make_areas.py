@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""#2645: the nightly patrol's area lists (areas-zuerich.json, areas-hochrhein.json), made from the shipped road data.
+
+    make_areas.py zuerich   > tools/nightly-patrol/areas-zuerich.json
+    make_areas.py hochrhein > tools/nightly-patrol/areas-hochrhein.json
+
+The map is cut into square cells (Zürich 600 m for a patrol radius of 400, Hochrhein 400 m for 200). A cell becomes an area when
+it holds at least MIN_METRES of drivable road. The area's centre is the point of a drivable road closest to the cell's middle
+(a bridge, a tunnel or a motorway only when the cell has nothing else), because the game puts the car there. The list is
+sorted by distance from the game's usual start, so the first nights patrol where the game is played most. Stdlib only.
+"""
+import json
+import math
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+ZUERICH_DATA = ROOT / "poc/webgpu-zuerich/data"
+HOCHRHEIN_WORLD = ROOT / "data/world_hochrhein.json"
+# what the patrol's own road graph leaves out: poc/webgpu-zuerich/js/zuerich-patrol-route.js (UNDRIVABLE, MIN_WIDTH)
+# and route.js (NOT_ROUTABLE) of the game
+ZUERICH = {"cell": 600, "radius": 400, "min_metres": 1000, "start": (16, -125), "min_width": 3,
+           "skip": {"footway", "steps", "path", "cycleway"}}
+HOCHRHEIN = {"cell": 400, "radius": 200, "min_metres": 400, "start": (1722, -442), "min_width": 0,
+             "skip": {"footway", "path", "steps", "cycleway", "pedestrian"}}
+
+
+def zuerich_roads():
+    return [road for tile in sorted((ZUERICH_DATA / "tiles").glob("*.json")) for road in json.loads(tile.read_text(encoding="utf-8"))["roads"]]
+
+
+def hochrhein_roads():
+    return json.loads(HOCHRHEIN_WORLD.read_text(encoding="utf-8"))["roads"]
+
+
+def drivable(road, config):
+    return (road["cls"] not in config["skip"] and len(road["pts"]) >= 2
+            and (road.get("w") if road.get("w") is not None else config["min_width"]) >= config["min_width"])
+
+
+def awkward(road):
+    """A bridge, a tunnel or a motorway: a poor place to put the car, fine as the last choice."""
+    return bool(road.get("bridge") or road.get("tlmUnder") or road["cls"].startswith("motorway"))
+
+
+def nearest_on_segment(a, b, p):
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    length2 = dx * dx + dz * dz
+    t = 0 if length2 == 0 else max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / length2))
+    return a[0] + t * dx, a[1] + t * dz
+
+
+def build_areas(roads, config):
+    """The areas of a game's roads: [{cx, cz, metres}] sorted by distance from the game's start."""
+    cell = config["cell"]
+    cells = {}
+    for road in roads:
+        if not drivable(road, config):
+            continue
+        for a, b in zip(road["pts"], road["pts"][1:]):
+            middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            entry = cells.setdefault((math.floor(middle[0] / cell), math.floor(middle[1] / cell)), {"metres": 0.0, "best": {}})
+            entry["metres"] += math.hypot(b[0] - a[0], b[1] - a[1])
+            heart = ((math.floor(middle[0] / cell) + 0.5) * cell, (math.floor(middle[1] / cell) + 0.5) * cell)
+            point = nearest_on_segment(a, b, heart)
+            kind = awkward(road)
+            distance = math.hypot(point[0] - heart[0], point[1] - heart[1])
+            if kind not in entry["best"] or distance < entry["best"][kind][0]:
+                entry["best"][kind] = (distance, point)
+    areas = []
+    for entry in cells.values():
+        if entry["metres"] < config["min_metres"]:
+            continue
+        point = entry["best"].get(False) or entry["best"][True]
+        areas.append({"cx": round(point[1][0]), "cz": round(point[1][1]), "metres": round(entry["metres"])})
+    start = config["start"]
+    areas.sort(key=lambda a: (math.hypot(a["cx"] - start[0], a["cz"] - start[1]), a["cx"], a["cz"]))
+    return areas
+
+
+def document(game, roads):
+    config = ZUERICH if game == "zuerich" else HOCHRHEIN
+    return {"game": game, "cell_m": config["cell"], "radius_m": config["radius"], "areas": build_areas(roads, config)}
+
+
+def render(result):
+    """The document as JSON with one area per line."""
+    head = json.dumps({key: value for key, value in result.items() if key != "areas"})[:-1]
+    lines = ",\n".join("  " + json.dumps(area, separators=(",", ":")) for area in result["areas"])
+    return f'{head}, "areas": [\n{lines}\n]}}'
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in ("zuerich", "hochrhein"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    roads = zuerich_roads() if argv[1] == "zuerich" else hochrhein_roads()
+    result = document(argv[1], roads)
+    print(render(result))
+    print(f"{argv[1]}: {len(result['areas'])} areas, {sum(a['metres'] for a in result['areas']) / 1000:.0f} km of road", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

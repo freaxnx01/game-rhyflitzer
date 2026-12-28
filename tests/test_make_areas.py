@@ -1,0 +1,65 @@
+"""#2645: the nightly patrol's area lists (tools/nightly-patrol/make_areas.py and the committed areas-*.json)."""
+import importlib.util
+import json
+import math
+from pathlib import Path
+
+import pytest
+
+TOOLS = Path(__file__).resolve().parents[1] / "tools/nightly-patrol"
+SPEC = importlib.util.spec_from_file_location("make_areas", TOOLS / "make_areas.py")
+make_areas = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(make_areas)
+CONFIG = {"cell": 600, "radius": 400, "min_metres": 1000, "start": (0, 0), "min_width": 3, "skip": {"footway"}}
+
+
+def road(pts, cls="residential", **more):
+    return {"id": 1, "cls": cls, "w": 6, "pts": pts, **more}
+
+
+def test_build_areas_skipsCellsWithHardlyAnyRoad():
+    roads = [road([[10, 10], [510, 10]]), road([[1210, 10], [1210, 1510]])]
+    assert [(a["cx"], a["metres"]) for a in make_areas.build_areas(roads, CONFIG)] == [(1210, 1500)]
+
+
+def test_build_areas_footwaysAndNarrowLanesDoNotCount():
+    roads = [road([[0, 0], [900, 0]], cls="footway"), road([[0, 50], [900, 50]], w=2)]
+    assert make_areas.build_areas(roads, CONFIG) == []
+
+
+def test_build_areas_centreIsOnTheRoadClosestToTheCellMiddle():
+    roads = [road([[10, 100], [590, 100]]), road([[10, 500], [590, 500]]), road([[0, 0], [0, 590]])]
+    [area] = make_areas.build_areas(roads, {**CONFIG, "min_metres": 100})
+    assert area["cx"] == 300 and area["cz"] in (100, 500)
+
+
+def test_build_areas_awkwardRoadsOnlyWhenNothingElseIsThere():
+    bridge = road([[0, 300], [590, 300]], bridge=True)
+    plain = road([[10, 10], [590, 10]])
+    [with_both] = make_areas.build_areas([bridge, plain], {**CONFIG, "min_metres": 100})
+    assert with_both["cz"] == 10
+    [bridge_only] = make_areas.build_areas([bridge], {**CONFIG, "min_metres": 100})
+    assert bridge_only["cz"] == 300
+
+
+def test_build_areas_sortedByDistanceFromTheStart():
+    roads = [road([[3010, 10], [3010, 1500]]), road([[1210, 10], [1210, 1500]])]
+    assert [a["cx"] for a in make_areas.build_areas(roads, CONFIG)] == [1210, 3010]
+
+
+def test_render_isValidJson_withOneAreaPerLine():
+    text = make_areas.render({"game": "x", "areas": [{"cx": 1, "cz": 2, "metres": 3}, {"cx": 4, "cz": 5, "metres": 6}]})
+    assert json.loads(text)["areas"][1]["cz"] == 5 and len(text.splitlines()) == 4
+
+
+@pytest.mark.parametrize("game", ["zuerich", "hochrhein"])
+def test_committed_list_isWhatTheRoadDataGives_andEveryCentreLiesOnADrivableRoad(game):
+    config = make_areas.ZUERICH if game == "zuerich" else make_areas.HOCHRHEIN
+    roads = make_areas.zuerich_roads() if game == "zuerich" else make_areas.hochrhein_roads()
+    committed = json.loads((TOOLS / f"areas-{game}.json").read_text(encoding="utf-8"))
+    assert committed == json.loads(make_areas.render(make_areas.document(game, roads))), f"run make_areas.py {game} again"
+    drivable = [r for r in roads if make_areas.drivable(r, config)]
+    for area in committed["areas"][:: max(1, len(committed["areas"]) // 25)]:   # a sample: the check is a distance to every road
+        near = min(math.dist((area["cx"], area["cz"]), make_areas.nearest_on_segment(a, b, (area["cx"], area["cz"])))
+                   for r in drivable for a, b in zip(r["pts"], r["pts"][1:]))
+        assert near < 1.5, area
