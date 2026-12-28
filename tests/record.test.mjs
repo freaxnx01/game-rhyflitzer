@@ -1,7 +1,7 @@
 // #749: pure rules for the video recording. Unit-tested with `node --test tests/record.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock, FORMATS, MAX_SECONDS, RECORD_KEY } from '../record.js';
+import { pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock, FORMATS, MAX_SECONDS, RECORD_KEY, HUD_FORMATS, recordHudKeyAction } from '../record.js';
 
 test('pickRecordFormat: mp4 before webm, null when nothing', () => {
   assert.deepEqual(pickRecordFormat(() => true), { mime: FORMATS[0], ext: 'mp4' });
@@ -63,4 +63,20 @@ test('pickRecordFormat: H.264 + Opus in mp4 before AAC -- the AAC encoder start 
   assert.deepEqual(pickRecordFormat(m => chrome.has(m)), { mime: 'video/mp4;codecs=avc1,opus', ext: 'mp4' });
   const noOpusInMp4 = new Set(['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4']);
   assert.deepEqual(pickRecordFormat(m => noOpusInMp4.has(m)), { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4' });
+});
+test('recordHudKeyAction: Ctrl+Backquote only, held key ignored, plain § stays the canvas recording', () => {
+  const key = { code: 'Backquote', repeat: false, shiftKey: false, ctrlKey: true, altKey: false, metaKey: false };
+  assert.equal(recordHudKeyAction(key), 'toggle');
+  assert.equal(recordHudKeyAction({ ...key, repeat: true }), 'ignore');
+  assert.equal(recordHudKeyAction({ ...key, ctrlKey: false }), null);
+  assert.equal(recordHudKeyAction({ ...key, altKey: true }), null);
+  assert.equal(recordHudKeyAction({ ...key, shiftKey: true }), null);
+  assert.equal(recordHudKeyAction({ ...key, code: 'KeyH' }), null);
+  class KeyEvent { get code() { return 'Backquote'; } get ctrlKey() { return true; } }   // a real event has prototype getters, no own fields
+  assert.equal(recordHudKeyAction(new KeyEvent()), 'toggle');
+});
+
+test('HUD_FORMATS: avc3 first (the tab can change size mid-recording), then the canvas formats', () => {
+  assert.deepEqual(pickRecordFormat(() => true, HUD_FORMATS), { mime: 'video/mp4;codecs=avc3,opus', ext: 'mp4' });
+  assert.deepEqual(HUD_FORMATS.slice(1), FORMATS);
 });

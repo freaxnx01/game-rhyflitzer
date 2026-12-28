@@ -144,6 +144,7 @@ const en = {
   recStarted: 'Recording',
   recSaved: 'Video saved',
   recFailed: 'Recording failed',
+  recNoShare: 'No recording: the tab was not shared',
   recUnsupported: 'Recording not supported',
   recLimit: 'Recording stopped at 10 minutes',
   // ---- #900 camera path ----
@@ -652,6 +653,7 @@ const en = {
   keyPhoto: 'photo: save the view as a PNG',
   keyMute: 'sound off · on (effects)',
   keyRecord: 'record: start · stop a video with sound',   // #749
+  keyRecordHud: 'record with all displays (speedometer, map, head-up display): share this tab',
   keyCamPathAdd: 'camera path: add a waypoint where you look now (best while hovering on foot)',   // #900
   keyCamPathUndo: 'camera path: remove the last waypoint',
   keyCamPathPlay: 'camera path: fly it · stop (with Shift: fly it and record)',
@@ -1451,6 +1453,7 @@ const de = {
   recStarted: 'Aufnahme läuft',
   recSaved: 'Video gespeichert',
   recFailed: 'Aufnahme fehlgeschlagen',
+  recNoShare: 'Keine Aufnahme: Tab nicht freigegeben',
   recUnsupported: 'Aufnahme wird nicht unterstützt',
   recLimit: 'Aufnahme nach 10 Minuten gestoppt',
   // ---- #900 Kamerafahrt ----
@@ -1956,6 +1959,7 @@ const de = {
   keyPhoto: 'Foto: Ansicht als PNG speichern',
   keyMute: 'Ton aus · an (Effekte)',
   keyRecord: 'Aufnahme: Video mit Ton starten · stoppen',   // #749
+  keyRecordHud: 'Aufnahme mit allen Anzeigen (Tacho, Karte, Head-up-Display): diesen Tab freigeben',
   keyCamPathAdd: 'Kamerafahrt: Wegpunkt setzen, wo du gerade hinschaust (am besten im Schwebeflug zu Fuss)',   // #900
   keyCamPathUndo: 'Kamerafahrt: letzten Wegpunkt löschen',
   keyCamPathPlay: 'Kamerafahrt: abspielen · stoppen (mit Shift: abspielen und aufnehmen)',

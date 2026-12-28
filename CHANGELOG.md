@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-28 10:14` Videos gibt es jetzt auch **mit allen Anzeigen**: <kbd>Ctrl</kbd>+<kbd>§</kbd> nimmt das Bild so auf, wie Du es siehst, mit **Tacho**, Windanzeige, G-Anzeige und **Head-up-Display**. Der Browser fragt zuerst, ob er diesen Tab freigeben darf. <kbd>§</kbd> allein filmt weiterhin nur die Welt.
+  - en: Videos now also come **with all displays**: <kbd>Ctrl</kbd>+<kbd>§</kbd> records the picture just as you see it, with **speedometer**, wind, G reading and **head-up display**. The browser first asks whether it may share this tab. <kbd>§</kbd> alone still films only the world.
 - `2026-12-27 16:29` Die **Infotafel** von SisselnOS kann jetzt mehr als Text: 16 **Emojis** als LED-Pixelbilder (Herz, Auto, Zug, Fisch …), ein **Pixelbild-Editor** mit ASCII-Import und eigener Seite in der Rotation, und mit der **Laufschrift** läuft der Text einmal quer über beide Tafeln. Alles in der gewählten LED-Farbe, und Tafel zurücksetzen räumt auf.
   - en: The SisselnOS **info board** app now does more than text: 16 **emojis** as LED pixel pictures (heart, car, train, fish …), a **pixel art** editor with ASCII import on its own page in the rotation, and with **scrolling text** the line runs once across both boards. All in the chosen LED colour, and resetting the board clears it all.
 - `2026-12-27 12:22` Schneller fliegt hier niemand: die **Mirage III S** mit Deltaflügel und Tarnanstrich. Drück <kbd>J</kbd> und wähl **Mirage III S (startbereit)**. Mit <kbd>N</kbd> fliegt sie schneller als der **Schall**. Dafür landet sie auch am schnellsten, mit hoch erhobener Nase. 3D-Modell „Dassault Mirage IIIE" von mgg8 (Sketchfab), CC0.

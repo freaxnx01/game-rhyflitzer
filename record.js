@@ -10,9 +10,12 @@ export const MAX_SECONDS = 600;   // A7: chunks live in RAM, so a recording stop
 export const FORMATS = ['video/mp4;codecs=avc1,opus', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4',
   'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
+// the tab recording (Ctrl+§): the browser's sharing bar can resize the tab mid-recording, and only avc3 mp4 may change size
+export const HUD_FORMATS = ['video/mp4;codecs=avc3,opus', ...FORMATS];
+
 // isSupported = MediaRecorder.isTypeSupported bound; the first supported mime wins, null when none is
-export function pickRecordFormat(isSupported) {
-  for (const mime of FORMATS) {
+export function pickRecordFormat(isSupported, formats = FORMATS) {
+  for (const mime of formats) {
     if (!isSupported(mime)) continue;
     return { mime, ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm' };
   }
@@ -39,6 +42,12 @@ export function recordKeyAction(key) {
   if (key.code !== RECORD_KEY) return null;
   if (key.shiftKey || key.ctrlKey || key.altKey || key.metaKey) return null;
   return key.repeat ? 'ignore' : 'toggle';
+}
+
+// Ctrl+§: the whole picture with the HUD; same results as recordKeyAction
+export function recordHudKeyAction(key) {
+  if (key.code !== RECORD_KEY || !key.ctrlKey) return null;
+  return recordKeyAction({ code: key.code, repeat: key.repeat, shiftKey: key.shiftKey, ctrlKey: false, altKey: key.altKey, metaKey: key.metaKey });   // no spread: a KeyboardEvent's fields are getters
 }
 
 // states idle | recording | paused | stopping; events start | pause | resume | stop | stopped | fail
