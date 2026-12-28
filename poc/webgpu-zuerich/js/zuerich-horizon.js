@@ -64,10 +64,23 @@ export function hazeExpression(m, d, y, start, curtain) {
   return add(num(HORIZON.hazeMin), mul(num(HORIZON.hazeMax - HORIZON.hazeMin), sub(one, fallen)));
 }
 
+/** The scene fog's own share at distance `d` (js/lighting.js's aerial fog at ground level), over `m` as hazeExpression. While
+ * it rains the ring fades by it (the overcast preset's `horizonFog`): its own thin haze left the hills standing dark in
+ * the air over a city that had already gone in the rain. */
+export function sceneFogExpression(m, d, density) {
+  const tau = m.mul(d, density);
+  return m.sub(m.num(1), m.exp(m.mul(m.mul(tau, tau), m.num(-1))));
+}
+
 const NUMBERS = Object.freeze({
   num: (v) => v, add: (a, b) => a + b, sub: (a, b) => a - b, mul: (a, b) => a * b, div: (a, b) => a / b,
   exp: Math.exp, min: Math.min, max: Math.max
 });
+
+/** The scene fog's share in plain numbers, see sceneFogExpression. */
+export function sceneFog(d, density) {
+  return sceneFogExpression(NUMBERS, d, density);
+}
 
 /** The ring's own haze (the scene fog stays as it is), see hazeExpression. */
 export function horizonHaze(d, y, { fogDensity, kind }) {

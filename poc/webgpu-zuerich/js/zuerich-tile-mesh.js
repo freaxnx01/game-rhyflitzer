@@ -73,8 +73,9 @@ const tileTerrainAt = ({ heights, box }, view) => (x, z) => view.detailAt(x, z)
 const roadGroundOf = (context) => {
   const { tile, view } = context;
   const terrainAt = tileTerrainAt(tile, view);
-  context.roadGroundAt ??= (x, z) =>
-    view.tunnels.roadFloorAt(x, z, view.cuttings.groundAt(x, z, terrainAt) ?? terrainAt(x, z));
+  // #2773: the roads stage names the road whose ribbon asks: an underpass's own street lies on its ramp's floor all over
+  context.roadGroundAt ??= (x, z, road) =>
+    view.tunnels.roadFloorAt(x, z, view.cuttings.roadAt(x, z, terrainAt, road?.id) ?? terrainAt(x, z));
   return context.roadGroundAt;
 };
 
@@ -127,8 +128,8 @@ export const STAGES = {
   // own ground (a street cutting's floor, a portal's apron, else the terrain), so a sidewalk in a cutting sits on its
   // floor beside the road, not at hill height. A walk under a bridge stays on that ground, below the deck
   *walks(context) {
-    const { tile, materials, lib, group } = context;
-    const walks = yield* walkTileSteps(tile.data.walks ?? [], roadGroundOf(context), materials, tile.cell, lib);
+    const { tile, view, materials, lib, group } = context;
+    const walks = yield* walkTileSteps(tile.data.walks ?? [], roadGroundOf(context), materials, tile.cell, lib, view.cuttings);
     if (walks) group.add(walks);
   },
   // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon the roads stage drew (on a deck

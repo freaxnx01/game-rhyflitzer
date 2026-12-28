@@ -17,7 +17,7 @@
 // the deck proper no claim rises to within ROAD_BED.deckClear of the deck. Pure: no three.js, no DOM.
 import { densified, pointInRing } from './zuerich-geom.js';
 import { isDrivable } from './zuerich-patrol-route.js';
-import { CUTTING, tubeOwnsGround } from './zuerich-cuttings.js';
+import { kerbAt, tubeOwnsGround } from './zuerich-cuttings.js';
 import { eachPointNear } from './zuerich-rail-bed.js';
 import { arcLengths, profileAlong } from './zuerich-bridges.js';
 import { gradedHeightAt } from './zuerich-portal-batter.js';
@@ -115,12 +115,11 @@ function cuttingFloors(cuttings, lattice) {
   for (const cutting of cuttings) {
     const pts = cutting.pts ?? [];
     const hold = cutting.hw + ROAD_BED.hold;
-    const wallLine = cutting.hw + CUTTING.kerb;
     const line = { pts, ys: pts.map((p) => p[2]) };
     for (let k = 1; k < pts.length; k++) {
       eachPointNear(line, k, hold, lattice, (i, j, distance, floor) => {
         const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
-        if (cutting.side * lateralOf(pts[k - 1], pts[k], x, z) > wallLine || pastTheEnds(pts, x, z)) return;
+        if (cutting.side * lateralOf(pts[k - 1], pts[k], x, z) > cutting.hw + kerbAt(cutting, k) || pastTheEnds(pts, x, z)) return;
         const key = `${i},${j}`;
         const found = floors.get(key);
         if (!found || distance < found.distance) floors.set(key, { distance, y: floor });
@@ -463,24 +462,27 @@ function protectedRoads(roads, heightAt, gradedAt) {
  * `cuttingRoads` whose runs are not passed keeps its ground as a whole; within the hold of a run of `cuttings`
  * (data/cuttings.json) in front of its wall line the ground takes the cutting's floor unless another road's own strip lies
  * there; no fade reaches in (#2654). Left alone are also points a
- * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]) and anything
+ * `tunnels` index (zuerich-tunnels.js) owns the ground of, points of `railBed` (data/rail-bed.json, [x, z, y]), points `owned` by an
+ * underpass (#2773, the level ground around its ramps, already in `heightAt`) and anything
  * undrivable, a bridge or an area. #2656: `decks` (tile.bridges.pieces, footbridges included) shadow their ground -- no
  * claim moves a point in a deck's end zone, and under the deck proper no claim rises above the deck less ROAD_BED.deckClear.
  * #2657: two passes -- a road whose carriageway the first pass banks where the raw ground lies level keeps its own ground
  * there in the second (bedBankedSegments, keepShare).
  */
-export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), cuttings = [], tunnels = null, railBed = [], water = [], decks = [] } = {}) {
+export function roadBedPoints(roads, heightAt, lattice, { cuttingRoads = new Set(), cuttings = [], tunnels = null, railBed = [], owned = [], water = [], decks = [] } = {}) {
   // #2684: each cutting road's own runs (cutting.road -> its cuttings of the frame), the runs whose walls and floor hold
   // the road's stretch -- a road with runs is bedded past them, a road without any keeps its whole ground
   const runsOf = new Map();
   for (const cutting of cuttings) {
-    const runs = runsOf.get(cutting.road) ?? [];
-    runs.push(cutting);
-    runsOf.set(cutting.road, runs);
+    for (const road of cutting.roads ?? [cutting.road]) {   // #2773: an underpass's ramp runs over every way of its street
+      const runs = runsOf.get(road) ?? [];
+      runs.push(cutting);
+      runsOf.set(road, runs);
+    }
   }
   const context = {
     heightAt, lattice, tunnels,
-    railOwned: new Set(railBed.map(([x, z]) => `${x},${z}`)),
+    railOwned: new Set([...railBed, ...owned].map(([x, z]) => `${x},${z}`)),
     wet: waterPoints(water, lattice),
     floors: cuttingFloors(cuttings, lattice),
     shadow: deckShadow(decks, lattice),

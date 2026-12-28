@@ -173,7 +173,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
   // #1634: whether (x, z) stands on a sidewalk or traffic island -- raises groundAt by WALK_TOP where it does, a deck
   // over it (surfaceAt) always winning first.
   const walkAt = (x, z) => tilesMeeting(x, z, 0).some((tile) => tile.inWalk(x, z));
-  const onWalk = (x, z, ground) => (ground == null ? ground : ground + (walkAt(x, z) ? WALK_TOP : 0));
+  const onWalk = (x, z, ground) => (ground == null ? ground : ground + (walkAt(x, z) && !cuttingIndex.inRamp(x, z) ? WALK_TOP : 0));
 
   function surfaceAt(x, z, y) {
     let best = null;

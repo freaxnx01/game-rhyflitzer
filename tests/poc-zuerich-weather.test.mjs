@@ -237,6 +237,11 @@ test('sprayPool_clear_killsEveryParticle', () => {
   assert.equal(pool.live, 0);
 });
 
+test('overcastPreset_horizonFadesWithTheSceneFog_onlyInTheRain', () => {
+  assert.equal(overcastPreset(MIDDAY).horizonFog, 1);
+  assert.equal(MIDDAY.horizonFog, undefined);
+});
+
 test('overcastPreset_cityGlow_onlyAtNight', () => {
   assert.equal(overcastPreset(MIDDAY).cityGlow, 0x000000);
   assert.ok(luminance(overcastPreset({ ...MIDDAY, nightFactor: 0.86 }).cityGlow) > 0);
