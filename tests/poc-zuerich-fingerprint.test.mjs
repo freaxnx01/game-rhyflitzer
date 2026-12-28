@@ -5,7 +5,7 @@ import { buildFingerprint } from '../poc/webgpu-zuerich/js/zuerich-poc-fingerpri
 
 const raw = () => ({
   backend: 'webgl', pose: { x: 10.04, y: 400.126, z: -5.96, th: 1.5707963, speed: -0.04 }, tiles: ['3_2', '1_1', '2_1'],
-  buildingsLayers: 3, queued: 0, building: null, facadeMode: 'derived', time: 'golden', wet: false, spot: 'Limmatquai',
+  buildingsLayers: 3, queued: 0, building: null, facadeMode: 'derived', time: 'golden', wet: false, rain: false, spot: 'Limmatquai',
   camera: 'Verfolgung', fly: false, map: 'mini', mapFull: false, audio: 'off', debug: false, recording: false, recordingsSaved: 0,
   driving: false, driveSnaps: 0, teleporting: false, patrol: { running: false, paused: false, findings: 0, panelHidden: true },
   jumpOpen: false, cleanView: false, spotLabel: '', storageKeys: ['zh-b', 'zh-a'], maxBuildMs: 12.34, maxStepMs: 3.21,
@@ -51,4 +51,11 @@ test('buildFingerprint_anOpenDialogOrAnExtraTile_differs', () => {
 test('buildFingerprint_unknownRawFields_areNotCarried', () => {
   const extra = { ...raw(), somethingNew: 1 };
   assert.deepEqual(buildFingerprint(extra), buildFingerprint(raw()));
+});
+
+// #2769: rain left on by a test is state the next test must not inherit
+test('buildFingerprint_rainLeftOn_differs', () => {
+  const raining = raw();
+  raining.rain = true;
+  assert.notDeepEqual(buildFingerprint(raining), buildFingerprint(raw()));
 });

@@ -20,6 +20,7 @@ export function buildFingerprint(raw) {
     facadeMode: raw.facadeMode,
     time: raw.time,
     wet: raw.wet,
+    rain: raw.rain,
     spot: raw.spot,
     camera: raw.camera,
     fly: raw.fly,
