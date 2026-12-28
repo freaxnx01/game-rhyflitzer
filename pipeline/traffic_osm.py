@@ -30,12 +30,14 @@ REACH = 30.0            # m along the road: a signal this close to a junction be
 HEAD_OFFSET = 0.6       # m: a mast stands this far beyond the carriageway edge
 JUNCTION_HEAD = 1.0     # m: a head of a signal on the junction node stands this far beyond the disc
 STOP_BEFORE = 1.5       # m: the stop line lies this far before its head, along the approach
-STOP_DEPTH = 0.5        # m: the stop line's depth along the road
+STOP_MAX_WIDTH = 6.5    # m: a stop line is never longer than two lanes plus a bit; wide carriageways carry tram lanes and islands
+STOP_DEPTH = 0.35       # m: the stop line's depth along the road
 AXIS_TOL = 45.0         # deg: arms within this of the main road's line are on axis 0
 PED_JOIN = 40.0         # m: a signalled crossing joins a set this close
 DECK_INSET = 0.25       # m: a mast on a deck stands this far inside the parapet line
 ZEBRA_CLEAR = 0.4       # m: a stop line keeps this far from the stripes
 DUPLICATE = 1.0         # m: two heads of one set this close are one
+DUPLICATE_PARALLEL = 2.5  # m: two heads facing the same way this close are one, even from two sets (one OSM node per lane)
 SEARCH_LATERAL = 4.5    # m: a blocked mast looks this far beyond its edge for a free spot
 SEARCH_ALONG = (0.0, 1.5, -1.5, 3.0, -3.0, 4.5, -4.5)
 WALK_PENALTY = 3.0      # cost of a spot that is no sidewalk, in m of moving
@@ -399,11 +401,18 @@ def _toward(way, k, jref):
     return -1
 
 
+def _twins(a, b) -> bool:
+    gap = math.hypot(a["x"] - b["x"], a["z"] - b["z"])
+    if a["set"] == b["set"] and gap < DUPLICATE:
+        return True
+    parallel = a["_t"][0] * b["_t"][0] + a["_t"][1] * b["_t"][1] > 0.94
+    return gap < DUPLICATE_PARALLEL and parallel and not a["ped"]
+
+
 def _without_duplicates(heads, stats):
     kept = []
     for head in heads:
-        twin = next((o for o in kept if o["set"] == head["set"] and o["ped"] == head["ped"]
-                     and math.hypot(o["x"] - head["x"], o["z"] - head["z"]) < DUPLICATE), None)
+        twin = next((o for o in kept if o["ped"] == head["ped"] and _twins(o, head)), None)
         if twin is not None:
             stats["duplicates"] += 1
             continue
@@ -430,8 +439,9 @@ def _stop_lines(heads, zebras):
         oneway = world_roads.oneway_dir(way["tags"]) != 0
         ax, az = head["_axis"]
         lateral = _right(t)
-        shift = 0.0 if oneway else half / 2
-        width = half * 2 if oneway else half
+        # the inbound lanes only (right of the axis on a two-way road, all of a one-way), at most STOP_MAX_WIDTH, hugging the right kerb
+        width = min(half * 2 if oneway else half, STOP_MAX_WIDTH)
+        shift = half - width / 2
         along = STOP_BEFORE
         for _ in range(14):
             cx = ax - t[0] * along + lateral[0] * shift

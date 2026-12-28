@@ -149,6 +149,15 @@ def test_stopLine_onAOneWayRoad_spansTheWholeWidth() -> None:
     assert north and north[0]["w"] == 5.5 and north[0]["x"] == pytest.approx(0, abs=0.05)
 
 
+def test_stopLine_onAWideCarriageway_isCappedAndHugsTheRightKerb() -> None:
+    wide = way(300, [4, 2, 5], [(0, -100), (0, 0), (0, 100)], oneway="yes", highway="primary", lanes="6", width="20")
+    doc, _ = T.build([EW, wide], [CENTRE_SIGNAL], [])
+    north = [line for line in lines(doc) if line["z"] < 0]
+    half = T.world_roads.width(wide["tags"]) / 2
+    assert north and north[0]["w"] == T.STOP_MAX_WIDTH
+    assert abs(north[0]["x"]) + north[0]["w"] / 2 <= half + 0.1                 # inside the carriageway
+
+
 def test_stopLine_keepsClearOfAZebra() -> None:
     zebra = [18.0, 0.0, 0, 9.0, 0]                               # stripes from x = 16.5 to 19.5 over the whole road
     plain, _ = T.build([EW, NS], [ARM_SIGNAL, WEST_SIGNAL], [])
@@ -196,6 +205,15 @@ def test_duplicateSignalNodes_neverGiveTwoHeadsOnTheSameSpot() -> None:
     found = heads(doc)
     assert stats["duplicates"] >= 1
     assert all(math.hypot(a["x"] - b["x"], a["z"] - b["z"]) >= T.DUPLICATE for i, a in enumerate(found) for b in found[i + 1:])
+
+
+def test_twoHeadsFacingTheSameWayCloseTogether_areOneEvenFromTwoSets() -> None:
+    a = {"set": 1, "ped": False, "x": 0.0, "z": 0.0, "_t": (1.0, 0.0)}
+    b = {"set": 2, "ped": False, "x": 2.0, "z": 0.5, "_t": (1.0, 0.0)}
+    c = {"set": 2, "ped": False, "x": 2.0, "z": 0.5, "_t": (0.0, 1.0)}
+    stats = {"duplicates": 0}
+    assert T._without_duplicates([a, b, c], stats) == [a, c]
+    assert stats["duplicates"] == 1
 
 
 class Blocking:

@@ -18,7 +18,7 @@ export const SIGNAL = Object.freeze({
   ped: Object.freeze({ width: 0.3, height: 0.6, depth: 0.2, lampY: [0.15, -0.15], lampRadius: 0.1 }),
   visor: Object.freeze({ width: 0.3, thickness: 0.02, depth: 0.15 }),
   lampDepth: 0.05,
-  stopLineDepth: 0.5, stopLineInset: 0.1
+  stopLineDepth: 0.35, stopLineInset: 0.1
 });
 
 const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -26,7 +26,7 @@ const linearOf = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((
 
 /** The lamp colours as linear rgb: dark when off, lit by lamp. */
 export const LAMP_COLOURS = Object.freeze({
-  off: linearOf(0x14181e), red: linearOf(0xff2b1f), amber: linearOf(0xffa012), green: linearOf(0x1fff72)
+  off: linearOf(0x14181e), red: linearOf(0xff2b1f), amber: linearOf(0xffa012), green: linearOf(0x00c27c)
 });
 
 /** How many lamps a head has: red, amber, green on a car head, red and green on a pedestrian head. */
@@ -163,7 +163,7 @@ function darkColours(count, lib) {
  */
 export function* signalTileSteps(bucket, ctx, materials, cell, lib = threeLib) {
   startStep();
-  const { heads, stopLines } = bucket ?? EMPTY_BUCKET;
+  const { heads, stopLines, discs = [] } = bucket ?? EMPTY_BUCKET;
   if (heads.length === 0 && stopLines.length === 0) return null;
   const { THREE } = lib;
   const group = new THREE.Group();
@@ -185,10 +185,10 @@ export function* signalTileSteps(bucket, ctx, materials, cell, lib = threeLib) {
       materials.get('signal/lamp', 'detail', () => city.createSignalLampMaterial()), parts.lamps, cell, lib);
     lamps.instanceColor = darkColours(parts.lamps.length, lib);
     group.add(masts, housings, lamps);
-    group.userData = { heads, lampBase: parts.lampBase, lamps, stopLines: stopLines.length, discs: bucket.discs.length };
+    group.userData = { heads, lampBase: parts.lampBase, lamps, stopLines: stopLines.length, discs: discs.length };
     yield;
   } else {
-    group.userData = { heads, lampBase: new Int32Array(0), lamps: null, stopLines: stopLines.length, discs: bucket.discs.length };
+    group.userData = { heads, lampBase: new Int32Array(0), lamps: null, stopLines: stopLines.length, discs: discs.length };
   }
   const lines = yield* stopLineMesh(stopLines, ctx, materials, cell, lib);
   if (lines) group.add(lines);
