@@ -23,8 +23,9 @@ test('PORTAL_matchesTheSpec', () => {
   // #2043: faceReach raised 16 -> 45 so the footpath tube whose cover only starts further in (portal 32 at d = 39.5, portal 33
   // at d = 41, beside the Ulmberg portals) gets hill portals at both ends, instead of standing in the open as a free lining box
   // #2073: `close` moved here from TUBE.portal.side -- the bake needs the closing wall's width to find the ground under it
-  assert.deepEqual(PORTAL, { pier: 1.2, close: 2, join: 1, faceCover: 1.5, faceHold: 4, faceReach: 45, buried: 1,
-    toeReach: 12, toeStep: 0.3, flare: 0.5, coping: 0.35, copingDepth: 0.4, step: 0.5, sample: 2, bake: 1 });
+  // #2762: faceKept, flareStep and buries are new; no older value changed
+  assert.deepEqual(PORTAL, { pier: 1.2, close: 2, join: 1, faceCover: 1.5, faceHold: 4, faceKept: 16, faceReach: 45, buried: 1,
+    toeReach: 12, toeStep: 0.3, flare: 0.5, flareStep: 0.1, buries: 1, coping: 0.35, copingDepth: 0.4, step: 0.5, sample: 2, bake: 1 });
 });
 
 test('toWorld_andToLocal_areInverse', () => {

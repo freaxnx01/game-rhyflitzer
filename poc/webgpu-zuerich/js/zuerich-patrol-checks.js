@@ -1188,11 +1188,12 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   // against the road ribbons, and the ground the ribbons lie on (#1940/#1989): the chain zuerich-tile-mesh.js
   // roadGroundOf lays them on.
   const drawnAt = tile.surface ? (x, z) => surfaceHeightAt(tile.surface, x, z) : null;
-  const ribbonAt = (x, z) => view.tunnels?.roadFloorAt(x, z,
-    view.cuttings?.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z)) ?? view.heightAt(x, z);
+  // #2762: asked for the road itself, for a street on the hill over a portal or on the bench over a cutting keeps its own level.
+  const ribbonOf = (road) => (x, z) => view.tunnels?.roadFloorAt(x, z,
+    view.cuttings?.roadAt(x, z, view.heightAt, road.id, road) ?? view.heightAt(x, z), road, view.heightAt) ?? view.heightAt(x, z);
   // #2773: an underpass's own street lies on its ramp's floor, not on the grid that mixes the bench beside it into the carriageway
   const rampRoads = new Set((view.cuttings?.cuttings ?? []).flatMap((cutting) => cutting.roads ?? []));
-  const rampGround = (road) => (rampRoads.has(road.id) ? (x, z) => view.cuttings.roadAt(x, z, ground, road.id) ?? ground(x, z) : ground);
+  const rampGround = (road) => (rampRoads.has(road.id) ? (x, z) => view.cuttings.roadAt(x, z, ground, road.id, road) ?? ground(x, z) : ground);
   const checkedRoads = new Set();
   const uneven = unevenChecker(tile, view);
   for (const road of data.roads) {
@@ -1203,7 +1204,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
       // standing up through the carriageway (Gelände über Fahrbahn); #1877: the ground banking across it
       // (Strasse hängt quer)
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
-      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt }));
+      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt: ribbonOf(road) }));
       return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths),
         checkRoadCrossfall(road, rampGround(road)), ...walls, ...uneven(road)];
     };

@@ -19,6 +19,12 @@ export const CUTTING = Object.freeze({
   kerb: 1.5,        // m past the carriageway edge the wall stands (the back of the pavement)
   smooth: 2,        // samples either side the floor and the top are averaged over
   houseGap: 0.5,    // m: no wall sample this close to a building footprint
+  inner: 1.2,       // m the wall may stand inside the carriageway's edge where a street up on the bench needs the room (#2762)
+  clear: 0.15,      // m between the wall and that street's carriageway
+  shoulder: 0.25,   // m per m a ribbon's edge may fall off its centre line beside a cutting (#2762)
+  crease: 0.75,     // m around a ribbon's point whose ground it is held over beside a cutting, up to CUTTING.creaseLift (#2762)
+  creaseLift: 0.3,  // m
+  bench: 2,         // m over a cutting's floor from which another street's ribbon lies on the bench, not on that floor (#2762)
   minWall: 0.3,     // m: a lower wall is neither drawn nor a collision ring
   runIn: 12,        // m over which a free end's top fades in from the ground (#2123, #2404)
   runInCuttings: Object.freeze(['25956729:-1:0']), // cuttings whose dead ends fade as well (the Wasserwerkstrasse one, #2123)
@@ -140,6 +146,17 @@ function nearestOn(a, b, x, z) {
   return [a[0] + ex * u, a[1] + ez * u];
 }
 
+// The place on a polyline nearest (x, z), and how far off it lies.
+function nearestOnLine(pts, x, z) {
+  let best = { gap: Infinity, at: pts[0] };
+  for (let i = 1; i < pts.length; i++) {
+    const at = nearestOn(pts[i - 1], pts[i], x, z);
+    const gap = Math.hypot(at[0] - x, at[1] - z);
+    if (gap < best.gap) best = { gap, at };
+  }
+  return best;
+}
+
 /**
  * Whether the line from the wall point out to the probe point crosses another road's carriageway at the floor's own level: no
  * wall stands in the other carriageway of a twin, across a side street or in a junction, and the side street keeps the sloped
@@ -158,6 +175,22 @@ function atAnotherRoad({ centres, heightAt }, own, wall, probe, floor) {
     if (Math.abs(heightAt(x, z) - floor) <= CUTTING.rise) return true;
   }
   return false;
+}
+
+// #2762: m past the carriageway's edge the wall stands at a sample: CUTTING.kerb, or nearer where a street up on the bench (more than
+// CUTTING.rise over the floor, so atAnotherRoad lets the wall stand) reaches over that line -- its carriageway was cut away and
+// dropped to the cutting's floor (the Bucheggstrasse's side lane, 5.7 m beside a trench 4 m deeper).
+function kerbBeside({ centres, heightAt }, own, sample, wall, floor) {
+  let kerb = CUTTING.kerb;
+  const reach = Math.hypot(wall[0] - sample[0], wall[1] - sample[1]);
+  for (const segment of gridQuery(centres, sample[0], sample[1], reach)) {
+    if (segment.lane === own) continue;
+    const at = nearestOn(segment.a, segment.b, sample[0], sample[1]);
+    const gap = Math.hypot(at[0] - sample[0], at[1] - sample[1]);
+    if ((at[0] - sample[0]) * (wall[0] - sample[0]) + (at[1] - sample[1]) * (wall[1] - sample[1]) <= 0.7 * gap * reach) continue;
+    if (heightAt(...at) - floor > CUTTING.rise) kerb = Math.min(kerb, Math.max(-CUTTING.inner, gap - segment.lane.hw - own.hw - CUTTING.clear));
+  }
+  return round2(kerb);
 }
 
 // The runs of samples whose bank starts at `rise` and carries on down to `keep`, a dropped sample ending the run it is in.
@@ -189,7 +222,8 @@ function cuttingsOnSide(lane, side, context) {
   const wall = offsetPolyline(pts, side * (hw + CUTTING.kerb));
   const probe = offsetPolyline(pts, side * (hw + CUTTING.probe));
   const beyond = offsetPolyline(pts, side * (hw + CUTTING.far));
-  const floors = smoothed(pts.map(([x, z]) => heightAt(x, z)));
+  // #2762: at an open tunnel mouth the road's floor is the tunnel's, not the hill the grid smears over the mouth
+  const floors = smoothed(pts.map(([x, z]) => tunnels?.roadFloorAt?.(x, z, heightAt(x, z), lane, heightAt) ?? heightAt(x, z)));
   const tops = smoothed(probe.map(([x, z]) => heightAt(x, z)));
   const slopes = beyond.map(([x, z]) => heightAt(x, z));
   const bank = floors.map((floor, k) => tops[k] - floor - Math.max(0, slopes[k] - tops[k]));
@@ -217,7 +251,8 @@ function cuttingsOnSide(lane, side, context) {
       grounds.push(groundAtWall(i));
       pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i]))]);
     }
-    return { road: lane.road, hw, side, pts: pointsOf, grounds, free: [from < start, to > end] };
+    const kerbs = pts.slice(from, to + 1).map((sample, i) => kerbBeside(context, lane, sample, wall[from + i], floors[from + i]));
+    return { road: lane.road, hw, side, pts: pointsOf, grounds, kerbs, free: [from < start, to > end] };
   });
 }
 
@@ -267,6 +302,7 @@ const reversedCutting = (cutting) => ({
   ...cutting,
   pts: [...cutting.pts].reverse(),
   grounds: [...cutting.grounds].reverse(),
+  kerbs: cutting.kerbs && [...cutting.kerbs].reverse(),
   side: -cutting.side,
   free: [cutting.free?.[1], cutting.free?.[0]]
 });
@@ -318,6 +354,7 @@ function joinedCutting(first, second) {
     pts: [...first.pts.slice(0, -1), [round2((ax + bx) / 2), round2((az + bz) / 2), round2((fA + fB) / 2), round2(top)],
       ...second.pts.slice(1)],
     grounds: [...first.grounds.slice(0, -1), round2(ground), ...second.grounds.slice(1)],
+    kerbs: first.kerbs && second.kerbs && [...first.kerbs.slice(0, -1), Math.min(first.kerbs[first.kerbs.length - 1], second.kerbs[0]), ...second.kerbs.slice(1)],
     free: [first.free?.[0], second.free?.[1]]
   };
 }
@@ -373,11 +410,14 @@ export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null,
     cutting.id = `${key}:${k}`;
     fadeIn(cutting, runInCuttings, runInSkip);
   }
-  return out.map(({ id, road, hw, side, pts, free }) => ({ id, road, hw, side, pts, free }));
+  // #2762: `kerbs` only where a wall leaves its usual line
+  return out.map(({ id, road, hw, side, pts, kerbs, free }) => ({ id, road, hw, side, pts, free,
+    ...(kerbs?.some((kerb) => kerb < CUTTING.kerb) ? { kerbs } : {}) }));
 }
 
 const LINES = new WeakMap();
 const OVERHANG = 0.5;    // m past the carriageway's edge a ribbon's outermost points may lie
+const ON_LINE = 0.5;     // m from a cutting's centre line within which a road is the one the cutting was made for (#2762)
 const OVERRUN = 6;       // m a street's line may run into the mouth of its underpass (RAMP.meet, zuerich-underpasses.js)
 
 /** m past the carriageway edge the wall stands at sample `k`: CUTTING.kerb, or the cutting's own line (`kerbs`, an underpass's ramp
@@ -513,10 +553,12 @@ function stepBox(step) {
  * - `seatAt(x, z, corners, grounds)` the heights the triangle's `corners` (`[x, y, z]`, y as the grid holds it) count with for the
  *   ground at (x, z) -- `grounds` their unlifted heights; null where (x, z) is not beside a corridor
  * - `groundAt(x, z, heightAt)` what a car stands on: the floor in the corridor, the top on the bench behind the wall, else null
- * - `roadAt(x, z, heightAt, id)` what the ribbon of the road `id` lies on: `groundAt`, but the floor all over its own ramp (#2773)
+ * - `roadAt(x, z, heightAt, id, road)` what the ribbon of the road `id` lies on: `groundAt`, but the floor all over its own ramp (#2773)
+ *   and its own level where it runs on the bench over another road's floor (#2762)
+ * - `shoulderAt(x, z, y, road, groundAlong)` the ribbon height `y`, held to CUTTING.shoulder off the road's centre line (#2762)
  * - `wallsNear(x, z, r)` the collision rings of the walls around the point
  * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops }` as zuerich-tunnels.js gives them
- * - `rampRingsIn([x0, z0, x1, z1])` the corridors of the underpasses' ramps there as rings, `inRamp(x, z)` whether one holds the point
+ * - `rampRingsIn([x0, z0, x1, z1])` the corridors no sidewalk lies in there (the underpasses' ramps, walls without a pavement) as rings, `inRamp(x, z)` whether one holds the point
  * - `inBox(box)` the sample steps whose midpoint lies in the box, as `{ cutting, k }` -- one tile draws each of them
  * - `cuttings` the cuttings themselves
  * An empty index answers null or nothing everywhere and `liftAt` gives `y` back, so a page without data/cuttings.json behaves
@@ -583,7 +625,8 @@ export function createCuttingIndex(cuttings = []) {
 
   // #2773: what the ribbon of the road `id` lies on: `groundAt`, but the ribbon of an underpass's own street keeps to the ramp's floor
   // where the wall stands nearer than its edge and where its line runs a step into the mouth, or it climbed the wall.
-  function roadAt(x, z, heightAt, id) {
+  // #2762: and the ribbon of a street up on the bench (`road`, its `pts`) lies on the bench where its edge reaches over the wall.
+  function roadAt(x, z, heightAt, id, road = null) {
     for (const step of stepCells.get(cellKey(x, z)) ?? NOTHING) {
       const { cutting, k } = step;
       if (!cutting.roads?.includes(id)) continue;
@@ -592,7 +635,28 @@ export function createCuttingIndex(cuttings = []) {
       if (Math.abs(lat) > cutting.hw + OVERHANG || along > step.length || along < (cutting.mouth && k === 0 ? -OVERRUN : 0)) continue;
       return step.floorA + (step.floorB - step.floorA) * Math.max(0, along / step.length);
     }
+    const floor = floorAt(x, z);
+    const level = floor === null || !road?.pts ? null : levelBeside(road, x, z, heightAt);
+    if (level !== null && level - floor > CUTTING.bench) return level;
     return groundAt(x, z, heightAt);
+  }
+
+  // #2762: the height `y` of a ribbon's point, held to CUTTING.shoulder off its own centre line's (`groundAlong(x, z)`) near a cutting: the
+  // 4 m grid slants down into the trench under the edge of the street beside it, and the edge folded with it (2 m at the Bucheggstrasse).
+  function shoulderAt(x, z, y, road, groundAlong) {
+    if (!road?.pts || !stepCells.has(cellKey(x, z))) return y;
+    const { gap, at } = nearestOnLine(road.pts, x, z);
+    // and over the ground's creases between two rows of it, or the ground shows through the carriageway
+    const r = CUTTING.crease;
+    const around = Math.max(...[[r, 0], [-r, 0], [0, r], [0, -r]].map(([dx, dz]) => groundAlong(x + dx, z + dz)));
+    return Math.max(y, Math.min(around, y + CUTTING.creaseLift), groundAlong(...at) - CUTTING.shoulder * gap);
+  }
+
+  // The ground on a road's own centre line at the place nearest (x, z): the floor of the cutting that runs along it, where one does.
+  function levelBeside({ pts }, x, z, heightAt) {
+    const best = nearestOnLine(pts, x, z);
+    const along = hitsAt(...best.at).find((hit) => Math.abs(hit.lat) < ON_LINE);
+    return along ? along.floor : heightAt(...best.at);
   }
 
   function liftAt(x, z, y) {
@@ -650,8 +714,9 @@ export function createCuttingIndex(cuttings = []) {
     return out;
   }
 
-  // #2773: the corridors of the underpasses' ramps, a baked cutting that carries one on included: no sidewalk lies in there.
-  const rampCells = keyedCells(steps.filter((step) => step.cutting.ramp).flatMap(corridorShapes), (shape) => ringBox(shape.ring));
+  // #2773: the corridors of the underpasses' ramps, a baked cutting that carries one on included: no sidewalk lies in there. #2762: nor
+  // where the wall stands nearer than the back of the pavement, or the upper street's sidewalk hung down over the wall.
+  const rampCells = keyedCells(steps.filter(({ cutting, k }) => cutting.ramp || Math.min(kerbAt(cutting, k), kerbAt(cutting, k + 1)) < CUTTING.kerb).flatMap(corridorShapes), (shape) => ringBox(shape.ring));
 
   return {
     cuttings,
@@ -671,6 +736,7 @@ export function createCuttingIndex(cuttings = []) {
     seatAt,
     groundAt,
     roadAt,
+    shoulderAt,
     inBox,
     wallsNear: (x, z, r) => [...gridQuery(wallGrid, x, z, r)],
     shapesAt: (x, z) => shapeCells.get(cellKey(x, z)) ?? NOTHING
