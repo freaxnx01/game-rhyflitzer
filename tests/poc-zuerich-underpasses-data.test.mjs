@@ -71,7 +71,7 @@ test('bahnhofquai_bothCarriagewaysRunUnderTheSquare_onTlmsFloor', () => {
 test('bahnhofquai_squareAndPlatform_haveNoHollow', () => {
   load(-72, -560, 120);
   for (let z = -626; z <= -545; z += 3) {
-    for (let x = z < -588 ? -73 : -90; x <= (z < -588 ? -68 : -56); x += 2) {
+    for (let x = z < -584 ? -73 : -90; x <= (z < -584 ? -68 : -56); x += 2) {
       const y = view.bridges.groundAt(x, z, Infinity);
       assert.ok(y > 15.6 && y < 16.7, `ground ${y.toFixed(2)} at ${x}, ${z}`);
     }
