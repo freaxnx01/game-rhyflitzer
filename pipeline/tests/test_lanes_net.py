@@ -105,7 +105,7 @@ def test_lanes_tag_odd_gives_each_direction_the_floor():
     stats["skip"] = Counter()
     attrs = N.way_attrs({"highway": "primary", "lanes": "3"}, stats)
     assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (1, 1)
-    attrs = N.way_attrs({"highway": "primary", "lanes": "4"}, stats)
+    attrs = N.way_attrs({"highway": "primary", "lanes": "4", "width": "13"}, stats)
     assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (2, 2)
     attrs = N.way_attrs({"highway": "primary", "lanes": "5", "lanes:forward": "3", "width": "20"}, stats)
     assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (3, 2)
@@ -164,7 +164,7 @@ def test_no_u_turn_is_already_true():
 
 def multi_lane_cross(turn):
     ways = cross()
-    ways[0]["tags"].update({"lanes": "6", "lanes:forward": "3", "lanes:backward": "3", "highway": "primary", "width": "14"})
+    ways[0]["tags"].update({"lanes": "6", "lanes:forward": "3", "lanes:backward": "3", "highway": "primary", "width": "20"})
     if turn:
         ways[0]["tags"]["turn:lanes:forward"] = turn
     return ways
@@ -340,11 +340,23 @@ def test_cross_fixture_is_current():
 def test_lanes_the_drawn_road_has_no_room_for_are_capped_and_counted():
     stats = Counter()
     stats["skip"] = Counter()
-    attrs = N.way_attrs({"highway": "primary", "lanes": "6"}, stats)           # 9 m drawn: room for two lanes per direction
-    assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (2, 2)
-    assert stats["lanesCapped"] == 2
-    attrs = N.way_attrs({"highway": "primary", "lanes": "6", "width": "16"}, Counter(skip=Counter()))
+    attrs = N.way_attrs({"highway": "primary", "lanes": "6"}, stats)           # 9 m drawn: 4.5 m a direction, room for one lane each (#2787: 3 m a lane at least)
+    assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (1, 1)
+    assert stats["lanesCapped"] == 4
+    attrs = N.way_attrs({"highway": "primary", "lanes": "6", "width": "20"}, Counter(skip=Counter()))
     assert (len(attrs["plan_f"]), len(attrs["plan_b"])) == (3, 3)
+
+
+def test_default_width_is_the_width_the_page_draws():
+    import world_roads
+    assert N.DRAWN_WIDTH == {hw: float(w) for hw, w in world_roads.WIDTH.items() if hw in N.CLASS_CODE} | {}
+
+
+def test_lanes_keep_a_comfortable_width_on_a_motorway_carriageway():
+    stats = Counter(skip=Counter())
+    attrs = N.way_attrs({"highway": "motorway", "oneway": "yes", "lanes": "3"}, stats)
+    assert attrs["w"] == 14
+    assert G.lane_widths(attrs["w"], 3, 0) == pytest.approx(3.75)
 
 
 def test_capping_unites_the_turn_sets_of_the_merged_lanes():

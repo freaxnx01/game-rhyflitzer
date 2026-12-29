@@ -48,7 +48,7 @@ export function simulate(net, options = {}) {
   };
   for (let i = 0; i < carCount; i++) spawnOne();
 
-  const stats = { respawns: 0, deviation: 0, minGap: Infinity, overlaps: 0, stuck: new Map(), maxStill: 0 };
+  const stats = { respawns: 0, deviation: 0, minGap: Infinity, overlaps: 0, deep: new Map(), time: 0, faults: dataFaultKeys(net), faultOverlaps: 0, net, stuck: new Map(), maxStill: 0 };
   const level = (car) => net.lane(car.move >= 0 ? net.movement(car.move).from : car.lane).level;
   const steps = Math.round((minutes * 60) / STEP);
   const costs = new Float64Array(steps);
@@ -66,6 +66,7 @@ export function simulate(net, options = {}) {
       if (car.still >= STUCK_SECONDS && !stats.stuck.has(car.id)) stats.stuck.set(car.id, stuckRecord(net, sim, car));
       if (car.still > stats.maxStill) stats.maxStill = car.still;
     }
+    stats.time = sim.time;
     if (step % 5 === 0) checkGaps(sim, level, stats);
     if (step % 50 === 0) checkDeviation(net, sim, stats);
   }
@@ -80,6 +81,7 @@ export function simulate(net, options = {}) {
     longestStillSeconds: Math.round(stats.maxStill), waitingAtEnd: reasons,
     maxDeviationFromRail: Number(stats.deviation.toFixed(4)),
     minGapMetres: Number((Number.isFinite(stats.minGap) ? stats.minGap : 0).toFixed(3)), overlappingPairs: stats.overlaps,
+    overlapsOver20cm: stats.deep.size, overlapsOnDataFaults: stats.faultOverlaps, overlapExamples: [...stats.deep.values()].sort((p, q) => p.gap - q.gap).slice(0, 12),
     stepMs: { mean: Number((sorted.reduce((a, b) => a + b, 0) / sorted.length).toFixed(4)), p99: Number(sorted[Math.floor(sorted.length * 0.99)].toFixed(4)), max: Number(sorted[sorted.length - 1].toFixed(3)) }
   };
 }
@@ -95,8 +97,70 @@ function checkGaps(sim, level, stats) {
       const gap = boxGap(a, b);
       if (gap < stats.minGap) stats.minGap = gap;
       if (gap < -0.05) stats.overlaps++;
+      if (gap < -0.2) recordOverlap(stats, a, b, gap);
     }
   }
+}
+
+
+/**
+ * Pairs of lanes of different ways on one level that cannot hold two cars: opposite directions closer than `within` m, or any direction
+ * closer than `closer` m (a car is 1.8 m wide) -- carriageways the OSM data maps on top of each other, lanes that run into one another (the A1H crossings at the Hardbrücke, Bellerivestrasse). Cars on them cannot keep apart, they
+ * would have to drive through each other; they are named in the report and left out of the overlap count.
+ * @returns {{ pairs: [number, number][], places: object[] }}
+ */
+export function dataFaultPairs(net, within = 2.6, closer = 1.9) {
+  const grid = new Map();
+  const samples = [];
+  for (let i = 0; i < net.laneCount; i++) {
+    const lane = net.lane(i);
+    for (let s = 1; s < lane.length - 1; s += 3) {
+      const p = net.posAt(i, s);
+      const e = { i, x: p.x, z: p.z, th: p.th, level: lane.level, edge: lane.edge, s, length: lane.length };
+      samples.push(e);
+      const key = `${Math.floor(p.x / 10)},${Math.floor(p.z / 10)}`;
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(e);
+    }
+  }
+  const found = new Map();
+  for (const e of samples) {
+    const cx = Math.floor(e.x / 10);
+    const cz = Math.floor(e.z / 10);
+    const seen = new Set();
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of grid.get(`${cx + a},${cz + b}`) ?? []) {
+      if (o.i <= e.i || o.level !== e.level || o.edge === e.edge || seen.has(o.i)) continue;
+      seen.add(o.i);
+      const near = nearestOnPolyline(net.rail(o.i).pts, e.x, e.z);
+      if (near.d > within) continue;
+      const q = net.posAt(o.i, near.s);
+      const turn = Math.abs(Math.atan2(Math.sin(q.th - e.th), Math.cos(q.th - e.th)));
+      const head = turn >= 2.6 && near.s >= 4 && near.s <= net.lane(o.i).length - 4;   // opposite carriageways on one line
+      if (!head && !(near.d < closer && turn < 2.6)) continue;   // or any two lanes of different ways closer than a car is wide
+      const key = `${e.i}-${o.i}`;
+      const row = found.get(key) ?? { lanes: [e.i, o.i], samples: 0, x: Math.round(e.x), z: Math.round(e.z) };
+      row.samples++;
+      found.set(key, row);
+    }
+  }
+  const places = [...found.values()].filter((row) => row.samples >= 1);
+  return { pairs: places.map((row) => row.lanes), places };
+}
+
+const laneOf = (net, car) => (car.move >= 0 ? net.movement(car.move).from : car.lane);
+
+function dataFaultKeys(net) {
+  return new Set(dataFaultPairs(net).pairs.map(([a, b]) => `${a}-${b}`));
+}
+
+// One record per pair of cars that overlapped by more than 20 cm, with the deepest moment: where, and what each car was doing.
+function recordOverlap(stats, a, b, gap) {
+  if (stats.faults.has(laneOf(stats.net, a) + '-' + laneOf(stats.net, b)) || stats.faults.has(laneOf(stats.net, b) + '-' + laneOf(stats.net, a))) { stats.faultOverlaps++; return; }
+  const key = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
+  const old = stats.deep.get(key);
+  if (old && old.gap <= gap) return;
+  const describe = (c) => ({ car: c.id, lane: c.lane, movement: c.move >= 0 ? c.move : null, tail: c.tail >= 0 ? c.tail : null, s: Number((c.move >= 0 ? c.ms : c.s).toFixed(1)), v: Number(c.v.toFixed(1)), why: c.why });
+  stats.deep.set(key, { gap: Number(gap.toFixed(2)), at: Math.round(stats.time), x: Number(a.x.toFixed(1)), z: Number(a.z.toFixed(1)), a: describe(a), b: describe(b) });
 }
 
 function stuckRecord(net, sim, car) {

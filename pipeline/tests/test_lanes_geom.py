@@ -57,5 +57,5 @@ def test_bezier_leaves_and_arrives_with_the_given_headings():
 
 def test_lane_offsets_two_way_and_one_way():
     assert G.lane_offset(0, 1, 1, 5.5) == pytest.approx(1.375)
-    assert G.lane_offset(0, 2, 0, 9.0) == pytest.approx(-1.625)
-    assert G.lane_offset(1, 2, 0, 9.0) == pytest.approx(1.625)
+    assert G.lane_offset(0, 2, 0, 9.0) == pytest.approx(-1.875)
+    assert G.lane_offset(1, 2, 0, 9.0) == pytest.approx(1.875)

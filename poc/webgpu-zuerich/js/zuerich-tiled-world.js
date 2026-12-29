@@ -17,7 +17,7 @@ import { parseZth } from './zuerich-zth.js';
 import { EMPTY_BUCKET } from './zuerich-traffic.js';
 import { gradeTile } from './zuerich-portal-batter.js';
 import { greenAreas, mergeGreen } from './zuerich-map-green.js';
-import { parseTileId, tileBox, tileCell, tileId, boxDistance } from './zuerich-tile-grid.js';
+import { parseTileId, tileBox, tileCell, tileId, boxDistance, tileOf } from './zuerich-tile-grid.js';
 
 const BUILDING_CELL = 32;
 const FOUNTAIN_CELL = 32;
@@ -101,6 +101,8 @@ function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainA
     bridges: bridgesFromPieces(data.bridges, terrainAt)
   };
 }
+
+const GROUND_PROBES = [[0, 0], [3, 3], [-3, 3], [3, -3], [-3, -3]];
 
 function finish(steps) {
   for (;;) {
@@ -236,6 +238,15 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     buildingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.buildingsNear(x, z, r)),
     tramRingsNear: () => [],   // #2685: the page replaces it with the drawn trams' boxes
     carRingsNear: () => [],   // #2787: the page replaces it with the traffic cars' boxes
+    // #2787: true where the tiles under a point and 3 m round it are loaded: only then the drawn ground (and its decks, tunnel floors
+    // and cuttings) answers `bridges.groundAt` as it will for good. A car on unloaded ground is hidden, it would float or sink.
+    groundReady(x, z) {
+      for (const [dx, dz] of GROUND_PROBES) {
+        const cell = tileOf(x + dx, z + dz, grid);
+        if (cell && !tiles.has(tileId(cell.i, cell.j))) return false;
+      }
+      return true;
+    },
     fountainRingsNear: (x, z, r) => tilesMeeting(x, z, r).flatMap((tile) => tile.fountainRingsNear(x, z, r)),
     // #2780: the solid props (lamp posts and masts, tree trunks, signal masts, pier columns) of the loaded tiles on the car's level y
     propRingsNear(x, z, r, y) {

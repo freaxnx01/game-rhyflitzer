@@ -28,8 +28,8 @@ const STOP_SIGN_WAIT = 1.0;             // s
 const LINE_CHECK = 12;                  // m before a line from which a car looks at the junction (it stops 3 m before it)
 const WAIT_BREAK = 6;                   // s a waiting car yields to approaching cars at most
 const MAX_BRAKE = 9;                    // m/s2
-const AXLE_FRONT = 0.18;                // fractions of the car's length behind its front bumper: where the pose is taken
-const AXLE_REAR = 0.84;
+export const AXLE_FRONT = 0.18;                // fractions of the car's length behind its front bumper: where the pose is taken
+export const AXLE_REAR = 0.84;
 const PROBE_STEP = 1.5;                 // m between the points looked at along the path for externals
 const PROBE_REACH = 42;                 // m
 const PROXIMITY_REACH = 14;             // m: cars farther than this (plus their length) are not looked at
@@ -161,7 +161,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
   function newCar(id) {
     return {
       id, active: false, kind: 0, colour: 0, len: 4.5, wid: 1.8, v0: 1, accel: 2, v: 0, a: 0, lane: -1, s: 0, move: -1, ms: 0, plan: -1,
-      tail: -1, stopped: 0, wait: 0, still: 0, bold: 0, why: 0, x: 0, z: 0, th: 0, px: 0, pz: 0, pth: 0, y: 0, py: 0, brake: false, ind: 0, age: 0,
+      tail: -1, ready: false, stopped: 0, wait: 0, still: 0, bold: 0, why: 0, x: 0, z: 0, th: 0, px: 0, pz: 0, pth: 0, y: 0, py: 0, brake: false, ind: 0, age: 0,
       seen: 0, gone: false, hold: 0, served: false, pitch: 0, ppitch: 0, spin: 0, dx: 0, dz: 0, dy: 0, dth: 0
     };
   }
@@ -228,7 +228,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
     car.th = Math.hypot(dx, dz) > 0.2 ? Math.atan2(dz, dx) : pt.th;
   }
 
-  const roomOn = (laneId, s, len, margin) => {
+  const roomOn = (laneId, s, len, margin, speed) => {
     const options = net.nextMovements(laneId);   // cars still in the junction at the end of this lane are ahead of a car put near it
     for (let i = 0; i < options.length; i++) {
       const list = onMove[options[i]];
@@ -238,7 +238,9 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
     if (!here) return true;
     for (let i = 0; i < here.length; i++) {
       const o = here[i];
-      if (s - len - margin < o.s && o.s - o.len - margin < s) return false;
+      const behind = o.s < s;   // the car it is put in front of must be able to stop (b 3 m/s2), and it must not run into a slower leader
+      const closing = behind ? Math.max(0, o.v * o.v - speed * speed) / 6 : Math.max(0, speed * speed - o.v * o.v) / 6;
+      if (s - len - margin - (behind ? closing : 0) < o.s && o.s - o.len - margin - (behind ? 0 : closing) < s) return false;
     }
     return true;
   };
@@ -251,7 +253,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
     const kind = kindOverride >= 0 ? kindOverride : pickKind(rand());
     const spec = KINDS[kind];
     if (s < spec.len + 0.5 || s > laneLen(laneId)) return null;
-    if (!roomOn(laneId, s, spec.len, margin >= 0 ? margin : 5 + speed * 0.8)) return null;
+    if (!roomOn(laneId, s, spec.len, margin >= 0 ? margin : 5 + speed * 0.8, speed)) return null;
     const car = free.pop();
     car.active = true;
     car.gone = false;
@@ -276,6 +278,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
     car.seen = 0;
     car.pitch = car.ppitch = car.spin = 0;
     car.served = false;
+    car.ready = false;
     car.y = car.py = 0;
     placePose(car);
     for (let i = 0; i < active.length; i++) {   // not on top of a car of another lane (crossing lanes, a car in a junction)
@@ -559,11 +562,11 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
       if (o === car || o.lane === car.lane && o.move < 0 && car.move < 0) continue;
       const ax = o.x - car.x;
       const az = o.z - car.z;
-      const reach = PROXIMITY_REACH + o.len;
+      const reach = PROXIMITY_REACH + o.len + car.v + (car.v * car.v) / 6;   // a fast car must see a slow one in time to stop (b 3 m/s2)
       if (ax > reach || ax < -reach || az > reach || az < -reach) continue;
       if (Math.abs(o.y - car.y) > SAME_LEVEL || (car.bold > 0 && car.id > o.id) || car.bold > BOLD_SECONDS * 2) continue;
       const along = ax * fx + az * fz;
-      if (along < 0) continue;   // behind the car's own front axle line: it is the other car's to look
+      if (along < -0.25 * o.len) continue;   // clearly behind the car: it is the other car's to look
       const across = Math.abs(-ax * fz + az * fx);
       if (Math.cos(o.th - car.th) < -0.5) continue;   // opposite carriageway: lanes that cut across each other in the data are not a reason to stop
       const ocos = Math.abs(Math.cos(o.th - car.th));
@@ -717,6 +720,8 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
     remove,
     step,
     laneCars: (id) => onLane[id] ?? [],
+    /** The point `back` m behind the car's front bumper along its own path (`out` gets x, z, th): the axle points are `len * 0.18` and `len * 0.84`. */
+    pathAt: (car, back, out) => pathPoint(car, back, out),
     /** Sets external `i` (the player's car, a tram module): centre, height, heading, half length, half width, velocity. */
     setExternal(i, x, y, z, th, hl, hw, vx, vz) {
       ext.x[i] = x; ext.y[i] = y; ext.z[i] = z; ext.th[i] = th; ext.hl[i] = hl; ext.hw[i] = hw; ext.vx[i] = vx; ext.vz[i] = vz;

@@ -7,6 +7,8 @@
 
 export const MITER_FLOOR = 0.35;   // 1 + cos of the turn angle is never taken below this
 export const HANDLE = 0.38;        // a movement's Bezier handles: this fraction of the chord
+export const LANE_MIN = 2.2;       // m: the narrowest lane the geometry makes (twin in pipeline/lanes_geom.py)
+export const LANE_MAX = 3.75;      // m: the widest: a motorway lane is 3.75 m (#2787)
 export const CURVE_STEPS = 16;     // samples of a movement curve (and its arc-length table)
 
 /** The unit vector of (dx, dz); (1, 0) for a zero one. */
@@ -84,7 +86,7 @@ export function laneRail(centre, forward, offset, trimStart, trimEnd) {
 export function laneWidth(w, nThis, nOther) {
   const n = Math.max(nThis, nOther, 1);
   const span = nOther > 0 && nThis > 0 ? w / 2 : w;
-  return Math.max(2.2, Math.min(3.25, span / n));
+  return Math.max(LANE_MIN, Math.min(LANE_MAX, span / n));
 }
 
 /** Signed offset (right positive) of lane `index` (0 = leftmost in travel direction) from the edge's centre line. */

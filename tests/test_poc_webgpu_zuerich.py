@@ -2664,3 +2664,63 @@ def test_traffic_car_brakes_for_the_standing_player_and_never_pushes_it(poc_page
     gap = math.hypot(ours[0]["x"] - after["p"]["x"], ours[0]["z"] - after["p"]["z"]) - ours[0]["len"] / 2 - 2.75
     assert gap > 0.2, f"the car touches the player's car ({gap:.2f} m)"
     assert errors == [], errors
+
+
+def test_traffic_car_waits_before_a_standing_tram_and_drives_on_when_it_is_gone(poc_page):
+    """#2787: a tram's modules are boxes on a car's path (a tram on the car's lane, Bellevue): the car stops before them and
+    drives on when the timetable has moved the tram away."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&traffic=1&cars=1&trams=1&t=08:00&day=2")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    poc_page.evaluate("() => window.__poc.settle()")
+    poc_page.wait_for_function("() => window.__poc.traffic.stats().loaded", timeout=60000)
+    found = None
+    for seconds in range(28800, 28800 + 3600, 60):
+        poc_page.evaluate("(t) => window.__poc.trams.freeze(t, 2)", seconds)
+        poc_page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        found = poc_page.evaluate("""(at) => {
+          const net = window.__poc.traffic.net();
+          for (const m of window.__poc.trams.modules()) {
+            if (Math.hypot(m.x - at.x, m.z - at.z) > 200) continue;
+            for (const hit of net.lanesNear(m.x, m.z, 2.5, 0)) {
+              if (hit.d < 1.2 && hit.s > 30 && net.lane(hit.lane).length - hit.s > 8 && net.nextMovements(hit.lane).length > 0) return { lane: hit.lane, s: hit.s, x: m.x, z: m.z, th: m.th, seconds: m.seconds ?? null };
+            }
+          }
+          return null;
+        }""", BELLEVUE)
+        if found:
+            found["at"] = seconds
+            break
+    if found is None:
+        pytest.skip("no tram stands on a lane near Bellevue in the first hour")
+    car = poc_page.evaluate("([lane, s]) => { const c = window.__poc.traffic.sim().spawn(lane, s - 26, 8); return c ? c.id : null; }", [found["lane"], found["s"]])
+    assert car is not None
+    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && c.v < 0.3 && c.why === 6)", arg=car, timeout=60000)
+    stopped = poc_page.evaluate("(id) => window.__poc.traffic.snapshot().find((c) => c.id === id)", car)
+    assert stopped["s"] < found["s"] - 3, f"the car stands at {stopped['s']:.1f}, the tram at {found['s']:.1f}"
+    poc_page.evaluate("(t) => window.__poc.trams.freeze(t, 6)", 3 * 3600)   # the middle of the night: no tram
+    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && (c.v > 1 || c.lane !== %d))" % found["lane"], arg=car, timeout=60000)
+    assert errors == [], errors
+
+
+def test_traffic_follows_a_beam_and_a_flight_and_never_spawns_on_the_car(poc_page):
+    """#2787: a beam far away clears the cars and new ones appear round the new place, none on the car; in flight the traffic
+    stays round the car."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&traffic=1")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    wait_for_cars(poc_page, 10)
+    before = traffic_stats(poc_page)
+    target = {"x": -69, "z": -636, "th": 0.0}   # the Hauptbahnhof, a kilometre from Bellevue
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", target)
+    poc_page.wait_for_function("(n) => window.__poc.traffic.stats().jumps > n", arg=before["jumps"], timeout=60000)
+    wait_for_cars(poc_page, 10)
+    cars = poc_page.evaluate("() => window.__poc.traffic.snapshot()")
+    assert all(math.hypot(c["x"] - target["x"], c["z"] - target["z"]) > 25 for c in cars), "a car appeared on top of the beamed car"
+    assert sum(1 for c in cars if math.hypot(c["x"] - target["x"], c["z"] - target["z"]) < 400) >= 5, "no traffic round the new place"
+    poc_page.keyboard.press("KeyF")
+    poc_page.wait_for_function("() => window.__poc.state().fly === true", timeout=30000)
+    poc_page.evaluate("() => new Promise((done) => setTimeout(done, 6000))")
+    flying = poc_page.evaluate("() => ({ cars: window.__poc.traffic.snapshot(), stats: window.__poc.traffic.stats() })")
+    assert flying["stats"]["cars"] >= 10 and flying["stats"]["drawn"] > 0, flying["stats"]
+    assert errors == [], errors

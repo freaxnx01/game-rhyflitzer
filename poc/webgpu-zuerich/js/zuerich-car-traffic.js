@@ -81,6 +81,19 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
     car.y = Math.abs(target - car.y) > MAX_RISE ? car.y + Math.sign(target - car.y) * MAX_RISE : target;
   }
 
+  // A car whose tiles are not loaded drives on, unseen and unheard: it is hidden, and put on the ground the moment that is there.
+  function ground(car) {
+    if (!view.groundReady(car.x, car.z)) {
+      car.ready = false;
+      return;
+    }
+    if (car.ready) settle(car);
+    else {
+      place(car);
+      car.ready = true;
+    }
+  }
+
   function place(car) {
     const lane = net.lane(car.lane);
     const ground = view.heightAt(car.x, car.z);
@@ -107,11 +120,13 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
       const at = net.posAt(id, s);
       const d = Math.hypot(at.x - focus.x, at.z - focus.z);
       if (d < SPAWN_MIN_METRES || d > SPAWN_MAX_METRES || d < SPAWN_CLEAR_METRES) continue;
+      if (!view.groundReady(at.x, at.z)) continue;   // no car on ground that is not drawn yet
       const ground = view.heightAt(at.x, at.z);
       if (d < SPAWN_VISIBLE_METRES && visible(at.x, levelHint(lane.level, ground) - 1, at.z)) continue;
       const car = sim.spawn(id, s, Math.min(lane.speed / 3.6 * 0.6, 9));
       if (!car) continue;
       place(car);
+      car.ready = true;
       stats.spawned++;
       return true;
     }
@@ -206,7 +221,7 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
       while (accumulator >= STEP && steps < 4) {
         setExternals(player, body);
         sim.step();
-        for (const car of sim.cars) settle(car);
+        for (const car of sim.cars) ground(car);
         accumulator -= STEP;
         steps++;
       }
@@ -230,6 +245,7 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
       const blink = Math.floor(elapsed * 3) % 2 === 0;
       mesh.begin();
       for (const car of sim.cars) {
+        if (!car.ready) continue;
         car.dx = car.px + (car.x - car.px) * alpha;
         car.dz = car.pz + (car.z - car.pz) * alpha;
         car.dy = car.py + (car.y - car.py) * alpha;
@@ -247,7 +263,7 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
       if (!on || !sim) return [];
       const rings = [];
       for (const car of sim.cars) {
-        if (Math.abs(car.dy - y) >= SAME_LEVEL) continue;
+        if (!car.ready || Math.abs(car.dy - y) >= SAME_LEVEL) continue;
         if (Math.hypot(car.dx - x, car.dz - z) > r + car.len / 2 + 1) continue;
         const c = Math.cos(car.dth);
         const s = Math.sin(car.dth);
@@ -260,7 +276,7 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
     /** A snapshot of the cars for the tests and the checks: position, heading, size, level, speed, lane. */
     snapshot() {
       return (sim?.cars ?? []).map((car) => ({
-        id: car.id, x: car.dx, y: car.dy, z: car.dz, th: car.dth, len: car.len, wid: car.wid, v: car.v, lane: car.lane, move: car.move,
+        id: car.id, ready: car.ready, x: car.dx, y: car.dy, z: car.dz, th: car.dth, len: car.len, wid: car.wid, v: car.v, lane: car.lane, move: car.move,
         s: car.s, why: car.why, still: car.still, kind: KINDS[car.kind].id, brake: car.brake, ind: car.ind,
         level: net.lane(car.move >= 0 ? net.movement(car.move).from : car.lane).level, cls: net.lane(car.lane).cls
       }));

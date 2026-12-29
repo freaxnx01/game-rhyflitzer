@@ -93,7 +93,7 @@ test('sim_tramOnTheWay_carWaitsAndDrivesOnWhenItIsGone', () => {
 
 test('traffic_underADeck_carsStayOnTheGroundNotOnTheDeck', () => {
   const groundAt = (x, z, hint) => (hint > 5 ? 8 : 0);   // a deck at 8 m over the whole cross, ground at 0
-  const view = { bridges: { groundAt }, heightAt: () => 0 };
+  const view = { bridges: { groundAt }, heightAt: () => 0, groundReady: () => true };
   const stubMesh = () => ({ begin() {}, draw() {}, end() {}, drawn: 0, dispose() {} });
   const traffic = createCarTraffic({ scene: {}, view, loadNet: async () => cross, createMesh: stubMesh, count: 6, seed: 2 });
   return traffic.set(true).then(() => {
@@ -109,4 +109,24 @@ test('boxGap_overlappingAndSeparatedBoxes_haveTheRightSign', () => {
   const a = { x: 0, z: 0, th: 0, len: 4, wid: 2 };
   assert.ok(boxGap(a, { ...a, x: 5 }) > 0.9);
   assert.ok(boxGap(a, { ...a, x: 3 }) < 0);
+});
+
+test('traffic_groundNotLoaded_carsAreHiddenAndNotDrawn_thenPutOnTheGroundWhenItIsThere', async () => {
+  let loaded = false;
+  let drawn = 0;
+  const view = { bridges: { groundAt: (x, z, hint) => (loaded ? 0 : hint + 3) }, heightAt: () => 0, groundReady: () => loaded };
+  const mesh = () => ({ begin() { drawn = 0; }, draw() { drawn++; }, end() {}, drawn: 0, dispose() {} });
+  const traffic = createCarTraffic({ scene: {}, view, loadNet: async () => cross, createMesh: mesh, count: 6, seed: 2 });
+  await traffic.set(true);
+  const focus = { x: 100, y: 0, z: 0 };
+  for (let i = 0; i < 200; i++) traffic.update(0.1, focus, focus, false, { x: 100, y: 0, z: 0, th: 0 });
+  assert.equal(traffic.snapshot().length, 0, 'no car is put on ground that is not loaded');
+  loaded = true;
+  for (let i = 0; i < 400; i++) traffic.update(0.1, focus, focus, false, { x: 100, y: 0, z: 0, th: 0 });
+  const cars = traffic.snapshot();
+  assert.ok(cars.length > 0 && cars.every((car) => car.ready && Math.abs(car.y) < 0.3), 'cars stand on the ground');
+  assert.ok(drawn > 0);
+  loaded = false;
+  traffic.update(0.1, focus, focus, false, { x: 100, y: 0, z: 0, th: 0 });
+  assert.equal(drawn, 0, 'a car whose ground is gone is not drawn');
 });
