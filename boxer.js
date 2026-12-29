@@ -17,7 +17,7 @@ export const BOXER = {
   camera: { chase: { dist: 7.0, h: 2.5 }, near: { dist: 4.7, h: 1.8 }, cockpit: { eye: [-0.2, 1.2, -0.38] }, bumper: { eye: [2.25, 0.5, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 50, 85, 125, 170, 215, 999],
     engine: { cylinders: 4, idleRpm: 750, shiftRpm: 6500, limitRpm: 7000, topKmh: 250, harmonics: [{ mul: 0.5, gain: 0.6, detune: -7 }, { mul: 1, gain: 1, detune: 0 }, { mul: 1.5, gain: 0.35, detune: 5 }, { mul: 2, gain: 0.4, detune: -4 }, { mul: 3, gain: 0.15, detune: 6 }],
-      filter: { idle: 350, open: 2800, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.07, rev: 0.07, load: 0.12 }, shiftTime: 0.2, shiftDip: 0.55, nitroHiss: 0.1 },
+      filter: { idle: 350, open: 2800, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.07, rev: 0.07, load: 0.12 }, shiftTime: 0.2, shiftDip: 0.55 },
     horn: { notes: [349, 440], dur: 0.7, gain: 0.22, band: 1300, wave: 'square' },
     crash: { weight: 1.5, thump: 60, noise: 1600, gain: 1 } },   // the boxer rumble: strong half orders and a dark idle filter, six gears, a lower horn than the i20's
   blinkers: [[2.02, 0.63, 0.76], [-1.95, 0.88, 0.78]],   // beside the head lamps and at the ends of the tail band

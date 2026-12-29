@@ -12,7 +12,7 @@ export const MODEL_T = {
   camera: { chase: { dist: 6.9, h: 2.7 }, near: { dist: 4.6, h: 2.0 }, cockpit: { eye: [-0.3, 1.65, -0.18] }, bumper: { eye: [1.75, 0.7, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 28, 999],
     engine: { cylinders: 4, idleRpm: 500, shiftRpm: 1600, limitRpm: 1800, topKmh: 72, harmonics: [{ mul: 0.5, gain: 0.6, detune: -6 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.3, detune: 5 }, { mul: 3, gain: 0.15, detune: -4 }],
-      filter: { idle: 300, open: 1400, offLoad: 0.5, q: 1.3 }, gain: { idle: 0.07, rev: 0.05, load: 0.09 }, shiftTime: 0.35, shiftDip: 0.5, nitroHiss: 0.07 },
+      filter: { idle: 300, open: 1400, offLoad: 0.5, q: 1.3 }, gain: { idle: 0.07, rev: 0.05, load: 0.09 }, shiftTime: 0.35, shiftDip: 0.5 },
     horn: { notes: [220, 277], dur: 0.7, gain: 0.22, band: 900, wave: 'sawtooth' },
     crash: { weight: 0.9, thump: 60, noise: 1500, gain: 1 } },   // a slow, low four: few revs, dark filter, a long shift; a raspy low horn
   blinkers: [[1.45, 0.62, 0.6], [-1.62, 0.78, 0.6]],   // the real car had none; small ones on the front wings and by the tail lamp

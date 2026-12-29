@@ -14,7 +14,7 @@ export const MCLAREN = {
   camera: { chase: { dist: 7, h: 2.3 }, near: { dist: 4.6, h: 1.6 }, cockpit: { eye: [0.15, 1.0, -0.31] }, bumper: { eye: [2.45, 0.4, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 60, 100, 140, 180, 220, 260, 999],
     engine: { cylinders: 8, idleRpm: 950, shiftRpm: 7800, limitRpm: 8200, topKmh: 280, harmonics: [{ mul: 0.5, gain: 0.45, detune: -5 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.35, detune: 4 }, { mul: 4, gain: 0.15, detune: -6 }],
-      filter: { idle: 420, open: 3000, offLoad: 0.5, q: 1.5 }, gain: { idle: 0.06, rev: 0.08, load: 0.12 }, shiftTime: 0.08, shiftDip: 0.6, nitroHiss: 0.09 },
+      filter: { idle: 420, open: 3000, offLoad: 0.5, q: 1.5 }, gain: { idle: 0.06, rev: 0.08, load: 0.12 }, shiftTime: 0.08, shiftDip: 0.6 },
     horn: { notes: [415, 523], dur: 0.6, gain: 0.22, band: 1500, wave: 'square' },
     crash: { weight: 1.17, thump: 68, noise: 1900, gain: 1 } },   // a hard, high-revving flat-plane V8: rough half orders, very quick shifts, a two-tone horn
   blinkers: [[1.83, 0.58, 0.81], [-1.93, 0.6, 0.8]],   // in the head lamps and in the tail lamp band

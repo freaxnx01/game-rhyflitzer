@@ -12,7 +12,7 @@ export const RALLY = {
   camera: { chase: { dist: 6.9, h: 2.4 }, near: { dist: 4.6, h: 1.7 }, cockpit: { eye: [-0.35, 1.12, -0.38] }, bumper: { eye: [2.15, 0.5, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 45, 75, 105, 140, 175, 999],
     engine: { cylinders: 4, idleRpm: 1000, shiftRpm: 7500, limitRpm: 8500, topKmh: 200, harmonics: [{ mul: 0.5, gain: 0.3, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.7, detune: 7 }, { mul: 3, gain: 0.35, detune: -6 }, { mul: 4, gain: 0.2, detune: 9 }],
-      filter: { idle: 600, open: 3400, offLoad: 0.6, q: 2.0 }, gain: { idle: 0.06, rev: 0.07, load: 0.11 }, shiftTime: 0.08, shiftDip: 0.7, nitroHiss: 0.07 },
+      filter: { idle: 600, open: 3400, offLoad: 0.6, q: 2.0 }, gain: { idle: 0.06, rev: 0.07, load: 0.11 }, shiftTime: 0.08, shiftDip: 0.7 },
     horn: { notes: [440, 554], dur: 0.6, gain: 0.22, band: 1600, wave: 'square' },
     crash: { weight: 1.1, thump: 75, noise: 2100, gain: 1 } },   // a high, rasping turbo four: high idle filter, quick sequential shifts, a short bright horn
   blinkers: [[1.98, 0.62, 0.8], [-1.93, 0.86, 0.74]],

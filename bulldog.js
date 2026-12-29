@@ -14,7 +14,7 @@ export const BULLDOG = {
   camera: { chase: { dist: 7.6, h: 2.6 }, near: { dist: 5, h: 1.9 }, cockpit: { eye: [-0.35, 1.2, -0.38] }, bumper: { eye: [2.75, 0.6, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 50, 95, 145, 999],
     engine: { cylinders: 8, idleRpm: 650, shiftRpm: 4800, limitRpm: 5200, topKmh: 190, harmonics: [{ mul: 0.5, gain: 0.6, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 1.5, gain: 0.3, detune: 6 }, { mul: 2, gain: 0.2, detune: -4 }],
-      filter: { idle: 300, open: 1900, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.08, rev: 0.08, load: 0.13 }, shiftTime: 0.3, shiftDip: 0.45, nitroHiss: 0.08 },
+      filter: { idle: 300, open: 1900, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.08, rev: 0.08, load: 0.13 }, shiftTime: 0.3, shiftDip: 0.45 },
     horn: { notes: [262, 330], dur: 0.9, gain: 0.24, band: 1000, wave: 'sawtooth' },
     crash: { weight: 3.0, thump: 52, noise: 1300, gain: 1 } },   // a lumpy big-block V8: heavy half orders, slow shifts, a deep two-tone horn
   blinkers: [[2.42, 0.62, 0.78], [-2.86, 0.7, 0.88]],   // in the corner markers and beside the tail lamps

@@ -15,7 +15,7 @@ export const FIZZ = {
   camera: { chase: { dist: 15, h: 5.5 }, near: { dist: 11, h: 4.2 }, cockpit: { eye: [3.0, 2.3, -0.5] }, bumper: { eye: [5.6, 0.9, 0] }, drone: { dist: 28, h: 17 } },
   sound: { gears: [0, 8, 16, 25, 35, 47, 60, 78, 999],
     engine: { cylinders: 6, idleRpm: 600, shiftRpm: 1800, limitRpm: 2100, topKmh: 105, harmonics: [{ mul: 0.5, gain: 0.7, detune: -6 }, { mul: 1, gain: 1, detune: 0 }, { mul: 1.5, gain: 0.3, detune: 4 }, { mul: 2, gain: 0.35, detune: -5 }],
-      filter: { idle: 230, open: 1100, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.08, rev: 0.05, load: 0.12 }, shiftTime: 0.4, shiftDip: 0.5, nitroHiss: 0.07 },
+      filter: { idle: 230, open: 1100, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.08, rev: 0.05, load: 0.12 }, shiftTime: 0.4, shiftDip: 0.5 },
     horn: { notes: [220, 277, 330], dur: 1.2, gain: 0.26, band: 900, wave: 'sawtooth' },
     crash: { weight: 2.8, thump: 42, noise: 950, gain: 1 } },   // a deep, slow-revving diesel with many gears; a three-note air horn
   blinkers: [[5.47, 0.74, 1.04], [-5.6, 0.75, 1.0]],   // in the bumper corners and beside the trailer's tail lamps

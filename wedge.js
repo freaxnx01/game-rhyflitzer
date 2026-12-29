@@ -15,7 +15,7 @@ export const WEDGE = {
   camera: { chase: { dist: 7, h: 2.2 }, near: { dist: 4.6, h: 1.5 }, cockpit: { eye: [0.15, 0.95, -0.36] }, bumper: { eye: [2.15, 0.4, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 55, 95, 140, 200, 999],
     engine: { cylinders: 12, idleRpm: 1000, shiftRpm: 7000, limitRpm: 7500, topKmh: 290, harmonics: [{ mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.5, detune: 4 }, { mul: 3, gain: 0.3, detune: -5 }, { mul: 6, gain: 0.15, detune: 6 }],
-      filter: { idle: 400, open: 3200, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.06, rev: 0.08, load: 0.12 }, shiftTime: 0.18, shiftDip: 0.7, nitroHiss: 0.09 },
+      filter: { idle: 400, open: 3200, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.06, rev: 0.08, load: 0.12 }, shiftTime: 0.18, shiftDip: 0.7 },
     horn: { notes: [392, 494], dur: 0.7, gain: 0.22, band: 1500, wave: 'square' },
     crash: { weight: 1.25, thump: 70, noise: 1900, gain: 1 } },   // a big lazy V12: clean integer harmonics, slow gated shifts, a two-tone horn
   blinkers: [[1.80, 0.51, 0.72], [-1.98, 0.68, 0.70]],   // in the head lamps and in the tail lamp band
