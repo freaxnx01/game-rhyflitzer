@@ -10,6 +10,8 @@ import math
 
 MITER_FLOOR = 0.35      # 1 + cos of the turn angle is never taken below this: a sharp bend does not shoot the offset line away
 HANDLE = 0.38           # a movement's Bezier handles are this fraction of the chord: 0.552 R / (R sqrt 2) for a quarter turn
+LANE_MIN = 2.2          # m: the narrowest lane the geometry makes (twin in zuerich-lane-geom.js)
+LANE_MAX = 3.75         # m: the widest (#2787: motorway lanes are 3.75 m, not the 3.25 m of a town street)
 CURVE_STEPS = 16        # samples of a movement curve (also its arc-length table)
 
 
@@ -85,7 +87,7 @@ def lane_widths(w: float, n_this: int, n_other: int) -> float:
     """The width of a lane on a carriageway `w` m wide: two-way roads share it between both sides."""
     n = max(n_this, n_other, 1)
     span = w / 2 if n_other > 0 and n_this > 0 else w
-    return max(2.2, min(3.25, span / n))
+    return max(LANE_MIN, min(LANE_MAX, span / n))
 
 
 def lane_offset(index: int, n_this: int, n_other: int, w: float) -> float:

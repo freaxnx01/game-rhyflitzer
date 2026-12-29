@@ -42,13 +42,18 @@ MIN_LANE = 1.0
 MAX_CHORD = 40.0           # m: a movement whose curve would have to span more than this is dropped (a chain of staggered junctions)
 FRAME_INSET = 4.0          # m: lanes end this far inside the frame (the drawn roads stop about 3 m inside it)
 CAR_HALF = 0.9             # m: half the width of a car
-LANE_MIN = 2.2             # m: the narrowest lane the geometry makes (twin in lanes_geom.lane_widths)
+LANE_COMFORT = 3.0         # m: a direction keeps a second lane only where the drawn carriageway gives each lane this much
 FIT_SLACK = 0.3            # m: a lane may reach this far past the drawn carriageway edge
 SERVICE_IN_BUILDING = 0.5  # a service way with this share of its length inside buildings is no road (garage, passage)
 
 CLASS_CODE = {"motorway": 0, "motorway_link": 0, "trunk": 0, "trunk_link": 0, "primary": 1, "primary_link": 1, "secondary": 2,
               "secondary_link": 2, "tertiary": 3, "tertiary_link": 3, "unclassified": 4, "residential": 5, "living_street": 6,
               "service": 7}
+# The width the page draws a way without a `width` tag (world_roads.WIDTH, kept equal by test_lanes_net): one carriageway of a
+# motorway is drawn 14 m wide. The lanes of the old table (7.5 m for the motorway) came out 2.2 to 2.5 m apart (#2787).
+DRAWN_WIDTH = {"motorway": 14, "motorway_link": 7, "trunk": 9, "trunk_link": 7, "primary": 9, "primary_link": 7, "secondary": 8,
+               "secondary_link": 6, "tertiary": 7, "tertiary_link": 6, "unclassified": 5.5, "residential": 5.5, "living_street": 5,
+               "service": 4}
 DEFAULT_SPEED = {0: 100, 1: 50, 2: 50, 3: 50, 4: 50, 5: 50, 6: 20, 7: 20}
 MAIN_RANK = 3              # classes 0..3 (motorway to tertiary) have the right of way over the rest
 NO_SERVICE = {"driveway", "parking_aisle", "drive-through"}
@@ -168,7 +173,10 @@ def lane_plan(tags, n: int, forward: bool, oneway: int, stats):
 def fit_lanes(n_this: int, n_other: int, w: float) -> int:
     """The most lanes (<= n_this) of one direction that stay on a carriageway `w` m wide: the OSM tag may name more lanes than
     the road the game draws has room for (its width comes from the class, not from `lanes`)."""
+    span = w / 2 if n_other else w
     for n in range(n_this, 1, -1):
+        if span / n < LANE_COMFORT:   # #2787: two lanes in 4.5 m put the cars 2.25 m apart, a car's width and a hand: one lane instead
+            continue
         lw = G.lane_widths(w, n, n_other)
         outer = abs(G.lane_offset(n - 1, n, n_other, w)) if n_other else (n - 1) / 2 * lw
         if outer + CAR_HALF <= w / 2 + FIT_SLACK:
@@ -231,7 +239,7 @@ def way_attrs(tags, stats):
         w = float(width.split()[0].replace(",", ".")) if width else None
     except ValueError:
         w = None
-    w = round(w, 1) if w and 2.0 <= w <= 30 else {0: 7.5, 1: 9.0, 2: 8.0, 3: 7.0, 4: 5.5, 5: 5.5, 6: 5.0, 7: 4.0}[cls]
+    w = round(w, 1) if w and 2.0 <= w <= 30 else DRAWN_WIDTH[highway]
     for side in ("f", "b"):
         plan, other = (plan_f, plan_b) if side == "f" else (plan_b, plan_f)
         fits = fit_lanes(len(plan), len(other), w)

@@ -20,6 +20,7 @@ Since #1551 the page covers **Zürich from the city boundary at Schlieren to the
   the game's keys and the game's handling (see below)
 - `T` time of day (Golden Hour, Mittag, Blaue Stunde, Nacht), `Shift+R` steps the weather trocken, nass, Regen and back (#1547: wet
   roads were `R`; #2769: the rain). The top-right status names the state; its weather word is a button that steps the same way (touch)
+- `O` switches the car traffic (#2787, see Car traffic): on at a first visit, remembered; `?traffic=0|1` wins
 - `R` resets the car (#1547): upright and stopped on the nearest drivable road point, heading along the road the way it was going; nothing while flying
 - `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
 - `Shift+F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
@@ -559,6 +560,13 @@ A directed lane network for car traffic, baked from OpenStreetMap into `data/lan
 It is loaded only with `?lanes=1` (the debug view below); no other page code reads it yet. Stage 1b of epic #2782 will drive
 and draw cars on it.
 
+**Lane width:** the bake's default edge width is the width the page draws for the road class (`DRAWN_WIDTH` in
+`pipeline/lanes_net.py`, a test compares it with `world_roads.WIDTH`: motorway 14 m, trunk and primary 9, secondary 8, tertiary 7,
+residential 5.5), not a class table of its own (which made the motorway 7.5 m wide, 2.2 m lanes). A lane is `span / n` wide, clamped
+to 2.2 to 3.75 m (`LANE_MIN`, `LANE_MAX`, the same in `lanes_geom.py` and `zuerich-lane-geom.js`, golden vectors in step); `fit_lanes`
+adds a lane only while each stays at least `LANE_COMFORT` 3.0 m wide. Lane spacing of neighbours (motorway and trunk): median 2.50 m
+before, 3.75 m after, minimum 2.50 to 3.00 m.
+
 **Bake:** `pipeline/lanes_osm.py --pbf <cut.osm.pbf> --meta meta.json --data data --world world.json --out data/lanes.json --report data/lanes-report.json`
 (`pipeline/lanes_net.py` builds, `lanes_geom.py` holds the pure geometry). OSM is read directly; `world.json` only checks
 the lanes against the drawn roads and houses. The report (`lanes-report.json`) lists every restriction with its status and
@@ -609,6 +617,102 @@ movements in a house. They come from OSM geometry the drawn road does not follow
 
 Credits: OpenStreetMap contributors (ODbL). The curve helper and the follow model are adapted from the demo
 (`poc/webgpu/js/road-network.js`, `traffic.js`, MIT, Mr.doob); the demo files are unchanged.
+
+## Car traffic (#2787)
+
+Cars drive through the city on the lane network of #2783: they keep to their lane, keep their distance, turn at junctions and
+stop at red lamps, stop signs and give-way lines as the headless simulation does. The player's car is a solid obstacle for them
+and they for it.
+
+**Switch:** the key `O` (hint under the keys), remembered in `localStorage` (`zh-traffic`, written only when it is toggled).
+`?traffic=0|1` wins over the stored choice. With traffic off nothing is loaded (not `data/lanes.json`, not the drawing module)
+and nothing is computed. The page tests, the patrol and the `__poc` scripted drives run without traffic (a scripted browser,
+`navigator.webdriver`, starts with it off; the tests add `traffic=0` because a GPU browser is not one). `?cars=N` sets the count
+(up to 200), `?light=1` the light profile (also on touch devices and on machines with four cores or less or 4 GB or less).
+
+**Files:**
+
+- `js/zuerich-traffic-sim.js`: the pure simulation (no three.js), shared with `tools/lane-sim.mjs`. A fixed step of 0.1 s, seeded,
+  pooled (no allocation per step), the demo's IDM follow model (a 2.0, b 3.0, T 1.2, s0 2.0). Junction rules: one conflicting movement
+  at a time (first come, first served by waiting time), red and amber lamps on the lamps' own clock (so `__poc.signals.freeze` stops
+  the cars' lamps too), stop (full stop, then yield), give way, minor road and priority to the right, a left turn yields to oncoming
+  traffic, a deadlock breaker after 6 s. Cars look for a leader on their lane, on the movement they are on, on the lane after it
+  (through short lanes and links up to 160 m) and on the other movements out of the same lane. The player's car and the tram modules
+  are boxes along the car's own path (probed every 1.5 m up to 42 m, same level only): the car brakes in front of them and drives
+  on when they are gone. A last safety net (`carsOnPath`) makes a car wait for any car of another lane whose box lies on its path
+  (lanes of dual carriageways that cross in junction clusters); after 5 s the car with the higher id goes on, after 15 s any car.
+- `js/zuerich-car-kinds.js`: six European kinds (city car, hatchback, saloon, estate, SUV, van; 3.7 to 5.3 m, the player's
+  car is 5.05 m) with the sizes the simulation uses (`len`, `wid`, `wheelBase`), and twelve muted body colours. No US taxis, no
+  police cars, no brand marks.
+- `js/zuerich-car-shape.js`, `zuerich-car-loft.js`, `zuerich-car-paint.js`, `zuerich-car-mesh.js`: the models and their
+  drawing, see **Car models** below. Poses are interpolated between steps; the pitch comes from the ground under both axles.
+- `js/zuerich-car-traffic.js`: the manager. Cars are put on lanes 45 to 280 m from the player, never in view within 120 m
+  (`visible` is the camera frustum), never within 30 m. They are removed beyond 330 m (beyond 530 m even when seen), a car
+  that stood for 150 s out of sight is removed, one in sight never vanishes. A beam or a flight over 150 m clears the cars, the next
+  rounds put new ones around the new place. The heights come from the drawn ground (`bridges.groundAt` on the car's own level:
+  a car under a deck stays under it, on a deck stays on it); a step moves a car at most 0.5 m up or down.
+- `js/zuerich-car-traffic-settings.js`: key, storage key, link parameters, profile and counts, the German and English strings.
+- `js/zuerich-carsim.js`: the player is pushed out of a car's box like out of a wall (`view.carRingsNear`), but only when the player
+  moves (above 0.3 m/s): the pushing force never acts on a standing player, the car brakes for it and the contact ends by itself.
+
+**Debug hooks:** `__poc.traffic.set(on)`, `.on`, `.stats()` (cars, drawn, simMs, renderMs, ...), `.snapshot()` (position, heading, size,
+level, lane, speed per car), `.sim()`, `.net()`.
+
+**Cost** (GPU browser, WebGPU, 1280 x 720, 60 cars, near model within 47 m; vsync cannot hide it: `__poc.traffic.renderBench(n)` renders one
+frozen frame `n` times and waits for the queue, traffic on against off, five alternating rounds of 3 x 40 renders, median (min to max)
+ms per render; the CPU column is the median of simMs + renderMs + manageMs of 40 samples): Bellevue on 3.3 (2.1 to 5.1) against off 3.1
+(1.6 to 4.0), CPU 0.8 ms; with the near model within 57 m it was 6.2 against 4.2 (+2.0 ms, too much, hence 47 m; at 37 m: 3.6 against 3.7).
+Bahnhofquai (57 m) 4.5 against 3.8, CPU 1.6 ms; motorway 2.1 against 2.3, CPU 0.3 ms. The shared GPU browser makes single rounds noisy by
+a millisecond or two; the cost is about 1 ms of a 16.7 ms frame (6 %).
+
+### Car models
+
+The cars are lofted bodies, not boxes: rounded in plan and in section, with wheel arches and visible wheels, a glasshouse with
+pillars, lamps front and rear, a grille, body-coloured bumpers, door seams, handles, mirrors and a plate without anything to read.
+They are the New York demo's cars (`poc/webgpu/js/cars.js`, MIT, Mr.doob), copied and adapted; the demo's files are unchanged.
+
+| File | What it holds |
+|---|---|
+| `js/zuerich-car-shape.js` | Pure numbers (node-tested): the demo's design tables for a saloon, an SUV and a van, refitted to the six kinds. `SPECS[id]`, `extents(spec)`, `wheelCentres(spec)`, `glassOutlines(spec)`, the loft's sections. |
+| `js/zuerich-car-loft.js` | The meshes: `buildCarGeometry` (near), `buildCarProxyGeometry` (far), `buildWheelGeometry`. Every piece carries a `partId`. |
+| `js/zuerich-car-paint.js` | One TSL material per kind paints glass, seals, pillars, lamps, grille, seams and the plate from the object-space position, and lights the brake lights, the indicators and, at night, the headlamps and tail lamps (emissive only, no light sources). A second material draws the wheels. |
+| `js/zuerich-car-mesh.js` | The instancing behind `createCarMesh({ scene, capacity })`: `begin`, `draw`, `end`, `stats`, `dispose`. |
+
+**Kinds.** The hatchback, the city car, the estate and the SUV are the demo's SUV (a two-box body with a hatch), lowered, each
+with its own glasshouse, lamps and doors; the saloon is the demo's saloon; the delivery van is the demo's high-roof van with a
+2 m roof and a window in each rear door. A kind's length, width, axle distance and wheel radius are taken from
+`zuerich-car-kinds.js`, so the drawn body fills the box the simulation steers (the tests check it); the mirrors stand out of
+the box as on a real car. A shape's own origin is the middle between the axles, `spec.centre` is the middle of the length.
+
+**Frame.** The shape, loft and paint modules keep the demo's frame (+z forward, +x the left-hand side); `zuerich-car-mesh.js`
+turns it into the page's (a car heading `th` drives along `(cos th, sin th)`).
+
+**Levels of detail and draw calls.** Within 57 m (out again at 63 m: `NEAR_IN`, `NEAR_OUT`, `isNear` in `zuerich-car-kinds.js`, per car so none flickers at the border) a car is the near model (2,160 to 2,370 triangles) and four
+wheels that turn (279 triangles each); up to 320 m (`DRAW_METRES`) a proxy of 450 to 490 triangles with the same painted windows
+and lamps; beyond that nothing. A soft contact shadow lies under every car up to 160 m; the near models also cast and take the
+sun's shadow. The draw calls are fixed: one near mesh and one proxy per kind, one mesh for all wheels, one for all contact
+shadows, 14 at most, and a mesh without a car this frame is skipped. Nothing is allocated per frame.
+
+**Colours and trim.** `PALETTE` gives each colour its weight, whether the paint is metallic and its trim (chrome or black window
+surrounds, a black roof); the rim pattern (four of them) follows the car's id, so a car keeps its look while it lives.
+
+**Cost of the models** (GPU browser, WebGPU, 1280 x 720, Bellevue, 60 cars, 7 to 11 of them near): 49,000 to 61,000
+triangles in 10 to 14 draw calls (the extruded outlines before were about 150 triangles a car in up to 14 calls).
+The frame time could not be told apart from the old models': the shared GPU browser draws this page at about 20 frames a second
+and in steps of a display frame (16.7 ms), so three rounds of 300 frames each gave a median of +16.7, 0 and 0 ms over
+traffic off for the old and for the new models alike. A difference of 1.5 ms needs a faster machine to be seen.
+
+**Measuring.** `carMeshStats()` (exported by `zuerich-car-mesh.js`) returns what the last frame drew: cars, near models, draw
+calls, triangles and the count per mesh.
+
+**Known limits:** `lane-sim` names the places where the data itself puts two lanes of different ways closer than a car is wide
+(`dataFaultPairs`: carriageways OSM maps on top of each other, e.g. the A1H crossings at (-5217,-3007), (-4954,-2794), (-5010,-2833),
+(-5071,-2881), (-5081,-2889), Bellerivestrasse next to Bellevue at (1336,2302), (1361,2340), (-1144,-2694), (-1650,3175),
+(-268,-284)): cars there pass through each other, are counted as `overlapsOnDataFaults` and not as `overlapsOver20cm`.
+Cars cross the tram tracks on plazas where the lane data runs there. A car's height follows the drawn ground exactly; where the
+terrain data has a cliff under a lane (A1H, lane 941: 6.5 m to 2.9 m within 4 m at (-5131,-2899)) the car follows the cliff and tilts
+at most 0.35 rad. Cars wait without end behind a standing player car or tram; those are not counted as stuck.
+The lamp on the lamps' clock follows the lamp set a lane's `group` names; a group without a drawn lamp stays red or free by data.
 
 ## Street trees (#1900)
 
@@ -980,6 +1084,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Einschnitt endet mit Stufe | a cutting's FREE end (#2404): the steepest rise of its baked bench top over the ground at the wall foot, per m, over the first 12 m in from the end | 1 m per m |
   | Stützmauer fehlt | per drivable road side, every 2 m: the bank as the bake reads it (the ground 8 m past the carriageway edge over the road's own ground, less the slope that carries on), where no wall stands within 2 m and no tube owns the ground (#2621) | 3 m over a run of 12 m |
   | Fahrstreifen breiter als Strasse (`laneOverRoad`, proposed) | a baked lane (`data/lanes.json`) whose rail leaves the drawn carriageway; the drawn road width is class-default and ignores OSM `lanes` | any lane | #2783 (340 lanes had to be capped to the drawn width) |
+  | Auto in Auto (`carOverlap`, proposed) | boxes of two traffic cars on one level overlapping, taken from `__poc.traffic.snapshot()` | over 0.5 m for over 2 s | #2787 (corner overlaps at junctions, lanes the data puts on top of each other) |
   | Gelände über Fahrbahn | the drawn terrain (the tile's own cut surface, `surfaceHeightAt`) standing over the road ribbon inside the carriageway (lat -hw … hw, every 2 m); a point the surface does not cover -- a tube, a corridor -- is skipped (#2621) | 0.5 m |
   | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621); or both ends free and the peak over 0.4 of the plan length (`CUTTING.freeRatio`, #2635) | peak ≥ 6 m and the plateau < 4 m, or peak / length > 0.4 |
   | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |
@@ -1557,6 +1662,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 - Facade photos: Mapillary contributors, CC BY-SA 4.0, one entry per crop in `facades/LICENSE.md`. The crops stay
   under CC BY-SA 4.0 and are not covered by the game's licence.
 - Car: `assets/bulldog.glb`, see `CREDITS.md`.
+- Traffic cars (#2787): the car models (bodies, wheels, paint) are adapted from the demo's (`poc/webgpu/js/cars.js`, `vehicles.js`, MIT, Mr.doob), without its taxi and police cars and without any brand mark; no third-party model file; the follow model and the instancing idea are adapted from the demo as well (`poc/webgpu/js/traffic.js`); the lanes are © OpenStreetMap contributors, ODbL.
 
 ## Tests
 
