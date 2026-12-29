@@ -391,6 +391,13 @@ async function initApp() {
   const layers = createTileLayers({ materials, buildingOptions, facadeSwitch, churches: { index: churchIndex, gltfs: churchGltfs, yOffset: churchYOffset, triangles: churchTriangles, status: churchStatus } });
   // #1578: the traffic lights' lamps take the colours of their set's invented phase, from the loaded tiles' signal groups
   const signals = createSignals({ traffic, tiles: () => layers.detail });
+  // #2783: ?lanes=1 -- the debug view of the lane network (stage 1a of #2782); lanes.json is fetched for it only, never on a normal load
+  let laneView = null;
+  if (new URLSearchParams(location.search).get('lanes') === '1') {
+    const [{ createLaneView }, { parseLanes }] = await Promise.all([import('./zuerich-lane-view.js'), import('./zuerich-lanes.js')]);
+    laneView = createLaneView({ scene, view, loadNet: async () => parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`)) });
+    laneView.set(true);
+  }
   const distances = viewDistances(location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
   const streamer = createStreamer({
     world, grid, distances, fetchTile, scene, coarseMeshes, farCity: farMeshes, fade, now: () => performance.now(),
@@ -1464,6 +1471,8 @@ async function initApp() {
       count: signals.count, phase: signals.phase, freeze: signals.freeze, lampAt: signals.lampAt, mastFoot: signals.mastFoot, nearest: signals.nearest,
       heads: (id) => layers.detail.get(id)?.userData.signals?.heads ?? null
     },
+    /** #2783: the lane network's debug view (?lanes=1): `stats()` -> { loaded, parseMs, laneCount, lanes, movements, posts, builds, lastBuildMs } or null when it is off; `net()` -> the parsed network. */
+    lanes: { stats: () => laneView?.stats() ?? null, net: () => laneView?.net() ?? null },
     /** #1763: back to the state of a fresh load (the start pose, look, no dialog or patrol, counters cleared); resolves with `stateFingerprint()` once the start tiles are settled. */
     reset: resetPage,
     /** #1763: resolves once the streamer has been idle for several frames in a row (`waitTiles` can resolve before the ring is queued). */
@@ -1634,6 +1643,7 @@ async function initApp() {
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     lampLights.update(elapsed, car.root.position, lampSpots);
     signals.update();   // #1578: the lamps of the loaded tiles, at most every 0.25 s
+    laneView?.update(car.root.position);   // #2783
     lighting.update(flight.on ? flightShadowRange(flight.eye.agl) : driveShadowRange(car.root.position.y));
     rain.update(dt, flight.on);   // #2769: nothing but a test while it does not rain
     for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
