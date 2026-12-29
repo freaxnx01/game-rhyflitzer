@@ -307,7 +307,8 @@ export function simplifyLine(pts, tolerance) {
   return pts.filter((_, k) => keep[k]);
 }
 
-function mapRoad(road) {
+/** A world road as map.json holds it. */
+export function mapRoad(road) {
   const flat = simplifyLine(dropRepeats(road.pts), MAP_TOLERANCE).flatMap(([x, z]) => [Math.round(x), Math.round(z)]);
   return { c: road.cls, n: road.n || null, w: road.w, d: isDrivable(road) ? 1 : 0, p: flat };
 }

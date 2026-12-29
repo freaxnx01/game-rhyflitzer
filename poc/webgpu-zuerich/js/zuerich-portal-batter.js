@@ -64,14 +64,19 @@ function wingAt(a, b, x, z) {
 // past their ends (#2123: the crest a cutting leaves where the ground falls towards the street gets the same batter the wings
 // have). Only out from the line: inside the cutting the ground is the cut's own.
 function apronAt(ring, x, z) {
-  const [faceLeft, faceRight, frontRight, frontLeft] = ring;
-  const [mx, mz] = [(faceLeft[0] + faceRight[0]) / 2, (faceLeft[1] + faceRight[1]) / 2];
-  const [fx, fz] = [(frontLeft[0] + frontRight[0]) / 2, (frontLeft[1] + frontRight[1]) / 2];
-  const out = Math.hypot(fx - mx, fz - mz) || 1;
-  const inFront = ((x - fx) * (fx - mx) + (z - fz) * (fz - mz)) / out;
+  const [, , frontRight, frontLeft] = ring;
+  const inFront = inFrontOf(ring, x, z);
   if (inFront < 0) return 0;
   const { past } = offsetFrom(frontLeft, frontRight, x, z);
   return fadeFrom(inFront, BATTER.apron) * fadeAt(past);
+}
+
+// How far out of the cutting, past its front edge, a point lies (negative: beside or in the cutting).
+function inFrontOf([faceLeft, faceRight, frontRight, frontLeft], x, z) {
+  const [mx, mz] = [(faceLeft[0] + faceRight[0]) / 2, (faceLeft[1] + faceRight[1]) / 2];
+  const [fx, fz] = [(frontLeft[0] + frontRight[0]) / 2, (frontLeft[1] + frontRight[1]) / 2];
+  const out = Math.hypot(fx - mx, fz - mz) || 1;
+  return ((x - fx) * (fx - mx) + (z - fz) * (fz - mz)) / out;
 }
 
 // The ground at grid point (x, z) filled up to BATTER.slope from the higher ground within BATTER.reach: the highest of the grid
@@ -112,7 +117,31 @@ export function batterOf(ring, heightAt, lattice, weightOf = weightAt) {
       if (graded - ground >= 0.005) points.push([x, z, graded]);
     }
   }
-  return points;
+  return heldToSlope(points, ring, heightAt, lattice, weightOf);
+}
+
+// #2808: BATTER.reach cuts the fill off: a grid point 20 m from the top of a high bank takes its fill, the next one, 24 m away, none, and
+// the ground broke off between the two (Aeschertunnel, 5.4 m within one 4 m cell beside the wing). Where a raised point stands over a
+// neighbour that takes the whole batter by more than STEEPEST, that neighbour beside the cutting is held to BATTER.slope from it as well, and so on.
+const STEEPEST = 1.0;   // m per m between two grid points
+const AROUND = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+function heldToSlope(points, ring, heightAt, lattice, weightOf) {
+  const raised = new Map(points.map((point) => [`${point[0]} ${point[1]}`, point]));
+  const queue = [...points];
+  while (queue.length > 0) {
+    const [x, z, y] = queue.pop();
+    for (const [di, dj] of AROUND) {
+      const [nx, nz] = [x + di * lattice.step, z + dj * lattice.step];
+      const key = `${nx} ${nz}`;
+      const there = raised.get(key)?.[2] ?? heightAt(nx, nz);
+      if (!Number.isFinite(there) || y - there <= STEEPEST * lattice.step || weightOf(ring, nx, nz) < 1) continue;
+      if (inFrontOf(ring, nx, nz) > 0) continue;   // the road runs there: no bank on its shoulder
+      const point = [nx, nz, round2(y - BATTER.slope * lattice.step)];
+      raised.set(key, point);
+      queue.push(point);
+    }
+  }
+  return [...raised.values()].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 }
 
 /**

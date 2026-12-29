@@ -2,10 +2,11 @@
 
 Reads the OSM cut of the frame (ways, stop and give-way signs, turn restrictions), the signal sets of data/traffic.json (#1578), the
 street underpasses of data/underpasses.json and -- only to check the lanes against what the game draws -- world.json (roads, buildings).
-The rules are in `lanes_net.py`.
+The rules are in `lanes_net.py`. --carriageways (#2808) lays the motorways where data/carriageways.json has them, each as wide as
+its lanes; --world then has to be the world carriageways.py applied the same file to.
 
     python pipeline/lanes_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --world build/world.json \\
-        --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/lanes.json --report poc/webgpu-zuerich/data/lanes-report.json
+        --carriageways poc/webgpu-zuerich/data/carriageways.json --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/lanes.json --report poc/webgpu-zuerich/data/lanes-report.json
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import sys
 import time
 from pathlib import Path
 
+import carriageways as C
 import lanes_net as N
 from stations_osm import to_world
 
@@ -120,6 +122,7 @@ def main(argv=None) -> int:
     parser.add_argument("--meta", required=True, type=Path)
     parser.add_argument("--data", required=True, type=Path, help="the PoC data dir: index.json (frame), traffic.json, underpasses.json")
     parser.add_argument("--world", type=Path, help="world.json: the drawn roads and buildings the lanes are checked against")
+    parser.add_argument("--carriageways", type=Path, help="data/carriageways.json: where the motorways lie and how wide they are")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--report", type=Path)
     args = parser.parse_args(argv)
@@ -129,6 +132,8 @@ def main(argv=None) -> int:
     traffic_file = args.data / "traffic.json"
     signals = json.loads(traffic_file.read_text(encoding="utf-8")) if traffic_file.exists() else None
     ways, signs, relations = read(args.pbf, meta)
+    if args.carriageways:
+        ways = C.apply_to_ways(ways, json.loads(args.carriageways.read_text(encoding="utf-8")))
     drawn = buildings = None
     if args.world:
         world = json.loads(args.world.read_text(encoding="utf-8"))

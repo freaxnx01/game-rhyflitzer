@@ -11,6 +11,19 @@ import { simulate } from '../poc/webgpu-zuerich/tools/lane-sim.mjs';
 
 const cross = parseLanes(JSON.parse(readFileSync(new URL('./fixtures/lanes-cross.json', import.meta.url), 'utf8')));
 const city = parseLanes(JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/lanes.json', import.meta.url), 'utf8')));
+// lane and movement ids change with every bake: the lane whose middle lies at (x, z), and the movement from one lane into another
+const laneAt = (net, x, z) => {
+  let best = { d: Infinity, id: -1 };
+  for (let id = 0; id < net.laneCount; id++) {
+    const middle = net.posAt(id, net.rail(id).length / 2);
+    const d = Math.hypot(middle.x - x, middle.z - z);
+    if (d < best.d) best = { d, id };
+  }
+  assert.ok(best.d < 1.5, `a lane with its middle at (${x}, ${z}), the nearest is ${best.d.toFixed(1)} m off`);
+  return best.id;
+};
+const a1h = parseLanes(JSON.parse(readFileSync(new URL('./fixtures/lanes-a1h-overlap.json', import.meta.url), 'utf8')));
+const movementInto = (net, from, to) => net.nextMovements(from).find((id) => net.movement(id).to === to);
 
 const run = (sim, seconds) => { for (let i = 0; i < seconds / STEP; i++) sim.step(); };
 const driveOn = (net, lane, s, speed = 10) => {
@@ -131,12 +144,13 @@ test('traffic_groundNotLoaded_carsAreHiddenAndNotDrawn_thenPutOnTheGroundWhenItI
   assert.equal(drawn, 0, 'a car whose ground is gone is not drawn');
 });
 
-// #2791: two cars that reach the line of crossing movements at the same moment (lanes 7215 and 8657 at (-262, -285)): the one that
+// #2791: two cars that reach the line of crossing movements at the same moment (two lanes that end at (-262, -285)): the one that
 // loses used to be stopped dead on the line, over the other's path -- boxes overlapped by 0.3 m. Now the later one waits before it.
 test('sim_twoCarsReachCrossingMovementsTogether_neitherDrivesIntoTheOther', () => {
+  const [first, second] = [laneAt(city, -301, -265.9), laneAt(city, -228.4, -284)];
   const sim = createTrafficSim(city, { seed: 1, capacity: 4 });
-  const a = sim.spawn(7215, city.lane(7215).length - 3.08, 0.66, 1);
-  const b = sim.spawn(8657, city.lane(8657).length - 2.96, 0.65, 1);
+  const a = sim.spawn(first, city.lane(first).length - 3.08, 0.66, 1);
+  const b = sim.spawn(second, city.lane(second).length - 2.96, 0.65, 1);
   assert.ok(a && b, 'both cars fit');
   let worst = Infinity;
   for (let i = 0; i < 300; i++) {
@@ -144,55 +158,67 @@ test('sim_twoCarsReachCrossingMovementsTogether_neitherDrivesIntoTheOther', () =
     worst = Math.min(worst, boxGap(a, b));
   }
   assert.ok(worst > -0.05, `smallest gap between the two boxes: ${worst.toFixed(2)} m`);
-  assert.ok(a.lane !== 7215 || a.move >= 0 || b.lane !== 8657 || b.move >= 0, 'and one of them has gone through');
+  assert.ok(a.lane !== first || a.move >= 0 || b.lane !== second || b.move >= 0, 'and one of them has gone through');
 });
 
 // #2793: a car that waits at its line on a merge with a movement of the neighbouring junction must not hold back a car that is free to go.
-// 565 -> 1750 waits (a car stands in 1770, which it conflicts with); 7722 -> 1766 conflicts with 1750 only across the junction boundary and
-// is clear of 1770. Before, 1766 deferred to the longer wait of 1750 for good -- on the A1H slip road the queues of both junctions stood
+// The network is the A1H at (-5101, -2906) as it was baked before #2808, 280 m of it (tests/fixtures/lanes-a1h-overlap.json): with the
+// carriageways apart the frame has no such place any more. `held` waits (a car stands in `blocker`, which it conflicts with); `clear` conflicts with it only across the junction boundary and
+// is clear of the blocker. Before, it deferred to the longer wait for good -- on the A1H slip road the queues of both junctions stood
 // behind each other and the cars of the two overlapping carriageways stood side by side for minutes.
 test('sim_carWaitsOnANeighbouringJunctionsMerge_aFreeCarOfTheOtherJunctionStillGoes', () => {
-  const sim = createTrafficSim(city, { seed: 1, capacity: 8 });
-  const exit = city.posAt(2308, 3);
-  sim.setExternal(0, exit.x, 0, exit.z, exit.th, 2, 1.2, 0, 0);   // a stalled car on the exit of 1770: the car in 1770 cannot get out
+  const [HELD, CLEAR, SLIP] = [laneAt(a1h, -5226, -3014.2), laneAt(a1h, -5076.7, -2885.5), laneAt(a1h, -5012.6, -2897.7)];
+  const EXIT = laneAt(a1h, -5312.6, -3113);
+  const held = a1h.nextMovements(HELD)[0];
+  const clear = a1h.nextMovements(CLEAR)[0];
+  const blocker = movementInto(a1h, SLIP, EXIT);
+  const across = a1h.conflictsOf(clear).find((c) => c.movement === held);
+  assert.ok(across?.neighbour && !a1h.conflictsOf(clear).some((c) => c.movement === blocker), 'the three movements are the case');
+  const sim = createTrafficSim(a1h, { seed: 1, capacity: 8 });
+  const exit = a1h.posAt(EXIT, 3);
+  sim.setExternal(0, exit.x, 0, exit.z, exit.th, 2, 1.2, 0, 0);   // a stalled car on the exit of blocker: the car in blocker cannot get out
   sim.setExternalCount(1);
   const plan = (car, lane, movement) => { car.plan = movement; car.goal = lane; car.goalMove = movement; };
-  const stalled = sim.spawn(11161, city.lane(11161).length - 12, 6, 1);
-  const waiting = sim.spawn(565, city.lane(565).length - 4, 0.5, 1);
+  const stalled = sim.spawn(SLIP, a1h.lane(SLIP).length - 12, 6, 1);
+  const waiting = sim.spawn(HELD, a1h.lane(HELD).length - 4, 0.5, 1);
   assert.ok(stalled && waiting, 'both cars fit');
-  plan(stalled, 11161, 1770);
-  plan(waiting, 565, 1750);
+  plan(stalled, SLIP, blocker);
+  plan(waiting, HELD, held);
   let free = null;
   let enteredAt = -1;
   for (let i = 0; i < 400; i++) {
     if (i === 100) {
-      free = sim.spawn(7722, city.lane(7722).length - 30, 8, 1);
+      free = sim.spawn(CLEAR, a1h.lane(CLEAR).length - 30, 8, 1);
       assert.ok(free, 'the free car fits');
-      plan(free, 7722, 1766);
+      plan(free, CLEAR, clear);
     }
     sim.step();
     if (free && enteredAt < 0 && free.move >= 0) enteredAt = sim.time;
   }
-  assert.ok(waiting.wait > 20, `the car on 1750 has waited ${waiting.wait.toFixed(0)} s`);
+  assert.ok(waiting.wait > 20, `the held car has waited ${waiting.wait.toFixed(0)} s`);
   assert.ok(enteredAt > 0 && enteredAt < 25, `the free car entered its movement at ${enteredAt.toFixed(1)} s (never: it deferred to the car that waits)`);
 });
 
-// #2793: two merging movements of one junction (the A1H slip road 11161 -> 1771 and the carriageway 7724 -> 1768, both into lane 2309)
+// #2793: two merging movements of one junction (the A1H slip road and the right lane of the carriageway, both into one lane)
 // were exclusive: the slip road waited at its line until the carriageway's car had left the junction. The car that arrives later zips in
-// behind the other one, both in their movements at once, when the gap behind the leader is safe.
+// behind the other one, both in their movements at once, when the gap behind the leader is safe. On the fixture too: the merge is 18 m
+// long there, 14 m in the frame since #2808, too short for these two starts to be in it together.
 test('sim_slipRoadMergesWithAMainRoadCar_zipsInBehindItInsteadOfWaitingForTheJunctionToEmpty', () => {
-  const sim = createTrafficSim(city, { seed: 1, capacity: 4 });
+  const [MAIN, SLIP] = [laneAt(a1h, -5072, -2891.3), laneAt(a1h, -5012.6, -2897.7)];
+  const mainMove = a1h.nextMovements(MAIN)[0];
+  const slipMove = movementInto(a1h, SLIP, a1h.movement(mainMove).to);
+  const sim = createTrafficSim(a1h, { seed: 1, capaa1h: 4 });
   const plan = (car, lane, movement) => { car.plan = movement; car.goal = lane; car.goalMove = movement; };
-  const main = sim.spawn(7724, city.lane(7724).length - 22, 8, 1);
-  const slip = sim.spawn(11161, city.lane(11161).length - 20, 9, 1);
+  const main = sim.spawn(MAIN, a1h.lane(MAIN).length - 22, 8, 1);
+  const slip = sim.spawn(SLIP, a1h.lane(SLIP).length - 20, 9, 1);
   assert.ok(main && slip, 'both cars fit');
-  plan(main, 7724, 1768);
-  plan(slip, 11161, 1771);
+  plan(main, MAIN, mainMove);
+  plan(slip, SLIP, slipMove);
   let zipped = false;
   let worst = Infinity;
   for (let i = 0; i < 250; i++) {
     sim.step();
-    if (main.move === 1768 && slip.move === 1771) zipped = true;
+    if (main.move === mainMove && slip.move === slipMove) zipped = true;
     worst = Math.min(worst, boxGap(main, slip));
   }
   assert.ok(zipped, 'both cars were in their movements at the same time');
