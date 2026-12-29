@@ -32,18 +32,18 @@ def test_load_state_corruptFile_startsOver_andSaysSo(tmp_path, capsys, content):
 
 def test_save_state_roundTrips_atomically_andCreatesTheFolder(tmp_path):
     path = tmp_path / "new" / "areas.json"
-    patrol.save_state(path, {"zuerich": {"1,1": "2026-12-28"}})
-    assert patrol.load_state(path) == {"zuerich": {"1,1": "2026-12-28"}}
+    patrol.save_state(path, {"zuerich": {"1,1": ["2026-12-28"]}})
+    assert patrol.load_state(path) == {"zuerich": {"1,1": ["2026-12-28"]}}
     assert [entry.name for entry in path.parent.iterdir()] == ["areas.json"]
 
 
 def test_save_state_failure_keepsTheOldFile(tmp_path, monkeypatch):
     path = tmp_path / "areas.json"
-    patrol.save_state(path, {"zuerich": {"1,1": "2026-12-27"}})
+    patrol.save_state(path, {"zuerich": {"1,1": ["2026-12-27"]}})
     monkeypatch.setattr(patrol.os, "replace", lambda *_: (_ for _ in ()).throw(OSError("disk")))
     with pytest.raises(OSError):
-        patrol.save_state(path, {"zuerich": {"1,1": "2026-12-28"}})
-    assert json.loads(path.read_text()) == {"zuerich": {"1,1": "2026-12-27"}}
+        patrol.save_state(path, {"zuerich": {"1,1": ["2026-12-28"]}})
+    assert json.loads(path.read_text()) == {"zuerich": {"1,1": ["2026-12-27"]}}
 
 
 # --- which areas tonight ----------------------------------------------------------------------------------------------
@@ -53,25 +53,25 @@ def test_pick_neverPatrolledFirst_inListOrder():
 
 
 def test_pick_afterThatTheLongestAgo():
-    done = {"1,1": "2026-12-20", "2,2": "2026-12-10", "3,3": "2026-12-15"}
+    done = {"1,1": ["2026-12-20"], "2,2": ["2026-12-10"], "3,3": ["2026-12-15"]}
     assert patrol.pick(KEYS[:3], done, 3) == ["2,2", "3,3", "1,1"]
 
 
 def test_pick_neverPatrolledBeatsAnyDate():
-    assert patrol.pick(KEYS[:3], {"1,1": "2026-01-01", "2,2": "2026-01-02"}, 1) == ["3,3"]
+    assert patrol.pick(KEYS[:3], {"1,1": ["2026-01-01"], "2,2": ["2026-01-02"]}, 1) == ["3,3"]
 
 
 def test_pick_equalDatesKeepTheListOrder_soTheNightIsDeterministic():
-    done = {key: "2026-12-01" for key in KEYS}
+    done = {key: ["2026-12-01"] for key in KEYS}
     assert patrol.pick(KEYS, done, 3) == patrol.pick(KEYS, dict(done), 3) == ["1,1", "2,2", "3,3"]
 
 
 def test_pick_moreThanThereAre_givesAll_andIgnoresStateOfRemovedAreas():
-    assert patrol.pick(["1,1", "2,2"], {"9,9": "2026-12-01"}, 9) == ["1,1", "2,2"]
+    assert patrol.pick(["1,1", "2,2"], {"9,9": ["2026-12-01"]}, 9) == ["1,1", "2,2"]
 
 
 def test_coverage_countsOnlyAreasOfTheCurrentList():
-    assert patrol.coverage(KEYS, {"1,1": "2026-12-01", "3,3": "2026-12-02", "99,99": "2026-12-03"}) == (2, 7)
+    assert patrol.coverage(KEYS, {"1,1": ["2026-12-01"], "3,3": ["2026-12-02"], "99,99": ["2026-12-03"]}) == (2, 7)
 
 
 def test_mode_of_rotatesByDate_throughAllThree():
@@ -91,11 +91,11 @@ def test_area_ok_needsExitZeroAndMostOfTheRoute():
 
 
 def test_mark_done_onlyOkAreasOfTheList():
-    state = {"zuerich": {"1,1": "2026-12-01"}}
+    state = {"zuerich": {"1,1": ["2026-12-01"]}}
     results = [{"centre": "1,1", "ok": True, "summary": DONE}, {"centre": "2,2", "ok": False, "summary": DONE},
                {"centre": "77,77", "ok": True, "summary": DONE}, {"centre": None, "ok": True, "summary": DONE}]
     patrol.mark_done(state, "zuerich", results, KEYS, date(2026, 12, 28))
-    assert state == {"zuerich": {"1,1": "2026-12-28"}}
+    assert state == {"zuerich": {"1,1": ["2026-12-01", "2026-12-28"]}}
 
 
 # --- the push ---------------------------------------------------------------------------------------------------------
@@ -171,7 +171,7 @@ def test_report_usesTheNightsOwnCount_marksOnlyGoodAreas_andSaysTheCoverage(monk
     jobs = [{"name": f"patrol (zuerich #{n})", "conclusion": "success"} for n in (1, 2, 3)]
     state = {}
     title, text, priority, _ = patrol.report(1, jobs, {"zuerich": {"a"}}, ["zuerich"], {"zuerich": KEYS}, state, date(2026, 12, 28))
-    assert state == {"zuerich": {"1,1": "2026-12-28", "3,3": "2026-12-28"}}
+    assert state == {"zuerich": {"1,1": ["2026-12-28"], "3,3": ["2026-12-28"]}}
     assert (title, priority) == ("Patrouille: 2 neue Funde", 3)
     assert text == "Zürich: 2 neue Funde (9 insgesamt auf der Strecke) · heute 2 von 3 Gebieten geschafft, bisher 2 von 7" \
                    " · nicht geschafft: 2,2"
@@ -343,7 +343,7 @@ def test_area_ok_exitZeroButManyBlackShots_isNotPatrolled():
 
 def test_load_state_acceptsTheNoRouteMemory_andKeepsIt(tmp_path):
     path = tmp_path / "areas.json"
-    state = {"zuerich": {"1,1": "2026-12-28"}, "_no_route": {"zuerich": {"list": "abc", "areas": {"2,2": "2026-12-29"}}}}
+    state = {"zuerich": {"1,1": ["2026-12-28"]}, "_no_route": {"zuerich": {"list": "abc", "areas": {"2,2": "2026-12-29"}}}}
     patrol.save_state(path, state)
     assert patrol.load_state(path) == state
 
@@ -384,7 +384,7 @@ def test_pick_skipsAreasWithoutRoute_andTakesTheNextOnes():
 
 
 def test_coverage_leavesAreasWithoutRouteOutOfTheTotal():
-    assert patrol.coverage(KEYS, {"1,1": "2026-12-01"}, skip={"2,2"}) == (1, 6)
+    assert patrol.coverage(KEYS, {"1,1": ["2026-12-01"]}, skip={"2,2"}) == (1, 6)
 
 
 def two_zuerich_jobs(monkeypatch, shard_results):
@@ -404,7 +404,7 @@ def test_report_areaWithoutRoute_isNoted_notAProblem_andNeverPickedAgain(monkeyp
     title, text, priority, _ = patrol.report(1, jobs, {"zuerich": {"a"}}, ["zuerich"], {"zuerich": KEYS}, state, date(2026, 12, 29))
     assert (title, priority) == ("Patrouille: 3 neue Funde", 3)
     assert "2,2" in text and "keine Strecke" in text
-    assert state["zuerich"] == {"1,1": "2026-12-29", "3,3": "2026-12-29"}
+    assert state["zuerich"] == {"1,1": ["2026-12-29"], "3,3": ["2026-12-29"]}
     assert patrol.no_route_keys(state, "zuerich", KEYS) == {"2,2"}
     assert patrol.pick(KEYS, state["zuerich"], 9, skip=patrol.no_route_keys(state, "zuerich", KEYS))[0] == "4,4"
 
@@ -422,7 +422,7 @@ def test_report_blackArea_isSaid_andNotMarkedDone(monkeypatch):
     title, text, priority, _ = patrol.report(1, jobs, {"zuerich": {"a"}}, ["zuerich"], {"zuerich": KEYS}, state, date(2026, 12, 29))
     assert priority == 4 and "Problem" in title
     assert "2,2" in text and "schwarz" in text and "9 von 10" in text
-    assert state["zuerich"] == {"1,1": "2026-12-29"}
+    assert state["zuerich"] == {"1,1": ["2026-12-29"]}
 
 
 def test_report_failedJobWithoutAnyArea_isStillAProblem(monkeypatch):
@@ -450,6 +450,105 @@ def test_main_sendsTheSheetAlsoWhenAnAreaFailed(tmp_path, monkeypatch):
     monkeypatch.setattr(patrol, "wait", lambda run_id: [{"name": "patrol (zuerich #1)", "conclusion": "failure"}])
     monkeypatch.setattr(patrol, "report", lambda *args: ("Patrouille: 5 neue Funde, Problem", "Zürich: 5 neue", 4, ["warning"]))
     monkeypatch.setattr(patrol, "night_sheet", lambda *args: b"\xff\xd8sheet")
+    monkeypatch.setattr(patrol, "automation_lines", lambda *args, **kwargs: [])   # never touch the live service from a test
     monkeypatch.setattr(patrol, "push", lambda *args, **kwargs: sent.append((args, kwargs)))
     assert patrol.main(["--state", str(tmp_path / "areas.json"), "-f", "game=zuerich"]) == 0
     assert sent and sent[0][1].get("image") == b"\xff\xd8sheet"
+
+
+# --- state history: the last 10 clean nights per area (anomaly automation, stage A) -----------------------------------
+
+def test_load_state_oldShape_aStringBecomesAOneEntryList(tmp_path):
+    path = tmp_path / "areas.json"
+    path.write_text(json.dumps({"zuerich": {"1,1": "2026-12-28"}, "_no_route": {"zuerich": {"list": "abc", "areas": {"2,2": "2026-12-29"}}}}))
+    assert patrol.load_state(path) == {"zuerich": {"1,1": ["2026-12-28"]}, "_no_route": {"zuerich": {"list": "abc", "areas": {"2,2": "2026-12-29"}}}}
+
+
+@pytest.mark.parametrize("content", ['{"zuerich": {"1,1": []}}', '{"zuerich": {"1,1": [5]}}', '{"zuerich": {"1,1": ["x"]}}'])
+def test_load_state_badHistory_startsOver(tmp_path, content):
+    path = tmp_path / "areas.json"
+    path.write_text(content)
+    assert patrol.load_state(path) == {}
+
+
+def test_mark_done_appendsTheDay_newestLast_noDuplicateOfTheSameDay():
+    state = {"zuerich": {"1,1": ["2026-12-01"]}}
+    results = [{"centre": "1,1", "ok": True, "summary": DONE}]
+    patrol.mark_done(state, "zuerich", results, KEYS, date(2026, 12, 28))
+    patrol.mark_done(state, "zuerich", results, KEYS, date(2026, 12, 28))
+    assert state == {"zuerich": {"1,1": ["2026-12-01", "2026-12-28"]}}
+
+
+def test_mark_done_keepsOnlyTheLastTenNights():
+    state = {"zuerich": {"1,1": [f"2026-12-{d:02d}" for d in range(1, 11)]}}
+    patrol.mark_done(state, "zuerich", [{"centre": "1,1", "ok": True, "summary": DONE}], KEYS, date(2026, 12, 28))
+    assert state["zuerich"]["1,1"] == [f"2026-12-{d:02d}" for d in range(2, 11)] + ["2026-12-28"]
+    assert len(state["zuerich"]["1,1"]) == 10
+
+
+def test_pick_usesTheNewestDateOfTheHistory():
+    done = {"1,1": ["2026-12-01", "2026-12-25"], "2,2": ["2026-12-10"]}
+    assert patrol.pick(KEYS[:2], done, 2) == ["2,2", "1,1"]
+
+
+# --- the anomaly automation after the run (stage A) -------------------------------------------------------------------
+
+class FakeAutomation:
+    def __init__(self, lines=None, error=None):
+        self.lines, self.error, self.calls = lines or [], error, []
+
+    def run(self, games, state, day, dry_run, command=None):
+        self.calls.append((games, dry_run, command))
+        if self.error:
+            raise self.error
+        return self.lines
+
+
+def test_automation_lines_returnsTheModulesSummaryLines(monkeypatch):
+    fake = FakeAutomation(["Zürich: 1 zugeordnet"])
+    monkeypatch.setattr(patrol, "automation_module", lambda: fake)
+    assert patrol.automation_lines(["zuerich"], {}, date(2026, 12, 29), dry_run=False) == ["Zürich: 1 zugeordnet"]
+    assert fake.calls == [(["zuerich"], False, patrol.GH)]
+
+
+@pytest.mark.parametrize("error", [RuntimeError("GitHub token rejected: HTTP 401"), OSError("service down"), KeyError("x"), ImportError("no module")])
+def test_automation_lines_anyFailureBecomesOneLine_neverRaises(monkeypatch, error):
+    monkeypatch.setattr(patrol, "automation_module", lambda: FakeAutomation(error=error))
+    (line,) = patrol.automation_lines(["zuerich"], {}, date(2026, 12, 29), dry_run=False)
+    assert line.startswith("Automatik fehlgeschlagen: ") and "\n" not in line and len(line) < 200
+
+
+def test_automation_module_importsTheFileNextToTheScript():
+    assert patrol.automation_module().LINK_RADIUS == 40
+
+
+def main_with(tmp_path, monkeypatch, automation, extra=()):
+    sent = []
+    monkeypatch.setattr(patrol, "load_areas", lambda game, ref: KEYS)
+    monkeypatch.setattr(patrol, "fingerprints", lambda game: {"a"})
+    monkeypatch.setattr(patrol, "start", lambda extra, ref="main": 7)
+    monkeypatch.setattr(patrol, "wait", lambda run_id: [{"name": "patrol (zuerich #1)", "conclusion": "success"}])
+    monkeypatch.setattr(patrol, "report", lambda *args: ("Patrouille: nichts Neues", "Zürich: nichts Neues", 2, ["white_check_mark"]))
+    monkeypatch.setattr(patrol, "night_sheet", lambda *args: None)
+    monkeypatch.setattr(patrol, "automation_module", lambda: automation)
+    monkeypatch.setattr(patrol, "push", lambda *args, **kwargs: sent.append(args))
+    assert patrol.main(["--state", str(tmp_path / "areas.json"), "-f", "game=zuerich", *extra]) == 0
+    return sent
+
+
+def test_main_appendsTheAutomationLinesToThePush_afterTheStateIsSaved(tmp_path, monkeypatch):
+    fake = FakeAutomation(["Zürich: 5 zugeordnet · 4 neu"])
+    sent = main_with(tmp_path, monkeypatch, fake)
+    assert sent[0][1] == "Zürich: nichts Neues\nZürich: 5 zugeordnet · 4 neu"
+    assert fake.calls == [(["zuerich"], False, patrol.GH)] and (tmp_path / "areas.json").exists()
+
+
+def test_main_automationFailure_neverStopsThePush(tmp_path, monkeypatch):
+    sent = main_with(tmp_path, monkeypatch, FakeAutomation(error=RuntimeError("service down")))
+    assert len(sent) == 1 and sent[0][1].endswith("Automatik fehlgeschlagen: service down")
+
+
+def test_main_noPushTrial_runsTheAutomationAsDryRun(tmp_path, monkeypatch):
+    fake = FakeAutomation(["Zürich: nichts zugeordnet"])
+    main_with(tmp_path, monkeypatch, fake, extra=("--no-push",))
+    assert fake.calls[0][1] is True

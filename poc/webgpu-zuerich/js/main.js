@@ -34,6 +34,7 @@ import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { planSave, checkReportService } from './zuerich-report-status.js';
 import { parseTraffic, bucketTraffic } from './zuerich-traffic.js';
 import { createSignals } from './zuerich-signals.js';
 import { isGridKey, gridStrings } from './zuerich-metre-grid.js';
@@ -771,6 +772,33 @@ async function initApp() {
       vertices: sumOf(detailGroups(), (group) => group.userData.stats.verts)
     };
   };
+  // The report service's storage and the debug window's Meldedienst block (zuerich-report-status.js). Defined before the
+  // window is made: `?debug=1` opens it at once and its first status check reads these (a later const would be in its TDZ).
+  const SERVICE_STORAGE_KEY = 'zuerich-report-service';
+  const TOKEN_STORAGE_KEY = 'zuerich-report-token';
+  const storedValue = (key) => {
+    try { return window.localStorage.getItem(key); } catch { return null; }
+  };
+  const storeValue = (key, value) => {
+    try {
+      if (value === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, value);
+    } catch { /* private mode: not kept */ }
+  };
+  const effectiveService = () => serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY), null);
+  const reportSettings = {
+    url: effectiveService,
+    hasToken: () => Boolean(storedValue(TOKEN_STORAGE_KEY)),
+    save(url, token) {
+      const plan = planSave({ url, token }, (typed) => serviceUrl('', typed, null));
+      if (plan.error) return plan;
+      if (plan.remove) storeValue(SERVICE_STORAGE_KEY, null);
+      else storeValue(SERVICE_STORAGE_KEY, plan.url);
+      if (plan.token) storeValue(TOKEN_STORAGE_KEY, plan.token);
+      return plan;
+    },
+    check: () => checkReportService({ url: effectiveService(), token: storedValue(TOKEN_STORAGE_KEY) })
+  };
   const debug = createDebugPanel({
     origin: meta.origin ?? index.origin, view, gwrFor, tileInfo, car: flight.viewpoint, renderer, scene, camera,
     // #1783: the Kreise and Quartiere come with jump.json (fetched on the first J, or here on the first open of the window)
@@ -783,7 +811,8 @@ async function initApp() {
     onGroundGrid: (on) => setGroundGridOn(on),
     groundGap: () => (groundGrid.on ? groundGrid.stats : null),
     // #1578: the nearest traffic-light set and its phase
-    signalAt: (x, z) => signals.nearest(x, z)
+    signalAt: (x, z) => signals.nearest(x, z),
+    report: reportSettings
   });
   // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
   // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
@@ -872,11 +901,6 @@ async function initApp() {
   // homelab -- or, when it cannot be reached, as the two downloads the report set is made of. The service URL and the token
   // live in localStorage; a `?reportservice=` query is remembered once accepted. The token is asked for once on a 401 and
   // never written to the repo, the URL or the page source.
-  const SERVICE_STORAGE_KEY = 'zuerich-report-service';
-  const TOKEN_STORAGE_KEY = 'zuerich-report-token';
-  const storedValue = (key) => {
-    try { return window.localStorage.getItem(key); } catch { return null; }
-  };
   let anomalyPending = false;
   function reportService() {
     const queried = new URLSearchParams(location.search).get('reportservice');
@@ -933,19 +957,31 @@ async function initApp() {
   // default never turns a normal visitor's patrol into a sender. The finding is queued and the canvas snapshot is
   // read in the next rendered frame, the same pending pattern as the X key (the canvas is only readable in the task
   // that drew it). A failure never reaches the patrol: the finding stays in the panel's list and "Funde kopieren".
-  const patrolService = serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY), null);
-  const patrolReporter = patrolService ? createReporter({
-    game: 'zuerich', service: patrolService, token: storedValue(TOKEN_STORAGE_KEY),
-    version: window.GAME_VERSION ?? '', run: new Date().toISOString(), storage: window.localStorage
-  }) : null;
+  // The service is read per finding, so one saved in the debug window counts at once (the reporter is rebuilt when the URL or token changed).
+  let patrolReporterFor = { service: null, token: null, reporter: null };
+  function patrolReporter() {
+    const service = serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY), null);
+    const token = storedValue(TOKEN_STORAGE_KEY);
+    if (!service) return null;
+    if (patrolReporterFor.service !== service || patrolReporterFor.token !== token) {
+      patrolReporterFor = { service, token, reporter: createReporter({
+        game: 'zuerich', service, token,
+        version: window.GAME_VERSION ?? '', run: new Date().toISOString(), storage: window.localStorage
+      }) };
+    }
+    return patrolReporterFor.reporter;
+  }
   // #2661: the drawn ground under a finding -- what its snapshot camera lifts the target over (as the finding mark stands on)
   const patrolGroundAt = view.heightAt;
   const patrolPending = [];   // { finding, view, shot } until the next rendered frame drew the canvas
   function patrolFinding(finding, view) {
+    if (!patrolReporter()) return;   // no service set (now): the finding stays in the panel's list, no snapshot is taken
     // #2661: the camera this finding's snapshot is rendered from -- aimed at the finding, null keeps the chase view
     patrolPending.push({ finding, view, shot: findingCamera(finding, view, patrolGroundAt(finding.x, finding.z)) });
   }
   async function sendPatrolReports(queued) {
+    const reporter = patrolReporter();
+    if (!reporter) return;
     let png = null;
     const snapshot = () => {
       if (png === null) png = canvasBase64(renderer.domElement);   // starts here: this frame's drawing task
@@ -956,7 +992,7 @@ async function initApp() {
         origin: meta.origin ?? index.origin, base: location.origin + location.pathname,
         look: { time: look.time, wet: look.wet, rain: look.rain }, y: car.root.position.y
       });
-      return patrolReporter.report(finding, { pose, repro, source: 'patrol', snapshot });
+      return reporter.report(finding, { pose, repro, source: 'patrol', snapshot });
     }));
   }
   // #1941: the ground a landmark model replaces (PR#1938 Rathaus re-tile), shared by the debug API (__poc.landmarks.groundUnder
@@ -988,7 +1024,7 @@ async function initApp() {
     houses: () => totals().houses, facadeMode: () => look.facade, landmarks: landmarksForPatrol,
     storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? index.built ?? '?').slice(0, 10)}`,
     mark: createFindingMark(scene, view.heightAt),
-    onFinding: patrolReporter ? patrolFinding : null
+    onFinding: patrolFinding
   });
   if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press

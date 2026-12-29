@@ -22,6 +22,7 @@
 // --dry-run prints what would be written and writes nothing.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { heightAt } from '../js/zuerich-geom.js';
 import { parseZth } from '../js/zuerich-zth.js';
 import * as bridges from '../js/zuerich-bridges.js';
@@ -34,8 +35,8 @@ const GEOMETRY = ['start', 'foot', 'crossing', 'hw', 'pts', 'len', 'runs', 'pier
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
-const deckKey = (piece) => `${piece.road.id}@${piece.start[0]},${piece.start[1]}`;
-const roadKey = (road) => `${road.origId ?? road.id}@${Math.round(road.pts[0][0] * 10) / 10},${Math.round(road.pts[0][1] * 10) / 10}`;
+export const deckKey = (piece) => `${piece.road.id}@${piece.start[0]},${piece.start[1]}`;
+export const roadKey = (road) => `${road.origId ?? road.id}@${Math.round(road.pts[0][0] * 10) / 10},${Math.round(road.pts[0][1] * 10) / 10}`;
 
 const FLAGS = ['all', 'dry-run'];
 
@@ -56,7 +57,7 @@ function parseArgs(argv) {
 // ---------------------------------------------------------------- the tiles as resolveBridges' inputs
 
 /** The frame's heights as one grid, every tile's own .zth laid into it (the tiles share their edge lines). */
-function readTerrain(dir, index) {
+export function readTerrain(dir, index) {
   const { tile: grid, step } = index;
   const w = (grid.cols * grid.size) / step + 1;
   const h = (grid.rows * grid.size) / step + 1;
@@ -70,7 +71,7 @@ function readTerrain(dir, index) {
   return { hdr: { w, h, step, x0: grid.x0, z0: grid.z0 }, data };
 }
 
-function readTiles(dir, index) {
+export function readTiles(dir, index) {
   const tiles = new Map();
   for (const id of Object.keys(index.tiles)) {
     tiles.set(id, { id, json: readJson(path.join(dir, 'tiles', `${id}.json`)), zth: fs.statSync(path.join(dir, 'tiles', `${id}.zth`)).size });
@@ -79,7 +80,7 @@ function readTiles(dir, index) {
 }
 
 /** Where each baked deck of the tiles sits: key -> { tile, at } (its index in that tile's `bridges.pieces`). */
-function committedDecks(tiles) {
+export function committedDecks(tiles) {
   const decks = new Map();
   for (const tile of tiles.values()) tile.json.bridges.pieces.forEach((piece, at) => decks.set(deckKey(piece), { tile, at }));
   return decks;
@@ -106,7 +107,7 @@ function differences(fresh, committed) {
 }
 
 /** The decks the committed run does not reproduce: key -> the fields that differ. */
-function selfCheck(fresh, decks) {
+export function selfCheck(fresh, decks) {
   const shaky = new Map();
   for (const piece of fresh) {
     const found = decks.get(deckKey(piece));
@@ -136,7 +137,7 @@ function patchRoads(roads, patch) {
 }
 
 /** The decks whose bake the new profiles change: [{ key, piece }]. */
-function changedDecks(before, after) {
+export function changedDecks(before, after) {
   const was = new Map(before.map((piece) => [deckKey(piece), piece]));
   return after.filter((piece) => !same(piece, was.get(deckKey(piece)))).map((piece) => ({ key: deckKey(piece), piece }));
 }
@@ -144,7 +145,7 @@ function changedDecks(before, after) {
 const midpoint = (pts) => cutPolyline(pts, polylineLength(pts) / 2).at(-1);
 
 /** The tile a deck is homed in, as the cut homes it (zuerich-tile-cut.js homeBridges: by the midpoint of its line). */
-function homeOf(piece, grid) {
+export function homeOf(piece, grid) {
   const home = tileOf(...midpoint(piece.pts), grid);
   if (!home) throw new Error(`deck ${deckKey(piece)} is homed outside the grid`);
   return tileId(home.i, home.j);
@@ -152,7 +153,7 @@ function homeOf(piece, grid) {
 
 // ---------------------------------------------------------------- writing
 
-function writeTiles(dir, index, tiles, touched) {
+export function writeTiles(dir, index, tiles, touched) {
   for (const id of [...touched].sort()) {
     const tile = tiles.get(id);
     tile.json.content = contentOf({ ...tile.json, bridgePieces: tile.json.bridges.pieces });
@@ -170,7 +171,7 @@ function writeTiles(dir, index, tiles, touched) {
  * (homeBridges / homeBridgeRoads). It is appended there rather than placed in the cut's own order; a full rebuild of the frame
  * writes the lists in its order again.
  */
-function rehome(from, to, piece, key) {
+export function rehome(from, to, piece, key) {
   const road = from.json.roads.find((candidate) => candidate.bridge && roadKey(candidate) === key);
   if (!road) throw new Error(`no road copy of deck ${key} in tile ${from.id}`);
   from.json.bridges.pieces = from.json.bridges.pieces.filter((other) => other !== piece);
@@ -230,7 +231,9 @@ async function main() {
   console.log(`decks re-baked: ${changed.map(({ key }) => key).join(', ')}`);
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exit(1);
-});
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}

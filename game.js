@@ -109,7 +109,7 @@ import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolrou
 import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkRoadGap, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner, gapCells, isReportable } from './patrolchecks.js';   // #1698
 import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
 import { createViewpointFinder, findingShotCamera, SHOT_KINDS } from './patrolview.js';   // the viewpoint and the camera of a finding's report
-import { atFromSearch, serviceUrl, manualId, atLink, reportPose } from './anomalypose.js';   // #2633: ?at= starts the first free drive at that pose, and the reporter's pose and repro link
+import { atFromSearch, serviceUrl, serviceState, manualId, atLink, reportPose, DEFAULT_SERVICE } from './anomalypose.js';   // #2633: ?at= starts the first free drive at that pose, and the reporter's pose and repro link
 import { createReporter, reportShots } from './anomalyreporter.js';   // #2631: the shared, game-agnostic reporter
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
 import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, shelterCollider, SIGN_FACES } from './busstop.js';   // #712
@@ -4056,7 +4056,7 @@ const VEHICLES = {
     camera: { chase: { dist: 6.9, h: 2.6 }, near: { dist: 4.6, h: 1.85 }, cockpit: { eye: [-0.25, 1.22, -0.38] }, bumper: { eye: [2.35, 0.55, 0] }, drone: { dist: 18, h: 12 } },
     sound: { gears: [0, 20, 45, 75, 110, 150, 999],
       engine: { cylinders: 4, idleRpm: 850, shiftRpm: 6200, limitRpm: 6800, topKmh: 330, harmonics: [{ mul: 0.5, gain: 0.35, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.5, detune: 6 }, { mul: 3, gain: 0.22, detune: -5 }, { mul: 4, gain: 0.1, detune: 9 }],
-        filter: { idle: 450, open: 2600, offLoad: 0.55, q: 1.6 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+        filter: { idle: 450, open: 2600, offLoad: 0.55, q: 1.6 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6 },
       horn: { notes: [415, 523], dur: 0.9, gain: 0.22, band: 1400, wave: 'square' },
       crash: { weight: 1, thump: 70, noise: 1800, gain: 1 } } },
   hatchback: HATCHBACK,   // #236: a glTF car (assets/hatchback.glb), lazy-loaded; the compact stands in until it is ready
@@ -4069,7 +4069,7 @@ const VEHICLES = {
     camera: { chase: { dist: 6.9, h: 2.4 }, near: { dist: 4.6, h: 1.7 }, cockpit: { eye: [-0.15, 0.95, -0.38] }, bumper: { eye: [2.15, 0.45, 0] }, drone: { dist: 18, h: 12 } },
     sound: { gears: [0, 20, 42, 70, 105, 999],
       engine: { cylinders: 6, idleRpm: 800, shiftRpm: 5200, limitRpm: 5800, topKmh: 295, harmonics: [{ mul: 0.5, gain: 0.45, detune: -7 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.4, detune: 5 }, { mul: 3, gain: 0.18, detune: -6 }],
-        filter: { idle: 380, open: 2200, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.06, rev: 0.05, load: 0.09 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+        filter: { idle: 380, open: 2200, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.06, rev: 0.05, load: 0.09 }, shiftTime: 0.15, shiftDip: 0.6 },
       horn: { notes: [370, 466], dur: 0.9, gain: 0.22, band: 1200, wave: 'square' },
       crash: { weight: 1, thump: 80, noise: 2200, gain: 1 } } },   // the PRV V6 sits behind the cabin: lazier revs, darker filter, a lower horn than the compact's
   // #463: Little Classic -- a 1970s city-car look-alike (Mr. Bean's Mini; primitives only, no logo, no lettering).
@@ -4083,7 +4083,7 @@ const VEHICLES = {
     camera: { chase: { dist: 6.9, h: 2.2 }, near: { dist: 4.6, h: 1.6 }, cockpit: { eye: [-0.25, 1.05, 0.33] }, bumper: { eye: [1.45, 0.42, 0] }, drone: { dist: 18, h: 12 }, chair: { eye: CHAIR.eye } },
     sound: { gears: [0, 30, 58, 95, 999],
       engine: { cylinders: 4, idleRpm: 900, shiftRpm: 6300, limitRpm: 6900, topKmh: 194, harmonics: [{ mul: 0.5, gain: 0.28, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.62, detune: 7 }, { mul: 3, gain: 0.3, detune: -5 }, { mul: 4, gain: 0.18, detune: 10 }],
-        filter: { idle: 550, open: 2800, offLoad: 0.55, q: 1.7 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+        filter: { idle: 550, open: 2800, offLoad: 0.55, q: 1.7 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6 },
       horn: { notes: [466, 587], dur: 0.5, gain: 0.2, band: 1600, wave: 'square' },
       crash: { weight: 0.8, thump: 85, noise: 2400, gain: 1 } } },   // buzzier than the compact: higher idle filter, a thin high horn, a lighter, brighter crash
   // #473: Regional Bus -- a 12.2 m Swiss regional bus in the Postauto look (a Setra S 415 UL as reference; primitives, no logo,
@@ -4098,7 +4098,7 @@ const VEHICLES = {
     camera: { chase: { dist: 14, h: 5 }, near: { dist: 10, h: 4 }, cockpit: { eye: [5.4, 2.3, -0.75] }, bumper: { eye: [6.2, 0.9, 0] }, drone: { dist: 26, h: 16 } },
     sound: { gears: [0, 12, 24, 38, 55, 999],
       engine: { cylinders: 6, idleRpm: 600, shiftRpm: 2000, limitRpm: 2300, topKmh: 100, harmonics: [{ mul: 0.5, gain: 0.6, detune: -6 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.35, detune: 4 }, { mul: 3, gain: 0.12, detune: -4 }],
-        filter: { idle: 260, open: 1300, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.07, rev: 0.05, load: 0.1 }, shiftTime: 0.3, shiftDip: 0.5, nitroHiss: 0.07 },
+        filter: { idle: 260, open: 1300, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.07, rev: 0.05, load: 0.1 }, shiftTime: 0.3, shiftDip: 0.5 },
       horn: BUS_HORN,
       crash: { weight: 2, thump: 45, noise: 1000, gain: 1 } } },   // a slow, deep diesel: low revs, dark filter, long shifts; a heavy, dull crash
   modelt: MODEL_T,   // #521: Tin Lizzie, a Ford Model T look-alike (assets/modelt.glb); the compact stands in until it is ready
@@ -5984,12 +5984,14 @@ function writeFindings() { try { localStorage.setItem(PATROL_STORE, storedFindin
 // The token sits in localStorage 'anomaly-token' and never travels in a URL. Findings queue in addFinding and drain
 // in the task that rendered the frame, where the canvas is still readable; X queues the same frame as a manual
 // report. A dead service answers 'failed' and never stops the patrol.
-const ANOMALY_SERVICE = (() => { try { return serviceUrl(location.search, localStorage.getItem('anomaly-service'), null); } catch (e) { return null; } })();
-const ANOMALY_TOKEN = (() => { try { return localStorage.getItem('anomaly-token'); } catch (e) { return null; } })();
+// Both are read fresh (the F3 panel's Meldedienst block changes them without a reload); ?reportservice= still beats the stored URL.
+const anomalyService = () => { try { return serviceUrl(location.search, localStorage.getItem('anomaly-service'), null); } catch (e) { return null; } };
+const anomalyToken = () => { try { return localStorage.getItem('anomaly-token'); } catch (e) { return null; } };
 const ANOMALY = { reporter: null, queue: [], seen: new Set(), results: {} };
 function makeAnomalyReporter(run) {
-  if (!ANOMALY_SERVICE) return null;
-  try { return createReporter({ game: 'hochrhein', service: ANOMALY_SERVICE, token: ANOMALY_TOKEN, version: window.GAME_VERSION || '0.0.0', run, storage: localStorage }); } catch (e) { return null; }   // a blocked store never costs the patrol
+  const service = anomalyService();
+  if (!service) return null;
+  try { return createReporter({ game: 'hochrhein', service, token: anomalyToken(), version: window.GAME_VERSION || '0.0.0', run, storage: localStorage }); } catch (e) { return null; }   // a blocked store never costs the patrol
 }
 ANOMALY.reporter = makeAnomalyReporter(new Date().toISOString());
 function queueAnomaly(finding, source = 'patrol') {
@@ -11600,7 +11602,7 @@ function toggleWire() { setWire(!WIRE_VIEW.on); toast(tr(WIRE_VIEW.on ? 'wireOn'
 window.__mm.wire = () => ({ on: WIRE_VIEW.on, lines: WIRE_VIEW.lines });
 window.__mm.setWire = setWire;
 const DEBUG_STORE = 'mm.debug';   // the player's last choice, so the panel stays open across reloads (a tablet has no Ctrl+D)
-function showDebug(on) { DEBUG.on = on; DEBUG.t = 0; $('debug').hidden = !DEBUG.on; if (!DEBUG.on) for (const l of DEBUG.layers) l.hide(); toast(tr(DEBUG.on ? 'debugOn' : 'debugOff')); }
+function showDebug(on) { DEBUG.on = on; DEBUG.t = 0; $('debug').hidden = !DEBUG.on; if (on) openReportPanel(); if (!DEBUG.on) for (const l of DEBUG.layers) l.hide(); toast(tr(DEBUG.on ? 'debugOn' : 'debugOff')); }
 function toggleDebug() { showDebug(!DEBUG.on); try { localStorage.setItem(DEBUG_STORE, DEBUG.on ? '1' : '0'); } catch (e) { /* private mode: the panel just is not remembered */ } }
 // #74: one <div> per panel line; the label is drawn by CSS ::before from data-label, so innerText and the copied text stay the bare values
 function debugLineEl(line) { const el = document.createElement('div'); const key = lineLabelKey(line); el.dataset.label = key ? tr(key) : ''; el.textContent = line; return el; }
@@ -11717,6 +11719,41 @@ $('debugpasetgo').addEventListener('click', (e) => { applyPaTime(); e.currentTar
 $('debugpatime').addEventListener('keydown', (e) => { if (e.key === 'Enter') { applyPaTime(); e.currentTarget.blur(); } else if (e.key === 'Escape') e.currentTarget.blur(); });   // Esc does not pause while typing
 $('debugpawall').addEventListener('click', (e) => { PACLOCK = wallClock(); PA_SPEED_SEL.value = '1'; $('debugpatime').classList.remove('bad'); POSTAUTO.forceSync = true; syncClockUrl(); e.currentTarget.blur(); });
 PA_SPEED_SEL.addEventListener('change', (e) => { PACLOCK = setFactor(PACLOCK, parseFactor(e.currentTarget.value), simNow(), zurichSeconds(new Date())); syncClockUrl(); e.currentTarget.blur(); });
+// The report service from the F3 panel (no console needed on a tablet). The token is write-only here: the field is never
+// pre-filled, and the token never reaches a URL, a log, the status text or window.__mm. Typing stays in the fields.
+const REPORT_UI = { seq: 0 };
+for (const id of ['debugrepurl', 'debugreptoken']) { for (const type of ['keydown', 'keyup', 'keypress']) $(id).addEventListener(type, (e) => e.stopPropagation()); $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { saveReportService(); e.currentTarget.blur(); } else if (e.key === 'Escape') e.currentTarget.blur(); }); }
+$('debugreport').addEventListener('click', (e) => e.stopPropagation());   // a click in the block does not copy the panel
+const STATE_KEYS = { off: 'dbgRepOff', noToken: 'dbgRepNoToken', unreachable: 'dbgRepUnreachable', badToken: 'dbgRepBadToken', connected: 'dbgRepConnected', refused: 'dbgRepRefused' };
+function setReportStatus(state) { const el = $('debugrepstatus'); el.dataset.state = state; el.textContent = state === 'checking' ? tr('dbgRepChecking') : tr(STATE_KEYS[state]); }
+async function probeStatus(url) { try { return (await fetch(url, { cache: 'no-store' })).status; } catch (e) { return 0; } }
+async function refreshReportStatus() {
+  const mine = ++REPORT_UI.seq, url = anomalyService(), token = anomalyToken();
+  $('debugreptoken').placeholder = tr(token ? 'dbgRepTokenSet' : 'dbgRepTokenNone');
+  if (!url || !token) { setReportStatus(serviceState({ url, token })); return; }
+  setReportStatus('checking');
+  const base = url.replace(/\/+$/, '');
+  const healthOk = (await probeStatus(`${base}/health`)) === 200;
+  let authStatus = 0;
+  if (healthOk) { try { authStatus = (await fetch(`${base}/reports/check%3Atoken%3A0`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })).status; } catch (e) { authStatus = 0; } }
+  if (mine === REPORT_UI.seq) setReportStatus(serviceState({ url, token, healthOk, authStatus }));
+}
+function saveReportService() {
+  const token = $('debugreptoken').value.trim();
+  if (token && !$('debugrepurl').value.trim()) $('debugrepurl').value = DEFAULT_SERVICE;   // the grey placeholder looks filled in: a token alone means the default service
+  const url = $('debugrepurl').value.trim();
+  try {
+    if (!url) localStorage.removeItem('anomaly-service');
+    else if (!serviceUrl('', url, null)) { REPORT_UI.seq++; setReportStatus('refused'); return; }
+    else localStorage.setItem('anomaly-service', url);
+    if (url && token) localStorage.setItem('anomaly-token', token);
+  } catch (e) { /* a blocked store: the status below shows what is in effect */ }
+  $('debugreptoken').value = '';
+  ANOMALY.reporter = makeAnomalyReporter(new Date().toISOString()); ANOMALY.seen.clear();   // at once, no reload
+  refreshReportStatus();
+}
+function openReportPanel() { try { $('debugrepurl').value = localStorage.getItem('anomaly-service') || ''; } catch (e) { $('debugrepurl').value = ''; } refreshReportStatus(); }
+$('debugrepsave').addEventListener('click', (e) => { saveReportService(); e.currentTarget.blur(); });
 // building heights (data h, +rh, hsrc) over the buildings within 60 m: own grid, sprite pool and LRU, built like the house numbers (LABELS)
 const DEBUG_H = { grid: makeGrid(64), mat: new Map(), cap: 128, pool: [], shown: [], modern: new Set(L ? L.buildings.filter(b => b.modern).map(b => b.id) : []) };   // #1961: whose label goes in 1952
 if (L) for (const it of heightLabels(L.buildings)) { const g = WV.heightAt(it.x, it.z); it.y = g + it.top + 4; it.floor = g + 2; gridAdd(DEBUG_H.grid, it.x, it.z, it.x, it.z, it); }

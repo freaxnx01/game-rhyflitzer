@@ -254,7 +254,7 @@ function drawnHeightOnPage(x, z) {
 
 // Region A: the strip of portal 40's frame from the cutting's front edge out to CREST_OUT in front, within CREST_SIDE either
 // side -- where the ground falls about 7 m towards the street and the crest used to fray into pieces.
-const crestPortal = portals.find((portal) => portal.id === 40);
+const crestPortal = portals.find((portal) => portal.ends.some((end) => end.tunnel === 60));   // the Milchbuck exit's mouth, 40 before #2808
 const CREST_OUT = 18;    // m in front of the mouth the crest region reaches
 const CREST_SIDE = 20;   // m either side of the portal's axis
 

@@ -16,8 +16,11 @@ const { stopLines } = parseTraffic(read('traffic.json'));
 const crossings = read('crossings.json').crossings;
 const holds = stopHolds(city, stopLines, crossings);
 
-// Limmatquai, westbound at (37.9, -271.3): the line is drawn at x = 49.2, the zebra lies at x = 40 to 43.
-const LIMMATQUAI = 6036;
+// Limmatquai, westbound at (37.9, -271.3), found by its end (ids change with every bake): the line is drawn at x = 49.2, the zebra lies at x = 40 to 43.
+const LIMMATQUAI = [...Array(city.laneCount).keys()].find((id) => {
+  const end = city.posAt(id, city.rail(id).length);
+  return city.controlOf(id).type === CONTROL.SIGNAL && Math.cos(end.th) < -0.9 && Math.hypot(end.x - 37.9, end.z + 271.3) < 1;
+});
 
 test('stopHolds_aLaneWithoutLineOrZebra_keepsTheDefault', () => {
   const plain = [...Array(city.laneCount).keys()].filter((id) => holds[id] === DEFAULT_HOLD).length;

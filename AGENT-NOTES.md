@@ -165,6 +165,7 @@ The patrol (`?patrol=1`) and the maintainer's <kbd>X</kbd> report world defects 
 both only on the receiver's host (`anomalypose.js` `serviceUrl`, http allowed on localhost for a dev receiver).
 Without one the page sends nothing, and <kbd>X</kbd> keeps saving just the photo.
 
+- The F3 panel's **Meldedienst** block (`#debugreport`) sets both keys without a console and rebuilds the reporter at once; its status line is `anomalypose.js` `serviceState` (`/health`, then `GET /reports/check%3Atoken%3A0` with the bearer token).
 - The token sits in `localStorage['anomaly-token']` (the Zürich PoC uses `zuerich-report-token`; each game its own
   key) and never travels in a URL. A dead service or a 401 answers 'failed' and never stops the patrol.
 - <kbd>X</kbd> does both: the photo downloads **and** the same frame is posted as a `manual` report

@@ -13,7 +13,7 @@ export const TUMBLER = {
   camera: { chase: { dist: 7.6, h: 2.8 }, near: { dist: 5.2, h: 2.0 }, cockpit: { eye: [0.1, 1.2, 0] }, bumper: { eye: [2.0, 0.6, 0] }, drone: { dist: 20, h: 13 } },
   sound: { gears: [0, 50, 95, 140, 999],
     engine: { cylinders: 8, idleRpm: 750, shiftRpm: 5500, limitRpm: 6000, topKmh: 180, harmonics: [{ mul: 0.5, gain: 0.6, detune: -6 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.4, detune: 5 }, { mul: 3, gain: 0.15, detune: -4 }],
-      filter: { idle: 300, open: 1900, offLoad: 0.5, q: 1.8 }, gain: { idle: 0.08, rev: 0.07, load: 0.12 }, shiftTime: 0.25, shiftDip: 0.55, nitroHiss: 0.12 },
+      filter: { idle: 300, open: 1900, offLoad: 0.5, q: 1.8 }, gain: { idle: 0.08, rev: 0.07, load: 0.12 }, shiftTime: 0.25, shiftDip: 0.55 },
     horn: { notes: [147, 175], dur: 0.8, gain: 0.25, band: 900, wave: 'sawtooth' },
     crash: { weight: 2.3, thump: 50, noise: 1400, gain: 1.1 } },   // a deep, lumpy V8: low filter, slow automatic shifts, a loud jet hiss on nitro, a low growl for a horn
   blinkers: [[1.85, 0.75, 0.6], [-2.25, 0.9, 0.7]],   // beside the head lamps under the nose and at the tail

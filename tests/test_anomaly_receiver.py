@@ -142,6 +142,7 @@ def test_validate_report_rejects_broken_sheets():
 def test_origin_allowed():
     assert server.origin_allowed("https://rhyflitzer.ch")
     assert server.origin_allowed("https://github.freaxnx01.ch")
+    assert server.origin_allowed("https://freax.games")   # the game's home since github.freaxnx01.ch redirects there
     assert server.origin_allowed("http://localhost:8000")
     assert server.origin_allowed("http://127.0.0.1:3456")
     assert not server.origin_allowed("https://evil.example")
@@ -567,3 +568,14 @@ def test_report_concurrent_posts_of_one_fingerprint_all_count_as_sightings(recei
         thread.join()
     assert statuses == [200] * posts
     assert read_record(storage, "zuerich:floating:42")["seen"] == posts + 1
+
+
+def test_a_report_for_a_verifying_fingerprint_regresses(receiver):
+    base, storage = receiver
+    post_report(base, new_envelope())
+    status, _, body = resolve(base, "zuerich:floating:42", {**RESOLUTION, "status": "verifying"})
+    assert status == 200, body
+    assert read_record(storage, "zuerich:floating:42")["status"] == "verifying"
+    status, _, body = post_report(base, new_envelope(run="run-2"))
+    assert json.loads(body) == {"fingerprint": "zuerich:floating:42", "new": False, "status": "regressed"}
+    assert read_record(storage, "zuerich:floating:42")["status"] == "regressed"

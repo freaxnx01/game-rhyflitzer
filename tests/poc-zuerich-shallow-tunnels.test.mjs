@@ -43,12 +43,13 @@ for (const id of new Set(samples.flatMap((sample) => {
 
 const dropsAt = (x, z, y) => world.tunnels.shapesAt(x, z).some((shape) => pointInRing(x, z, shape.ring) && shape.drops(x, z, y));
 
-test('joins_onTheCommittedData_areExactlyTheMilchbuckJunction', () => {
+test('joins_onTheCommittedData_areExactlyTheMilchbuckAndSchoeneichRamps', () => {
   const changed = withJoins(tunnels).flatMap((joined, k) =>
     [0, 1].filter((end) => joined.portals[end] !== tunnels[k].portals[end]).map((end) => `${tunnels[k].id}/${end}`));
   // #1775: the frame that reaches Käferberg and Schwamendingen also holds the junction of the Milchbucktunnel's north ramps (61/1, 88/0,
-  // 89/1) and the Schöneichtunnel's start under the tram tunnel (90/0)
-  assert.deepEqual(changed.sort(), ['59/1', '60/0', '61/0', '61/1', '88/0', '89/1', '90/0']);
+  // 89/1). #2808: the ramps of the Schöneichtunnel (81/0, 82/1, 83/1) run into its tubes now that these lie over their own carriageway;
+  // its south end 90/0 is a mouth of its own again (it had been a join with the twin tube 91, which lay on top of it)
+  assert.deepEqual(changed.sort(), ['59/1', '60/0', '61/0', '61/1', '81/0', '82/1', '83/1', '88/0', '89/1']);
 });
 
 test('tiles_overTheShallowStretches_areLoaded', () => {

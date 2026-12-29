@@ -129,3 +129,16 @@ def test_real_extract_underpasses_areTheCommittedAxesAndHoldBothBahnhofquaiCarri
     assert built == committed
     quai = [u for u in built["underpasses"] if u["name"] == "Bahnhofquai"]
     assert len(quai) == 2 and all(11 < p[2] < 12.5 for u in quai for p in u["pts"])
+
+
+def test_beside_the_edge_motorwayTube_liesHalfItsWidthRightOfItsInnerEdge():
+    pair = build(doc([rec("road", "Tunnel", "Autobahn", "U", [[1010, 2000, 410], [1050, 2000, 420]]),
+                        rec("road", "Tunnel", "Autobahn", "V", [[1050, 2001.5, 420], [1010, 2001.5, 410]]),
+                        rec("road", "Tunnel", "6m Strasse", "W", [[1010, 1980, 410], [1050, 1980, 420]])]), META)
+    before = {t["name"]: t["pts"] for t in json.loads(json.dumps(pair))["tunnels"]}
+    after = {t["name"]: t["pts"] for t in tunnels_tlm.beside_the_edge(pair)["tunnels"]}
+    assert after["W"] == before["W"]
+    # z grows south: eastbound U moves south, westbound V north, and the 11 m floors keep the 1.5 m of the median
+    assert [round(q[1] - p[1], 1) for p, q in zip(before["U"], after["U"])] == [5.5, 5.5]
+    assert [round(q[1] - p[1], 1) for p, q in zip(before["V"], after["V"])] == [-5.5, -5.5]
+    assert [p[2] for p in after["U"]] == [p[2] for p in before["U"]]

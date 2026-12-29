@@ -28,13 +28,14 @@ Python 3.12 standard library only; no dependency, no framework (`server.py`).
   `/reports/zuerich%3Afloating%3A42`.
 - `GET /reports/<fingerprint>/png` — the screenshot, `image/png`; 404 when none was stored.
 - `POST /reports/<fingerprint>/resolution` — `{cause, fix, link, status}` (status one of `open`, `in-progress`,
-  `fixed`, `wontfix`, `duplicate`, the three others strings), stored as the record's `resolution` with a timestamp,
+  `verifying`, `fixed`, `wontfix`, `duplicate`, the three others strings), stored as the record's `resolution` with a timestamp,
   and the status set. 400 otherwise, 404 unknown.
 - `GET /health` answers 200 `{"ok": true}` — the only path without the bearer token.
-- Status machine: `open → in-progress → fixed | wontfix | duplicate`. A report for a `fixed` fingerprint flips it to
-  `regressed`; `wontfix` and `duplicate` only count the sighting.
+- Status machine: `open → in-progress → verifying → fixed | wontfix | duplicate`. `verifying` = the fix is merged, the
+  nightly patrol has not yet confirmed it (the anomaly automation, `tools/nightly-patrol/anomaly_automation.py`, sets it and
+  later `fixed`). A report for a `fixed` or `verifying` fingerprint flips it to `regressed`; `wontfix` and `duplicate` only count the sighting.
 - `OPTIONS` answers the CORS preflight. `Access-Control-Allow-Origin` echoes the request origin only for
-  `https://rhyflitzer.ch`, `https://github.freaxnx01.ch`, `http://localhost:<port>` / `http://127.0.0.1:<port>` and
+  `https://rhyflitzer.ch`, `https://github.freaxnx01.ch`, `https://freax.games`, `http://localhost:<port>` / `http://127.0.0.1:<port>` and
   the entries of `ANOMALY_ORIGINS` (comma list; an entry ending in `:*`, e.g. `http://192.168.1.108:*`, allows that scheme and host on any port, for the patrol runner's random port; `*` alone or a wildcard host is never accepted); the preflight also sets
   `Access-Control-Allow-Private-Network: true` (a public HTTPS page calling a LAN address needs it in Chrome).
   Allowed methods: `POST, GET, OPTIONS`; allowed headers: `Authorization, Content-Type`.

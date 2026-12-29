@@ -17,7 +17,7 @@ export const DUCK = {
   camera: { chase: { dist: 6.6, h: 2.5 }, near: { dist: 4.4, h: 1.9 }, cockpit: { eye: [-0.05, 1.15, -0.3] }, bumper: { eye: [1.8, 0.6, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 16, 32, 48, 999],
     engine: { cylinders: 2, idleRpm: 800, shiftRpm: 4200, limitRpm: 5000, topKmh: 65, harmonics: [{ mul: 0.5, gain: 0.9, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.5, detune: 7 }, { mul: 3, gain: 0.2, detune: -5 }],
-      filter: { idle: 450, open: 2400, offLoad: 0.6, q: 1.8 }, gain: { idle: 0.07, rev: 0.06, load: 0.1 }, shiftTime: 0.4, shiftDip: 0.55, nitroHiss: 0.07 },
+      filter: { idle: 450, open: 2400, offLoad: 0.6, q: 1.8 }, gain: { idle: 0.07, rev: 0.06, load: 0.1 }, shiftTime: 0.4, shiftDip: 0.55 },
     horn: { notes: [1108], dur: 0.5, gain: 0.16, band: 2600, wave: 'square' },
     crash: { weight: 0.6, thump: 70, noise: 1600, gain: 1 } },   // a buzzy little twin: a loud half-order, a bright filter, long shifts; a thin high beep
   blinkers: [[1.69, 0.51, 0.66], [-1.89, 0.62, 0.66]],   // the amber lenses on the front wings and by the tail lamps
