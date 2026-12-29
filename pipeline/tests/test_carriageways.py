@@ -61,6 +61,25 @@ def test_a_ramp_follows_the_node_it_hangs_on_and_keeps_its_other_end():
     assert row["pts"][-1] == [640, 60]
 
 
+def test_a_street_at_the_end_of_the_motorway_joins_its_asphalt():
+    main = way(1, [(0, 4), (500, 4)], refs=[1, 2], lanes="2")
+    street = way(2, [(500, 4), (560, 4)], refs=[2, 8], highway="primary")
+    doc = C.build([main, street], [EDGE_EAST])
+    assert "pts" not in doc["ways"]["2"]                        # the lanes fit, so nothing of the network moves
+    assert doc["ways"]["2"]["road"][0] == doc["ways"]["1"]["road"][-1]
+    world = {"roads": [{"id": 2, "cls": "primary", "w": 9.0, "pts": [[500, 4], [530, 4]]}, {"id": 2, "cls": "primary", "w": 9.0, "pts": [[530, 4], [560, 4]]}]}
+    first, second = C.apply_to_world(world, [main, street], doc, (0, -50, 600, 50))["roads"]
+    assert first["pts"][0] == [500, 5.1]
+    assert first["pts"][-1] == [530, 4]
+    assert second["pts"] == [[530, 4], [560, 4]]
+
+
+def test_two_motorways_that_meet_at_an_angle_share_the_point_of_their_asphalt():
+    ways = [way(1, [(0, 5), (100, 5)], refs=[1, 2], lanes="2"), way(2, [(100, 5), (200, 35)], refs=[2, 3], lanes="3")]
+    rows = C.build(ways, [])["ways"]
+    assert rows["1"]["road"][-1] == rows["2"]["road"][0]
+
+
 def test_a_road_of_the_opposite_direction_is_no_edge():
     assert C.moves([way(1, [(0, 3), (1000, 3)], lanes="2")], [EDGE_WEST]) == {}
 

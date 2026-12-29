@@ -124,8 +124,13 @@ test('parseLanes_parseTime_isMeasured', () => {
 const city = parseLanes(JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/lanes.json', import.meta.url), 'utf8')));
 
 test('conflictsOf_mergingMovementsOfNeighbouringJunctions_areListedBothWays', () => {
-  assert.ok(city.conflictsOf(1769).some((c) => c.movement === 1750), '1769 lists 1750');
-  assert.ok(city.conflictsOf(1750).some((c) => c.movement === 1769), '1750 lists 1769');
+  // movements of two junctions whose curves end within 2 m of each other (#2791), found by what they are: ids change with every bake
+  const across = [];
+  for (let id = 0; id < city.movementCount; id++) {
+    for (const c of city.conflictsOf(id)) if (city.movement(c.movement).junction !== city.movement(id).junction) across.push([id, c.movement]);
+  }
+  assert.ok(across.length > 20, `${across.length} merges across a junction boundary`);
+  for (const [a, b] of across) assert.ok(city.conflictsOf(b).some((c) => c.movement === a), `${b} lists ${a}`);
 });
 
 test('conflictsOf_neighbouringJunctions_symmetricAndNeverWithTheSameApproachLane', () => {
@@ -137,26 +142,41 @@ test('conflictsOf_neighbouringJunctions_symmetricAndNeverWithTheSameApproachLane
   }
 });
 
-// #2793: the flyover slip road at (-5116, -2911): lanes 10422 and 10423 (level 2) run into ground lanes (941, 9984, 9985) 5 m below with no
-// ramp, so a car there jumped. data/lane-closures.json closes them to traffic by place (lane ids change with every bake).
+// #2793: the flyover slip road at (-5116, -2911): its two level 2 lanes run into ground lanes 5 m below with no ramp, so a car there
+// jumped. data/lane-closures.json closes them to traffic by place; the lanes are found by place here too (ids change with every bake).
 const closures = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/lane-closures.json', import.meta.url), 'utf8')).closures;
 const doc = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/lanes.json', import.meta.url), 'utf8'));
 const closedCity = parseLanes(doc, closures);
+const laneAt = (x, z, level) => {
+  let best = { d: Infinity, id: -1 };
+  for (let id = 0; id < city.laneCount; id++) {
+    if (city.lane(id).level !== level) continue;
+    const middle = city.posAt(id, city.rail(id).length / 2);
+    const d = Math.hypot(middle.x - x, middle.z - z);
+    if (d < best.d) best = { d, id };
+  }
+  assert.ok(best.d < 1.5, `a level ${level} lane with its middle at (${x}, ${z})`);
+  return best.id;
+};
+const FLYOVER = [laneAt(-5116, -2910, 2), laneAt(-5119, -2913, 2)];
+const [SLIP, SLIP_BESIDE] = [laneAt(-5078, -2952, 0), laneAt(-5080, -2956, 0)];
 
 test('parseLanes_closureAtTheFlyoverSlipRoad_closesTheTwoLevelTwoLanesOnly', () => {
-  assert.equal(closedCity.lane(10422).closed, true);
-  assert.equal(closedCity.lane(10423).closed, true);
-  for (const id of [941, 9984, 9985, 11161, 7724]) assert.notEqual(closedCity.lane(id).closed, true, `lane ${id} stays open`);
+  for (const id of FLYOVER) assert.equal(closedCity.lane(id).closed, true);
+  for (const id of [laneAt(-5138, -2890, 0), SLIP, SLIP_BESIDE, laneAt(-5013, -2898, 0), laneAt(-5072, -2891, 0)]) {
+    assert.notEqual(closedCity.lane(id).closed, true, `lane ${id} stays open`);
+  }
+  assert.equal(Array.from({ length: closedCity.laneCount }, (_, id) => closedCity.lane(id)).filter((lane) => lane.closed).length, 2);
 });
 
 test('parseLanes_closedLane_hasNoWayInOrOut_andTheLaneBeforeItIsAnExit', () => {
-  assert.deepEqual(closedCity.nextMovements(10423), []);
-  assert.deepEqual(closedCity.nextMovements(9985), []);
-  assert.equal(closedCity.lane(9985).exit, true, 'cars of 9985 leave the world at its end instead of standing at a dead end');
-  assert.ok(closedCity.nextMovements(9984).length > 0, 'the ground lane after the flyover keeps its own ways');
+  assert.deepEqual(closedCity.nextMovements(FLYOVER[1]), []);
+  assert.deepEqual(closedCity.nextMovements(SLIP_BESIDE), []);
+  assert.equal(closedCity.lane(SLIP_BESIDE).exit, true, 'its cars leave the world at its end instead of standing at a dead end');
+  assert.ok(closedCity.nextMovements(SLIP).length > 0, 'the ground lane after the flyover keeps its own ways');
 });
 
 test('parseLanes_withoutClosures_isTheSameNetworkAsBefore', () => {
-  assert.equal(city.lane(10423).closed, undefined);
-  assert.equal(city.nextMovements(9985).length, 1);
+  assert.equal(city.lane(FLYOVER[1]).closed, undefined);
+  assert.equal(city.nextMovements(SLIP_BESIDE).length, 1);
 });
