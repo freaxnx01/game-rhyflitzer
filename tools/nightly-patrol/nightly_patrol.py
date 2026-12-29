@@ -515,19 +515,38 @@ def area_notes(results):
     return notes
 
 
+def findings_text(new, total):
+    """"2 neue Funde (9 insgesamt auf der Strecke)"; `new` None when the anomaly service could not be read."""
+    if new is None:
+        head = "neue Funde unbekannt, Anomalie-Dienst nicht lesbar"
+    else:
+        head = "1 neuer Fund" if new == 1 else f"{new} neue Funde"
+    return f"{head} ({total} insgesamt auf der Strecke)"
+
+
 def game_line(game, conclusion, results, before, after, progress):
-    """One line of the push for one game, and whether the game is fine. `progress` is coverage()'s answer or None."""
+    """One line of the push for one game, and whether the game is fine. `progress` is coverage()'s answer or None.
+
+    A failed area is named but does not hide the findings of the night's other areas (2026-12-29: one Zürich area
+    without a route turned the whole line into "fehlgeschlagen")."""
     name = GAMES[game]
     summaries = [result["summary"] for result in results if result["summary"]]
-    if conclusion != "success" or (not summaries and not any(status_of(result) == "noroute" for result in results)):
-        return f"{name}: fehlgeschlagen ({conclusion or 'kein Ergebnis'})", False
+    if not summaries and not any(status_of(result) == "noroute" for result in results):
+        return f"{name}: fehlgeschlagen, kein Ergebnis ({conclusion or 'kein Job'})", False
     # Zürich drives the same route once per facade mode: the fullest mode counts per area, not the sum of the modes
     total = sum(max(sum((record.get("counts") or {}).values()) for record in summary.values()) for summary in summaries)
-    new = "neue unbekannt, Anomalie-Dienst nicht lesbar" if before is None or after is None else f"{len(after - before)} neue"
-    whole = all(record.get("completed") for summary in summaries for record in summary.values())
-    done = f" · {progress[0]} von {progress[1]} Gebieten geprüft" if progress else ""
-    return f"{name}: {new} ({total} Funde auf der Strecke{'' if whole else ', Strecke nicht ganz abgefahren'}){done}", \
-        before is not None and after is not None
+    readable = before is not None and after is not None
+    parts = [f"{name}: {findings_text(len(after - before) if readable else None, total)}"]
+    if not all(record.get("completed") for summary in summaries for record in summary.values()):
+        parts.append("Strecke nicht ganz abgefahren")
+    good = sum(1 for result in results if result["ok"])
+    parts.append(f"heute {good} von {len(results)} Gebieten geschafft" + (f", bisher {progress[0]} von {progress[1]}" if progress else ""))
+    failed = [result["centre"] or "Startpunkt" for result in results if not result["ok"]]
+    if failed:
+        parts.append("nicht geschafft: " + "; ".join(failed))
+    elif conclusion != "success":
+        parts.append(f"Job: {conclusion or 'kein Ergebnis'}")
+    return " · ".join(parts), readable and conclusion == "success"
 
 
 def game_problem(jobs, game, results_of):

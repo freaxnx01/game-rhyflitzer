@@ -73,7 +73,8 @@ One fixed centre would drive the same streets every night. The nightly patrol th
   of 6 nodes), so the router has nothing to drive. The same check offline over the shipped tiles (the route planner on the roads within r + 200 m) gives
   no route for 29 of the 189 Zürich areas and under 2 km for 28 more (the cell's nearest road is a small island: a plaza, a service stub).
   That is a fault of the list generator, not of the router, and is not fixed here: such an area costs one fast refusal, then it is remembered.
-- **Push:** also says the coverage, e.g. `Zürich: 3 neue (118 Funde auf der Strecke) · 27 von 190 Gebieten geprüft`. "New" is
+- **Push:** one line per game, e.g. `Zürich: 3 neue Funde (118 insgesamt auf der Strecke) · heute 8 von 9 Gebieten geschafft, bisher 27 von 190 · nicht geschafft: 314,-891`.
+  A failed area is named but keeps the other areas' findings; only a game without any result reads `fehlgeschlagen, kein Ergebnis`. "New" is
   `nightly_patrol.py`'s own before/after count of the anomaly service per game. The job summaries of parallel Zürich jobs do not
   count new fingerprints themselves (they would overlap), they say so.
 - **Failed areas never hide the night:** the push names the new findings (title `Patrouille: N neue Funde, Problem`, priority 4) and
