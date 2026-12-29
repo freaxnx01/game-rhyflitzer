@@ -310,8 +310,40 @@ def report_findings(service, token, findings, game, run, version, base=""):
     return len(new), len(known), sent
 
 
+# exit codes the workflow and tools/nightly-patrol/nightly_patrol.py read from areas.json (#2794): 3 is a refusal (no GPU renderer, the
+# page never got ready), 4 an area the router found no road in (a fact about the area list, not a fault of the run), 5 a session whose
+# pictures are black (the page ran, the renderer did not draw)
+EXIT_REFUSED, EXIT_NO_ROUTE, EXIT_BLACK = 3, 4, 5
+BLACK_MEAN = 6      # a shot whose mean brightness (0 to 255, on a 64x36 thumbnail) is below this is black
+BLACK_SHARE = 0.5   # a mode with at least this share of black shots is a black session
+
+
 class Refused(Exception):
     """The browser would render in software (or WebGPU is not really WebGPU): the patrol's shots would say nothing."""
+
+
+class NoRoute(Exception):
+    """The game's patrol found no road to drive from the centre: the area is unusable, the run itself is fine (#2794)."""
+
+
+def png_is_black(path):
+    """True for a (nearly) black picture; False for a scene, an unreadable file or without Pillow (it cannot tell)."""
+    try:
+        from PIL import Image, ImageStat
+        with Image.open(path) as shot:
+            return ImageStat.Stat(shot.convert("L").resize((64, 36))).mean[0] < BLACK_MEAN
+    except Exception:   # noqa: BLE001 - a picture that cannot be read is not called black
+        return False
+
+
+def count_black(out, names):
+    """How many of the named pictures in `out` are black."""
+    return sum(1 for name in names if png_is_black(Path(out) / name))
+
+
+def black_session(record):
+    """True when a mode's record says most of its shots are black."""
+    return bool(record.get("shots")) and record.get("black_shots", 0) / record["shots"] >= BLACK_SHARE
 
 
 def open_page(browser, url, args):
@@ -419,7 +451,9 @@ def patrol(page, out, args):
         state = page.evaluate(game["state"])
     reached = state["progress"]["s"] if state["running"] and state["progress"] else total
     findings = [{**f, "shot": shots.get(f["key"])} for f in reversed(state["findings"])]
+    taken = [*shots.values(), *(shot["file"] for shot in route_shots)]
     return {
+        "shots": len(taken), "black_shots": count_black(out, taken),
         "centre": centre, "r": args.r, "warp": args.warp, "route_m": round(total), "reached_m": round(reached),
         "completed": not state["running"], "seconds": round(time.time() - started), "counts": state["counts"],
         "findings": findings, "route_shots": route_shots,
@@ -539,7 +573,7 @@ def patrol_mode(browser, base, out, args, mode):
             page.evaluate("() => window.__mm.patrolGrid(true)")
         shown = page.evaluate(game["start"], {"mode": mode, "cx": args.cx, "cz": args.cz, "r": args.r})
         if shown is False:   # the game's patrol says outright when it has no route from the centre
-            raise Refused(f"the {args.game} patrol found no route from ({args.cx}, {args.cz})")
+            raise NoRoute(f"the {args.game} patrol found no route from ({args.cx}, {args.cz})")
         record = patrol(page, out, args)
         record["mode"] = shown
         record["console_errors"] = errors
@@ -604,16 +638,23 @@ def main(argv=None):
                         out = args.out / mode if (args.loops == 1 and loop == 0) else args.out / f"{mode}-{loop + 1}"
                         record = patrol_mode(browser, base, out, args, mode)
                         summary[out.name] = {key: record[key] for key in
-                                             ("mode", "counts", "reached_m", "route_m", "completed", "seconds")}
+                                             ("mode", "counts", "reached_m", "route_m", "completed", "seconds", "shots", "black_shots")}
+            except NoRoute as no_route:
+                print(f"refused: {no_route}", file=sys.stderr)
+                return EXIT_NO_ROUTE
             except Refused as refused:
                 print(f"refused: {refused}", file=sys.stderr)
-                return 3
+                return EXIT_REFUSED
             finally:
                 if browser:
                     browser.close()
     finally:
         httpd.shutdown()
     (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    black = [name for name, record in summary.items() if black_session(record)]
+    if black:
+        print(f"black: {', '.join(black)} drew black pictures (mostly black shots); the findings say nothing visual", file=sys.stderr)
+        return EXIT_BLACK
     return 0
 
 
