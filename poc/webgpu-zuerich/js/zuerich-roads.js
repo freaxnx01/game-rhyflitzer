@@ -16,6 +16,8 @@ const city = await import('./zuerich-materials.js').catch(nullInNode);
 // Roads sit a few centimetres over the terrain so the ground cannot poke through them on a slope.
 export const ROAD_LIFT = 0.06;
 const LAMP_HEIGHT = 7.2;
+/** m: the drawn post's and mast's foot radius (the top is 0.09); #2780: the car obstacle is this wide. */
+export const LAMP_POST_RADIUS = 0.13;
 export const WIRE_LIFT = 0.25;
 const LAMP_CAP = 1600;
 // The clustered lighting path can afford this many shadowless point lights; the rest of the lamps glow only.
@@ -163,6 +165,21 @@ function buildInstancedMesh(name, geometry, material, spots, matrixOf, lib) {
 }
 
 /**
+ * #2780: the solid props of lamp `spots` (their `ground` set): a post (kind 0) from its foot up to its head, and every mast that holds
+ * a hanging lamp's wire from its own ground (`mast.ground`, set here from `groundAt`) up to the wire -- the posts and masts
+ * buildLamps draws, nothing else (a hanging lamp has no post, a wire and a head are over the car).
+ */
+export function lampProps(spots, groundAt) {
+  const posts = spots.filter((spot) => spot.kind !== 1)
+    .map((spot) => ({ kind: 'lamp', x: spot.x, z: spot.z, r: LAMP_POST_RADIUS, y0: spot.ground, y1: spot.ground + LAMP_HEIGHT }));
+  const masts = mastSpots(spots.filter((spot) => spot.kind === 1)).map((mast) => {
+    const ground = groundAt(mast.x, mast.z);
+    return { kind: 'mast', x: mast.x, z: mast.z, r: LAMP_POST_RADIUS, y0: ground, y1: ground + mastHeight({ ...mast, ground }) };
+  });
+  return [...posts, ...masts];
+}
+
+/**
  * #1903: every spot's `ground`/`y` set from `groundAt` (post: LAMP_HEIGHT over the ground; hanging: HANG_HEIGHT),
  * then one instanced post (spots of kind 0), one instanced head (every spot, rotated to face its road, `-a`) and,
  * if any spot hangs, one instanced span wire (kind 1, rotated `-(a + pi/2)`, from its wire end e0 to e1) and, #2725,
@@ -183,7 +200,7 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
   group.name = 'lamps';
 
   if (posts.length > 0) {
-    const postGeometry = new THREE.CylinderGeometry(0.09, 0.13, LAMP_HEIGHT, 6).translate(0, LAMP_HEIGHT / 2, 0);
+    const postGeometry = new THREE.CylinderGeometry(0.09, LAMP_POST_RADIUS, LAMP_HEIGHT, 6).translate(0, LAMP_HEIGHT / 2, 0);
     if (cell !== null) addTileCell(postGeometry, cell, lib);
     const postMesh = buildInstancedMesh(
       'lamp-posts', postGeometry, materials.get('lamp/post', 'detail', () => city.createStructureMaterial(0x6f757b, 0.55)),
@@ -211,7 +228,7 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
 
   const masts = mastSpots(hanging);
   if (masts.length > 0) {
-    const mastGeometry = new THREE.CylinderGeometry(0.09, 0.13, LAMP_HEIGHT, 6).translate(0, LAMP_HEIGHT / 2, 0);
+    const mastGeometry = new THREE.CylinderGeometry(0.09, LAMP_POST_RADIUS, LAMP_HEIGHT, 6).translate(0, LAMP_HEIGHT / 2, 0);
     if (cell !== null) addTileCell(mastGeometry, cell, lib);
     for (const mast of masts) mast.ground = groundAt(mast.x, mast.z);
     const mastMesh = buildInstancedMesh(
@@ -221,6 +238,7 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
     mastMesh.castShadow = true;
     group.add(mastMesh);
   }
+  group.userData = { props: lampProps(spots, groundAt) };   // #2780: the car obstacles, from the ground just used
   return group;
 }
 
