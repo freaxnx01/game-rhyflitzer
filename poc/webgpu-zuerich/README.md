@@ -647,7 +647,8 @@ and they for it.
 
 **Switch:** the key `O` (hint under the keys), remembered in `localStorage` (`zh-traffic`, written only when it is toggled).
 `?traffic=0|1` wins over the stored choice. With traffic off nothing is loaded (not `data/lanes.json`, not the drawing module)
-and nothing is computed. The page tests, the patrol and the `__poc` scripted drives run without traffic (a scripted browser,
+and nothing is computed -- except that the lane network is fetched once a tile with a motorway is shown, for its lines and
+rails (#2809). The page tests, the patrol and the `__poc` scripted drives run without traffic (a scripted browser,
 `navigator.webdriver`, starts with it off; the tests add `traffic=0` because a GPU browser is not one). `?cars=N` sets the count
 (up to 200), `?light=1` the light profile (also on touch devices and on machines with four cores or less or 4 GB or less).
 
