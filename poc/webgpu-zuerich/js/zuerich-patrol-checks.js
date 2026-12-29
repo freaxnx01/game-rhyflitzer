@@ -6,7 +6,7 @@ import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js
 import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight, streetDatum, streetEdge } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
-import { CEILING, lineSamples } from './zuerich-tunnels.js';
+import { CEILING, KEEP, UNDERPASS, lineSamples } from './zuerich-tunnels.js';
 import { createKeepIndex, waterLevelAt } from './zuerich-water.js';
 import { capSurface } from './zuerich-surface.js';
 import { surfaceHeightAt } from './zuerich-terrain.js';
@@ -646,15 +646,17 @@ export function checkWallMissing(road, { ground, cuttings, tunnels = null }) {
  * of the tile's cut terrain, zuerich-terrain.js) over the road's own ground (`ribbonAt`, the road ground chain) at
  * samples across the carriageway (lat -hw, -hw/2, 0, hw/2, hw every RIBBON_STEP m), over THRESHOLDS.terrainOverRoad.
  * A corridor cut short at a dead end leaves its lifted corners standing over the road (#2621 cause B). A point the
- * surface does not cover -- a tube, a corridor -- is skipped. One finding per road, at the worst sample.
+ * surface does not cover -- a tube, a corridor -- is skipped, and so is a sample whose ribbon lies inside a road tube (`inTube(x, z, y)`,
+ * #2795: an underpass keeps 3.6 m of ground over its floor, which the ribbon under it is not covered by). One finding per road, at the worst sample.
  */
-export function checkTerrainOverRoad(road, { drawnAt, ribbonAt }) {
+export function checkTerrainOverRoad(road, { drawnAt, ribbonAt, inTube = () => false }) {
   if (road.bridge || (road.pts?.length ?? 0) < 2) return null;
   const hw = Math.max(road.w || 4, 2.5) / 2;
   let worst = null;
   for (const { x, z, ux, uz } of lineSamples(road.pts, RIBBON_STEP)) {
     const ribbon = ribbonAt(x, z);
     if (!Number.isFinite(ribbon)) continue;
+    if (inTube(x, z, ribbon)) continue;   // #2795: the ribbon lies on a road tube's floor: the ground that stays over the tube is meant
     for (const lat of [-hw, -hw / 2, 0, hw / 2, hw]) {
       const value = drawnAt(x - uz * lat, z + ux * lat) - ribbon;
       if (!Number.isFinite(value)) continue;
@@ -789,6 +791,9 @@ export function portalPoints(tunnels) {
 // m from the nearest portal mouth; Infinity for a tunnel with none (both its ends cut by the frame box).
 const fromMouth = (x, z, mouths) => Math.min(Infinity, ...mouths.map(([mx, mz]) => Math.hypot(x - mx, z - mz)));
 
+// m of ground over a tube's floor from which the terrain is not cut away (zuerich-tunnels.js KEEP, an underpass keeps from less)
+const tubeKeep = (tunnel) => (tunnel.underpass ? UNDERPASS.keep : KEEP[tunnel.kind] ?? KEEP.road);
+
 /**
  * #1590: a drawn line of the ground -- a tile road that is not a bridge, a rail track -- that runs inside a tunnel. The terrain
  * over a shallow tube is cut away, so a ribbon left on it hangs over the open cut; deeper down the line is drawn inside the hill.
@@ -796,12 +801,16 @@ const fromMouth = (x, z, mouths) => Math.min(Infinity, ...mouths.map(([mx, mz]) 
  * (portalPoints): a sample within THRESHOLDS.tunnelRoad of one is the tunnel's mouth, where the road belongs. A sample counts
  * when a tube covers it and TUBE_SHARE of the TUBE_WINDOW metres of line around it runs along a tube of that kind -- a road
  * crossing over a tunnel keeps its ribbon. The first sample that counts is the finding.
+ * #2795: with `ground` (the drawn ground's height, view.heightAt) a sample where the hill stays over the tube -- the ground over the floor
+ * reaches the tube's keep (`tubeKeep`, from which the terrain is not cut) -- is skipped: the line lies on the hill and nothing of the tube
+ * is drawn there (13 of the first night's 17 findings were roads over deep rail tubes). Without `ground` the tube alone decides.
  */
-export function checkTunnelRoad(pts, tunnels, mouths = []) {
+export function checkTunnelRoad(pts, tunnels, mouths = [], ground = null) {
   if (!tunnels || !pts || pts.length < 2) return null;
   for (const { x, z, ux, uz } of lineSamples(pts, TUBE_STEP)) {
     const hit = tunnels.at(x, z);
     if (!hit) continue;
+    if (ground && ground(x, z) - hit.floor >= tubeKeep(hit.tunnel)) continue;
     const gap = fromMouth(x, z, mouths);
     if (gap <= THRESHOLDS.tunnelRoad) continue;
     const half = TUBE_WINDOW / 2;
@@ -871,6 +880,13 @@ export function carChecksApply({ x, z, y }, view) {
   if (view.detailAt(x, z) === null) return false;
   return !view.tunnels?.inTube(x, z, y);
 }
+
+/**
+ * #2795: the ground the car's sunk and sinking checks measure against: inside a street cutting's corridor (an underpass's ramp, a baked
+ * cutting) the terrain is cut away and the car drives on the floor, which lies under the grid -- the grid there is the level behind the
+ * walls (the Bahnhofquai's ramps: the car 1.9 m "under the ground" on a floor 2 m down). So the cutting's own ground, else the grid.
+ */
+export const carGroundOf = (view) => (x, z) => view.cuttings?.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z);
 
 /**
  * Watches the car's height against the ground it stands on (`ground`: the deck or terrain under it): `sample({ x, z, y, ground })`
@@ -1204,8 +1220,8 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
       // standing up through the carriageway (Gelände über Fahrbahn); #1877: the ground banking across it
       // (Strasse hängt quer)
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
-      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt: ribbonOf(road) }));
-      return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths),
+      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt: ribbonOf(road), inTube: (x, z, y) => view.tunnels?.inTube(x, z, y) ?? false }));
+      return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths, ground),
         checkRoadCrossfall(road, rampGround(road)), ...walls, ...uneven(road)];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
@@ -1215,7 +1231,7 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   // #1590: the tile's tracks against the tunnels as well -- a track the tiler cut before the tunnels were known
   for (const track of (data.rail?.tracks ?? []).filter((piece) => piece.kind === 'ground')) {
     const [x, z] = halfway(track.pts);
-    entries.push({ x, z, check: () => [checkTunnelRoad(track.pts, view.tunnels, mouths), checkWaterOverRail(track, view.water),
+    entries.push({ x, z, check: () => [checkTunnelRoad(track.pts, view.tunnels, mouths, ground), checkWaterOverRail(track, view.water),
       checkTerrainOverRail(track, view.detailAt)] });
     if (count()) yield flush('rail');
   }
