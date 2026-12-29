@@ -273,11 +273,11 @@ east portal one of 23.1 m over four ends. There are three classes:
   (`roadFloorAt`): an edge left up on the slope made the ribbon climb out of the cutting as a mound of road surface. 5 of the
   20 road portal groups are hill portals.
 - **buried** — the ground stands a metre or more over the crown at the mouth already: the hill has closed over it and it gets no
-  portal wall (the Ulmbergtunnel's two ramp pieces inside the hill). The tube is walled up there instead, like an end the frame
+  portal wall (the Ulmbergtunnel's two ramp pieces inside the hill). A rail mouth is buried by the same rule, a metre over its own crown across the whole opening (#2777: 7 rail ends, e.g. under the Bahnhofplatz and the Hirschengrabentunnel's two ends); it gets no wall, no batter and no cut either. The tube is walled up there instead, like an end the frame
   box cut (`isDeadEnd`), for the eye and for the car.
-- **open** — everything else, and every rail portal: one closing wall per group at the mouth, 2 m beside the openings, up to
+- **open** — everything else, and every rail portal the ground has not closed over: one closing wall per group at the mouth, 2 m beside the openings, up to
   `max(ground, crown) + 0.5`. 13 road groups (galleries, underpasses, the Milchbuck mouths whose TLM floor lies 5.4 m under the
-  surface road) and all 28 rail groups.
+  surface road) and 29 of the 36 rail groups (the other 7 are buried, #2777).
 
 The ground is cut **exactly along** the tube footprints and the cuttings (`js/zuerich-clip.js`, `terrainSurfaceSteps`): a 4 m
 terrain triangle that a shape crosses is split along it and the pieces inside are dropped, instead of dropping the whole triangle
@@ -903,6 +903,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Kind (panel) | Measured | Threshold | Found in |
   |---|---|---|---|
   | Stützmauer fehlt | drawn ground at the kerb line over the road ribbon, no cutting wall within 2 m, three or more samples in a row | 3 m over 6 m | #2621 (Weinbergstrasse over the Hirschengrabentunnel) |
+  | Portalwand im Boden (`buriedPortalWall`, proposed) | a portal's closing or head wall in the drawn scene (any class that gets a wall) whose crown lies more than 1 m under the drawn ground across its whole opening, sampled every 2 m | wall top over the ground, crown + 1 m under it | #2777 (rail portal 16: a 15 m wall stood 0.5 m out of the Bahnhofplatz over 7 m of ground) |
   | Unterführung fehlt (`missingUnderpass`, proposed) | the end of a drivable street where OSM has a `tunnel=yes` way (or TLM an `Unterführung`) going on, no road tube starting within 6 m, and the drawn ground climbing along that way's line | 2 m within 12 m | #2773 (the Bahnhofquai's ramps climbed back up to the square) |
   | Gelände über Fahrbahn | drawn (cut and re-seated) terrain over the ribbon inside the carriageway | 0.5 m | #2621 |
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long; and a both-ends-free wall whose peak is over 0.4 of its length (the trapezoid the quarter fade left, #2635) | peak 6 m | #2621 (Seilergraben), #2635 |
