@@ -152,6 +152,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-29 21:01` Im **Meldedienst**-Block (<kbd>F3</kbd>) reicht jetzt der **Token**: Bleibt das Adressfeld leer, nimmt das Spiel die Standard-Adresse, statt den Token zu verwerfen.
+  - en: In the **report service** block (<kbd>F3</kbd>) the **token** alone is enough now: with the address field left empty the game takes the default address instead of dropping the token.
 - `2026-12-28 22:57` In der **leichten Grafik** hängen keine **Wiesen** mehr in der Luft: Am steilen **Rheinufer** in Sisseln stand ein grosser grüner Keil über dem Wasser, und an weiteren Hängen schwebten Felder mehrere Meter über dem Boden. Sie liegen jetzt auf dem Gelände.
   - en: In the **light graphics** no **meadows** hang in the air any more: on the steep **Rhine bank** in Sisseln a big green wedge stood over the water, and on other slopes fields floated several metres above the ground. They now lie on the terrain.
 - `2026-12-28 22:07` Die **Laufschrift** läuft jetzt schon, während **SisselnOS** offen ist: Vorher blieb die Infotafel hinter dem Fenster schwarz, bis man es schloss.

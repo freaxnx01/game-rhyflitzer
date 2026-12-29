@@ -109,7 +109,7 @@ import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolrou
 import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkRoadGap, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner, gapCells, isReportable } from './patrolchecks.js';   // #1698
 import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
 import { createViewpointFinder, findingShotCamera, SHOT_KINDS } from './patrolview.js';   // the viewpoint and the camera of a finding's report
-import { atFromSearch, serviceUrl, serviceState, manualId, atLink, reportPose } from './anomalypose.js';   // #2633: ?at= starts the first free drive at that pose, and the reporter's pose and repro link
+import { atFromSearch, serviceUrl, serviceState, manualId, atLink, reportPose, DEFAULT_SERVICE } from './anomalypose.js';   // #2633: ?at= starts the first free drive at that pose, and the reporter's pose and repro link
 import { createReporter, reportShots } from './anomalyreporter.js';   // #2631: the shared, game-agnostic reporter
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
 import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, shelterCollider, SIGN_FACES } from './busstop.js';   // #712
@@ -11739,7 +11739,9 @@ async function refreshReportStatus() {
   if (mine === REPORT_UI.seq) setReportStatus(serviceState({ url, token, healthOk, authStatus }));
 }
 function saveReportService() {
-  const url = $('debugrepurl').value.trim(), token = $('debugreptoken').value.trim();
+  const token = $('debugreptoken').value.trim();
+  if (token && !$('debugrepurl').value.trim()) $('debugrepurl').value = DEFAULT_SERVICE;   // the grey placeholder looks filled in: a token alone means the default service
+  const url = $('debugrepurl').value.trim();
   try {
     if (!url) localStorage.removeItem('anomaly-service');
     else if (!serviceUrl('', url, null)) { REPORT_UI.seq++; setReportStatus('refused'); return; }
