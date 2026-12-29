@@ -919,6 +919,34 @@ def test_drive_keys_move_the_car(poc_page, key):
     assert errors == []
 
 
+# #2780: where a car driven straight at a prop (found by a node run of the same car simulation on the committed tiles) stops at it:
+# a lamp post and a street tree beside the Bahnhofstrasse, a signal mast at the Limmatquai, a bridge pier at the Limmat. [pose, (prop x, prop z)]
+PROP_STOPS = {
+    "lamp post": ({"x": -271.29, "z": -289.999, "th": 2.6562}, (-281.9, -284.4)),
+    "street tree": ({"x": -296.586, "z": -285.499, "th": 2.6562}, (-307.2, -279.9)),
+    "signal mast": ({"x": 38.999, "z": -244.386, "th": 4.227}, (33.4, -255.0)),
+    "bridge pier": ({"x": -91.419, "z": -259.831, "th": 1.8708}, (-94.966, -248.367)),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PROP_STOPS))
+def test_car_is_stopped_by_a_solid_prop(poc_page, name):
+    """#2780: lamp posts, tree trunks, signal masts and pier columns are car obstacles: held at the gas, the car comes to the prop
+    and stays in front of it (the capsule's 1 m plus the prop's radius), while the prop is listed by `__poc.propsNear`."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    pose, (px, pz) = PROP_STOPS[name]
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", pose)
+    poc_page.wait_for_function(f"() => window.__poc.propsNear({px}, {pz}, 1, window.__poc.heightAt({px}, {pz})).length > 0", timeout=120000)
+    poc_page.keyboard.down("KeyW")
+    poc_page.wait_for_function(f"() => {{ const p = window.__poc.carPose(); return Math.hypot(p.x - {px}, p.z - {pz}) < 3.6; }}", timeout=120000)
+    poc_page.wait_for_timeout(3000)
+    poc_page.keyboard.up("KeyW")
+    car = poc_page.evaluate("window.__poc.carPose()")
+    assert math.hypot(car["x"] - px, car["z"] - pz) > 1.3, (name, car)
+    assert errors == []
+
+
 # #1590: the two carriageways of the Ulmbergtunnel, driven from 15 m before one portal to 15 m past the other.
 TUNNEL_LEAD = 15
 TUNNEL_DRIVE_TIMEOUT = 300   # s: the drive is 290 m at eight times real time, a few seconds on the GPU browser

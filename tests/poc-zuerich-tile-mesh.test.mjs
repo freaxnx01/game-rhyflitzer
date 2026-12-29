@@ -1477,3 +1477,46 @@ test('buildTile_roadsStage_keepsTheDrawnRibbonWithAPartPerRoad', () => {
   assert.equal(next, drawn.length, 'the parts cover every vertex');
   assert.ok(ribbon.indices.every((index) => index < drawn.length));
 });
+
+// #2780: the solid props a tile's stages report are the very ones they drew -- as many as the posts, masts, trunks and signal masts of
+// the meshes, standing where the instances stand, so nothing invisible blocks and nothing drawn is missed.
+test('buildTile_props_areTheDrawnPostsMastsTrunksAndSignalMasts', () => {
+  const tile = view.tile('2_2');
+  const { x0, z0 } = tile.box;
+  tile.data.lamps = [[x0 + 50, z0 + 50, 0, 0, 0], [x0 + 80, z0 + 50, 1, 0, 4.5, 0, -4, 1, 6, 0]];   // a post, a hanging lamp with a facade and a mast
+  tile.data.streetTrees = [[x0 + 100, z0 + 100, 14, 6, 0], [x0 + 120, z0 + 100, 12, 5, 1]];
+  try {
+    const group = build('2_2');
+    const props = group.userData.props;
+    const count = (name) => meshesOf(group).filter((mesh) => mesh.name === name).reduce((sum, mesh) => sum + mesh.count, 0);
+    assert.equal(props.filter((p) => p.kind === 'lamp').length, count('lamp-posts'));
+    assert.equal(props.filter((p) => p.kind === 'mast').length, count('lamp-masts'));
+    assert.equal(props.filter((p) => p.kind === 'streetTree').length, count('street-tree-trunks'));
+    assert.equal(props.filter((p) => p.kind === 'forestTree').length, count('trees-trunks'));
+    assert.equal(props.filter((p) => p.kind === 'parkTree').length, count('park-tree-trunks'));
+    assert.equal(props.filter((p) => p.kind === 'signalMast' || p.kind === 'pedMast').length, count('signal-masts'));
+    assert.ok(props.some((p) => p.kind === 'lamp' && p.x === x0 + 50), 'the post stands where its row says');
+    assert.ok(props.every((p) => Number.isFinite(p.x + p.z + p.y0 + p.y1) && p.y1 > p.y0), 'every prop has a place and a height');
+  } finally {
+    delete tile.data.lamps;
+    delete tile.data.streetTrees;
+  }
+});
+
+test('buildTile_props_registeredWithTheTile_stopTheCarAtAPostAndGoWithTheTile', () => {
+  const tile = view.tile('2_2');
+  const { x0, z0 } = tile.box;
+  tile.data.lamps = [[x0 + 50, z0 + 50, 0, 0, 0]];
+  try {
+    const group = build('2_2');
+    view.setTileProps('2_2', group.userData.props);
+    const post = group.userData.props.find((p) => p.kind === 'lamp');
+    assert.ok(view.propRingsNear(post.x, post.z, 3, post.y0).some((ring) => ring.prop === post));
+    assert.ok(!view.propRingsNear(post.x, post.z, 3, post.y0 + 9).some((ring) => ring.prop === post), 'not for a car on a deck over it');
+    view.setTileProps('2_2', []);
+    assert.equal(view.propRingsNear(post.x, post.z, 3, post.y0).filter((ring) => ring.prop === post).length, 0);
+  } finally {
+    delete tile.data.lamps;
+    view.setTileProps('2_2', []);
+  }
+});

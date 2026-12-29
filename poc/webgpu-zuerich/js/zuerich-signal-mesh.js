@@ -87,6 +87,17 @@ export function signalParts(heads, baseAt) {
   return { masts, housings, lamps, lampBase, housingBase, bases };
 }
 
+/**
+ * #2780: the solid masts of `heads` standing on the ground `bases` gives (signalParts' `bases`), one per head in head order: the drawn
+ * tube's radius and height (a car head's 3.4 m, a pedestrian head's 2.6 m); the housing on its side hangs over the car's roof.
+ */
+export function signalProps(heads, bases) {
+  return heads.map((head, index) => ({
+    kind: head.ped ? 'pedMast' : 'signalMast', x: head.x, z: head.z, r: SIGNAL.mastRadius,
+    y0: bases[index], y1: bases[index] + (head.ped ? SIGNAL.pedMast : SIGNAL.carMast)
+  }));
+}
+
 /** The corners of a stop line `{ x, z, th, w }` as a rectangle wound to face up, across the road: w wide, 0.35 m deep along `th` (the way the traffic drives). */
 export function stopLineCorners({ x, z, th, w }) {
   const axis = [Math.cos(th), Math.sin(th)];
@@ -164,6 +175,7 @@ export function seatDeckHeads(signals) {
     lift(housings, housingBase[index], 1 + lampCount(heads[index]), dy);
     lift(lamps, lampBase[index], lampCount(heads[index]), dy);
     bases[index] = y;
+    if (signals.props) { signals.props[index].y0 += dy; signals.props[index].y1 += dy; }   // #2780: the car's mast stands on the deck too
     seated++;
     return false;
   });
@@ -224,7 +236,7 @@ export function* signalTileSteps(bucket, ctx, materials, cell, lib = threeLib) {
     lamps.instanceColor = darkColours(parts.lamps.length, lib);
     group.add(masts, housings, lamps);
     group.userData = {
-      heads, lampBase: parts.lampBase, housingBase: parts.housingBase, bases: parts.bases, lamps, masts, housings,
+      heads, lampBase: parts.lampBase, housingBase: parts.housingBase, bases: parts.bases, lamps, masts, housings, props: signalProps(heads, parts.bases),
       waiting: heads.flatMap((head, index) => (waiting.has(head) ? [index] : [])), deckAt: (x, z) => ctx.deckAt(x, z), stopLines: stopLines.length, discs: discs.length };
     yield;
   } else {

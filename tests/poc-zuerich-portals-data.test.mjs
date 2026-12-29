@@ -59,10 +59,12 @@ test('portalsJson_theEndUnderTheSihlquai_isBuriedToo', () => {
 // #2043: faceReach 16 -> 45 turns both ends of the footpath tube 55 into hill portals (cover from d = 39.5 at 55/0 and d = 41 at
 // 55/1); the next open road portal's cover (54/1) only starts around d = 61, so nothing else flips.
 // #1775: 7 / 3 / 8 over the first frame; the frame that reaches Schlieren and Urdorf adds the Aescher-, Buchegg- and further tunnels
-test('portalsJson_hasSeventeenHillEightBuriedAndFifteenOpenRoadPortals', () => {
+// #2762: 17 / 8 / 15 before three of the ramps with 5 to 7 m of ground over them (59, 66, 70) stood in the open like their neighbours
+// 56, 63, 64, 71, 72 and 73: their face lay 34 to 43 m in, and the cutting before it opened the streets over the tunnel
+test('portalsJson_hasFourteenHillEightBuriedAndEighteenOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 17, buried: 8, open: 15 });
+  assert.deepEqual(counts, { hill: 14, buried: 8, open: 18 });
 });
 
 // #2043: both mouths of the footpath tube 55 beside the Ulmberg portals (35 west, 36 east) sit in the hill; the ends that are open
