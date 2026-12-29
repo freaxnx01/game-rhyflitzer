@@ -560,6 +560,13 @@ A directed lane network for car traffic, baked from OpenStreetMap into `data/lan
 It is loaded only with `?lanes=1` (the debug view below); no other page code reads it yet. Stage 1b of epic #2782 will drive
 and draw cars on it.
 
+**Lane width:** the bake's default edge width is the width the page draws for the road class (`DRAWN_WIDTH` in
+`pipeline/lanes_net.py`, a test compares it with `world_roads.WIDTH`: motorway 14 m, trunk and primary 9, secondary 8, tertiary 7,
+residential 5.5), not a class table of its own (which made the motorway 7.5 m wide, 2.2 m lanes). A lane is `span / n` wide, clamped
+to 2.2 to 3.75 m (`LANE_MIN`, `LANE_MAX`, the same in `lanes_geom.py` and `zuerich-lane-geom.js`, golden vectors in step); `fit_lanes`
+adds a lane only while each stays at least `LANE_COMFORT` 3.0 m wide. Lane spacing of neighbours (motorway and trunk): median 2.50 m
+before, 3.75 m after, minimum 2.50 to 3.00 m.
+
 **Bake:** `pipeline/lanes_osm.py --pbf <cut.osm.pbf> --meta meta.json --data data --world world.json --out data/lanes.json --report data/lanes-report.json`
 (`pipeline/lanes_net.py` builds, `lanes_geom.py` holds the pure geometry). OSM is read directly; `world.json` only checks
 the lanes against the drawn roads and houses. The report (`lanes-report.json`) lists every restriction with its status and
@@ -656,9 +663,13 @@ level, lane, speed per car), `.sim()`, `.net()`.
 **Cost** (GPU browser, WebGPU, 1280 x 720, frames over 8 s, three rounds, traffic off against on): see the table in the PR; the
 simulation costs 0.3 to 1.5 ms of a frame and the drawing about 0.2 ms of JavaScript for 60 cars.
 
-**Known limits:** the lane data has places where lanes of opposite directions or of a dual carriageway lie closer than a car's width
-(the motorway's side-by-side lanes are 2.2 m apart): boxes there overlap by up to 2 m on the motorway and 0.2 m in the city;
-`lane-sim` reports `minGapMetres` and `overlappingPairs`. Cars cross the tram tracks on plazas where the lane data runs there.
+**Known limits:** `lane-sim` names the places where the data itself puts two lanes of different ways closer than a car is wide
+(`dataFaultPairs`: carriageways OSM maps on top of each other, e.g. the A1H crossings at (-5217,-3007), (-4954,-2794), (-5010,-2833),
+(-5071,-2881), (-5081,-2889), Bellerivestrasse next to Bellevue at (1336,2302), (1361,2340), (-1144,-2694), (-1650,3175),
+(-268,-284)): cars there pass through each other, are counted as `overlapsOnDataFaults` and not as `overlapsOver20cm`.
+Cars cross the tram tracks on plazas where the lane data runs there. A car's height follows the drawn ground exactly; where the
+terrain data has a cliff under a lane (A1H, lane 941: 6.5 m to 2.9 m within 4 m at (-5131,-2899)) the car follows the cliff and tilts
+at most 0.35 rad. Cars wait without end behind a standing player car or tram; those are not counted as stuck.
 The lamp on the lamps' clock follows the lamp set a lane's `group` names; a group without a drawn lamp stays red or free by data.
 
 ## Street trees (#1900)
@@ -1031,7 +1042,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Einschnitt endet mit Stufe | a cutting's FREE end (#2404): the steepest rise of its baked bench top over the ground at the wall foot, per m, over the first 12 m in from the end | 1 m per m |
   | Stützmauer fehlt | per drivable road side, every 2 m: the bank as the bake reads it (the ground 8 m past the carriageway edge over the road's own ground, less the slope that carries on), where no wall stands within 2 m and no tube owns the ground (#2621) | 3 m over a run of 12 m |
   | Fahrstreifen breiter als Strasse (`laneOverRoad`, proposed) | a baked lane (`data/lanes.json`) whose rail leaves the drawn carriageway; the drawn road width is class-default and ignores OSM `lanes` | any lane | #2783 (340 lanes had to be capped to the drawn width) |
-  | Auto in Auto (`carOverlap`, proposed) | boxes of two traffic cars on one level overlapping, taken from `__poc.traffic.snapshot()` | over 0.5 m for over 2 s | #2787 (parallel lanes 2.2 m apart on the motorway, corner overlaps at junctions) |
+  | Auto in Auto (`carOverlap`, proposed) | boxes of two traffic cars on one level overlapping, taken from `__poc.traffic.snapshot()` | over 0.5 m for over 2 s | #2787 (corner overlaps at junctions, lanes the data puts on top of each other) |
   | Gelände über Fahrbahn | the drawn terrain (the tile's own cut surface, `surfaceHeightAt`) standing over the road ribbon inside the carriageway (lat -hw … hw, every 2 m); a point the surface does not cover -- a tube, a corridor -- is skipped (#2621) | 0.5 m |
   | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621); or both ends free and the peak over 0.4 of the plan length (`CUTTING.freeRatio`, #2635) | peak ≥ 6 m and the plateau < 4 m, or peak / length > 0.4 |
   | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |

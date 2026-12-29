@@ -26,7 +26,6 @@ const POOL_MOVE = 90;               // m the player moves before the lanes to sp
 const MAX_FRAME = 0.25;             // s: a longer frame is not caught up
 const LANE_MIN = 24;                // m: shorter lanes get no new car
 const SAME_LEVEL = 2.5;             // m
-const MAX_RISE = 0.5;               // m a car's height may change in one step
 const PLAYER = { hl: 2.75, hw: 1.0 };   // BULLDOG.collision: r 1.0, hl 1.75 (the capsule's half length is hl + r)
 const TRAM_HALF_WIDTH = 1.2;
 const TRAM_REACH = 330;
@@ -70,15 +69,16 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
     const s = Math.sin(car.th);
     const yf = groundAt(car.x + c * wb / 2, car.z + s * wb / 2, hint);
     const yr = groundAt(car.x - c * wb / 2, car.z - s * wb / 2, hint);
-    car.pitch = Math.atan2(yf - yr, wb);
+    car.pitch = Math.max(-0.35, Math.min(0.35, Math.atan2(yf - yr, wb)));   // a cliff in the data tilts a car, it does not stand it on end
     return (yf + yr) / 2;
   }
 
-  // The car's height after a step: the surface under the car's own previous height, so a car under a deck stays under it.
+  // The car's height after a step: the surface under the car's own previous height (plus a step of 0.9 m), so a car under a deck stays under
+  // it. Never slewed: a limit of half a metre a step left a car 2.7 m above the ground for 7 steps where the data has a 3.6 m cliff
+  // within 4 m (A1H, lane 941), which read as floating.
   function settle(car) {
     car.ppitch = car.pitch;
-    const target = heightFor(car, car.y + 0.9);
-    car.y = Math.abs(target - car.y) > MAX_RISE ? car.y + Math.sign(target - car.y) * MAX_RISE : target;
+    car.y = heightFor(car, car.y + 0.9);
   }
 
   // A car whose tiles are not loaded drives on, unseen and unheard: it is hidden, and put on the ground the moment that is there.
