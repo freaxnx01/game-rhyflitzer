@@ -1449,12 +1449,12 @@ async function initApp() {
     /** #2780: the solid props the car collides with within r of (x, z) on the level of y (default: the ground there): [{ kind, x, z, r, y0, y1 }]. */
     propsNear: (x, z, r, y = view.bridges.groundAt(x, z, Infinity)) => view.propRingsNear(x, z, r, y)
       .map(({ prop }) => ({ kind: prop.kind, x: prop.x, z: prop.z, r: prop.r ?? null, y0: prop.y0, y1: prop.y1 })),
-    /** #2809: the motorway's look. `stats()` -> { loaded, waiting, tiles, shown, lineMetres, railMetres, gores, vertices, draws } over the loaded tiles; `heightsNear(x, z, r)` the heights the tiles' meshes have there; `show(on)` hides or shows every tile's (the frame-time comparison); `laneAt(x, z, level)` names the lane a point stands on. */
+    /** #2809: the motorway's look. `stats()` -> { loaded, waiting, tiles, shown, lineMetres, railMetres, gores, tapers, vertices, draws } over the loaded tiles; `heightsNear(x, z, r)` the heights the tiles' meshes have there; `show(on)` hides or shows every tile's (the frame-time comparison); `laneAt(x, z, level)` names the lane a point stands on. */
     motorway: {
       stats: () => {
         const infos = [...layers.detail.values()].map((group) => group.userData.motorway).filter(Boolean);
         const sum = (key) => infos.reduce((total, info) => total + info[key], 0);
-        return { ...motorwayLayer.stats(), light: deviceProfile === 'light', lineMetres: sum('lineMetres'), railMetres: sum('railMetres'), gores: sum('gores'), vertices: sum('vertices'), draws: sum('draws') };
+        return { ...motorwayLayer.stats(), light: deviceProfile === 'light', lineMetres: sum('lineMetres'), railMetres: sum('railMetres'), gores: sum('gores'), tapers: sum('tapers'), vertices: sum('vertices'), draws: sum('draws') };
       },
       show: (on) => motorwayLayer.show(on),
       laneAt: (x, z, level = 0) => view.motorway?.laneAt(x, z, level, 0) ?? null,

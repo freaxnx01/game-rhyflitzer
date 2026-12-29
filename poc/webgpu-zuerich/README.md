@@ -869,9 +869,39 @@ along the lanes' edges (the lane rails ± half a lane):
 | Ramp line | between the through lanes and an entry or exit lane (the first or last 300 m of a lane that begins or ends at a ramp), and across the mouth of a ramp | 0.30 m | 3 m on, 3 m off |
 | Gore | bars from the carriageway's edge line to the ramp's, where the two are 1 to 9 m apart | 0.50 m | every 3 m |
 
-Lines continue through tunnels and over bridges and across the nodes of the network; where a line must step aside at a node (a
-lane more or less) it does so over a taper of 12 times the step, at most 40 m. An edge line is cut where it would lie in a lane
-of another edge (overlapping carriageways).
+Lines continue through tunnels and over bridges and across the nodes of the network. An edge line is cut where it would lie in
+a lane of another edge (overlapping carriageways).
+
+**No kinks** (`js/zuerich-smooth-line.js`). The lane network is a chain of straight pieces, and a line drawn along it bent
+sharply at every point: 1815 line vertices in the frame turned more than 2°, 343 more than 5°. Now
+
+- every corner of a line is an arc: it leaves the lane's edge up to 10 m before the corner and meets it again as far behind
+  it, never further from the corner than the carriageway's narrower margin less 0.1 m (0.15 m on a motorway, at most 0.4 m on a
+  ramp), so a rounded edge line stays on the asphalt and in step with the lanes the cars drive;
+- across a node a line runs into the next carriageway's through a curve that leaves and arrives in the two lines' own directions
+  (a cubic Bezier, the lane movements' own shape); a rail that swings out along a ramp, and a ramp's outer edge line running into
+  the carriageway's, are joined the same way;
+- where the lane count changes the lines step aside in a long **S**: 30 times the step, at most 80 m (52 m for the usual
+  1.75 m, `MARKING.taper`, `taperMax`). An edge line, the rail and the asphalt's edge take the whole taper on the narrower side
+  of the node, so none of them ever stands inside a lane; a line between two lanes takes half before and half after the node.
+  The taper runs on through short carriageways (the A1H has one of 8 m before its lane drop at (-5107, -2896)). On the side
+  where a ramp leaves or joins there is none: the lane more or less is the ramp's, and the wide dashed line crosses its mouth.
+
+No vertex of a line turns more than 2.15° now, except 10 at the frame's west end where two edges' lanes fold over themselves
+in the data. The traffic's lanes are not changed: at a lane drop a car still moves 1.75 m aside within its junction movement
+while the lines take 52 m, so near such a node a car is up to 0.9 m off the middle of its drawn lane.
+
+**The asphalt under a taper and at a joint.** The tiles' roads are each as wide as their own lanes ask and meet at their shared
+point, so the asphalt's edge jumped 1.75 m on either side where the lane count changes, leaving a grey notch in the median. The
+plan lays a strip of asphalt under every taper (`motorway.tapers(box)`, `taperSurface`): from 0.6 m under the drawn road out to
+the tapering edge, 0.25 m beyond the edge line at the median and 2.5 m beyond it on the right, in the same mesh as the rest of
+the asphalt. Only on the ground: a bridge deck and a tunnel keep their own width, and their lines do not taper outwards.
+The roads themselves are not changed, so the ground under a strip is the baked road bed's edge, not levelled for it.
+
+The thin seams across the carriageway were wedges of ground between two road ribbons: every road was cut square to its own last
+piece, so two roads meeting at 2° opened 0.2 to 0.5 m at the outer edge of the joint (106 joints of the frame's motorways opened
+over 0.1 m). `ribbonJoins` (`js/zuerich-carriageways.js`) finds the road that continues each motorway road and `roadRibbon` cuts
+both across their shared direction. Bridges keep their own ends.
 
 *Sources of the dimensions.* That the edge line is solid and the lane line broken, both white, is the SSV's (Signalisations-
 verordnung, Art. 73 ff.). The hard shoulder separated by a solid edge line, lanes of at least 3.50 m and marked gores at
@@ -883,14 +913,15 @@ A Swiss gore is hatched with slanted bars or chevrons; the bars here run straigh
 
 **Guard rails** stand on ground-level carriageways only (a bridge has its parapet, a tunnel its wall): a W beam with its top
 edge 0.75 m over the road on posts every 4 m (0.75 m and post spacings of 1.33, 2 and 4 m are quoted from the Thurgau cantonal
-standard sheets 281.211 / 281.221 after ASTRA guideline 11005; the sheets themselves could not be opened), 0.3 m inside the paved edge and never nearer than 0.6 m to a lane. The paved edge is what the carriageway's width in
+standard sheets 281.211 / 281.221 after ASTRA guideline 11005; the sheets themselves could not be opened), 0.3 m inside the paved edge and never nearer than 0.6 m to a lane. It is rounded and tapered like the edge line beside it. The paved edge is what the carriageway's width in
 the lane network holds beyond its lanes; where that width is the lanes' alone (#2808) the standard margin applies, 0.25 m at the
 median and a hard shoulder of 2.5 m on the right (`RAIL.inner`, `RAIL.shoulder`, the numbers of `pipeline/carriageways.py`).
-A rail is sampled every 2 m and dropped wherever it would stand
+A rail is sampled every 2 m (after rounding and tapering, so the rule holds for the line that is drawn and collided with) and dropped wherever it would stand
 
 - on a lane or a junction movement (0.3 m clearance),
 - on the asphalt of another motorway carriageway, or
-- in the wedge between two carriageways that run the same way (the mouth of a ramp stays open).
+- in the wedge between two carriageways that run the same way (the mouth of a ramp stays open). The rail on the
+  outside of an exit is not in that wedge: it runs on along the ramp, past the start of the carriageway it has left.
 
 Runs shorter than 8 m are dropped. So the median has one rail per carriageway where the two lie apart and none where they
 overlap. A concrete barrier is not drawn.
@@ -899,8 +930,8 @@ overlap. A concrete barrier is not drawn.
 most three meshes, three draw calls:
 
 - `motorway-asphalt`: the triangles the road ribbon has for its motorway roads, 1.5 cm over it, in the road material's procedural
-  asphalt (grit, puddles, the wet film and its reflections) recoloured dark and without the aerial photo's colour. A tunnel has
-  its own floor.
+  asphalt (grit, puddles, the wet film and its reflections) recoloured dark and without the aerial photo's colour, and the strips
+  under the tapers (4 mm lower, rows of vertices every 2 m across so they follow the ground). A tunnel has its own floor.
 - `motorway-lines`: all lines and gore bars as strips. The line material widens a strip in the vertex stage so that it never
   gets thinner than 1.4 px and fades it by the share that widening adds; the dashes are box-filtered over a pixel's footprint
   in the fragment stage. A far line turns into an even grey instead of shimmering. No texture.
@@ -915,16 +946,22 @@ false`), so the car's wall response stops it like at any solid prop (#2780). Tra
 
 **Light profile.** No gore hatching, a flat beam instead of the W section, posts every 8 m: about a quarter fewer vertices.
 
-**Debug.** `__poc.motorway.stats()` (tiles, metres of lines and rails, vertices, draw calls), `.show(on)` hides or shows all of
+**Debug.** `__poc.motorway.stats()` (tiles, metres of lines and rails, taper strips, vertices, draw calls), `.show(on)` hides or shows all of
 it (the frame-time comparison), `.laneAt(x, z, level)`, `.heightsNear(x, z, r)`.
 
 **Open.** With the data before #2808 the opposite carriageways overlap for long stretches: there the lines of both are drawn
 on one strip and there is no median rail. At a few bridge joints the bridge's ribbon overlaps the ground road's by more than
-1.2 m in height; lines may be hidden there for some metres.
+1.2 m in height; lines may be hidden there for some metres. The lanes of a lane drop still squeeze from both sides round a
+shared middle (the bake keeps shared nodes shared), so the lines taper on both sides; a real lane drop keeps the median edge
+straight. That and a levelled bed under the taper strips need a rebake (`carriageways.py`, `lanes_osm.py`, the road bed).
+A road piece cut by a tile's edge is rounded on its own in the plan, not in the tile's ribbon: the asphalt's edge still has
+the network's corners, up to 0.15 m (ramps 0.4 m) from the rounded lines.
 
 Tests: `tests/poc-zuerich-motorway.test.mjs` (the plan: patterns, edges, entry and exit, gaps at ramps, overlapping and separate
 carriageways, and over the whole frame that no rail point stands on a lane and no edge line lies in a foreign lane),
-`tests/poc-zuerich-motorway-mesh.test.mjs` (asphalt, heights, strips, rails, the car against a rail, the layer).
+`tests/poc-zuerich-motorway-mesh.test.mjs` (asphalt, heights, strips, rails, the car against a rail, the layer),
+`tests/poc-zuerich-motorway-smooth.test.mjs` (arcs and connectors, the turn per vertex and per metre of lines and rails, the
+taper's length and that it stays outside the lanes, the asphalt under it, the joint of two ribbons, the frame's gores).
 
 ## Street trees (#1900)
 

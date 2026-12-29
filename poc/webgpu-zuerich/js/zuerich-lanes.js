@@ -237,7 +237,7 @@ function makeNet(doc, closures = []) {
     /** The edge of lane `id` as `{ id, pts, w, cls, level, nF, nB }`: the centre line of its lanes, and their number each way. */
     edge: (id) => {
       const edge = edges[id];
-      return edge ? { id, pts: edge.pts, w: edge.w, cls: edge.cls, level: edge.level, nF: edge.nF, nB: edge.nB } : null;
+      return edge ? { id, pts: edge.pts, w: edge.w, cls: edge.cls, level: edge.level, nF: edge.nF, nB: edge.nB, trim: edge.trim } : null;
     },
     /** Every edge id whose centre line passes within `radius` of (x, z) (the debug view draws by edge). */
     edgesNear: (x, z, radius) => nearEdges(grid, edges, x, z, radius).map((edge) => edge.id),

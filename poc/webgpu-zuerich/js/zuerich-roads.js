@@ -7,6 +7,7 @@ import { heightAt, roadRibbon, ribbonStrips, lampSpots, pickLampLights, lampRoad
 import { HANG_HEIGHT } from './zuerich-street-lamps.js';
 export { HANG_HEIGHT };
 import { profileAlong } from './zuerich-bridges.js';
+import { ribbonJoins } from './zuerich-carriageways.js';
 import { emptySurface, appendSurface, capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { spend, startStep } from './zuerich-step-work.js';
 import { memoCache } from './zuerich-ground.js';
@@ -57,10 +58,11 @@ function* liftRibbonSteps(ribbon, piece, groundAt) {
  */
 export function* roadSurfaceSteps(roads, groundAt, bridges, lib = threeLib, hidden = new Set()) {
   const surface = emptySurface();
+  const joins = ribbonJoins(roads);   // #2809: motorway roads that meet at an angle share one cut across
   for (const road of roads) {
     if (hidden.has(road.origId)) continue;
     const from = surface.positions.length / 3;
-    yield* addRoadSteps(surface, road, groundAt, bridges, lib);
+    yield* addRoadSteps(surface, road, groundAt, bridges, lib, joins.get(road) ?? null);
     const to = surface.positions.length / 3;
     if (to > from) (surface.parts ??= []).push({ id: road.id, from, to });   // #2746: the patrol reads one road's vertices
   }
@@ -68,7 +70,7 @@ export function* roadSurfaceSteps(roads, groundAt, bridges, lib = threeLib, hidd
 }
 
 // One road onto `surface`; a half-lifted ribbon is never appended, so the surface always holds whole roads.
-function* addRoadSteps(surface, road, groundAt, bridges, lib) {
+function* addRoadSteps(surface, road, groundAt, bridges, lib, joins) {
   const area = bridges.areaFor(road);
   if (area) {
     const before = surface.positions.length;
@@ -78,7 +80,7 @@ function* addRoadSteps(surface, road, groundAt, bridges, lib) {
   }
   const piece = bridges.pieceFor(road);
   const width = Math.max(road.w || 4, 2.5);
-  const ribbon = roadRibbon(piece ? piece.pts : road.pts, width, piece ? 1 : ribbonStrips(width));
+  const ribbon = piece ? roadRibbon(piece.pts, width, 1) : roadRibbon(road.pts, width, ribbonStrips(width), joins);
   if (ribbon.indices.length === 0) return;
   yield* liftRibbonSteps(ribbon, piece, (x, z) => groundAt(x, z, road));
   appendSurface(surface, ribbon);
