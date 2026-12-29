@@ -35,9 +35,11 @@ export function tileLine(info) {
  * #2472: `roadGap()` gives the metre grid's road-edge stats ({ n, mean, max, near }, or null with the grid off) -- a line
  * after the tile line when it is non-null.
  * #2735: `groundGap()` is the Bodengitter's nearest-edge stats (null while it is off), `onGroundGrid(on)` its checkbox's change.
+ * Meldedienst block: `report` is { url(), hasToken(), save(url, token) -> { error? }, check() -> Promise<{ text }> } (main.js owns the
+ * storage and the validation); null leaves the block out.
  * #1578: `signalAt(x, z)` is the nearest traffic-light set within 60 m ({ id, distance, phase }, or null): a line with its id and phase.
  */
-export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [], onGrid = () => {}, roadGap = () => null, onGroundGrid = () => {}, groundGap = () => null, signalAt = () => null }) {
+export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [], onGrid = () => {}, roadGap = () => null, onGroundGrid = () => {}, groundGap = () => null, signalAt = () => null, report = null }) {
   const panel = document.getElementById('debug');
   const text = document.getElementById('debugtext');
   const links = document.getElementById('debuglinks');
@@ -151,9 +153,41 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
   groundGridBox.closest('label').addEventListener('click', (event) => event.stopPropagation());
   groundGridBox.addEventListener('change', () => onGroundGrid(groundGridBox.checked));
 
+  // Meldedienst: the form must not copy the lines, and what is typed into it is not a drive key (nor X, F, P, ...):
+  // keydown / keyup stop at the form, as the jump search's input does
+  const reportForm = document.getElementById('debug-report');
+  const reportUrl = document.getElementById('debug-report-url');
+  const reportToken = document.getElementById('debug-report-token');
+  const reportStatusLine = document.getElementById('debug-report-status');
+  let reportCheck = 0;   // the newest check wins when two overlap
+  async function showReportStatus(text) {
+    const mine = ++reportCheck;
+    reportStatusLine.textContent = text ?? '…';
+    if (text) return;
+    const result = await report.check();
+    if (mine === reportCheck) reportStatusLine.textContent = result.text;
+  }
+  function loadReport() {
+    reportUrl.value = report.url() ?? '';
+    reportToken.value = '';   // never pre-filled with the stored token
+    reportToken.placeholder = report.hasToken() ? 'Token gespeichert (leer lassen = behalten)' : 'Token';
+    showReportStatus();
+  }
+  if (report) {
+    reportForm.addEventListener('click', (event) => event.stopPropagation());
+    for (const type of ['keydown', 'keyup']) reportForm.addEventListener(type, (event) => event.stopPropagation());
+    reportForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const { error } = report.save(reportUrl.value, reportToken.value);
+      if (error) return void showReportStatus(error);
+      loadReport();
+    });
+  } else reportForm.hidden = true;
+
   function set(value) {
     on = value;
     panel.hidden = !on;
+    if (on && report) loadReport();
     fps.frames = 0;
     lastRefresh = 0;
     if (!on) {

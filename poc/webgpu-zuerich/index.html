@@ -140,6 +140,14 @@
     <label class="debug-grid"><input type="checkbox" id="debug-grid"> <span id="debug-grid-label"></span></label>
     <!-- #2735: the Bodengitter's switch; the label's text comes from groundGridStrings in main.js -->
     <label class="debug-grid"><input type="checkbox" id="debug-ground-grid"> <span id="debug-ground-grid-label"></span></label>
+    <!-- Meldedienst: where the anomaly reports (X key, patrol) go; German only, logic in zuerich-report-status.js / zuerich-debug.js -->
+    <form id="debug-report" class="debug-report" autocomplete="off">
+      <div class="debug-report-title">Meldedienst</div>
+      <input type="text" id="debug-report-url" placeholder="https://anomaly.home.freaxnx01.ch" aria-label="Adresse des Meldedienstes" spellcheck="false">
+      <input type="password" id="debug-report-token" aria-label="Token des Meldedienstes" autocomplete="new-password">
+      <button type="submit" id="debug-report-save">Speichern</button>
+      <span id="debug-report-status" class="debug-report-status" role="status"></span>
+    </form>
     <div id="debugnote"></div>
   </div>
 
