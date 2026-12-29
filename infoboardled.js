@@ -43,11 +43,35 @@ function drawSprite(g, id, x, y, size, color) {
     if (rows[r][c] === '#') g.fillRect(x + c * cell + pad, y + r * cell + pad, cell - 2 * pad, cell - 2 * pad);
 }
 
-function drawItems(g, items, x0, y, size, color) {
-  g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = color;
+/**
+ * The colour of the i-th letter, emoji or art dot: `colors.fg`, or with a palette (the "Zufällig" choice) one of its
+ * colours picked by a hash of the seed and i -- the same on every redraw, so a scrolling line never flickers.
+ */
+export function letterColour(colors, i) {
+  if (!colors.palette) return colors.fg;
+  let h = (colors.seed ^ Math.imul(i + 1, 0x9e3779b1)) | 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h ^= h >>> 13;
+  return colors.palette[(h >>> 0) % colors.palette.length];
+}
+
+// a text item letter by letter, each in its own colour; the letters' own widths advance the pen
+function drawLetters(g, text, x, y, colors, first) {
+  let n = first;
+  for (const ch of text) { g.fillStyle = letterColour(colors, n++); g.fillText(ch, x, y); x += g.measureText(ch).width; }
+  return n;
+}
+
+// first: the running letter number of the line's first item, so every letter of a page has its own colour index
+function drawItems(g, items, x0, y, size, colors, first = 0) {
+  g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = colors.fg;
+  let n = first;
   for (const it of items) {
-    if (it.kind === 'text') { g.font = font(size); g.fillText(it.text, x0 + it.x, y); }
-    else drawSprite(g, it.id, x0 + it.x, y - size / 2, size, color);
+    if (it.kind === 'text') {
+      g.font = font(size);
+      if (colors.palette) n = drawLetters(g, it.text, x0 + it.x, y, colors, n);
+      else g.fillText(it.text, x0 + it.x, y);
+    } else drawSprite(g, it.id, x0 + it.x, y - size / 2, size, letterColour(colors, n++));
   }
 }
 
@@ -61,7 +85,7 @@ export function drawLedLines(g, w, h, lines, colors) {
   if (widest > w * 0.9) size *= (w * 0.9) / widest;
   lines.forEach((line, i) => {
     const { items, width } = layoutLine(parseLine(line), measure, size, 0);
-    drawItems(g, items, (w - width) / 2, h * (i + 0.5) / lines.length, size, colors.fg);
+    drawItems(g, items, (w - width) / 2, h * (i + 0.5) / lines.length, size, colors, i * 100);
   });
 }
 
@@ -72,6 +96,7 @@ export function drawLedArt(g, w, h, art, colors) {
   g.fillStyle = colors.fg;
   for (let r = 0; r < ART.rows; r++) for (let c = 0; c < ART.cols; c++) {
     if (art?.[r]?.[c] !== '#') continue;
+    if (colors.palette) g.fillStyle = letterColour(colors, r * ART.cols + c);
     g.beginPath(); g.arc((c + 0.5) * cell, (r + 0.5) * cell, cell * 0.35, 0, Math.PI * 2); g.fill();
   }
 }
@@ -85,7 +110,7 @@ export function drawLedScroll(g, w, h, line, colors, offsetPx = 0) {
   const size = h * 0.38;
   const measure = (t) => { g.font = font(size); return g.measureText(t).width; };
   const { items, width } = layoutLine(parseLine(line ?? ''), measure, size, 0);
-  drawItems(g, items, w - offsetPx, h * 0.5, size, colors.fg);
+  drawItems(g, items, w - offsetPx, h * 0.5, size, colors);
   return width;
 }
 

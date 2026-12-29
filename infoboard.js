@@ -178,8 +178,14 @@ export const LED_COLORS = [
   { id: 'cyan', hex: '#4fd8ff' },
 ];
 
+// the fifth choice next to the four: every letter, emoji and art dot draws its own colour from LED_COLORS, picked by
+// the seed Senden rolls (infoboardled.js letterColour)
+export const RANDOM_COLOR = 'random';
+
 export const pageColors = (kind, custom = null) => {
   if (kind === 'advent') return { bg: '#7a1f1f', fg: '#ffe7a3' };   // warm and lit, unlike the dark LCD pages
+  if ((kind === 'custom' || kind === 'art') && custom?.color === RANDOM_COLOR)
+    return { bg: '#050607', fg: LED_COLORS[0].hex, palette: LED_COLORS.map((c) => c.hex), seed: custom.seed ?? 0 };
   if (kind === 'custom' || kind === 'art') return { bg: '#050607', fg: custom?.color ?? LED_COLORS[0].hex };
   return { bg: '#050607', fg: kind === 'clock' ? '#f2f2f2' : '#ffb000' };
 };
