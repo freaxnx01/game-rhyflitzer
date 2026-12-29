@@ -110,7 +110,7 @@ export function createCarTraffic({ scene, view, loadNet, holdsFor = () => null, 
   function refreshPool(focus) {
     const lanes = [];
     for (const edge of net.edgesNear(focus.x, focus.z, POOL_RADIUS)) {
-      for (const id of net.lanesOfEdge(edge)) if (net.lane(id).length >= LANE_MIN && (net.nextMovements(id).length > 0 || net.lane(id).exit)) lanes.push(id);
+      for (const id of net.lanesOfEdge(edge)) if (net.lane(id).length >= LANE_MIN && !net.lane(id).closed && (net.nextMovements(id).length > 0 || net.lane(id).exit)) lanes.push(id);
     }
     pool = { x: focus.x, z: focus.z, lanes };
   }

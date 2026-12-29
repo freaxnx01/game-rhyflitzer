@@ -136,3 +136,27 @@ test('conflictsOf_neighbouringJunctions_symmetricAndNeverWithTheSameApproachLane
     }
   }
 });
+
+// #2793: the flyover slip road at (-5116, -2911): lanes 10422 and 10423 (level 2) run into ground lanes (941, 9984, 9985) 5 m below with no
+// ramp, so a car there jumped. data/lane-closures.json closes them to traffic by place (lane ids change with every bake).
+const closures = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/lane-closures.json', import.meta.url), 'utf8')).closures;
+const doc = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/lanes.json', import.meta.url), 'utf8'));
+const closedCity = parseLanes(doc, closures);
+
+test('parseLanes_closureAtTheFlyoverSlipRoad_closesTheTwoLevelTwoLanesOnly', () => {
+  assert.equal(closedCity.lane(10422).closed, true);
+  assert.equal(closedCity.lane(10423).closed, true);
+  for (const id of [941, 9984, 9985, 11161, 7724]) assert.notEqual(closedCity.lane(id).closed, true, `lane ${id} stays open`);
+});
+
+test('parseLanes_closedLane_hasNoWayInOrOut_andTheLaneBeforeItIsAnExit', () => {
+  assert.deepEqual(closedCity.nextMovements(10423), []);
+  assert.deepEqual(closedCity.nextMovements(9985), []);
+  assert.equal(closedCity.lane(9985).exit, true, 'cars of 9985 leave the world at its end instead of standing at a dead end');
+  assert.ok(closedCity.nextMovements(9984).length > 0, 'the ground lane after the flyover keeps its own ways');
+});
+
+test('parseLanes_withoutClosures_isTheSameNetworkAsBefore', () => {
+  assert.equal(city.lane(10423).closed, undefined);
+  assert.equal(city.nextMovements(9985).length, 1);
+});

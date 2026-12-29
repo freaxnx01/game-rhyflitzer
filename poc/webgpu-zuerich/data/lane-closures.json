@@ -1,0 +1,8 @@
+{
+  "closures": [
+    {
+      "x": -5116, "z": -2911, "r": 10, "level": 2,
+      "reason": "A1H flyover slip road: the level 2 lanes (10422 and 10423 in the bake of 2026-12-23) run into ground lanes 5 m below with no ramp, a car there would jump (#2793)"
+    }
+  ]
+}

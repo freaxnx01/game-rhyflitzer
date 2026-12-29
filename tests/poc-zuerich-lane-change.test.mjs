@@ -141,3 +141,39 @@ test('sim_standingPlayerOnATwoWayRoad_oncomingCarBlocksTheEvadingOne', () => {
   run(sim, 8, () => { worst = Math.min(worst, boxGap(car, oncoming)); });
   assert.ok(worst > -0.05, `the two cars never meet on the oncoming side: ${worst.toFixed(2)} m`);
 });
+
+// #2793: motorway lanes: 562, 563, 564 are three straight lanes (left to right), 272 m long, 100 km/h.
+const MOTORWAY_LEFT = 563;
+const MOTORWAY_RIGHT = 564;
+const spawnOnMotorway = (sim, lane, s, speed) => keepLane(sim.spawn(lane, s, speed, 1));
+const stayPut = (car) => { car.lcCool = 1e6; return car; };   // a slow car that does not keep right out of the way
+
+test('sim_motorwaySlowCarAheadInTheRightLane_followerPassesOnTheLeft', () => {
+  const sim = createTrafficSim(city, { seed: 1, capacity: 6 });
+  const leader = stayPut(keepLane(slow(sim, MOTORWAY_RIGHT, 130, 7)));
+  const follower = spawnOnMotorway(sim, MOTORWAY_RIGHT, 40, 14);
+  let leftLane = false;
+  run(sim, 30, () => { if (follower.lane === MOTORWAY_LEFT) leftLane = true; });
+  assert.ok(leftLane, 'the follower went into the left lane to pass');
+  assert.ok(follower.move >= 0 || follower.lane !== MOTORWAY_RIGHT || follower.s > leader.s, 'and it is ahead of the slow car');
+});
+
+test('sim_motorwaySlowCarAheadInTheLeftLane_followerDoesNotPassOnTheRight', () => {
+  const sim = createTrafficSim(city, { seed: 1, capacity: 6 });
+  const leader = stayPut(keepLane(slow(sim, MOTORWAY_LEFT, 100, 9)));
+  standExternal(sim, 0, 562, 100);   // a box stands in the lane further left (the beam of a roadworks truck), so only the right lane would be a way past
+  sim.setExternalCount(1);
+  const follower = spawnOnMotorway(sim, MOTORWAY_LEFT, 60, 14);
+  let rightBeforePassing = false;
+  run(sim, 25, () => { if (follower.lane === MOTORWAY_RIGHT && follower.s < leader.s) rightBeforePassing = true; });
+  assert.equal(rightBeforePassing, false, 'no passing on the right, only in a slow queue');
+});
+
+test('sim_motorwayFreeLeftLane_carKeepsRight', () => {
+  const sim = createTrafficSim(city, { seed: 1, capacity: 6 });
+  const car = spawnOnMotorway(sim, MOTORWAY_LEFT, 20, 12);
+  let right = false;
+  run(sim, 14, () => { if (car.lane === MOTORWAY_RIGHT) right = true; });
+  assert.ok(right, 'a car in the left lane with nothing to pass moved to the right lane');
+  assert.ok(sim.laneChanges.keepRight >= 1, 'and the change is counted as keeping right');
+});

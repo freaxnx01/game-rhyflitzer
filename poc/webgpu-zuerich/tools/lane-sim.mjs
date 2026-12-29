@@ -4,7 +4,7 @@
 // the world is put back on a random lane. Deterministic for a seed. It reports the cars that stand still too long (a gridlock) with their
 // places, how far any car got from its path, the smallest gap between two car boxes on one level, and the cost of a step.
 //
-//   node poc/webgpu-zuerich/tools/lane-sim.mjs poc/webgpu-zuerich/data/lanes.json [--cars 200] [--minutes 10] [--seed 1] [--around x,z,r] [--no-holds]
+//   node poc/webgpu-zuerich/tools/lane-sim.mjs poc/webgpu-zuerich/data/lanes.json [--cars 200] [--minutes 10] [--seed 1] [--around x,z,r] [--no-holds] [--no-closures]
 //
 // `--around` spawns (and respawns) the cars inside a circle, for a dense scene. The cars stand before the drawn stop lines and zebras (#2791)
 // from traffic.json and crossings.json next to the lanes file; `--no-holds` brings back the stage 1b stand 3 m before the lane's end.
@@ -31,7 +31,7 @@ export function simulate(net, options = {}) {
   const usable = [];
   for (let id = 0; id < net.laneCount; id++) {
     const lane = net.lane(id);
-    if (lane.length < MIN_LANE || (net.nextMovements(id).length === 0 && !lane.exit)) continue;
+    if (lane.length < MIN_LANE || lane.closed || (net.nextMovements(id).length === 0 && !lane.exit)) continue;
     if (around) {
       const p = net.posAt(id, lane.length / 2);
       if (Math.hypot(p.x - around[0], p.z - around[1]) > around[2]) continue;
@@ -205,7 +205,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     return i >= 0 ? args[i + 1] : fallback;
   };
   const file = args.find((arg) => !arg.startsWith('--') && args[args.indexOf(arg) - 1]?.startsWith('--') !== true);
-  const net = parseLanes(JSON.parse(readFileSync(file, 'utf8')));
+  const net = parseLanes(JSON.parse(readFileSync(file, 'utf8')), args.includes('--no-closures') ? [] : readJson(file, 'lane-closures.json').closures);
   const around = option('around', null);
   const holds = args.includes('--no-holds') ? null : stopHolds(net, parseTraffic(readJson(file, 'traffic.json')).stopLines, readJson(file, 'crossings.json').crossings);
   const result = simulate(net, {

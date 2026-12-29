@@ -94,7 +94,7 @@ function standAtRed(net, lane, holds, zebras) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const net = parseLanes(read('lanes.json'));
+  const net = parseLanes(read('lanes.json'), read('lane-closures.json').closures);
   const { stopLines } = parseTraffic(read('traffic.json'));
   const crossings = read('crossings.json').crossings;
   const holds = process.argv.includes('--before') ? null : stopHolds(net, stopLines, crossings);
