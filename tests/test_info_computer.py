@@ -194,3 +194,34 @@ def test_info_computer_board_keeps_scrolling_while_the_window_is_open(server):
         assert not page.locator("#sisselnos").is_hidden()   # still open: the board moved under the window
         assert page.errors == []
         b.close()
+
+
+# Maintainer wish 2026-12-29: the heart stands in the ASCII field as real text (it was only a placeholder, so
+# Übernehmen took an empty picture), the button points left at the pixel editor, and a fifth LED choice paints every
+# letter its own colour; Tafel zurücksetzen puts the heart back.
+HEART = " ##   ##\n#### ####\n#########\n #######\n  #####\n   ###\n    #"
+
+
+@needs_world
+def test_info_computer_ascii_heart_and_random_colours(server):
+    with sync_playwright() as p:
+        b, page = open_game(p, server)
+        page.wait_for_function("() => (window.__mm.infoBoards(0)?.boards?.length ?? 0) === 2", timeout=60000)
+        page.evaluate("() => window.__mm.infoComputerOpen()")
+        page.wait_for_function("() => !document.querySelector('#sisselnos').hidden", timeout=60000)
+        page.click("#icicon")
+        assert page.input_value("#icascii") == HEART
+        assert page.text_content("#icascii-apply").startswith("←"), page.text_content("#icascii-apply")
+        page.click("#icascii-apply")
+        page.fill("#icline0", "hallo")
+        page.locator("#iccolors input[value='random']").check()
+        page.click("#ic-send")
+        pc = page.evaluate("() => window.__mm.infoComputer()")
+        assert "".join(pc["art"]).count("#") == sum(ch != " " and ch != "\n" for ch in HEART), pc["art"]
+        assert pc["color"] == "random", pc
+        assert page.errors == []
+        page.fill("#icascii", "#")
+        page.click("#ic-reset")
+        assert page.input_value("#icascii") == HEART
+        assert page.errors == []
+        b.close()

@@ -3,7 +3,7 @@
 // node --test tests/infoboardled.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutLine, drawLedLines, drawLedArt, drawLedScroll, artFromAscii, artIsEmpty } from '../infoboardled.js';
+import { layoutLine, drawLedLines, drawLedArt, drawLedScroll, artFromAscii, artIsEmpty, letterColour } from '../infoboardled.js';
 import { parseLine, spriteFor } from '../infoboardemoji.js';
 
 const METHODS = ['save', 'restore', 'translate', 'rotate', 'scale', 'beginPath', 'closePath', 'moveTo', 'lineTo',
@@ -106,4 +106,50 @@ test('artIsEmpty_NoLitCells_True', () => {
   assert.equal(artIsEmpty(null), true);
   assert.equal(artIsEmpty(Array.from({ length: 16 }, () => '.'.repeat(24))), true);
   assert.equal(artIsEmpty(artFromAscii('#')), false);
+});
+
+// Maintainer wish 2026-12-29: LED colour "Zufällig" -- every letter, emoji and art dot gets its own colour from the
+// palette, seeded at Senden, so the 20 redraws a second of a scrolling line keep each letter's colour
+const RANDOM = { bg: '#050607', fg: '#ffb000', palette: ['#ffb000', '#39ff6a', '#ff3b30', '#4fd8ff'], seed: 12345 };
+const letterFills = (g) => {   // the fillStyle in force at each fillText
+  const out = []; let fill;
+  for (const s of g.steps) { if (s.prop === 'fillStyle') fill = s.value; if (s.name === 'fillText') out.push([s.args[0], fill]); }
+  return out;
+};
+
+test('letterColour_PlainColours_Fg', () => {
+  assert.equal(letterColour(COLORS, 7), '#39ff6a');
+});
+
+test('letterColour_Random_SameSeedSameColourAndUsesThePalette', () => {
+  const a = Array.from({ length: 40 }, (_, i) => letterColour(RANDOM, i));
+  const b = Array.from({ length: 40 }, (_, i) => letterColour(RANDOM, i));
+  assert.deepEqual(a, b);
+  assert.ok(a.every((c) => RANDOM.palette.includes(c)), a);
+  assert.ok(new Set(a).size >= 3, a);   // 40 letters: not all one colour
+});
+
+test('drawLedLines_Random_OneFillTextPerLetterEachFromThePalette', () => {
+  const g = fakeContext();
+  drawLedLines(g, 480, 320, ['hallo klasse 4'], RANDOM);
+  const fills = letterFills(g);
+  assert.equal(fills.map(([t]) => t).join(''), 'hallo klasse 4');
+  assert.ok(fills.every(([t]) => [...t].length === 1), fills);
+  assert.ok(fills.every(([, c]) => RANDOM.palette.includes(c)), fills);
+  assert.ok(new Set(fills.map(([, c]) => c)).size >= 2, fills);
+});
+
+test('drawLedScroll_Random_LetterKeepsItsColourAcrossSteps', () => {
+  const g1 = fakeContext(), g2 = fakeContext();
+  drawLedScroll(g1, 480, 320, 'hallo klasse 4', RANDOM, 60);
+  drawLedScroll(g2, 480, 320, 'hallo klasse 4', RANDOM, 66);
+  assert.deepEqual(letterFills(g1), letterFills(g2));
+});
+
+test('drawLedArt_Random_DotsTakePaletteColours', () => {
+  const g = fakeContext();
+  drawLedArt(g, 480, 320, artFromAscii('########'), RANDOM);
+  const fills = g.sets.filter((s) => s.prop === 'fillStyle').map((s) => s.value).slice(2);   // after the panel's bg and dots
+  assert.ok(fills.every((c) => RANDOM.palette.includes(c)), fills);
+  assert.ok(new Set(fills).size >= 2, fills);
 });
