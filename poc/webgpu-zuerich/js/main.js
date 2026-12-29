@@ -701,7 +701,8 @@ async function initApp() {
     scene, view, lib: threeLib, visible: trafficSeen, clock: signals.time, trams: () => trams.modules,
     count: trafficCount({ search: location.search, profile: trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory }) }),
     loadNet: async () => (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`)),
-    holdsFor: (net) => stopHolds(net, traffic.stopLines, crossings)   // #2791: the cars wait before the drawn stop lines and the zebras
+    holdsFor: (net) => stopHolds(net, traffic.stopLines, crossings),   // #2791: the cars wait before the drawn stop lines and the zebras
+    onHorn: (event) => sound.horn(event)   // #2791: a car held up by the player's standing car hoots
   });
   view.carRingsNear = carTraffic.ringsNear;   // #2787: the traffic cars are obstacles for the player's car
   function setTraffic(on, { silent = false } = {}) {
@@ -972,6 +973,7 @@ async function initApp() {
   });
   if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
+  const listenerForward = new THREE.Vector3();   // #2791: where the camera looks, for the traffic horns
   const sound = createSound(car, () => {
     const drive = driveInput(flight.on ? flight.idle : input, carTouch());
     return { gas: drive.gas, nitro: drive.nitro, off: flight.on };   // #1779: no engine noise from the parked car while flying
@@ -1698,6 +1700,7 @@ async function initApp() {
     if (gridOn) posts.update(car.root.position.x, car.root.position.z, view);
     else posts.hide();
     sound.update(dt);
+    sound.listen(camera.position, camera.getWorldDirection(listenerForward));
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     lampLights.update(elapsed, car.root.position, lampSpots);
     signals.update();   // #1578: the lamps of the loaded tiles, at most every 0.25 s
