@@ -80,7 +80,7 @@ export function simulate(net, options = {}) {
   for (const car of sim.cars) if (car.still > 5) reasons[car.why || 'queue'] = (reasons[car.why || 'queue'] ?? 0) + 1;
   return {
     cars: carCount, minutes, seed, around, steps,
-    junctionsCrossed: sim.stats.junctionsCrossed, respawns: stats.respawns,
+    junctionsCrossed: sim.stats.junctionsCrossed, laneChanges: { ...sim.laneChanges }, respawns: stats.respawns,
     stuckCars: stats.stuck.size, stuck: [...stats.stuck.values()],
     longestStillSeconds: Math.round(stats.maxStill), waitingAtEnd: reasons,
     maxDeviationFromRail: Number(stats.deviation.toFixed(4)),
@@ -163,7 +163,7 @@ function recordOverlap(stats, a, b, gap) {
   const key = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
   const old = stats.deep.get(key);
   if (old && old.gap <= gap) return;
-  const describe = (c) => ({ car: c.id, lane: c.lane, movement: c.move >= 0 ? c.move : null, tail: c.tail >= 0 ? c.tail : null, s: Number((c.move >= 0 ? c.ms : c.s).toFixed(1)), v: Number(c.v.toFixed(1)), why: c.why });
+  const describe = (c) => ({ car: c.id, lane: c.lane, movement: c.move >= 0 ? c.move : null, tail: c.tail >= 0 ? c.tail : null, s: Number((c.move >= 0 ? c.ms : c.s).toFixed(1)), v: Number(c.v.toFixed(1)), why: c.why, lat: Number(c.lat.toFixed(1)) });
   stats.deep.set(key, { gap: Number(gap.toFixed(2)), at: Math.round(stats.time), x: Number(a.x.toFixed(1)), z: Number(a.z.toFixed(1)), a: describe(a), b: describe(b) });
 }
 
@@ -180,6 +180,7 @@ function checkDeviation(net, sim, stats) {
   for (const car of sim.cars) {
     const line = car.move >= 0 ? net.curve(car.move) : net.rail(car.lane);
     if (car.move < 0 && (car.s < car.len || car.tail >= 0)) continue;   // the car's body is partly on another line: the centre is off this one
+    if (car.lat !== 0) continue;   // changing lanes or going round the player's car: it is beside its lane on purpose
     if (car.move >= 0 && car.ms < car.len) continue;
     stats.deviation = Math.max(stats.deviation, nearestOnPolyline(line.pts, car.x, car.z).d);
   }

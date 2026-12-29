@@ -18,6 +18,7 @@ import { CONTROL, KIND } from './zuerich-lanes.js';
 import { PHASES, CYCLE, setOffset } from './zuerich-signal-phase.js';
 import { KINDS, PALETTE, pickKind, pickColour } from './zuerich-car-kinds.js';
 import { REST_GAP, DEFAULT_HOLD } from './zuerich-stop-points.js';
+import { createLaneChanger } from './zuerich-lane-change.js';
 
 export const STEP = 0.1;                // s: the fixed simulation step
 export const WHY = Object.freeze({ NONE: 0, RED: 1, STOP: 2, CONFLICT: 3, EXIT_FULL: 4, YIELD: 5, EXTERNAL: 6, LEADER: 7 });
@@ -41,6 +42,7 @@ const SPAWN_GAP = 1.5;                  // m: a new car's box keeps this far fro
 const EXTERNAL_NEAR = 60;               // m: an external farther from a car is not looked at
 const ARRIVAL_TIE = 0.3;                // s: cars whose arrival at crossing lines differs by less arrive together
 const APPROACH_SECONDS = 3.5;           // s: a car that reaches the line of a conflicting movement this soon, at speed, has the right of way
+const CONSIDER_EVERY = 5;               // steps between two looks of a car at a lane change (0.5 s)
 const MAX_EXTERNALS = 256;
 const BEND_CACHE = new WeakMap();
 
@@ -165,7 +167,9 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     return {
       id, active: false, kind: 0, colour: 0, len: 4.5, wid: 1.8, v0: 1, accel: 2, v: 0, a: 0, lane: -1, s: 0, move: -1, ms: 0, plan: -1,
       tail: -1, ready: false, near: false, stopped: 0, wait: 0, still: 0, bold: 0, why: 0, x: 0, z: 0, th: 0, px: 0, pz: 0, pth: 0, y: 0, py: 0, brake: false, ind: 0, age: 0,
-      seen: 0, gone: false, hold: 0, served: false, pitch: 0, ppitch: 0, spin: 0, dx: 0, dz: 0, dy: 0, dth: 0
+      seen: 0, gone: false, hold: 0, served: false, pitch: 0, ppitch: 0, spin: 0, dx: 0, dz: 0, dy: 0, dth: 0,
+      lat: 0, goal: -1, goalMove: -1, lcTo: -1, lcFrom: -1, lcT: 0, lcDir: 1, lcWait: 0, lcD: 0, lcCool: 0, lcSwitched: false, lcReason: 0,
+      blockExt: -1, evading: false, evadeD: 0, evadeFor: 0
     };
   }
   const laneCars = (id) => onLane[id] ?? (onLane[id] = []);
@@ -179,19 +183,6 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
   const controlOf = (lane) => controls[lane] ?? (controls[lane] = net.controlOf(lane));
   // How many metres before the lane's end the car's stop point lies earlier than the default one (the drawn stop line, the zebra).
   const earlier = (lane) => (holds && holds[lane] > DEFAULT_HOLD ? holds[lane] - DEFAULT_HOLD : 0);
-
-  function pickMovement(laneId) {
-    const options = net.nextMovements(laneId);
-    if (options.length === 0) return -1;
-    let sum = 0;
-    for (let i = 0; i < options.length; i++) sum += infoOf(options[i]).kind === KIND.STRAIGHT ? 3 : 1;
-    let r = rand() * sum;
-    for (let i = 0; i < options.length; i++) {
-      r -= infoOf(options[i]).kind === KIND.STRAIGHT ? 3 : 1;
-      if (r <= 0) return options[i];
-    }
-    return options[options.length - 1];
-  }
 
   // The path point `back` metres behind the front bumper (back < 0: ahead of it, through the planned movement) into `out`.
   function pathPoint(car, back, out) {
@@ -226,6 +217,10 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
   function placePose(car) {
     pathPoint(car, car.len * AXLE_FRONT, pt);
     pathPoint(car, car.len * AXLE_REAR, pt2);
+    if (car.lat !== 0) {   // a lane change or going round the player's car: the car is beside its lane's rail
+      pt.x -= Math.sin(pt.th) * car.lat; pt.z += Math.cos(pt.th) * car.lat;
+      pt2.x -= Math.sin(pt2.th) * car.lat; pt2.z += Math.cos(pt2.th) * car.lat;
+    }
     car.x = (pt.x + pt2.x) / 2;
     car.z = (pt.z + pt2.z) / 2;
     const dx = pt.x - pt2.x;
@@ -275,7 +270,12 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     car.move = -1;
     car.ms = 0;
     car.tail = -1;
-    car.plan = pickMovement(laneId);
+    car.lat = 0;
+    car.lcTo = car.lcFrom = car.blockExt = -1;
+    car.lcT = car.lcWait = car.lcD = car.lcCool = car.evadeD = car.evadeFor = 0;
+    car.lcDir = 1;
+    car.lcSwitched = car.evading = false;
+    changer.planFor(car);
     car.stopped = car.wait = car.still = car.age = car.hold = car.bold = 0;
     car.why = 0;
     car.brake = false;
@@ -320,9 +320,17 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
 
   const claim = (id, delta) => { claimed[id] += delta; };
 
+  // #2791: lane changes and evading (zuerich-lane-change.js)
+  const changer = createLaneChanger({
+    net, laneCars, laneLen, infoOf, ext, insertSorted, drop, boxGap, rand, why: WHY, step: STEP,
+    limitOf: (car) => speedLimit(car),
+    accelFor: (car, gap, leaderSpeed) => idmAccel(car, speedLimit(car), gap, leaderSpeed)
+  });
+
   /** Takes a car out of the world (and back into the pool). */
   function remove(car) {
     if (!car.active) return;
+    changer.settle(car);
     if (car.move >= 0) drop(moveCars(car.move), car);
     else if (car.lane >= 0) drop(laneCars(car.lane), car);
     if (car.move >= 0) claim(car.move, -1);
@@ -440,6 +448,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     ob.gap = Infinity;
     ob.v = 0;
     car.why = 0;
+    car.blockExt = -1;
     if (car.move >= 0) return leaderOnMove(car);
     const here = onLane[car.lane];
     const index = here.indexOf(car);
@@ -448,6 +457,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
       ob.gap = o.s - o.len - car.s;
       ob.v = o.v;
     }
+    changer.limit(car, ob);
     const lane = net.lane(car.lane);
     const toLaneEnd = laneLen(car.lane) - car.s;
     const extra = earlier(car.lane);
@@ -548,6 +558,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     const hw = car.wid / 2 + 0.25;
     for (let d = 0.5; d <= PROBE_REACH && d < ob.gap + 2; d += PROBE_STEP) {
       pathPoint(car, -d, pt);
+      if (car.lat !== 0) { pt.x -= Math.sin(pt.th) * car.lat; pt.z += Math.cos(pt.th) * car.lat; }   // beside its lane: the way it will drive
       for (let e = 0; e < ext.count; e++) {
         if (Math.abs(ext.y[e] - car.y) > 2.5) continue;
         const dx = pt.x - ext.x[e];
@@ -562,6 +573,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
           ob.gap = gap;
           ob.v = Math.max(0, ext.vx[e] * fx + ext.vz[e] * fz);
           car.why = WHY.EXTERNAL;
+          car.blockExt = e;
         }
         return;
       }
@@ -589,7 +601,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
       const along = ax * fx + az * fz;
       if (along < -0.25 * o.len) continue;   // clearly behind the car: it is the other car's to look
       const across = Math.abs(-ax * fz + az * fx);
-      if (Math.cos(o.th - car.th) < -0.5) continue;   // opposite carriageway: lanes that cut across each other in the data are not a reason to stop
+      if (Math.cos(o.th - car.th) < -0.5 && !car.evading && !o.evading) continue;   // opposite carriageway (but not a car that goes round the player's on the oncoming side): lanes that cut across each other in the data are not a reason to stop
       const ocos = Math.abs(Math.cos(o.th - car.th));
       const osin = Math.abs(Math.sin(o.th - car.th));
       const reachAcross = half + (o.wid / 2) * ocos + (o.len / 2) * osin - 0.05;
@@ -599,13 +611,16 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     }
   }
 
-  function idm(car, limit) {
+  // The Intelligent Driver Model's acceleration of `car` (speed limit `limit`) behind a leader `gap` m ahead going `leaderSpeed`.
+  function idmAccel(car, limit, gap, leaderSpeed) {
     const v = car.v;
     const free = 1 - (v / Math.max(limit, 0.1)) ** 4;
-    if (!Number.isFinite(ob.gap)) return car.accel * free;
-    const star = DRIVER.s0 + Math.max(0, v * DRIVER.T + (v * (v - ob.v)) / (2 * Math.sqrt(car.accel * DRIVER.b)));
-    return car.accel * (free - (star / Math.max(ob.gap, 0.1)) ** 2);
+    if (!Number.isFinite(gap)) return car.accel * free;
+    const star = DRIVER.s0 + Math.max(0, v * DRIVER.T + (v * (v - leaderSpeed)) / (2 * Math.sqrt(car.accel * DRIVER.b)));
+    return car.accel * (free - (star / Math.max(gap, 0.1)) ** 2);
   }
+
+  const idm = (car, limit) => idmAccel(car, limit, ob.gap, ob.v);
 
   function enterMovement(car) {
     const lane = laneCars(car.lane);
@@ -628,7 +643,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     car.s = car.ms - info.length;
     car.move = -1;
     insertSorted(laneCars(car.lane), car, false);
-    car.plan = pickMovement(car.lane);
+    changer.planFor(car);
   }
 
   function releaseTail(car) {
@@ -648,6 +663,8 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
   };
 
   function indicatorOf(car) {
+    const changing = changer.indicator(car);
+    if (changing !== 0) return changing;
     if (car.plan < 0 && car.move < 0) return 0;
     const movement = car.move >= 0 ? car.move : car.plan;
     if (car.move < 0 && laneLen(car.lane) - car.s > 40) return 0;
@@ -667,6 +684,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     const n = active.length;
     for (let i = 0; i < n; i++) {
       const car = active[i];
+      if ((stepNo + car.id) % CONSIDER_EVERY === 0) changer.consider(car);
       leader(car);
       externalAhead(car);
       carsOnPath(car);
@@ -698,7 +716,9 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
       } else {
         car.s += ds;
         const len = laneLen(car.lane);
+        changer.advance(car);
         if (car.s >= len) {
+          changer.settle(car);
           if (net.lane(car.lane).exit || car.plan < 0) car.gone = true;
           else if (conflictFree(car.plan, car) && exitHasRoom(car.plan, car)) enterMovement(car);
           else {   // the decisions of this step were made before any car moved: a car that went in a moment ago closes the door
@@ -736,6 +756,8 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     cars: active,
     ext,
     stats,
+    /** Lane changes so far: started, finished, cancelled, by goal / pass / evade, going round on the oncoming side, finished inside a junction. */
+    laneChanges: changer.counts,
     get time() { return time; },
     spawn,
     remove,
