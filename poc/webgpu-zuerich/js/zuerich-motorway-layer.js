@@ -76,7 +76,8 @@ export function createMotorwayLayer({ view, loadNet, light = false, attach, aliv
       }
       if (!tileHasMotorway(record, view)) return;
       waiting.push({ record, group });
-      loading ??= loadNet().then(use);
+      // without the network the tiles keep their plain road
+      loading ??= loadNet().then(use).catch((error) => console.warn('Motorway look: the lane network could not be loaded', error));
     },
     use,
     forget(group) { groups.delete(group); },
