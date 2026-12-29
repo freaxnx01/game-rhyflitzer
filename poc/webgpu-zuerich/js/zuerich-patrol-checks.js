@@ -884,9 +884,10 @@ export function carChecksApply({ x, z, y }, view) {
 /**
  * #2795: the ground the car's sunk and sinking checks measure against: inside a street cutting's corridor (an underpass's ramp, a baked
  * cutting) the terrain is cut away and the car drives on the floor, which lies under the grid -- the grid there is the level behind the
- * walls (the Bahnhofquai's ramps: the car 1.9 m "under the ground" on a floor 2 m down). So the cutting's own ground, else the grid.
+ * walls (the Bahnhofquai's ramps: the car 1.9 m "under the ground" on a floor 2 m down). So the corridor's floor, else the grid (not the
+ * bench's top behind a wall, which a street up there does not lie on).
  */
-export const carGroundOf = (view) => (x, z) => view.cuttings?.groundAt(x, z, view.heightAt) ?? view.heightAt(x, z);
+export const carGroundOf = (view) => (x, z) => view.cuttings?.floorAt(x, z) ?? view.heightAt(x, z);
 
 /**
  * Watches the car's height against the ground it stands on (`ground`: the deck or terrain under it): `sample({ x, z, y, ground })`
@@ -895,6 +896,10 @@ export const carGroundOf = (view) => (x, z) => view.cuttings?.groundAt(x, z, vie
 export function createFallWatch() {
   let air = null;
   return {
+    /** The car was put somewhere else on purpose (a snap of the autopilot): the drop to the new ground is no fall. */
+    reset() {
+      air = null;
+    },
     sample({ x, z, y, ground }) {
       if (y < ground - THRESHOLDS.fall) {
         return { kind: 'fall', id: cellId(x, z), x, z, value: ground - y, text: `Auto ${m1(ground - y)} m unter dem Boden` };

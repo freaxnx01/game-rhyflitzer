@@ -182,6 +182,7 @@ export function createPatrol({
     if (snap) {
       if (snap.reason === 'stuck') add(stuckFinding(copyPose(P)));
       car.setPose(snap);
+      run.fall.reset();
     }
     if (run.pilot.done) finish();
     return input;

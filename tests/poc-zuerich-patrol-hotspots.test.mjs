@@ -3,7 +3,7 @@
 // not in the ground (sunk, sinking). Each test pins the case the night reported and its counterpart that stays a finding.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkTunnelRoad, checkTerrainOverRoad, checkCarInGround, checkCarBody, carGroundOf, portalPoints } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { checkTunnelRoad, checkTerrainOverRoad, checkCarInGround, checkCarBody, carGroundOf, createFallWatch, portalPoints } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { readFileSync } from 'node:fs';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { createCuttingIndex } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
@@ -77,4 +77,18 @@ test('checkCarBody_onTheRampFloor_silent', () => {
 
 test('checkCarInGround_underTheHillOutsideTheRamp_stillReports', () => {
   assert.ok(checkCarInGround({ x: 300, z: 300, y: 14.3 }, carGroundOf(view)), 'no ramp there: the car 1.9 m under the ground is in the hill');
+});
+
+test('createFallWatch_carPutOnLowerGroundByASnap_isNoFall', () => {
+  const watch = createFallWatch();
+  assert.equal(watch.sample({ x: 0, z: 0, y: 24.8, ground: 17 }), null);   // on a deck 7.8 m over the ground beside it
+  watch.reset();
+  assert.equal(watch.sample({ x: 9, z: 0, y: 17, ground: 17 }), null);
+});
+
+test('createFallWatch_carDropsOffADeck_stillReportsTheFall', () => {
+  const watch = createFallWatch();
+  assert.equal(watch.sample({ x: 0, z: 0, y: 24.8, ground: 17 }), null);
+  const found = watch.sample({ x: 9, z: 0, y: 17, ground: 17 });
+  assert.equal(found?.kind, 'fall');
 });
