@@ -663,13 +663,29 @@ and nothing is computed. The page tests, the patrol and the `__poc` scripted dri
   signal lane with a drawn line (`--before` = the old 3 m point) and counts bumpers beyond the line and on a zebra.
 - `js/zuerich-lane-change.js` (#2791): lane changes in the style of the demo's MOBIL (`poc/webgpu/js/traffic.js`, MIT): to the lane
   of the planned turn and to pass a slower car, with an indicator for one second first, only into a gap that needs no hard braking
-  from either car, never within a junction, never on motorway lanes. A car held up by the player's standing car passes it through a
+  from either car, never within a junction. On motorway lanes (#2793) a car keeps right (it moves into the right lane when nothing slower
+  holds it up there or in its own lane) and passes on the left; it passes on the right only in a slow queue (both cars under 5 m/s).
+  A car held up by the player's standing car passes it through a
   free neighbour lane or on the oncoming side (the oncoming side only when no car comes within 9 s). `sim.laneChanges` counts them.
 - `js/zuerich-car-horn.js` (#2791): a car that the player has held up for 5 s hoots (twice at most every 12 s, one horn at a time
   within 3.5 s, within 70 m), positioned in space with a `PannerNode`; `zuerich-sound.js` keeps it silent while the game sound is off.
   The headlight cone at night is an instanced additive mesh in `zuerich-car-mesh.js` (cars within 70 m, no light per car).
 - Cross-junction conflicts (#2791): `zuerich-lanes.js` adds MERGE conflicts for movements of neighbouring junctions whose curves
   end within 2 m of each other. Two cars arriving together at crossing movements are ordered by the arrival rule (0.3 s tie).
+  Across the junction boundary (#2793) only a car that is *in* the other movement blocks (`conflicts[].neighbour`); the
+  first-come-first-served wait of the in-junction conflicts does not apply. With it, a car that waited on a movement blocked by a
+  third one held back every free car of the neighbouring junction until it left: on the A1H test area two queues, one per junction,
+  stood behind each other for minutes and the cars of the two overlapping carriageways stood side by side (overlap steps 30 to
+  243). Found by switching the stop points, the arrival rule and the neighbour merges off one at a time (sums over seeds 1 to 6,
+  60 cars, 5 min, around (-5101, -2906, 250): the old route choice with only that rule: 158 overlap steps in data-fault areas,
+  with only the neighbour merges 316; the stop points alone 143, the arrival rule alone 155).
+- Zip merge (#2793): two MERGE movements of one junction (a slip road into a carriageway) are not exclusive any more. The car that
+  comes second enters while the other is still in its movement when the gap between them at the common end is at least 1.5 m and the
+  follower brakes no harder than 3 m/s2; each is a leader for the one behind it (`mergeLeaders`). Crossings stay exclusive.
+- Closed lanes (#2793): `data/lane-closures.json` closes lanes by place (`{ x, z, r, level, reason }`, `parseLanes(doc, closures)`):
+  the lane gets `closed`, its movements are removed and a lane left without a way on becomes an exit. The A1H flyover slip road at
+  (-5116, -2911) is closed: its two level 2 lanes (10422 and 10423 in the bake of 2026-12-23) run into ground lanes 5 m lower with no
+  ramp (the ground under them drops 8.1 to 2.7 m within 3 m), so a car there would jump. `lane-sim --no-closures` shows the old net.
 
 **Debug hooks:** `__poc.traffic.set(on)`, `.on`, `.stats()` (cars, drawn, simMs, renderMs, ...), `.snapshot()` (position, heading, size,
 level, lane, speed per car), `.sim()`, `.net()`.
@@ -680,6 +696,34 @@ ms per render; the CPU column is the median of simMs + renderMs + manageMs of 40
 (1.6 to 4.0), CPU 0.8 ms; with the near model within 57 m it was 6.2 against 4.2 (+2.0 ms, too much, hence 47 m; at 37 m: 3.6 against 3.7).
 Bahnhofquai (57 m) 4.5 against 3.8, CPU 1.6 ms; motorway 2.1 against 2.3, CPU 0.3 ms. The shared GPU browser makes single rounds noisy by
 a millisecond or two; the cost is about 1 ms of a 16.7 ms frame (6 %).
+
+**After #2793** (same method, 24 cars, three alternating rounds, ms per render, GPU shared and noisy): Bellevue before on 6.5 / 8.0 / 7.9
+against off 8.4 / 6.8 / 6.8, after on 6.3 / 8.8 / 6.1 against off 6.5 / 6.4 / 6.1; motorway before on 22.5 / 9.3 / 8.4 against off
+8.3 / 11.3 / 9.1, after on 8.4 / 6.1 / 4.0 against off 8.6 / 5.7 / 6.3. No difference outside the noise (the first round of a page is
+the slow one).
+
+**Headless numbers** (`lane-sim`, 60 cars, 5 min; stuck cars / longest standstill in s / overlap steps over 20 cm in data-fault areas /
+overlaps over 20 cm outside them; `old` = before #2791, `#2792` = main before #2793, `now` = this change). Motorway = around
+(-5101, -2906, 250), Bellevue (164, 533, 400), Limmatquai (0, 0, 300):
+
+| place, seed | old | #2792 | now |
+|---|---|---|---|
+| Motorway 1 | 0 / 52 / 7 / 0 | 0 / 52 / 123 / 0 | 0 / 52 / 28 / 0 |
+| Motorway 2 | 0 / 75 / 17 / 1 | 0 / 92 / 38 / 0 | 0 / 48 / 61 / 1 |
+| Motorway 3 | 0 / 51 / 23 / 1 | 0 / 53 / 42 / 2 | 0 / 45 / 56 / 0 |
+| Bellevue 1 | 0 / 48 / 0 / 0 | 0 / 58 / 1 / 0 | 0 / 52 / 0 / 0 |
+| Bellevue 2 | 0 / 55 / 0 / 0 | 0 / 63 / 2 / 0 | 0 / 53 / 0 / 0 |
+| Bellevue 3 | 0 / 46 / 0 / 0 | 0 / 56 / 0 / 0 | 0 / 53 / 0 / 0 |
+| Limmatquai 1 | 0 / 114 / 0 / 2 | 0 / 78 / 0 / 1 | 0 / 66 / 0 / 5 |
+| Limmatquai 2 | 0 / 66 / 0 / 2 | 0 / 63 / 0 / 1 | 0 / 71 / 0 / 1 |
+| Limmatquai 3 | 0 / 117 / 0 / 4 | 0 / 89 / 4 / 5 | 0 / 55 / 0 / 2 |
+
+On the motorway the sum over seeds 1 to 6 is 176 (old), 409 (#2792) and 314 (now) overlap steps in data-fault areas: the rise is
+mostly gone, but not at the level before #2792 for every seed. The rest is traffic that goes another way since #2791 (a car picks a
+goal among all lanes of its road and changes lane for it, now on the motorway too), over lanes that the data lays on top of each
+other (2299 against 7545: the two carriageways of one road on one line). The longest standstill at Limmatquai seed 3 (89 s before this change, 55 s now; 44 s with 15 cars)
+is a queue that backs up through a chain of 10 to 25 m lanes behind two signal cycles, not a rule error: it grows with the density
+of the 300 m test circle (15 cars 44 s, 30 cars 49 s, 45 cars 68 s, 60 cars 89 s).
 
 ### Car models
 
