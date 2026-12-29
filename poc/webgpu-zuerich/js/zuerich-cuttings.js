@@ -6,7 +6,7 @@
 // Pure: no three.js, no DOM, so node --test can load it.
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
-import { CEILING, lineSamples } from './zuerich-tunnels.js';
+import { CEILING, KEEP, lineSamples } from './zuerich-tunnels.js';
 import { isDrivable as carFits } from './zuerich-patrol-route.js';
 
 export const CUTTING = Object.freeze({
@@ -29,6 +29,9 @@ export const CUTTING = Object.freeze({
   runIn: 12,        // m over which a free end's top fades in from the ground (#2123, #2404)
   runInCuttings: Object.freeze(['25956729:-1:0']), // cuttings whose dead ends fade as well (the Wasserwerkstrasse one, #2123)
   runInSkip: Object.freeze([]),   // cuttings kept plain per end where the fade looks wrong (#2404's look gate)
+  endSlope: 0.8,    // m of wall per m: no end of a wall rises steeper out of the ground, free or dead; under the patrol's 1.0 / 2.0 limits (#2801)
+  plateau: 4,       // m of a wall at 90 % of its peak a fade leaves, as the patrol's wallFree wants (#2801)
+  joinNode: 2.5,    // m between two ways' end samples that still meet at one node (a way's last sample lies up to a step short of it, the next way's first one a step in), however far apart their wall feet fall in a bend (#2801)
   freeRatio: 0.4,   // of its length: a free-ended cutting whose peak wall is taller stands free and is dropped (#2635)
   coping: 0.35,     // m the wall stands over the ground on top
   copingDepth: 0.4, // m the coping's top face reaches behind the wall
@@ -133,6 +136,22 @@ export function tubeOwnsGround(tunnels, x, z, floor) {
   return (tunnels.portals ?? []).some((portal) => portal.cls === 'hill' && pointInRing(x, z, portal.ring));
 }
 
+/**
+ * #2801: whether a tube owns the ground at one sample of a cutting, the centre line at `centre`, its wall foot at `wall` and
+ * the ground there `groundAtWall`. A road tube or a hill portal owns the sample where it covers the centre line (the street
+ * runs in it). A RAIL tube does not run in the street, it lies under it: the Hirschengrabentunnel's ceiling reaches the floor
+ * of the Rämistrasse cutting (floor 18.3 + 7 = 25.3 m under a street at 25.3 m), so the centre line is in its footprint
+ * although the wall stands on the hill beside it with 13 m of ground over the tube's floor. The terrain keeps its ground over
+ * a rail tube from KEEP.rail (8.5 m) over its floor, and a wall there stands on ground the tube does not touch.
+ */
+export function tubeOwnsSample(tunnels, centre, wall, floor, groundAtWall) {
+  if (!tunnels || !tubeOwnsGround(tunnels, centre[0], centre[1], floor)) return false;
+  const inPortal = (tunnels.portals ?? []).some((portal) => portal.cls === 'hill' && pointInRing(centre[0], centre[1], portal.ring));
+  if (inPortal || tunnels.at(centre[0], centre[1])?.tunnel?.kind !== 'rail') return true;
+  const hit = tunnels.at(wall[0], wall[1]);
+  return hit ? groundAtWall - hit.floor < KEEP.rail : false;
+}
+
 // Whether the wall would cut a house off: its foot lies in a footprint or within houseGap of one.
 const atAHouse = (houses, wall) => [...gridQuery(houses, wall[0], wall[1], 0)]
   .some((ring) => ringReaches(ring, wall[0], wall[1], CUTTING.houseGap));
@@ -228,7 +247,7 @@ function cuttingsOnSide(lane, side, context) {
   const slopes = beyond.map(([x, z]) => heightAt(x, z));
   const bank = floors.map((floor, k) => tops[k] - floor - Math.max(0, slopes[k] - tops[k]));
   const byHouse = pts.map((_, k) => atAHouse(houses, wall[k]));
-  const dropped = pts.map(([x, z], k) => tubeOwnsGround(tunnels, x, z, floors[k]) || byHouse[k]
+  const dropped = pts.map((centre, k) => tubeOwnsSample(tunnels, centre, wall[k], floors[k], heightAt(wall[k][0], wall[k][1])) || byHouse[k]
     || atAnotherRoad(context, lane, wall[k], probe[k], floors[k]));
 
   // the sample before and after a run joins it where the run ended on a low bank, so the wall falls to the ground there instead
@@ -252,33 +271,43 @@ function cuttingsOnSide(lane, side, context) {
       pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i]))]);
     }
     const kerbs = pts.slice(from, to + 1).map((sample, i) => kerbBeside(context, lane, sample, wall[from + i], floors[from + i]));
-    return { road: lane.road, hw, side, pts: pointsOf, grounds, kerbs, free: [from < start, to > end] };
+    return { road: lane.road, hw, side, pts: pointsOf, grounds, kerbs, free: [from < start, to > end],
+      house: [Boolean(houseEnd(from)), Boolean(houseEnd(to))] };
   });
 }
 
 /**
- * #2123 / #2404: the run-in -- the top of a cutting fades in from the ground at the wall at its ends to full over
- * CUTTING.runIn m, per end. An end is FREE when the road runs on past it on the ground (`cutting.free[e]`, the bake
- * widened it to every free end in #2404); a DEAD end stops against something (a tunnel mouth, a house, another road, the
- * end of the road) and fades only when the cutting is on `runInCuttings` (the Wasserwerkstrasse one, whose region B of
- * #2123 needs it), and a cutting on `runInSkip` (#2404's look gate) stays plain. A cutting shorter than 2 x CUTTING.runIn
- * fades over half its length, so its top still reaches full at its middle and never inverts (top >= floor holds as
- * everywhere: the ground at the wall's foot can read below the road's floor there, a dip, a culvert). The wall, the
- * bench behind it and the lift liftAt gives all read the baked top, so all three rise out of the ground together; at a
- * plain mouth the bench used to jump out within one sample and the clip left shards of it standing (the Milchbuck ramp,
- * between portals 37 and 44). #2621 (cause C): a cutting with BOTH ends free fades over a quarter of its length per end,
- * never half of it, so half of even a short wall stands at full top instead of fading to a spike (the Seilergraben
- * triangle); one free end fades over min(runIn, length) as before.
+ * #2123 / #2404 / #2801: the run-in -- the top of a cutting rises out of the ground at the wall at its ends to full over a
+ * distance D per end, never steeper than CUTTING.endSlope (0.8 m per m), unless that would leave a short wall no plateau
+ * (CUTTING.plateau). An end is FREE when the road runs on past it on the
+ * ground (`cutting.free[e]`, the bake widened it to every free end in #2404): it fades over CUTTING.runIn (a cutting with
+ * BOTH ends free over a quarter of its length per end, #2621 cause C, so half of even a short wall stands at full top). A DEAD
+ * end stops against something. Against a house the house face carries the wall on and the top stays (`house[e]`, #2707); against
+ * a tunnel mouth, a side street or the end of the road the wall used to stand to a square end that rose 4 m within one sample --
+ * the patrol's `wallEndJump` (#2621, #2801) -- and now tapers over wall height / endSlope instead. A cutting on `runInSkip` (#2404's
+ * look gate) stays plain, one on `runInCuttings` (the Wasserwerkstrasse one, whose region B of #2123 needs it) fades its dead
+ * ends over runIn as free ends do. A fade never reaches further than the cutting allows (half its length where both ends fade).
+ * The wall, the bench behind it and the lift liftAt gives all read the baked top, so all three rise out of the ground together.
+ * `D` is also lengthened to the wall's tallest rise over the ground / endSlope: a short wall with two free ends used to take a
+ * quarter of its length, 4 m of a 16 m cutting for 4.3 m of wall, 1.1 m per m (20 of the frame's cuttings, #2801).
  */
 function fadeIn(cutting, runInCuttings, runInSkip) {
   const n = cutting.pts.length;
   const length = (n - 1) * CUTTING.sample;
-  const fades = [0, 1].map((e) => (cutting.free?.[e] || runInCuttings.includes(cutting.id)) && !runInSkip.includes(cutting.id));
+  const skipped = runInSkip.includes(cutting.id);
+  const listed = runInCuttings.includes(cutting.id);
+  const free = [0, 1].map((e) => Boolean(cutting.free?.[e]));
+  const fades = [0, 1].map((e) => !skipped && (free[e] || listed || !cutting.house?.[e]));
   if (!fades[0] && !fades[1]) return;
-  const D = Math.min(CUTTING.runIn, length / (fades[0] && fades[1] ? 4 : 1));
+  const rise = Math.max(...cutting.pts.map(([, , floor, top], i) => Math.max(floor, top) - cutting.grounds[i]));
+  const room = length / (fades[0] && fades[1] ? 2 : 1);
+  const base = (e) => (free[e] || listed ? Math.min(CUTTING.runIn, length / (free[0] && free[1] ? 4 : 1)) : 0);
+  const fading = fades[0] && fades[1] ? 1.8 : 0.9;   // a fade to 90 % of the peak takes 0.9 D per fading end
+  const steady = Math.max(0, (length - CUTTING.plateau) / fading);   // the longest D that still leaves a plateau
+  const D = [0, 1].map((e) => Math.min(room, Math.max(base(e), Math.min(rise / CUTTING.endSlope, steady))));
   cutting.pts = cutting.pts.map(([x, z, floor, top], i) => {
     const ground = cutting.grounds[i];
-    const f = Math.min(1, Math.min(...fades.map((on, e) => (on ? Math.abs(i - (e === 0 ? 0 : n - 1)) * CUTTING.sample / D : Infinity))));
+    const f = Math.min(1, ...fades.map((on, e) => (on ? Math.abs(i - (e === 0 ? 0 : n - 1)) * CUTTING.sample / D[e] : Infinity)));
     return [x, z, floor, round2(Math.max(floor, ground + (top - ground) * f))];
   });
 }
@@ -304,8 +333,18 @@ const reversedCutting = (cutting) => ({
   grounds: [...cutting.grounds].reverse(),
   kerbs: cutting.kerbs && [...cutting.kerbs].reverse(),
   side: -cutting.side,
-  free: [cutting.free?.[1], cutting.free?.[0]]
+  free: [cutting.free?.[1], cutting.free?.[0]],
+  house: [cutting.house?.[1], cutting.house?.[0]]
 });
+
+// #2801: whether the end `endA` of `a` and the end `endB` of `b` belong to one wall: the wall feet meet, or the ways meet at one
+// node -- in a bend the two mitred offsets part by 2 m and more (the Rämistrasse at (392, 348): 2.0 m) although the street runs on.
+function meet(a, endA, footA, b, endB, footB) {
+  if (Math.hypot(footA[0] - footB[0], footA[1] - footB[1]) <= JOIN_END) return true;
+  const centreA = a.pts[endA === 0 ? 0 : a.pts.length - 1];
+  const centreB = b.pts[endB === 0 ? 0 : b.pts.length - 1];
+  return Math.hypot(centreA[0] - centreB[0], centreA[1] - centreB[1]) <= CUTTING.joinNode;
+}
 
 export function joinCuttings(out) {
   for (let found = true; found;) {
@@ -321,7 +360,7 @@ export function joinCuttings(out) {
           const footA = wallPoint(a, endA === 0 ? 0 : a.pts.length - 1);
           for (const endB of [0, 1]) {
             const footB = wallPoint(b, endB === 0 ? 0 : b.pts.length - 1);
-            if (Math.hypot(footA[0] - footB[0], footA[1] - footB[1]) > JOIN_END) continue;
+            if (!meet(a, endA, footA, b, endB, footB)) continue;
             // the first turned so the joint is its last sample, the second so the joint is its first
             const first = endA === 1 ? a : reversedCutting(a);
             const second = endB === 0 ? b : reversedCutting(b);
@@ -355,7 +394,8 @@ function joinedCutting(first, second) {
       ...second.pts.slice(1)],
     grounds: [...first.grounds.slice(0, -1), round2(ground), ...second.grounds.slice(1)],
     kerbs: first.kerbs && second.kerbs && [...first.kerbs.slice(0, -1), Math.min(first.kerbs[first.kerbs.length - 1], second.kerbs[0]), ...second.kerbs.slice(1)],
-    free: [first.free?.[0], second.free?.[1]]
+    free: [first.free?.[0], second.free?.[1]],
+    house: [first.house?.[0], second.house?.[1]]
   };
 }
 
