@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_SERVICE, serviceUrl, manualId, atFromSearch, atLink, reportPose
+  DEFAULT_SERVICE, serviceUrl, serviceState, manualId, atFromSearch, atLink, reportPose
 } from '../anomalypose.js';
 
 test('serviceUrl_foreignHost_isIgnored', () => {
@@ -33,6 +33,20 @@ test('reportPose_withOrigin_fillsLv95AndWgs84', () => {
   const p = reportPose({ x: 1, z: -2 }, { origin: { E: 2683375, N: 1247375 }, y: 402.5, th: 0 });
   assert.deepEqual(p.lv95, { E: 2683376, N: 1247377 });
   assert.ok(Number.isFinite(p.wgs84.lat) && Number.isFinite(p.wgs84.lon), p.wgs84);
+});
+
+test('serviceState_decidesTheDebugPanelStatus', () => {
+  const on = { url: 'http://localhost:1', token: 't' };
+  assert.equal(serviceState({ url: '', token: 'x' }), 'off');
+  assert.equal(serviceState({ url: null, token: null }), 'off');
+  assert.equal(serviceState({ url: on.url, token: '' }), 'noToken');
+  assert.equal(serviceState({ url: on.url, token: null }), 'noToken');
+  assert.equal(serviceState({ ...on, healthOk: false }), 'unreachable');
+  assert.equal(serviceState({ ...on, healthOk: true, authStatus: 401 }), 'badToken');
+  assert.equal(serviceState({ ...on, healthOk: true, authStatus: 404 }), 'connected');
+  assert.equal(serviceState({ ...on, healthOk: true, authStatus: 200 }), 'connected');
+  assert.equal(serviceState({ ...on, healthOk: true, authStatus: 0 }), 'unreachable');
+  assert.equal(serviceState({ ...on, healthOk: true, authStatus: 500 }), 'unreachable');
 });
 
 test('DEFAULT_SERVICE_isTheReceiversHost', () => {
