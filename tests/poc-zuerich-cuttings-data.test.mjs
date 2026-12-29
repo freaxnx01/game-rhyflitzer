@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { rebuildCuttings, bakeHeightAt, FORMAT } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { CUTTING, createCuttingIndex, wallPoint, standsFree } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
-import { checkCuttingEnd } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
+import { checkCuttingEnd, checkWallEndJump } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
 import { pointInRing, heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
@@ -174,24 +174,50 @@ test('cuttingsData_seilergrabenArch_isGone', () => {
   assert.deepEqual(committed.cuttings.filter(standsFree), []);
 });
 
-// #2404: every end fades into the ground (or stays plain on purpose): the patrol check gives nothing over the bake,
-// except where #2621 (Task 6) shortened the fade of a short two-free-ended cutting to a quarter of its length -- the
-// plateau beats the gentle fade (cause C), and 20 of the frame's short walls step within this measure by design.
-// (#1775: re-recorded over the re-cut frame; #2621: re-recorded over the quarter fade; #2635: the Seilergraben arch
-// and its two ends are gone.)
-test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortQuarterFades', () => {
+// #2404: every end fades into the ground (or stays plain on purpose): the patrol check gives nothing over the bake, except
+// where #2621 (Task 6) shortened the fade of a short two-free-ended cutting to a quarter of its length -- the plateau beats
+// the gentle fade (cause C). #2801: the fade is now at least wall / CUTTING.endSlope long as far as a plateau of
+// CUTTING.plateau m remains, which took 17 of the 20 short walls under the 1.0 m per m limit; the 3 steps that remain
+// (34625049:1:0 at both ends, 381223036:1:0 at one) are 18 and 22 m walls of 6.5 and 7.7 m whose plateau the gentler fade would
+// eat (checkWallFree would read them as free-standing instead). (#1775: re-recorded over the re-cut frame; #2621: re-recorded
+// over the quarter fade; #2635: the Seilergraben arch and its two ends are gone.)
+test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortPlateauBoundWalls', () => {
   const ground = bakeHeightAt();
   const findings = [];
   for (const cutting of committed.cuttings) {
     for (const end of [0, 1]) {
       const finding = checkCuttingEnd(cutting, end, ground);
       if (!finding) continue;
-      assert.deepEqual(cutting.free, [true, true], `${cutting.id}/${end} steps and is no quarter fade`);
+      assert.deepEqual(cutting.free, [true, true], `${cutting.id}/${end} steps and is no short fade`);
       assert.ok((cutting.pts.length - 1) * CUTTING.sample <= 28, `${cutting.id}/${end} is a long wall and still steps`);
       findings.push(`${cutting.id}/${end}`);
     }
   }
-  assert.equal(findings.length, 20, JSON.stringify(findings));
+  assert.deepEqual(findings, ['34625049:1:0/0', '34625049:1:0/1', '381223036:1:0/0']);
+});
+
+// #2801: no cutting ends in a jump the patrol reads (wallEndJump, 33 of them before: dead ends against a tunnel's samples, a
+// side street or the end of the road stood square, 4 m of wall within 2 m) -- except against a house, whose face carries the wall.
+test('cuttingsData_everyDeadEnd_givesNoWallEndJump', () => {
+  const ground = bakeHeightAt();
+  const jumps = [];
+  for (const cutting of committed.cuttings) {
+    for (const end of [0, 1]) if (checkWallEndJump(cutting, end, ground)) jumps.push(`${cutting.id}/${end}`);
+  }
+  assert.deepEqual(jumps, []);
+});
+
+// #2801: the Rämistrasse from (334, 415) to (396, 351) and on to (463, 232) is one wall: the Hirschengrabentunnel under it no longer
+// drops the samples (the wall stands on the hill beside the rail tube), and the two ways that meet at (392.7, 347.4) join although
+// their mitred feet are 2.0 m apart. It used to be three pieces, two of them dead ends 4 m high and one 9.4 m free-standing wall.
+test('cuttingsData_raemistrasse_isOneWallOverTheRailTube', () => {
+  const wall = committed.cuttings.find((c) => c.id === '41455289:-1:0');
+  assert.ok(wall, 'the Rämistrasse wall');
+  const near = (x, z, gap = 1.5) => wall.pts.some(([px, pz]) => Math.hypot(px - x, pz - z) < gap);
+  assert.ok(near(334.1, 410.2) && near(365.8, 384.3) && near(392.7, 347.4) && near(452.5, 249.7), 'it runs through all four places');
+  assert.deepEqual(committed.cuttings.filter((c) => ['77079366', '601313539'].includes(String(c.road))), [], 'no separate pieces of the two ways');
+  const k = wall.pts.findIndex(([x, z]) => Math.hypot(x - 392.7, z - 347.4) < 1.5);
+  for (const at of [k - 1, k, k + 1]) assert.ok(wall.pts[at][3] - wall.pts[at][2] >= 6, `the wall at the way change is ${wall.pts[at][3] - wall.pts[at][2]} m`);
 });
 
 // (#1775: re-recorded over the re-cut frame: the terrain under it moved by up to 5 cm; the fade is the same formula.)
@@ -211,16 +237,23 @@ test('cuttingsData_wasserwerkstrasseCutting_keepsItsPR2387Bake', () => {
   assert.deepEqual([...cutting.pts.slice(0, 7), ...cutting.pts.slice(-7)], WASSERWERKSTRASSE_ENDS);
 });
 
-// #2404: a cutting whose both ends are dead stays as on main: byte-equal to a plain build, except the listed ones (the
-// frame holds 56 dead-ended cuttings without a free end now, one of them the Wasserwerkstrasse cutting on
-// CUTTING.runInCuttings, whose fade PR#2387 owns and the test above pins). #2621: 18 of the old 74 joined into street
-// chains or lost their dropped samples (the deep-tube rule), so their ends are free and fade.
-test('cuttingsData_twoDeadEndedCuttings_stayPlain', () => {
-  const plain = rebuildCuttings(undefined, { runInCuttings: [], runInSkip: [] }).cuttings;
+// #2404 / #2801: a cutting whose both ends are dead differs from a plain build only where its ends rise out of the ground: its
+// floors and its line are the plain build's, no top is higher than the plain one, and beyond wall / CUTTING.endSlope m from
+// each end (the taper of #2801, it used to stand square, #2404) it is the plain bake byte for byte. The listed cutting
+// (CUTTING.runInCuttings, whose fade PR#2387 owns) keeps its own test above. A dead end against a house keeps its top.
+test('cuttingsData_twoDeadEndedCuttings_differFromAPlainBuildOnlyAtTheirEnds', () => {
+  const plain = rebuildCuttings(undefined, { runInCuttings: [], runInSkip: committed.cuttings.map((c) => c.id) }).cuttings;   // every id skipped: the square ends
   const listed = new Set(CUTTING.runInCuttings);
   const dead = committed.cuttings.filter((c) => !c.free[0] && !c.free[1] && !listed.has(c.id));
-  assert.equal(dead.length, 55, 'the frame holds 55 unlisted cuttings without a free end');   // 56 before #2654 (the Oetenbachgasse piece across the Schipfe), 74 before #2621, 41 before #1775
+  assert.ok(dead.length >= 40, `the frame holds ${dead.length} unlisted cuttings without a free end`);
   for (const cutting of dead) {
-    assert.deepEqual(cutting.pts, plain.find((p) => p.id === cutting.id).pts, cutting.id);
+    const base = plain.find((p) => p.id === cutting.id);
+    const n = cutting.pts.length;
+    const reach = Math.max(...base.pts.map((pt) => pt[3] - pt[2])) / CUTTING.endSlope + CUTTING.sample;
+    cutting.pts.forEach(([x, z, floor, top], i) => {
+      assert.deepEqual([x, z, floor], base.pts[i].slice(0, 3), `${cutting.id}/${i} line and floor`);
+      assert.ok(top <= base.pts[i][3] + 1e-9, `${cutting.id}/${i} is higher than the plain top`);
+      if (Math.min(i, n - 1 - i) * CUTTING.sample >= reach) assert.equal(top, base.pts[i][3], `${cutting.id}/${i} past the taper`);
+    });
   }
 });
