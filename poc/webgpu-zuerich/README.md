@@ -611,6 +611,12 @@ tiles instead of re-tiling them: roads, paving, bridge decks, `map.json` and `in
 before. Then run `street-lamps.mjs apply`, `traffic_osm.py` (it keeps signal masts off the carriageways: one moved by 2 m here), the
 portals, the cuttings, the underpasses, the rail bed (unchanged here) and the road bed. The crossings and surfaces do not read what changed.
 
+**The ground under them:** the 14 m strips had covered the ground of neighbouring ramps, so the narrower motorway needed its own rule in the
+road bed (`liftedRoads`, `levelShare`): it keeps its own level against every ramp, twin and cutting floor beside it, over a hump under a
+bridge as well. Without it the Irchel carriageways got a bump of 2.7 m. Leaving motorways out of the bed altogether was tried and dropped: the
+shoulder then slumps into the trench of a street that passes under (A1H, 2.8 m). Motorway places with a bump over 0.8 m went from 12 to 10,
+samples that bank over 0.1 per m from 37 to 43. A tunnel end counts as a join only when the other tube's floor lies within 1.5 m (`JOIN_LEVEL`).
+
 **The check:** `node poc/webgpu-zuerich/tools/carriageway-audit.mjs [data] [--list]` counts, every 5 m along each side, where opposite carriageways
 overlap within 3 m of height. Both sides count, so 100 m of road give up to 200 m.
 `tests/poc-zuerich-carriageways.test.mjs` keeps all three at 0.

@@ -248,10 +248,7 @@ const segmentsNear = (arcs, at, pad) => arcs.map((arc, i) => i > 0 && at.some((a
 
 // Per segment (i - 1, i) of the sampled line, whether it lies within ROAD_BED.pad of a sample the ground banks across by more
 // than ROAD_BED.hot. Only these stretches are treated; the rest of the road keeps the ground it lies level on.
-// #2808: a motorway is never treated. It is built level and its own ground shows it; what reads as a bank across it is the edge of its
-// embankment, or the trench of a street that passes under it, which its strip filled 5 m up (A1H, (-5108, -2932)).
 function treatedSegments(line, heightAt, road) {
-  if (road.cls === 'motorway') return line.map(() => false);
   const half = halfWidth(road);
   const arcs = arcsOf(line);
   return segmentsNear(arcs, arcs.filter((_, i) => crossfallAt(line, i, half, heightAt) > ROAD_BED.hot), ROAD_BED.pad);
