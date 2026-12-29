@@ -25,7 +25,7 @@ import sys
 import urllib.parse
 import urllib.request
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 LINK_RADIUS = 40        # m: a finding this close to a linked one of the same game and kind is the same defect
@@ -137,17 +137,27 @@ def confirm_fixes(records, area_lists, state, today):
     return actions
 
 
-def unlinked(records, actions):
-    """Open patrol findings that have no link and that this run did not touch: the genuinely new ones."""
+def first_seen_within(record, now, window=timedelta(hours=24)):
+    """True when the record's first_seen lies in the `window` before `now` (an unreadable or missing stamp is not)."""
+    try:
+        stamp = datetime.fromisoformat(record["first_seen"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return stamp.tzinfo is not None and now - window <= stamp <= now
+
+
+def unlinked(records, actions, now):
+    """Open patrol findings without a link that this run did not touch and that the patrol first saw in the last 24 hours
+    before `now`: tonight's new findings, not the whole backlog."""
     touched = {a["fingerprint"] for a in actions}
-    return sum(1 for r in records if r["status"] == "open" and r.get("source") == "patrol"
-               and not resolution_of(r).get("link") and r["fingerprint"] not in touched)
+    return sum(1 for r in records if r["status"] == "open" and r.get("source") == "patrol" and not resolution_of(r).get("link")
+               and r["fingerprint"] not in touched and first_seen_within(r, now))
 
 
-def plan(records, link_state, area_lists, state, today):
+def plan(records, link_state, area_lists, state, today, now):
     """(all planned actions, number of unlinked new findings) for one game's records, from one snapshot."""
     actions = link_repeats(records) + notice_fixes(records, link_state) + confirm_fixes(records, area_lists, state, today)
-    return actions, unlinked(records, actions)
+    return actions, unlinked(records, actions, now)
 
 
 def summary_line(game_name, actions, new):
@@ -258,7 +268,7 @@ def read_state(path=STATE):
 
 # --- the run ------------------------------------------------------------------------------------------------------------
 
-def run(games, state, today, dry_run, command=None):
+def run(games, state, today, dry_run, command=None, now=None):
     """Plan (and, unless dry_run, apply) the three steps for each game; the summary lines, one per game.
     A dry run prints every planned action and posts nothing."""
     lines = []
@@ -266,7 +276,7 @@ def run(games, state, today, dry_run, command=None):
         records = fetch_records(game)
         states = link_states(links_of(records), command)
         areas = {game: load_area_list(game, command)}
-        actions, new = plan(records, states, areas, state, today)
+        actions, new = plan(records, states, areas, state, today, now or datetime.now(timezone.utc))
         if dry_run:
             print(f"== {game}: {len(records)} records, {len(actions)} planned actions")
             for act in actions:

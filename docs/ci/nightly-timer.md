@@ -103,7 +103,7 @@ Constants at the top of the file: `LINK_RADIUS = 40` m, `CONFIRM_NIGHTS = 2`.
 3. **Confirm fixes:** a `verifying` finding whose area had 2 clean nights after the day it went verifying (the state history) and that was
    not seen since becomes `fixed`. A sighting of a `verifying` finding makes the receiver set `regressed`, as for `fixed`.
 4. **Push:** one extra line per game, e.g. `Zürich: 5 zugeordnet · 10 in Prüfung · 3 behoben bestätigt · 2 wieder da · 4 neu`
-   ("neu" = open patrol findings without a link left after linking). A failure of the automation adds `Automatik fehlgeschlagen: <reason>`
+   ("neu" = open patrol findings without a link, first seen in the 24 h before the run, left after linking). A failure of the automation adds `Automatik fehlgeschlagen: <reason>`
    to the push and never stops it. A trial with `--no-push` runs the automation as a dry run.
 
 Needs: the receiver with the status `verifying` (redeploy `tools/anomaly-receiver/` first, otherwise the service answers 400 to step 2),

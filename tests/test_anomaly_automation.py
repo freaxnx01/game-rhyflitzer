@@ -1,7 +1,7 @@
 """Anomaly automation, stage A (tools/nightly-patrol/anomaly_automation.py): link repeats, notice fixes, confirm fixes."""
 import importlib.util
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -166,18 +166,35 @@ def test_summary_line_countsVerifyingAndWontfix_andSaysSomethingWhenNothingHappe
     assert auto.summary_line("Zürich", [], new=0) == "Zürich: nichts zugeordnet"
 
 
-def test_unlinked_countsOpenPatrolRecordsWithoutLink_exceptTheOnesAboutToBeMarkedAgain():
-    records = [rec("zuerich:a:1"), rec("zuerich:a:2"), rec("zuerich:a:3", source="manual"), rec("zuerich:a:4", "in-progress", link=ISSUE)]
-    assert auto.unlinked(records, [{"fingerprint": "zuerich:a:2", "tag": "linked"}]) == 1
+NOW = datetime(2026, 12, 30, 5, 0, tzinfo=timezone.utc)
+
+
+def seen(fp, first, **kw):
+    return {**rec(fp, **kw), "first_seen": first}
+
+
+def test_unlinked_countsOnlyOpenUnlinkedPatrolFindingsFirstSeenInTheLast24Hours():
+    tonight = "2026-12-30T03:10:00+00:00"
+    records = [
+        seen("zuerich:a:1", tonight),                                              # tonight's patrol -> counts
+        seen("zuerich:a:2", tonight),                                              # about to be linked -> not
+        seen("zuerich:a:3", "2026-12-29T04:59:00+00:00"),                          # more than 24 h ago -> not
+        seen("zuerich:a:4", tonight, source="manual"),                             # manual -> not
+        seen("zuerich:a:5", tonight, status="in-progress", link=ISSUE),            # linked -> not
+        {**rec("zuerich:a:7"), "first_seen": None},                                # unreadable -> not
+        rec("zuerich:a:8"),                                                        # no first_seen -> not
+    ]
+    assert auto.unlinked(records, [{"fingerprint": "zuerich:a:2", "tag": "linked"}], NOW) == 1
 
 
 # --- plan, the pure whole ---------------------------------------------------------------------------------------------
 
 def test_plan_runsTheThreeStepsOnOneSnapshot():
     records = [rec("zuerich:a:1", "in-progress", link=PR), rec("zuerich:a:2", x=5), verifying("zuerich:a:9", x=2)]
-    actions, new = auto.plan(records, {PR: "merged"}, LISTS, STATE, date(2026, 12, 23))
+    records.append(seen("zuerich:a:3", "2026-12-30T03:10:00+00:00", x=900))   # far from everything: a new finding
+    actions, new = auto.plan(records, {PR: "merged"}, LISTS, STATE, date(2026, 12, 23), NOW)
     assert {a["fingerprint"]: a["tag"] for a in actions} == {"zuerich:a:1": "verifying", "zuerich:a:2": "linked", "zuerich:a:9": "confirmed"}
-    assert new == 0
+    assert new == 1
 
 
 # --- I/O --------------------------------------------------------------------------------------------------------------
