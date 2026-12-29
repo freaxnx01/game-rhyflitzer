@@ -19,6 +19,7 @@ import { PHASES, CYCLE, setOffset } from './zuerich-signal-phase.js';
 import { KINDS, PALETTE, pickKind, pickColour } from './zuerich-car-kinds.js';
 import { REST_GAP, DEFAULT_HOLD } from './zuerich-stop-points.js';
 import { createLaneChanger } from './zuerich-lane-change.js';
+import { mergeZones } from './zuerich-merge-zones.js';
 
 export const STEP = 0.1;                // s: the fixed simulation step
 export const WHY = Object.freeze({ NONE: 0, RED: 1, STOP: 2, CONFLICT: 3, EXIT_FULL: 4, YIELD: 5, EXTERNAL: 6, LEADER: 7 });
@@ -44,6 +45,9 @@ const ARRIVAL_TIE = 0.3;                // s: cars whose arrival at crossing lin
 const ZIP_HEADWAY = 1.4;                // s: cars that reach the end of two merging movements this far apart zip into each other, they do not wait
 const ZIP_BRAKE = -3.0;                 // m/s2: the hardest braking a zip may cost the follower
 const APPROACH_SECONDS = 3.5;           // s: a car that reaches the line of a conflicting movement this soon, at speed, has the right of way
+const ZONE_APPROACH = 25;               // m: before a merge zone the cars of the two lanes already look at each other (#2822)
+const ZONE_ALONGSIDE = 1.5;             // m: cars of a merge zone this close to each other in distance to the lane's end are side by side: the one with the right of way goes first
+const ZONE_SLOW = 1.5;                  // m/s: a car this slow, ahead of another, cannot make way: the other follows it
 const CONSIDER_EVERY = 5;               // steps between two looks of a car at a lane change (0.5 s)
 const MAX_EXTERNALS = 256;
 const BEND_CACHE = new WeakMap();
@@ -184,7 +188,14 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
   const controls = new Array(net.laneCount);
   const controlOf = (lane) => controls[lane] ?? (controls[lane] = net.controlOf(lane));
   // How many metres before the lane's end the car's stop point lies earlier than the default one (the drawn stop line, the zebra).
-  const earlier = (lane) => (holds && holds[lane] > DEFAULT_HOLD ? holds[lane] - DEFAULT_HOLD : 0);
+  // A lane that runs into another (#2822) also keeps its waiting cars out of the merge zone: they stand before it.
+  const zones = mergeZones(net);
+  const zoneStops = new Float32Array(net.laneCount).fill(-1);
+  const zoneStop = (lane) => {
+    if (zoneStops[lane] < 0) zoneStops[lane] = zones.linksOf(lane).reduce((far, link) => Math.max(far, link.zone), 0);
+    return zoneStops[lane];
+  };
+  const earlier = (lane) => Math.max(holds && holds[lane] > DEFAULT_HOLD ? holds[lane] - DEFAULT_HOLD : 0, zoneStop(lane));
 
   // The path point `back` metres behind the front bumper (back < 0: ahead of it, through the planned movement) into `out`.
   function pathPoint(car, back, out) {
@@ -443,6 +454,58 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     }
   }
 
+  // #2822: the cars of a lane that runs into the lane of `car` (a merge zone: the two lanes lie closer than a car is wide) are leaders
+  // as well, ordered by their distance to the lane's end. Of two cars the one nearer the end leads. Beside each other (less than
+  // ZONE_ALONGSIDE apart) the car with the right of way leads and the one that gives way (the ramp) falls behind it, unless that one is
+  // too slow to make way: then the other follows it. So of two cars exactly one follows the other, and never both.
+  function zoneLeaders(car) {
+    const links = zones.linksOf(car.lane);
+    if (links.length === 0) return;
+    const mine = laneLen(car.lane) - car.s;
+    for (let i = 0; i < links.length; i++) {
+      const link = links[i];
+      if (mine > link.zone + ZONE_APPROACH) continue;
+      const other = link.lane;
+      zoneLeadersOn(car, mine, link, onLane[other], laneLen(other), 1);
+      const options = net.nextMovements(other);
+      for (let m = 0; m < options.length; m++) zoneLeadersOn(car, mine, link, onMove[options[m]], 0, -1);
+    }
+  }
+
+  // `list`: the cars on the lane (`length` m, their `s` along it) or, with `sign` -1, on a movement out of it (`ms` m beyond its end).
+  function zoneLeadersOn(car, mine, link, list, length, sign) {
+    if (!list) return;
+    for (let k = 0; k < list.length; k++) {
+      const o = list[k];
+      if (o === car) continue;
+      const theirs = sign > 0 ? length - o.s : -o.ms;
+      if (theirs > link.theirs + ZONE_APPROACH) continue;
+      const apart = theirs - mine;   // negative: `o` is nearer the end
+      const follows = link.yields ? !(apart >= ZONE_ALONGSIDE || (apart > 0 && car.v < ZONE_SLOW)) : apart <= -ZONE_ALONGSIDE || (apart < 0 && o.v < ZONE_SLOW);
+      const gap = -apart - o.len + Math.max(0, mine - link.overlap);   // until their boxes can touch the cars may lie beside each other: the gap where they start to touch counts
+      if (follows && gap < ob.gap) { ob.gap = Math.max(gap, 0.05); ob.v = o.v; }
+    }
+  }
+
+  // #2822: the same where lanes start beside each other (a slip road leaves the motorway): the cars of the other lane that are further
+  // along than `car` (`s` m along `laneId`, negative: still in the movement before it) are leaders.
+  function branchLeaders(car, laneId, s) {
+    const links = zones.branchesOf(laneId);
+    for (let i = 0; i < links.length; i++) {
+      const link = links[i];
+      if (s - car.len > link.zone) continue;
+      const list = onLane[link.lane];
+      if (!list) continue;
+      for (let k = 0; k < list.length; k++) {
+        const o = list[k];
+        if (o === car || o.s < s || (o.s === s && o.id > car.id)) continue;
+        const gap = o.s - o.len - s;
+        if (gap < ob.gap) { ob.gap = Math.max(gap, 0.05); ob.v = o.v; }
+        break;
+      }
+    }
+  }
+
   function conflictFree(movement, car) {
     const info = infoOf(movement);
     let free = true;
@@ -502,6 +565,8 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
       ob.v = o.v;
     }
     changer.limit(car, ob);
+    zoneLeaders(car);
+    branchLeaders(car, car.lane, car.s);
     const lane = net.lane(car.lane);
     const toLaneEnd = laneLen(car.lane) - car.s;
     const extra = earlier(car.lane);
@@ -578,6 +643,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
 
   function leaderOnMove(car) {
     const info = infoOf(car.move);
+    branchLeaders(car, info.to, car.ms - info.length);
     siblingsAhead(car, info.from, car.ms, 0);
     mergeLeaders(car, car.move, car.ms, 0);
     const ahead = onMove[car.move];
