@@ -26,6 +26,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+import lanes_geom
 import tlm_structures
 
 FORMAT = "TUN1"
@@ -37,6 +38,7 @@ FOOTWAYS = {"1m Weg", "2m Weg", "1m Wegfragment", "2m Wegfragment"}   # narrower
 LAYERS = ("road", "rail")
 JOIN = 0.5                               # two pieces of one tunnel, or a side tube and its main tube, meet this near
 GRID = 100.0                             # cell size of the axis index the portal rule asks
+MOTORWAY = "Autobahn"
 RAIL_WIDTH = 5.0                         # one track
 DEFAULT_WIDTH = 7.0
 WIDTHS = {"Autobahn": 11.0, "Autostrasse": 10.0, "Einfahrt": 7.0, "Ausfahrt": 7.0, "6m Strasse": 8.0,
@@ -250,6 +252,18 @@ def build(doc: dict, meta: dict, kinds=frozenset(KINDS)) -> dict:
     return {"format": FORMAT, "source": SOURCE, "tunnels": tunnels}
 
 
+def beside_the_edge(doc: dict) -> dict:
+    """#2808: TLM draws a motorway's axis along the inner edge of its carriageway (carriageways.py has the measure over the whole
+    frame), in the direction of travel. A motorway tube is drawn around the middle of its floor, so it lies half its width to the
+    right of that axis; around the axis itself the tubes of both directions lay on top of each other and the right lane ran
+    through the tube's wall. Road tubes of every other class keep their axis, which runs down their middle."""
+    for tunnel in doc["tunnels"]:
+        if tunnel["kind"] == "road" and tunnel["cls"] == MOTORWAY:
+            line = lanes_geom.offset_polyline([p[:2] for p in tunnel["pts"]], tunnel["w"] / 2)
+            tunnel["pts"] = [[round(x, 1), round(z, 1), p[2]] for (x, z), p in zip(line, tunnel["pts"])]
+    return doc
+
+
 def build_underpasses(doc: dict, meta: dict) -> dict:
     """#2773: the UPA1 document: the axis of every street underpass of the frame, the footpaths left out."""
     streets = {**doc, "structures": [r for r in doc["structures"] if r["l"] == "road" and r["o"] not in FOOTWAYS]}
@@ -325,7 +339,7 @@ def main(argv=None) -> int:
             report({"tunnels": out["underpasses"]})
         print(f"wrote {a.out} ({a.out.stat().st_size / 1e3:.0f} KB): {len(out['underpasses'])} street underpasses")
         return 0
-    out = build(doc, meta)
+    out = beside_the_edge(build(doc, meta))
     if a.keep_ids:
         out = keep_ids(out, json.loads(a.keep_ids.read_text(encoding="utf-8")))
     write(out, a.out)

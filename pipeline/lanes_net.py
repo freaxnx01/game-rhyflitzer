@@ -50,7 +50,8 @@ CLASS_CODE = {"motorway": 0, "motorway_link": 0, "trunk": 0, "trunk_link": 0, "p
               "secondary_link": 2, "tertiary": 3, "tertiary_link": 3, "unclassified": 4, "residential": 5, "living_street": 6,
               "service": 7}
 # The width the page draws a way without a `width` tag (world_roads.WIDTH, kept equal by test_lanes_net): one carriageway of a
-# motorway is drawn 14 m wide. The lanes of the old table (7.5 m for the motorway) came out 2.2 to 2.5 m apart (#2787).
+# motorway is 14 m wide without carriageways.py, which gives it the width of its own lanes (#2808). The lanes of the old table
+# (7.5 m for the motorway) came out 2.2 to 2.5 m apart (#2787).
 DRAWN_WIDTH = {"motorway": 14, "motorway_link": 7, "trunk": 9, "trunk_link": 7, "primary": 9, "primary_link": 7, "secondary": 8,
                "secondary_link": 6, "tertiary": 7, "tertiary_link": 6, "unclassified": 5.5, "residential": 5.5, "living_street": 5,
                "service": 4}
@@ -194,8 +195,9 @@ def cap_plan(plan, n: int):
     return [{"turn": merged}] + plan[len(plan) - n + 1:]
 
 
-def way_attrs(tags, stats):
-    """The car attributes of an OSM way, or None when cars do not drive on it (the reason is counted in `stats['skip']`)."""
+def way_attrs(tags, stats, lane_span=None):
+    """The car attributes of an OSM way, or None when cars do not drive on it (the reason is counted in `stats['skip']`).
+    `lane_span` (#2808): the width its lanes take together where the bake knows it (a motorway, carriageways.py)."""
     highway = tags.get("highway")
     skip = stats["skip"]
     if highway not in CLASS_CODE:
@@ -240,6 +242,7 @@ def way_attrs(tags, stats):
     except ValueError:
         w = None
     w = round(w, 1) if w and 2.0 <= w <= 30 else DRAWN_WIDTH[highway]
+    w = lane_span or w
     for side in ("f", "b"):
         plan, other = (plan_f, plan_b) if side == "f" else (plan_b, plan_f)
         fits = fit_lanes(len(plan), len(other), w)
@@ -313,7 +316,7 @@ def make_edges(ways, frame, stats):
 
     runs = []
     for way in ways:
-        attrs = way_attrs(way["tags"], stats)
+        attrs = way_attrs(way["tags"], stats, way.get("laneWidth"))
         if attrs is None:
             closed.add(way["id"])
             continue
