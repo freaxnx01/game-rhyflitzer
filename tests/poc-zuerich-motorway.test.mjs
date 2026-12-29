@@ -51,7 +51,7 @@ const ofType = (plan, type) => plan.lines.filter((line) => line.type === type);
 // A straight three-lane carriageway, 600 m east along z = 0 (right-hand traffic: the right-hand side is z > 0, south).
 const STRAIGHT = [{ pts: [[0, 0], [600, 0]], n: 3 }];
 
-test('marking_swissMotorwayDimensions_areTheNormsOnes', () => {
+test('marking_dimensions_areTheOnesTheReadmeNames', () => {
   assert.deepEqual([MARKING.lane.dash, MARKING.lane.gap, MARKING.lane.width], [6, 12, 0.15], 'Leitlinie: 6 m stroke, 12 m gap, 15 cm');
   assert.equal(MARKING.edge.dash, 0, 'the Randlinie is solid');
   assert.ok(MARKING.edge.width >= MARKING.lane.width, 'an edge line is at least as wide as a lane line');
@@ -106,6 +106,36 @@ test('plan_straightThreeLanes_hasARailOnBothSidesOffTheLanes', () => {
     }
   }
   assert.deepEqual(rails.map((rail) => rail.side).sort(), ['left', 'right']);
+});
+
+// #2808: a carriageway's width in the lane network is then its lanes' alone; the asphalt has 0.25 m beside them at the median
+// and a hard shoulder of 2.5 m on the right.
+test('plan_widthOfTheLanesAlone_putsTheRightRailBeyondTheHardShoulder', () => {
+  const { rails, lines } = createMotorway(netOf([{ pts: [[0, 0], [600, 0]], n: 3, w: 10.5 }])).plan();
+  const right = rails.find((rail) => rail.side === 'right');
+  const left = rails.find((rail) => rail.side === 'left');
+  for (const [, z] of right.pts) assert.ok(near(z, 5.25 + RAIL.shoulder - RAIL.inset), `the shoulder stays free: ${z}`);
+  for (const [, z] of left.pts) assert.ok(near(z, -(5.25 + RAIL.clear)), `in the median, clear of the lane: ${z}`);
+  const edges = lines.filter((line) => line.type === LINE.EDGE).map((line) => line.pts[0][1]).sort((a, b) => a - b);
+  assert.ok(near(edges[0], -5.25) && near(edges[1], 5.25), 'the edge lines bound the lanes: the shoulder lies outside the right one');
+});
+
+// Two such carriageways side by side with a 1 m median: each asphalt ends 0.25 m beyond its lanes, no rail may stand on the other's.
+test('plan_widthOfTheLanesAlone_oppositeCarriagewaysKeepTheirRailsOffEachOthersAsphalt', () => {
+  const gap = 1;
+  const offset = 5.25 + RAIL.inner + gap / 2;
+  const motorway = createMotorway(netOf([
+    { pts: [[0, offset], [600, offset]], n: 3, w: 10.5 },
+    { pts: [[600, -offset], [0, -offset]], n: 3, w: 10.5 }
+  ]));
+  const { rails } = motorway.plan();
+  for (const rail of rails) {
+    for (const [x, z] of rail.pts) {
+      assert.equal(motorway.laneAt(x, z, rail.level), null);
+      assert.ok(Math.abs(z) >= gap / 2 + RAIL.inner + 5.25 + RAIL.shoulder - RAIL.inset - 0.02 || Math.abs(z) <= gap / 2 + 0.02, `a rail at z ${z} stands on asphalt`);
+    }
+  }
+  assert.ok(rails.filter((rail) => Math.abs(rail.pts[0][1]) > 6).length === 2, 'both outer rails stand');
 });
 
 test('plan_tunnelAndBridge_keepTheLinesButGetNoRail', () => {

@@ -44,6 +44,10 @@ export const RAIL = Object.freeze({
   post: 4,           // post spacing drawn (profile A stands on posts 2 m or 4 m apart)
   step: 2,           // a rail is planned, tested and collided with in pieces this long
   inset: 0.3,        // inside the paved edge
+  // The paved strips beside the lanes of a carriageway whose width in the lane network is its lanes' alone (#2808: the tiles'
+  // roads are then drawn with `cw`, pipeline/carriageways.py LEFT and RIGHT): the margin at the median and the hard shoulder.
+  inner: 0.25,
+  shoulder: 2.5,
   clear: 0.6,        // at least this far outside the outermost lane's edge
   laneClear: 0.3,    // never closer than this to the edge of any lane or junction movement
   goreClear: 1.5,    // nor this close beside another carriageway of the same direction (the wedge of a gore stays open)
@@ -307,15 +311,17 @@ export function createMotorway(net, { light = false } = {}) {
   // one that runs the same way (a ramp leaving or joining): the mouth of a ramp stays open, and so does an overlapping median.
   function onOtherPavement(scope, x, z, th, side, own) {
     for (const other of scope.edges) {
-      if (own.has(other.id) || offBox(other.box, x, z, other.w / 2 + RAIL.goreClear) || !within(other.pts, x, z, other.w / 2 + RAIL.goreClear)) continue;
+      const reach = other.w / 2 + other.widest + RAIL.goreClear;
+      if (own.has(other.id) || offBox(other.box, x, z, reach) || !within(other.pts, x, z, reach)) continue;
       const hit = nearestOnPolyline(other.pts, x, z);
       if (hit.s < END_SLACK || hit.s > other.table.length - END_SLACK) continue;
       if (hit.d < other.w / 2 - 0.05) return true;
-      if (hit.d >= other.w / 2 + RAIL.goreClear) continue;
       const at = pointAtLength(other.table, hit.s);
       const otherTh = other.forward ? at.th : at.th + Math.PI;
+      const paved = other.w / 2 + other.beside[sideOf([at.x, at.z], otherTh, [x, z])];
+      if (hit.d < paved - 0.05) return true;
       // the wedge: the other carriageway runs the same way and lies on the rail's own side (the rail would stand between the two)
-      if (Math.abs(wrap(otherTh - th)) < SAME_WAY && sideOf([x, z], th, [at.x, at.z]) !== side) return true;
+      if (hit.d < paved + RAIL.goreClear && Math.abs(wrap(otherTh - th)) < SAME_WAY && sideOf([x, z], th, [at.x, at.z]) !== side) return true;
     }
     return false;
   }
@@ -327,6 +333,15 @@ export function createMotorway(net, { light = false } = {}) {
   const boxOf = (pts) => pts.reduce((box, [x, z]) => ({ x0: Math.min(box.x0, x), x1: Math.max(box.x1, x), z0: Math.min(box.z0, z), z1: Math.max(box.z1, z) }),
     { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
   const offBox = (box, x, z, reach) => x < box.x0 - reach || x > box.x1 + reach || z < box.z0 - reach || z > box.z1 + reach;
+  // A motorway edge as the pavement a rail may not stand on: its width round its line, and what is paved beside that
+  // (`beside` by the side of its travel direction: nothing where the width holds the margins, as on a two-way edge).
+  function pavementOf(id, edge) {
+    const forward = byKey.has(keyOf(id, true));
+    const one = byKey.get(keyOf(id, forward));
+    const margins = marginsOf(one);
+    const beside = !one.twoWay && (one.w - one.n * one.lw) / 2 <= 0.05 ? margins : { left: 0, right: 0 };
+    return { id, level: edge.level, w: edge.w, pts: edge.pts, table: withTable(edge.pts), box: boxOf(edge.pts), forward, beside, widest: Math.max(beside.left, beside.right) };
+  }
   function neighbourhood(c) {
     if (c.near) return c.near;
     const ids = new Set([c.edge]);
@@ -342,7 +357,7 @@ export function createMotorway(net, { light = false } = {}) {
         const pts = net.rail(laneId).pts;
         lanes.push({ id: laneId, edge: id, level: lane.level, half: laneWidthOf(lane) / 2, length: lane.length, pts, box: boxOf(pts) });
       }
-      if (edge.cls === CLASS.MOTORWAY) edges.push({ id, level: edge.level, w: edge.w, pts: edge.pts, table: withTable(edge.pts), box: boxOf(edge.pts), forward: byKey.has(keyOf(id, true)) });
+      if (edge.cls === CLASS.MOTORWAY) edges.push(pavementOf(id, edge));
     }
     c.near = { lanes, edges };
     return c.near;
@@ -485,11 +500,20 @@ export function createMotorway(net, { light = false } = {}) {
     return lines.filter((line) => line.pts.length >= 2 && lengthOf(line.pts) > 1e-3);
   }
 
+  // The paved strips beside the lanes of `c`, { left, right } in m: what its width holds beyond its lanes, half on either side;
+  // a width that is the lanes' alone has the standard margin and hard shoulder beside it.
+  function marginsOf(c) {
+    if (!c.margins) {
+      const spare = (c.w - c.n * c.lw) / 2;
+      c.margins = spare > 0.05 || c.twoWay ? { left: Math.max(0, spare), right: Math.max(0, spare) } : { left: RAIL.inner, right: RAIL.shoulder };
+    }
+    return c.margins;
+  }
   // The rail line of one side of `c`: outside the outermost lane, on the paved edge.
   function railLine(c, side) {
     c.railLines ??= {};
     if (!c.railLines[side]) {
-      const margin = Math.max(RAIL.clear, (c.w - c.n * c.lw) / 2 - RAIL.inset);
+      const margin = Math.max(RAIL.clear, marginsOf(c)[side] - RAIL.inset);
       c.railLines[side] = side === 'right' ? offsetPolyline(c.bounds[c.n], margin) : offsetPolyline(c.bounds[0], -margin);
     }
     return c.railLines[side];
