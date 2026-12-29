@@ -1512,7 +1512,16 @@ async function initApp() {
       stats: () => carTraffic.stats(),
       snapshot: () => carTraffic.snapshot(),
       sim: () => carTraffic.sim,
-      net: () => carTraffic.net
+      net: () => carTraffic.net,
+      /** #2787: the cost of the drawn frame that vsync cannot hide: `n` renders of the frame as it stands (one scene state, no loop step between), the
+       * queue waited on at the end; resolves with the GPU+submit milliseconds per render. */
+      renderBench: async (n = 30) => {
+        const device = renderer.backend?.device;
+        const t0 = performance.now();
+        for (let i = 0; i < n; i++) renderPipeline.render();
+        if (device?.queue?.onSubmittedWorkDone) await device.queue.onSubmittedWorkDone();
+        return (performance.now() - t0) / n;
+      }
     },
     signals: {
       count: signals.count, phase: signals.phase, freeze: signals.freeze, lampAt: signals.lampAt, mastFoot: signals.mastFoot, nearest: signals.nearest,

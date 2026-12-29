@@ -1,4 +1,4 @@
-// #2787: draws the traffic cars of the Zürich PoC. Within NEAR_IN (57 m, out at NEAR_OUT 63 m: hysteresis per car) a car is its near model (a lofted, rounded body with wheel
+// #2787: draws the traffic cars of the Zürich PoC. Within NEAR_IN (47 m, out at NEAR_OUT 53 m: hysteresis per car) a car is its near model (a lofted, rounded body with wheel
 // arches, mirrors and, on some kinds, roof rails) and four wheels that turn; beyond that, up to DRAW_METRES, a proxy of about
 // 250 triangles with the same painted windows and lamps; beyond DRAW_METRES nothing. Under every car out to SHADOW_METRES lies a
 // soft contact shadow. Glass, pillars, lamps, grille, door seams, the plate, the brake lights, the indicators and the headlamps
