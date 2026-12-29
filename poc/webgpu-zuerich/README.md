@@ -699,7 +699,8 @@ and they for it.
 
 **Switch:** the key `O` (hint under the keys), remembered in `localStorage` (`zh-traffic`, written only when it is toggled).
 `?traffic=0|1` wins over the stored choice. With traffic off nothing is loaded (not `data/lanes.json`, not the drawing module)
-and nothing is computed. The page tests, the patrol and the `__poc` scripted drives run without traffic (a scripted browser,
+and nothing is computed -- except that the lane network is fetched once a tile with a motorway is shown, for its lines and
+rails (#2809). The page tests, the patrol and the `__poc` scripted drives run without traffic (a scripted browser,
 `navigator.webdriver`, starts with it off; the tests add `traffic=0` because a GPU browser is not one). `?cars=N` sets the count
 (up to 200), `?light=1` the light profile (also on touch devices and on machines with four cores or less or 4 GB or less).
 
@@ -851,6 +852,79 @@ Cars cross the tram tracks on plazas where the lane data runs there. A car's hei
 terrain data has a cliff under a lane (A1H, lane 941: 6.5 m to 2.9 m within 4 m at (-5131,-2899)) the car follows the cliff and tilts
 at most 0.35 rad. Cars wait without end behind a standing player car or tram; those are not counted as stuck.
 The lamp on the lamps' clock follows the lamp set a lane's `group` names; a group without a drawn lamp stays red or free by data.
+
+## Motorway look (#2809)
+
+A motorway and its ramps are drawn as a motorway: dark asphalt, white lines, guard rails. Everything is derived at run time
+from the lane network (`data/lanes.json`, class 0: motorway, trunk and their links) and the tiles' roads, nothing is baked and
+no place is written down, so the look follows the data when the carriageways move (#2808).
+
+**The plan** (`js/zuerich-motorway.js`, pure, no three.js). One *carriageway* is one direction of a class-0 edge. Its lines run
+along the lanes' edges (the lane rails ± half a lane):
+
+| Line | Where | Width | Pattern |
+|---|---|---|---|
+| Edge line (Randlinie) | the outer edge of the outermost lanes | 0.20 m | solid |
+| Lane line (Leitlinie) | between two lanes | 0.15 m | 6 m on, 12 m off |
+| Ramp line | between the through lanes and an entry or exit lane (the first or last 300 m of a lane that begins or ends at a ramp), and across the mouth of a ramp | 0.30 m | 3 m on, 3 m off |
+| Gore | bars from the carriageway's edge line to the ramp's, where the two are 1 to 9 m apart | 0.50 m | every 3 m |
+
+Lines continue through tunnels and over bridges and across the nodes of the network; where a line must step aside at a node (a
+lane more or less) it does so over a taper of 12 times the step, at most 40 m. An edge line is cut where it would lie in a lane
+of another edge (overlapping carriageways).
+
+*Sources of the dimensions.* That the edge line is solid and the lane line broken, both white, is the SSV's (Signalisations-
+verordnung, Art. 73 ff.). The hard shoulder separated by a solid edge line, lanes of at least 3.50 m and marked gores at
+junctions are in ASTRA guideline 15002 (2019, ch. 6.2), which refers to SN 640 854a for the details. **SN 640 854a itself is
+behind the VSS paywall and was not read**: the 6 m / 12 m rhythm and 0.15 m width of the lane line, the 0.20 m of the edge line,
+the 0.30 m and 3 m / 3 m of the ramp line and the gore's bars are the values commonly quoted for Swiss and Austrian motorways
+(Austria's Bodenmarkierungsverordnung names 6 m / 12 m / 0.15 m) and stand in one table, `MARKING`, to be corrected from the norm.
+A Swiss gore is hatched with slanted bars or chevrons; the bars here run straight across.
+
+**Guard rails** stand on ground-level carriageways only (a bridge has its parapet, a tunnel its wall): a W beam with its top
+edge 0.75 m over the road on posts every 4 m (0.75 m and post spacings of 1.33, 2 and 4 m are quoted from the Thurgau cantonal
+standard sheets 281.211 / 281.221 after ASTRA guideline 11005; the sheets themselves could not be opened), 0.3 m inside the paved edge and never nearer than 0.6 m to a lane. The paved edge is what the carriageway's width in
+the lane network holds beyond its lanes; where that width is the lanes' alone (#2808) the standard margin applies, 0.25 m at the
+median and a hard shoulder of 2.5 m on the right (`RAIL.inner`, `RAIL.shoulder`, the numbers of `pipeline/carriageways.py`).
+A rail is sampled every 2 m and dropped wherever it would stand
+
+- on a lane or a junction movement (0.3 m clearance),
+- on the asphalt of another motorway carriageway, or
+- in the wedge between two carriageways that run the same way (the mouth of a ramp stays open).
+
+Runs shorter than 8 m are dropped. So the median has one rail per carriageway where the two lie apart and none where they
+overlap. A concrete barrier is not drawn.
+
+**Drawing** (`js/zuerich-motorway-mesh.js`, `-materials.js`, `-layer.js`). A tile with a motorway gets a group `motorway` of at
+most three meshes, three draw calls:
+
+- `motorway-asphalt`: the triangles the road ribbon has for its motorway roads, 1.5 cm over it, in the road material's procedural
+  asphalt (grit, puddles, the wet film and its reflections) recoloured dark and without the aerial photo's colour. A tunnel has
+  its own floor.
+- `motorway-lines`: all lines and gore bars as strips. The line material widens a strip in the vertex stage so that it never
+  gets thinner than 1.4 px and fades it by the share that widening adds; the dashes are box-filtered over a pixel's footprint
+  in the fragment stage. A far line turns into an even grey instead of shimmering. No texture.
+- `motorway-rails`: beams and posts in one mesh, galvanised steel.
+
+The meshes fade in with their tile like every detail mesh. The lane network is fetched when the first tile with a motorway is
+shown (with traffic on it is the same fetch); tiles built before it arrived get their motorway afterwards, in the streamer's
+step budget.
+
+**Solid.** Every 2 m piece of a rail is a prop (`kind: 'guard-rail'`, a wall 0.6 m thick behind the rail's face, `onRoad:
+false`), so the car's wall response stops it like at any solid prop (#2780). Traffic cars do not react to rails.
+
+**Light profile.** No gore hatching, a flat beam instead of the W section, posts every 8 m: about a quarter fewer vertices.
+
+**Debug.** `__poc.motorway.stats()` (tiles, metres of lines and rails, vertices, draw calls), `.show(on)` hides or shows all of
+it (the frame-time comparison), `.laneAt(x, z, level)`, `.heightsNear(x, z, r)`.
+
+**Open.** With the data before #2808 the opposite carriageways overlap for long stretches: there the lines of both are drawn
+on one strip and there is no median rail. At a few bridge joints the bridge's ribbon overlaps the ground road's by more than
+1.2 m in height; lines may be hidden there for some metres.
+
+Tests: `tests/poc-zuerich-motorway.test.mjs` (the plan: patterns, edges, entry and exit, gaps at ramps, overlapping and separate
+carriageways, and over the whole frame that no rail point stands on a lane and no edge line lies in a foreign lane),
+`tests/poc-zuerich-motorway-mesh.test.mjs` (asphalt, heights, strips, rails, the car against a rail, the layer).
 
 ## Street trees (#1900)
 
