@@ -59,7 +59,7 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
   let pool = null;                    // { x, z, lanes: [id] }: the lanes round the player a car may be put on
   let lastFocus = null;
   let elapsed = 0;
-  const stats = { cars: 0, spawned: 0, retired: 0, cleared: 0, steps: 0, simMs: 0, renderMs: 0, manageMs: 0, loadMs: 0, parseMs: 0, drawn: 0, jumps: 0, stuckRetired: 0 };
+  const stats = { cars: 0, spawned: 0, retired: 0, cleared: 0, steps: 0, simMs: 0, renderMs: 0, manageMs: 0, loadMs: 0, parseMs: 0, drawn: 0, jumps: 0, stuckRetired: 0, nearestSpawn: null };   // nearestSpawn: m, the closest to the player any car has appeared
 
   const groundAt = (x, z, hint) => view.bridges.groundAt(x, z, hint);
 
@@ -128,6 +128,7 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
       place(car);
       car.ready = true;
       stats.spawned++;
+      stats.nearestSpawn = Math.min(stats.nearestSpawn ?? Infinity, d);
       return true;
     }
     return false;

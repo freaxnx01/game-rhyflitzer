@@ -2625,8 +2625,8 @@ def test_traffic_cars_appear_away_from_the_player_and_stand_on_the_ground(poc_pa
     poc_page.evaluate("() => window.__poc.settle()")
     wait_for_cars(poc_page, 10)
     cars = poc_page.evaluate("() => window.__poc.traffic.snapshot()")
-    near = [car for car in cars if math.hypot(car["x"] - BELLEVUE["x"], car["z"] - BELLEVUE["z"]) < 25]
-    assert near == [], f"cars right on top of the player: {near}"
+    # where they appeared, not where they are by now: a car that appeared at 45 m may have driven up to the player since
+    assert traffic_stats(poc_page)["nearestSpawn"] >= 45, "a car appeared right beside the player"
     for car in cars:
         ground = poc_page.evaluate("([x, z, y]) => window.__poc.groundAt(x, z)", [car["x"], car["z"], car["y"]])
         if car["level"] == 0:
@@ -2716,7 +2716,7 @@ def test_traffic_follows_a_beam_and_a_flight_and_never_spawns_on_the_car(poc_pag
     poc_page.wait_for_function("(n) => window.__poc.traffic.stats().jumps > n", arg=before["jumps"], timeout=60000)
     wait_for_cars(poc_page, 10)
     cars = poc_page.evaluate("() => window.__poc.traffic.snapshot()")
-    assert all(math.hypot(c["x"] - target["x"], c["z"] - target["z"]) > 25 for c in cars), "a car appeared on top of the beamed car"
+    assert traffic_stats(poc_page)["nearestSpawn"] >= 45, "a car appeared on top of the beamed car"
     assert sum(1 for c in cars if math.hypot(c["x"] - target["x"], c["z"] - target["z"]) < 400) >= 5, "no traffic round the new place"
     poc_page.keyboard.press("KeyF")
     poc_page.wait_for_function("() => window.__poc.state().fly === true", timeout=30000)
