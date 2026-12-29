@@ -2701,10 +2701,16 @@ def test_traffic_car_waits_before_a_standing_tram_and_drives_on_when_it_is_gone(
     car = poc_page.evaluate("([lane, s]) => { const c = window.__poc.traffic.sim().spawn(lane, s - 26, 8); return c ? c.id : null; }", [found["lane"], found["s"]])
     assert car is not None
     poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && c.v < 0.3 && c.why === 6)", arg=car, timeout=60000)
-    stopped = poc_page.evaluate("(id) => window.__poc.traffic.snapshot().find((c) => c.id === id)", car)
-    assert stopped["s"] < found["s"] - 3, f"the car stands at {stopped['s']:.1f}, the tram at {found['s']:.1f}"
+    # the gap to the tram's boxes, not the place along the lane: the car may have changed to the lane beside (#2791)
+    stopped = poc_page.evaluate("""async (id) => {
+      const { boxGap } = await import(new URL('js/zuerich-traffic-sim.js', document.baseURI).href);
+      const c = window.__poc.traffic.sim().cars.find((car) => car.id === id);
+      const gaps = window.__poc.trams.modules().map((m) => boxGap(c, { x: m.x, z: m.z, th: m.th, len: m.length, wid: 2.4 }));
+      return { lane: c.lane, gap: Math.min(...gaps) };
+    }""", car)
+    assert 0.5 < stopped["gap"] < 4, f"the car stands {stopped['gap']:.2f} m from the tram"
     poc_page.evaluate("(t) => window.__poc.trams.freeze(t, 6)", 3 * 3600)   # the middle of the night: no tram
-    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && (c.v > 1 || c.lane !== %d))" % found["lane"], arg=car, timeout=60000)
+    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && (c.v > 1 || c.lane !== %d))" % stopped["lane"], arg=car, timeout=60000)
     assert errors == [], errors
 
 
