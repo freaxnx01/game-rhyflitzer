@@ -683,7 +683,7 @@ the box as on a real car. A shape's own origin is the middle between the axles, 
 **Frame.** The shape, loft and paint modules keep the demo's frame (+z forward, +x the left-hand side); `zuerich-car-mesh.js`
 turns it into the page's (a car heading `th` drives along `(cos th, sin th)`).
 
-**Levels of detail and draw calls.** Up to 60 m (`NEAR_METRES`) a car is the near model (2,160 to 2,370 triangles) and four
+**Levels of detail and draw calls.** Within 57 m (out again at 63 m: `NEAR_IN`, `NEAR_OUT`, `isNear` in `zuerich-car-kinds.js`, per car so none flickers at the border) a car is the near model (2,160 to 2,370 triangles) and four
 wheels that turn (279 triangles each); up to 320 m (`DRAW_METRES`) a proxy of 450 to 490 triangles with the same painted windows
 and lamps; beyond that nothing. A soft contact shadow lies under every car up to 160 m; the near models also cast and take the
 sun's shadow. The draw calls are fixed: one near mesh and one proxy per kind, one mesh for all wheels, one for all contact

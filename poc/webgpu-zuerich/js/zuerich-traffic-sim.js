@@ -161,7 +161,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
   function newCar(id) {
     return {
       id, active: false, kind: 0, colour: 0, len: 4.5, wid: 1.8, v0: 1, accel: 2, v: 0, a: 0, lane: -1, s: 0, move: -1, ms: 0, plan: -1,
-      tail: -1, ready: false, stopped: 0, wait: 0, still: 0, bold: 0, why: 0, x: 0, z: 0, th: 0, px: 0, pz: 0, pth: 0, y: 0, py: 0, brake: false, ind: 0, age: 0,
+      tail: -1, ready: false, near: false, stopped: 0, wait: 0, still: 0, bold: 0, why: 0, x: 0, z: 0, th: 0, px: 0, pz: 0, pth: 0, y: 0, py: 0, brake: false, ind: 0, age: 0,
       seen: 0, gone: false, hold: 0, served: false, pitch: 0, ppitch: 0, spin: 0, dx: 0, dz: 0, dy: 0, dth: 0
     };
   }
@@ -279,6 +279,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
     car.pitch = car.ppitch = car.spin = 0;
     car.served = false;
     car.ready = false;
+    car.near = false;
     car.y = car.py = 0;
     placePose(car);
     for (let i = 0; i < active.length; i++) {   // not on top of a car of another lane (crossing lanes, a car in a junction)

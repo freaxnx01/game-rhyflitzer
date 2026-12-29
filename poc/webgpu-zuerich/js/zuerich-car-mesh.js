@@ -1,4 +1,4 @@
-// #2787: draws the traffic cars of the Zürich PoC. Up to NEAR_METRES a car is its near model (a lofted, rounded body with wheel
+// #2787: draws the traffic cars of the Zürich PoC. Within NEAR_IN (57 m, out at NEAR_OUT 63 m: hysteresis per car) a car is its near model (a lofted, rounded body with wheel
 // arches, mirrors and, on some kinds, roof rails) and four wheels that turn; beyond that, up to DRAW_METRES, a proxy of about
 // 250 triangles with the same painted windows and lamps; beyond DRAW_METRES nothing. Under every car out to SHADOW_METRES lies a
 // soft contact shadow. Glass, pillars, lamps, grille, door seams, the plate, the brake lights, the indicators and the headlamps
@@ -11,12 +11,11 @@
 // (x, y, z) is the middle of its length on the road, as the simulation's box has it.
 import * as THREE from 'three/webgpu';
 import { texture, uv } from 'three/tsl';
-import { KINDS, PALETTE } from './zuerich-car-kinds.js';
+import { KINDS, PALETTE, isNear } from './zuerich-car-kinds.js';
 import { SPECS } from './zuerich-car-shape.js';
 import { buildCarGeometry, buildCarProxyGeometry, buildWheelGeometry, triangleCount } from './zuerich-car-loft.js';
 import { createCarBodyMaterial, createCarWheelMaterial, carStyleCode, carNight } from './zuerich-car-paint.js';
 
-export const NEAR_METRES = 60;     // m: up to here the near model with turning wheels
 export const SHADOW_METRES = 160;  // m: up to here a contact shadow
 export const DRAW_METRES = 320;    // m: beyond this a car is not drawn
 const WHEEL_RADIUS = 0.35;         // m: the one wheel mesh's radius; every kind scales it to its own
@@ -219,7 +218,8 @@ export function createCarMesh({ scene, capacity }) {
       const oy = y - f[1] * spec.centre;
       const oz = z - f[2] * spec.centre;
       const style = STYLE_CODES[car.colour]?.[(car.id ?? 0) % WHEEL_STYLES] ?? 0;
-      const near = distance <= NEAR_METRES;
+      const near = isNear(car.near === true, distance);
+      car.near = near;
       drawBody(near ? kind.near : kind.far, car, ox, oy, oz, blink, style);
       if (near) drawWheels(kind, ox, oy, oz, spin, style);
       if (distance <= SHADOW_METRES) {

@@ -46,3 +46,10 @@ export const pickKind = (u) => pick(KINDS, KIND_TOTAL, u);
 
 /** The index into `PALETTE` for a uniform random number `u` in [0, 1). */
 export const pickColour = (u) => pick(PALETTE, PALETTE_TOTAL, u);
+
+/** The near model is shown within NEAR_IN m and stays until NEAR_OUT m, so a car at the border does not flicker between models. */
+export const NEAR_IN = 57;
+export const NEAR_OUT = 63;
+
+/** Whether a car at `distance` m is drawn as its near model, given whether it was last frame (pure, no allocation). */
+export const isNear = (wasNear, distance) => distance <= (wasNear ? NEAR_OUT : NEAR_IN);

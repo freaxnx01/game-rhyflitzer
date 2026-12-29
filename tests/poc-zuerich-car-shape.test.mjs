@@ -103,3 +103,17 @@ test('palette_isAMutedMix_notMostlyWhite', () => {
   assert.ok(hue((r, g, b) => r > g + 40 && r > b + 40), 'a red');
   assert.ok(hue((r, g, b) => g > r + 8 && g > b + 8), 'a green');
 });
+
+test('isNear_aCarAtTheBorder_keepsItsModelBetweenNearInAndNearOut', async () => {
+  const { isNear, NEAR_IN, NEAR_OUT } = await import('../poc/webgpu-zuerich/js/zuerich-car-kinds.js');
+  assert.equal(isNear(false, NEAR_IN - 0.1), true);
+  assert.equal(isNear(false, NEAR_IN + 0.1), false, 'a far car does not switch in before NEAR_IN');
+  assert.equal(isNear(true, NEAR_OUT - 0.1), true, 'a near car stays near up to NEAR_OUT');
+  assert.equal(isNear(true, NEAR_OUT + 0.1), false);
+  let near = false;
+  let switches = 0;
+  for (let d = 70; d > 50; d -= 0.5) { const next = isNear(near, d); if (next !== near) switches++; near = next; }
+  for (let d = 50; d < 70; d += 0.5) { const next = isNear(near, d); if (next !== near) switches++; near = next; }
+  for (let i = 0; i < 100; i++) { const next = isNear(near, 60 + Math.sin(i) * 2.5); if (next !== near) switches++; near = next; }
+  assert.equal(switches, 2, 'one switch in and one out, none while the distance wobbles inside the band');
+});
