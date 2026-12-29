@@ -75,6 +75,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-29 13:56` Neben dem Motor rauscht es beim Fahren weniger: **Reifen** und **Fahrtwind** sind leiser, die Reifen brummen dumpfer, und der Wind kommt in leichten **Böen** statt als gleichmässiges Zischen.
+  - en: Less hiss beside the engine while driving: **tyres** and **wind** are quieter, the tyres rumble lower, and the wind comes in light **gusts** instead of an even hiss.
 - `2026-12-28 09:36` **SisselnOS** öffnet sich jetzt **oben rechts** und dunkelt das Bild nicht mehr ab: Die Infotafel bleibt beim Schreiben im Blick, auch die **Laufschrift**. Im ASCII-Feld zeigt ein grau vorgezeichnetes Herz, wie es geht.
   - en: **SisselnOS** now opens in the **top right** corner and no longer dims the picture: the info board stays in view while writing, the **Laufschrift** too. A grey heart in the ASCII field shows how it works.
 - `2026-12-24 09:58` **Flüssiger fahren** auf schwachen Tablets: Tacho, Distanz und **Rennuhr** aktualisieren ihre Ziffern jetzt, ohne dass der Browser das ganze **HUD** neu berechnen muss (rund 1,5 ms weniger pro Bild, gedrosselt etwa 5 ms).
