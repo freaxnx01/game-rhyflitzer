@@ -179,6 +179,14 @@ const VAN_CAB_ROOF = 1.9;        // m: the delivery van's cab roof (the demo's v
 const VAN_RISE = 0.085 / 0.62;    // the high roof's rise over the cab, scaled down to a low roof
 const MEMO = ['_body', '_layout', '_rake'];
 
+// The widest section of a table, sampled: the flares over the wheels add to the half-width curve.
+function widestOf(spec) {
+  const section = bodyProfile(spec);
+  let widest = 0;
+  for (let z = spec.zRear; z <= spec.zFront; z += 0.02) widest = Math.max(widest, section(z).W);
+  return widest;
+}
+
 /**
  * A base table refitted to a kind: its length, axle distance and width become the kind's. z is remapped piecewise (tail, rear
  * axle, middle, front axle, nose keep their meaning), x is scaled to the kind's width, y by `sy`; `overrides` then replaces
@@ -193,9 +201,7 @@ function refit(base, { zFront, zRear, wheelZ, halfWidth, sy = 1 }, overrides = {
     const [a1, b1] = anchors[i + 1];
     return b0 + ((z - a0) / (a1 - a0)) * (b1 - b0);
   };
-  const section = bodyProfile(base);   // the widest section of the base, sampled: the flares over the wheels add to the curve
-  let widest = 0;
-  for (let z = base.zRear; z <= base.zFront; z += 0.02) widest = Math.max(widest, section(z).W);
+  const widest = widestOf(base);
   const sx = halfWidth / widest;
   const curve = (points, scale) => points.map(([z, value]) => [mz(z), value * scale]);
   const tip = (t) => ({
@@ -251,7 +257,11 @@ const fitted = (id, base, front, sy, stance, overrides) => {
   const at = frame(id, front);
   const plain = refit(base, { ...at, sy });
   const own = typeof overrides === 'function' ? overrides(plain) : overrides;
-  const spec = lowered(refit(base, { ...at, sy }, { name: id, wheelRadius: kind.wheel, ...own }), stance);
+  const build = (halfWidth) => lowered(refit(base, { ...at, halfWidth, sy }, { name: id, wheelRadius: kind.wheel, ...own }), stance);
+  // the flares over the wheels do not scale with the width, so the fit is corrected until the widest section is the kind's
+  let aim = at.halfWidth;
+  for (let pass = 0; pass < 3; pass++) aim *= (at.halfWidth - 0.001) / widestOf(build(aim));
+  const spec = build(aim);
   spec.centre = (spec.zFront + spec.zRear) / 2;   // z of the middle of the length: the simulation's box is centred there
   return spec;
 };

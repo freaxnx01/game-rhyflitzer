@@ -15,6 +15,8 @@ import {
 import { carLayout, polygonPlanes, glassOutlines } from './zuerich-car-shape.js';
 import { CAR_PARTS } from './zuerich-car-loft.js';
 
+const PILLAR_HALF_WIDTH = 0.05;   // m: half the width of a pillar across the side glass
+
 /** 0 by day, 1 at night: the headlamps and tail lamps of every traffic car (set by zuerich-car-mesh.js each frame). */
 export const carNight = uniform(0);
 
@@ -304,7 +306,7 @@ export function createCarBodyMaterial(spec) {
       wSideG = maxEdgeW(dSideG, e, wSideG, fwZ);
       dSideG = max(dSideG, e);
     };
-    for (const zp of cab.pillars) pillarCut(zp, 0.038);
+    for (const zp of outlines.pillars) pillarCut(zp, PILLAR_HALF_WIDTH);
     if (cab.pillars.length === 1) pillarCut(cab.roofRear - 0.04, 0.014);
     const front = polygonEdge(ax, p.z, frontGlassPlanes, 0.085, fwX, fwZ);
     const sideGlass = cov(dSideG, wSideG);
@@ -313,9 +315,10 @@ export function createCarBodyMaterial(spec) {
     const door = outlines.rearWindows ? rearDoorWindow() : null;
     const rearGlass = rear ? cov(rear.d, rear.w) : door ? cov(door.d, door.w).mul(door.wall) : float(0.0);
     const glass = max(max(sideGlass, frontGlass), rearGlass);
-    // The seal follows the nearest outline, filtered across that outline
-    let dSeal = side.d;
-    let wSeal = side.w;
+    // The seal follows the nearest outline, filtered across that outline; along the side it follows the glass itself, so a
+    // pillar between two panes is body colour with a seal on each side (it reads as a pillar from across the street)
+    let dSeal = dSideG;
+    let wSeal = wSideG;
     for (const o of rear ? [front, rear] : [front]) {
       wSeal = minEdgeW(dSeal, o.d, wSeal, o.w);
       dSeal = min(dSeal, o.d);
@@ -624,7 +627,7 @@ export function createCarBodyMaterial(spec) {
         const redArea = tailLens.mul(one.sub(max(turnRearSection, reverseRearSection)));
         const ledBar = ledBarMask.mul(redArea);
         const redLens = max(redArea.mul(0.58), ledBar);
-        const tail = color(0xff0c16).mul(redLens.mul(brake.mul(2.3).add(nightHeadlamp.mul(0.55)).add(0.24)));
+        const tail = color(0xff0c16).mul(redLens.mul(brake.mul(3.0).add(nightHeadlamp.mul(0.55)).add(0.24)));
         const turn = color(0xff9812).mul(turnRear.mul(blink).mul(2.4));
         let rearEmit = tail.add(turn);
         emit.assign(rearEmit);
