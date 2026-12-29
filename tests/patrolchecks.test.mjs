@@ -1,7 +1,6 @@
 // #1698: the patrol's anomaly checks, its findings list and the scanner that visits each thing once. Pure, no browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SCAN } from '../groundscan.js';
 import { GAP_OK, GAP_WARN } from '../groundgap.js';
 import {
   PATROL_LIMITS, PATROL_KINDS, PATROL_CELL, cellId, checkHouse, checkWater, checkDeck, checkRoadProbe, checkCarBody,
@@ -14,7 +13,7 @@ const flat = () => 0;
 
 test('patrolLimits_coverEveryKindInPanelOrder', () => {
   assert.deepEqual(PATROL_KINDS, ['house', 'water', 'deck', 'road', 'roadGap', 'fall', 'sunk', 'stuck']);
-  assert.equal(PATROL_LIMITS.road, SCAN.tol);
+  assert.equal(PATROL_LIMITS.road, 0.15);
   assert.equal(PATROL_LIMITS.roadGap, GAP_OK);
   assert.ok(PATROL_KINDS.filter((k) => k !== 'stuck').every((k) => Number.isFinite(PATROL_LIMITS[k])));
 });
@@ -56,6 +55,12 @@ test('checkRoadProbe_greenOverTheRoad_finding', () => {
   assert.ok(Math.abs(f.value - 0.5) < 1e-9);
   assert.equal(checkRoadProbe(probe, () => 10, () => 10), null);
   assert.equal(checkRoadProbe(probe, () => null, () => 10), null);   // no road drawn there: nothing to compare
+});
+
+// 2026-12-29: ten Hochrhein findings of 1.4 to 11 cm green over the road showed nothing in their pictures
+test('checkRoadProbe_greenAFewCentimetresOver_noFinding', () => {
+  assert.equal(checkRoadProbe(probe, () => 10, () => 10.11), null);
+  assert.equal(checkRoadProbe(probe, () => 10, () => 10.2).kind, 'road');
 });
 
 // #2633: a road along x, |z| <= 2, inside the cell 0..24 x -24..0 shifted to its middle

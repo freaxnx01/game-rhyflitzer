@@ -77,6 +77,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-29 19:10` Die **Patrouille** (`?patrol=1`) meldet **Gras über der Strasse** erst ab 15 cm: Die ganz kleinen Stellen von 1 bis 11 cm waren auf keinem Bild zu sehen.
+  - en: The **patrol** (`?patrol=1`) reports **grass over the road** only from 15 cm: the tiny spots of 1 to 11 cm showed in none of the pictures.
 - `2026-12-29 17:25` Kein **Fahrtwind-Rauschen** und kein **Nitro-Zischen** mehr: Beim Fahren hörst Du nur noch den Motor und das Abrollen der Reifen, auch bei hohem Tempo.
   - en: No more **wind rush** and no **nitro hiss**: while driving you only hear the engine and the tyres rolling, even at high speed.
 - `2026-12-29 13:58` **SisselnOS**: Die neue LED-Farbe **Zufällig pro Buchstabe** (das Regenbogenfeld) malt jeden Buchstaben und jeden Punkt des Pixelbilds in einer eigenen Farbe. Im ASCII-Feld steht jetzt gleich ein **Herz**, das **← Übernehmen** ins Pixelbild holt.
