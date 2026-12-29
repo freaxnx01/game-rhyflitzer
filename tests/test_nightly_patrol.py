@@ -100,19 +100,24 @@ def test_mark_done_onlyOkAreasOfTheList():
 
 # --- the push ---------------------------------------------------------------------------------------------------------
 
-def test_game_line_counts_new_findings_and_coverage():
-    line = patrol.game_line("zuerich", "success", [AREA], {"a"}, {"a", "b"}, (27, 190))
-    assert line == ("Zürich: 1 neue (3 Funde auf der Strecke) · 27 von 190 Gebieten geprüft", True)
+def test_game_line_counts_new_findings_todaysAreas_andCoverage():
+    line = patrol.game_line("zuerich", "success", [AREA], {"a"}, {"a", "b", "c"}, (27, 190))
+    assert line == ("Zürich: 2 neue Funde (3 insgesamt auf der Strecke) · heute 1 von 1 Gebieten geschafft, bisher 27 von 190", True)
+
+
+def test_game_line_oneNewFinding_isSingular():
+    assert patrol.game_line("zuerich", "success", [AREA], {"a"}, {"a", "b"}, None)[0].startswith("Zürich: 1 neuer Fund (3 insgesamt")
 
 
 def test_game_line_withoutAreaList_hasNoCoverage():
-    assert patrol.game_line("zuerich", "success", [AREA], {"a"}, {"a", "b"}, None)[0] == "Zürich: 1 neue (3 Funde auf der Strecke)"
+    line = patrol.game_line("zuerich", "success", [AREA], {"a"}, {"a", "b"}, None)[0]
+    assert line.endswith("· heute 1 von 1 Gebieten geschafft") and "bisher" not in line
 
 
 def test_game_line_areasAreAddedUp_modesOfOneAreaAreNot():
     modes = {"derived": DONE["drive"], "photo": {"counts": {"water": 4}, "completed": True}}
     results = [{"centre": "1,1", "ok": True, "summary": modes}, {"centre": "2,2", "ok": True, "summary": DONE}]
-    assert "(7 Funde" in patrol.game_line("zuerich", "success", results, set(), set(), None)[0]
+    assert "(7 insgesamt" in patrol.game_line("zuerich", "success", results, set(), set(), None)[0]
 
 
 def test_game_line_unreadable_service_is_not_zero_new():
@@ -125,8 +130,22 @@ def test_game_line_incompleteAreaIsSaid():
     assert "Strecke nicht ganz abgefahren" in patrol.game_line("zuerich", "success", [cut], set(), set(), None)[0]
 
 
+def test_game_line_oneFailedArea_keepsTheOthersFindings_andNamesIt():
+    """Night of 2026-12-29: one Zürich area had no route, which hid the findings of the other eight."""
+    lost = {"centre": "314,-891", "ok": False, "summary": {}}
+    line, fine = patrol.game_line("zuerich", "failure", [AREA, lost], {"a"}, {"a", "b"}, (17, 190))
+    assert line == "Zürich: 1 neuer Fund (3 insgesamt auf der Strecke) · heute 1 von 2 Gebieten geschafft, bisher 17 von 190" \
+                   " · nicht geschafft: 314,-891"
+    assert not fine
+
+
+def test_game_line_failedJob_withGoodAreas_saysTheJob():
+    line, fine = patrol.game_line("zuerich", "failure", [AREA], set(), set(), None)
+    assert line.endswith("· Job: failure") and not fine
+
+
 def test_game_line_skipped_or_missing_job_is_a_failure():
-    assert patrol.game_line("zuerich", "skipped", [], set(), set(), None) == ("Zürich: fehlgeschlagen (skipped)", False)
+    assert patrol.game_line("zuerich", "skipped", [], set(), set(), None) == ("Zürich: fehlgeschlagen, kein Ergebnis (skipped)", False)
     assert not patrol.game_line("zuerich", None, [], set(), set(), None)[1]
     assert not patrol.game_line("zuerich", "success", [], set(), set(), None)[1]
 
@@ -154,7 +173,8 @@ def test_report_usesTheNightsOwnCount_marksOnlyGoodAreas_andSaysTheCoverage(monk
     title, text, priority, _ = patrol.report(1, jobs, {"zuerich": {"a"}}, ["zuerich"], {"zuerich": KEYS}, state, date(2026, 12, 28))
     assert state == {"zuerich": {"1,1": "2026-12-28", "3,3": "2026-12-28"}}
     assert (title, priority) == ("Patrouille: 2 neue Funde", 3)
-    assert text == "Zürich: 2 neue (9 Funde auf der Strecke) · 2 von 7 Gebieten geprüft"
+    assert text == "Zürich: 2 neue Funde (9 insgesamt auf der Strecke) · heute 2 von 3 Gebieten geschafft, bisher 2 von 7" \
+                   " · nicht geschafft: 2,2"
 
 
 def test_report_failedJob_ranksOverNewFindings(monkeypatch):

@@ -63,7 +63,8 @@ One fixed centre would drive the same streets every night. The nightly patrol th
 - **State:** `~/.local/state/rhyflitzer-patrol/areas.json` on agent-dev (`{game: {"x,z": "YYYY-MM-DD"}}`), written atomically after the
   run and only for areas whose process exited 0 and drove at least 80 % of the route, so a failed night is repeated. A missing or
   corrupt file starts the rotation over (logged in the journal). Delete it to restart on purpose.
-- **Push:** also says the coverage, e.g. `Zürich: 3 neue (118 Funde auf der Strecke) · 27 von 190 Gebieten geprüft`. "New" is
+- **Push:** one line per game, e.g. `Zürich: 3 neue Funde (118 insgesamt auf der Strecke) · heute 8 von 9 Gebieten geschafft, bisher 27 von 190 · nicht geschafft: 314,-891`.
+  A failed area is named but keeps the other areas' findings; only a game without any result reads `fehlgeschlagen, kein Ergebnis`. "New" is
   `nightly_patrol.py`'s own before/after count of the anomaly service per game. The job summaries of parallel Zürich jobs do not
   count new fingerprints themselves (they would overlap), they say so.
 - **Picture:** with new findings the push carries one contact sheet of them (all games, game / kind / short place as caption, at most 12
