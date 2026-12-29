@@ -51,13 +51,19 @@ def collect_summaries(out):
             for path in found for name, record in json.loads(path.read_text(encoding="utf-8")).items()}
 
 
+def black_note(record):
+    """", N of M pictures BLACK" for a mode that drew black shots (#2794), else nothing; an older record has no counts."""
+    shots, black = record.get("shots") or 0, record.get("black_shots") or 0
+    return f", **{black} of {shots} pictures BLACK**" if black else ""
+
+
 def render(game, summary, before, after, shared=False, shard=None):
     lines = [f"### Patrol {game}" + (f" #{shard}" if shard else ""), ""]
     counts = kind_counts(summary)
     lines.append("Findings per kind: " + (", ".join(f"{k} {n}" for k, n in sorted(counts.items())) if counts else "none"))
     for name, record in sorted(summary.items()):
         lines.append(f"- `{name}`: {record.get('reached_m')} of {record.get('route_m')} m, "
-                     f"{'complete' if record.get('completed') else 'incomplete'}, {record.get('seconds')} s")
+                     f"{'complete' if record.get('completed') else 'incomplete'}, {record.get('seconds')} s" + black_note(record))
     if before is None or after is None:
         lines += ["", "**Warning:** the anomaly service could not be read "
                       f"({'before' if before is None else 'after'} the patrol): new fingerprints are unknown. The patrol itself ran."]

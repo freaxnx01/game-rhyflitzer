@@ -63,10 +63,22 @@ One fixed centre would drive the same streets every night. The nightly patrol th
 - **State:** `~/.local/state/rhyflitzer-patrol/areas.json` on agent-dev (`{game: {"x,z": "YYYY-MM-DD"}}`), written atomically after the
   run and only for areas whose process exited 0 and drove at least 80 % of the route, so a failed night is repeated. A missing or
   corrupt file starts the rotation over (logged in the journal). Delete it to restart on purpose.
+- **Exit codes per area (#2794):** `areas.json` holds each area's `patrol_shots.py` exit code: 0 done, 3 refused (software renderer, page
+  never ready), **4 no route** (the page found no road to drive from the centre), **5 black** (most pictures of a mode are black, see
+  "Black pictures"). 4 keeps the job green; 3 and 5 fail it, and the push says which area and why. An area without a route is
+  remembered in the state file under `_no_route` (`{game: {"list": <digest of the area list>, "areas": {"x,z": day}}}`): it is not picked
+  again and is left out of the coverage count until the area list changes (any change of the list, so a regenerated list tries it again).
+  Why such an area exists: `make_areas.py` puts the centre on the road nearest the cell's middle without asking whether that road
+  belongs to the connected network. `314,-891` (Zürich) lies on a closed pedestrian plaza of 7 points that no other road touches (component
+  of 6 nodes), so the router has nothing to drive. The same check offline over the shipped tiles (the route planner on the roads within r + 200 m) gives
+  no route for 29 of the 189 Zürich areas and under 2 km for 28 more (the cell's nearest road is a small island: a plaza, a service stub).
+  That is a fault of the list generator, not of the router, and is not fixed here: such an area costs one fast refusal, then it is remembered.
 - **Push:** one line per game, e.g. `Zürich: 3 neue Funde (118 insgesamt auf der Strecke) · heute 8 von 9 Gebieten geschafft, bisher 27 von 190 · nicht geschafft: 314,-891`.
   A failed area is named but keeps the other areas' findings; only a game without any result reads `fehlgeschlagen, kein Ergebnis`. "New" is
   `nightly_patrol.py`'s own before/after count of the anomaly service per game. The job summaries of parallel Zürich jobs do not
   count new fingerprints themselves (they would overlap), they say so.
+- **Failed areas never hide the night:** the push names the new findings (title `Patrouille: N neue Funde, Problem`, priority 4) and
+  carries the sheet even when an area failed; a line per area says which and why (no route, black pictures, exit code).
 - **Picture:** with new findings the push carries one contact sheet of them (all games, game / kind / short place as caption, at most 12
   tiles, "+N weitere" for the rest) as ntfy attachment (PUT, JPEG under 1 MB). The screenshots come from the anomaly service
   (`GET /reports/<fingerprint>/png`); findings without one are only counted. Pillow of `/usr/bin/python3` draws it, else ffmpeg tiles it

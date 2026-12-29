@@ -183,7 +183,7 @@ def test_report_failedJob_ranksOverNewFindings(monkeypatch):
     jobs = [{"name": "patrol (zuerich #1)", "conclusion": "success"}, {"name": "patrol (hochrhein #1)", "conclusion": "failure"}]
     before = {"zuerich": {"a"}, "hochrhein": {"a"}}
     title, _, priority, _ = patrol.report(1, jobs, before, ["zuerich", "hochrhein"], {}, {}, date(2026, 12, 28))
-    assert (title, priority) == ("Patrouille: Problem", 4)
+    assert (title, priority) == ("Patrouille: 2 neue Funde, Problem", 4)   # #2794: the problem no longer hides the new findings
     jobs[1]["conclusion"] = "success"
     assert patrol.report(1, jobs, before, ["zuerich", "hochrhein"], {}, {}, date(2026, 12, 28))[0] == "Patrouille: 2 neue Funde"
     assert patrol.report(1, jobs, {"zuerich": {"a", "b"}, "hochrhein": {"a", "b"}}, ["zuerich", "hochrhein"], {}, {}, date(2026, 12, 28))[2] == 2
@@ -313,3 +313,143 @@ def test_is_black_tellsBlackFromScene_andNeverRaises():
     pytest.importorskip("PIL")
     assert patrol.is_black(png_bytes((0, 0, 0))) and not patrol.is_black(png_bytes((90, 120, 200)))
     assert not patrol.is_black(b"not an image")
+
+
+# --- #2794: an area without a route, a black session, a partly failed night ---------------------------------------------
+
+NO_ROUTE_EXIT, BLACK_EXIT = 4, 5
+BLACK = {"photo": {"counts": {"road": 3}, "completed": True, "reached_m": 900, "route_m": 900, "black_shots": 9, "shots": 10}}
+
+
+def test_area_status_tellsTheFourEndingsApart():
+    assert patrol.area_status(0, DONE) == "ok"
+    assert patrol.area_status(NO_ROUTE_EXIT, {}) == "noroute"
+    assert patrol.area_status(BLACK_EXIT, BLACK) == "black"
+    assert patrol.area_status(3, {}) == "failed"
+    assert patrol.area_status(1, DONE) == "failed"
+    assert patrol.area_status(0, {}) == "failed"
+    cut = {"photo": {"counts": {}, "completed": False, "reached_m": 100, "route_m": 900}}
+    assert patrol.area_status(0, cut) == "incomplete"
+
+
+def test_area_ok_isFalseForANoRouteAndABlackArea():
+    assert not patrol.area_ok(NO_ROUTE_EXIT, {})
+    assert not patrol.area_ok(BLACK_EXIT, BLACK)
+
+
+def test_area_ok_exitZeroButManyBlackShots_isNotPatrolled():
+    assert not patrol.area_ok(0, BLACK)
+
+
+def test_load_state_acceptsTheNoRouteMemory_andKeepsIt(tmp_path):
+    path = tmp_path / "areas.json"
+    state = {"zuerich": {"1,1": "2026-12-28"}, "_no_route": {"zuerich": {"list": "abc", "areas": {"2,2": "2026-12-29"}}}}
+    patrol.save_state(path, state)
+    assert patrol.load_state(path) == state
+
+
+@pytest.mark.parametrize("memory", ["oops", {"zuerich": "x"}, {"zuerich": {"list": 1, "areas": {}}}, {"zuerich": {"list": "a", "areas": {"1,1": 5}}}])
+def test_load_state_badNoRouteMemory_startsOver(tmp_path, capsys, memory):
+    path = tmp_path / "areas.json"
+    path.write_text(json.dumps({"_no_route": memory}))
+    assert patrol.load_state(path) == {}
+    assert "corrupt" in capsys.readouterr().out.lower()
+
+
+def test_mark_no_route_recordsTheAreaForThisList():
+    state = {}
+    results = [{"centre": "2,2", "status": "noroute", "ok": False, "summary": {}}, {"centre": "1,1", "status": "ok", "ok": True, "summary": DONE}]
+    patrol.mark_no_route(state, "zuerich", results, KEYS, date(2026, 12, 29))
+    assert patrol.no_route_keys(state, "zuerich", KEYS) == {"2,2"}
+    assert state["_no_route"]["zuerich"]["areas"] == {"2,2": "2026-12-29"}
+
+
+def test_no_route_isForgotten_whenTheAreaListChanges():
+    state = {}
+    patrol.mark_no_route(state, "zuerich", [{"centre": "2,2", "status": "noroute", "ok": False, "summary": {}}], KEYS, date(2026, 12, 29))
+    assert patrol.no_route_keys(state, "zuerich", KEYS + ["9,9"]) == set()
+    assert patrol.no_route_keys(state, "zuerich", KEYS[:6]) == set()   # a shorter list is a different list too
+
+
+def test_mark_no_route_onAChangedList_startsTheMemoryOver():
+    state = {}
+    old = [{"centre": "2,2", "status": "noroute", "ok": False, "summary": {}}]
+    patrol.mark_no_route(state, "zuerich", old, KEYS, date(2026, 12, 29))
+    patrol.mark_no_route(state, "zuerich", [{"centre": "3,3", "status": "noroute", "ok": False, "summary": {}}], KEYS + ["9,9"], date(2026, 12, 30))
+    assert patrol.no_route_keys(state, "zuerich", KEYS + ["9,9"]) == {"3,3"}
+
+
+def test_pick_skipsAreasWithoutRoute_andTakesTheNextOnes():
+    assert patrol.pick(KEYS, {}, 3, skip={"1,1"}) == ["2,2", "3,3", "4,4"]
+
+
+def test_coverage_leavesAreasWithoutRouteOutOfTheTotal():
+    assert patrol.coverage(KEYS, {"1,1": "2026-12-01"}, skip={"2,2"}) == (1, 6)
+
+
+def two_zuerich_jobs(monkeypatch, shard_results):
+    monkeypatch.setattr(patrol, "fingerprints", lambda game: {"a", "b", "c", "d"})
+    monkeypatch.setattr(patrol, "job_results", lambda run, game, shard: shard_results[shard])
+    return [{"name": f"patrol (zuerich #{n})", "conclusion": c} for n, c in ((1, "success"), (2, "failure"))]
+
+
+def result(centre, status, summary=DONE):
+    return {"centre": centre, "status": status, "ok": status == "ok", "code": {"ok": 0, "noroute": NO_ROUTE_EXIT, "black": BLACK_EXIT, "failed": 3}[status],
+            "summary": summary}
+
+
+def test_report_areaWithoutRoute_isNoted_notAProblem_andNeverPickedAgain(monkeypatch):
+    jobs = two_zuerich_jobs(monkeypatch, {1: [result("1,1", "ok")], 2: [result("2,2", "noroute", {}), result("3,3", "ok")]})
+    state = {}
+    title, text, priority, _ = patrol.report(1, jobs, {"zuerich": {"a"}}, ["zuerich"], {"zuerich": KEYS}, state, date(2026, 12, 29))
+    assert (title, priority) == ("Patrouille: 3 neue Funde", 3)
+    assert "2,2" in text and "keine Strecke" in text
+    assert state["zuerich"] == {"1,1": "2026-12-29", "3,3": "2026-12-29"}
+    assert patrol.no_route_keys(state, "zuerich", KEYS) == {"2,2"}
+    assert patrol.pick(KEYS, state["zuerich"], 9, skip=patrol.no_route_keys(state, "zuerich", KEYS))[0] == "4,4"
+
+
+def test_report_failedArea_stillNamesTheNewFindings_andSaysWhichAreaAndWhy(monkeypatch):
+    jobs = two_zuerich_jobs(monkeypatch, {1: [result("1,1", "ok")], 2: [result("2,2", "failed", {}), result("3,3", "ok")]})
+    title, text, priority, _ = patrol.report(1, jobs, {"zuerich": {"a"}}, ["zuerich"], {"zuerich": KEYS}, {}, date(2026, 12, 29))
+    assert title.startswith("Patrouille: 3 neue Funde") and "Problem" in title and priority == 4
+    assert "3 neue" in text and "2,2" in text and "fehlgeschlagen" in text and "Exit 3" in text
+
+
+def test_report_blackArea_isSaid_andNotMarkedDone(monkeypatch):
+    jobs = two_zuerich_jobs(monkeypatch, {1: [result("1,1", "ok")], 2: [result("2,2", "black", BLACK)]})
+    state = {}
+    title, text, priority, _ = patrol.report(1, jobs, {"zuerich": {"a"}}, ["zuerich"], {"zuerich": KEYS}, state, date(2026, 12, 29))
+    assert priority == 4 and "Problem" in title
+    assert "2,2" in text and "schwarz" in text and "9 von 10" in text
+    assert state["zuerich"] == {"1,1": "2026-12-29"}
+
+
+def test_report_failedJobWithoutAnyArea_isStillAProblem(monkeypatch):
+    jobs = two_zuerich_jobs(monkeypatch, {1: [result("1,1", "ok")], 2: []})
+    title, text, priority, _ = patrol.report(1, jobs, {"zuerich": {"a"}}, ["zuerich"], {"zuerich": KEYS}, {}, date(2026, 12, 29))
+    assert priority == 4 and "Problem" in title and "Job: failure" in text
+
+
+def test_report_onlyNoRouteAreasInAFailedJob_isNotAProblem(monkeypatch):
+    jobs = two_zuerich_jobs(monkeypatch, {1: [result("1,1", "ok")], 2: [result("2,2", "noroute", {})]})
+    assert patrol.report(1, jobs, {"zuerich": {"a"}}, ["zuerich"], {"zuerich": KEYS}, {}, date(2026, 12, 29))[2] == 3
+
+
+def test_report_nothingNewButAProblem_titleIsJustProblem(monkeypatch):
+    jobs = two_zuerich_jobs(monkeypatch, {1: [result("1,1", "ok")], 2: [result("2,2", "failed", {})]})
+    assert patrol.report(1, jobs, {"zuerich": {"a", "b", "c", "d"}}, ["zuerich"], {"zuerich": KEYS}, {}, date(2026, 12, 29))[0] == "Patrouille: Problem"
+
+
+def test_main_sendsTheSheetAlsoWhenAnAreaFailed(tmp_path, monkeypatch):
+    pytest.importorskip("PIL")
+    sent = []
+    monkeypatch.setattr(patrol, "load_areas", lambda game, ref: KEYS)
+    monkeypatch.setattr(patrol, "fingerprints", lambda game: {"a"})
+    monkeypatch.setattr(patrol, "start", lambda extra, ref="main": 7)
+    monkeypatch.setattr(patrol, "wait", lambda run_id: [{"name": "patrol (zuerich #1)", "conclusion": "failure"}])
+    monkeypatch.setattr(patrol, "report", lambda *args: ("Patrouille: 5 neue Funde, Problem", "Zürich: 5 neue", 4, ["warning"]))
+    monkeypatch.setattr(patrol, "night_sheet", lambda *args: b"\xff\xd8sheet")
+    monkeypatch.setattr(patrol, "push", lambda *args, **kwargs: sent.append((args, kwargs)))
+    assert patrol.main(["--state", str(tmp_path / "areas.json"), "-f", "game=zuerich"]) == 0
+    assert sent and sent[0][1].get("image") == b"\xff\xd8sheet"
