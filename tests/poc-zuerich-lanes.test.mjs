@@ -118,3 +118,21 @@ test('lane_neighbours_areNegativeOneWhenThereIsOnlyOneLane', () => {
 test('parseLanes_parseTime_isMeasured', () => {
   assert.ok(net.parseMs >= 0);
 });
+
+// #2791: the bake lists conflicts inside one junction only. Two merging movements of neighbouring junctions on the A1H slip road
+// (movements 1769 and 1750 at (-5101.6, -2906.9), the exits 2307 and 2310 only 1.5 m apart) were not listed: cars of both drove through each other.
+const city = parseLanes(JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/lanes.json', import.meta.url), 'utf8')));
+
+test('conflictsOf_mergingMovementsOfNeighbouringJunctions_areListedBothWays', () => {
+  assert.ok(city.conflictsOf(1769).some((c) => c.movement === 1750), '1769 lists 1750');
+  assert.ok(city.conflictsOf(1750).some((c) => c.movement === 1769), '1750 lists 1769');
+});
+
+test('conflictsOf_neighbouringJunctions_symmetricAndNeverWithTheSameApproachLane', () => {
+  for (let id = 0; id < city.movementCount; id += 7) {
+    for (const { movement: other } of city.conflictsOf(id)) {
+      assert.ok(city.conflictsOf(other).some((c) => c.movement === id), `${other} lists ${id}`);
+      assert.notEqual(city.movement(other).from, city.movement(id).from);
+    }
+  }
+});

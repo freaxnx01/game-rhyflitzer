@@ -18,6 +18,10 @@ import { createCarBodyMaterial, createCarWheelMaterial, carStyleCode, carNight }
 
 export const SHADOW_METRES = 160;  // m: up to here a contact shadow
 export const DRAW_METRES = 320;    // m: beyond this a car is not drawn
+export const CONE_METRES = 70;     // m: at night, up to here a car throws the light of its headlamps on the road (#2791)
+const CONE_LENGTH = 17;            // m the light reaches along the road ahead of the bumper
+const CONE_WIDTH = 9;              // m across where it ends
+const CONE_STRENGTH = 0.55;
 const WHEEL_RADIUS = 0.35;         // m: the one wheel mesh's radius; every kind scales it to its own
 const SHADOW_ALPHA = 0.7;
 const WHEEL_STYLES = 4;
@@ -64,6 +68,40 @@ function shadowMaterial() {
   material.polygonOffset = true;
   material.polygonOffsetFactor = -2;
   material.polygonOffsetUnits = -2;
+  return material;
+}
+
+// The light cone of the headlamps on the road: a fan that widens from the bumper and fades out with the distance and to its sides.
+// x along the road 0 (bumper) to 1, y across -1 to 1.
+function coneTexture() {
+  const along = 64;
+  const across = 64;
+  const data = new Uint8Array(along * across * 4);
+  for (let y = 0; y < across; y++) {
+    for (let x = 0; x < along; x++) {
+      const u = (x + 0.5) / along;
+      const v = Math.abs((y + 0.5) / across - 0.5) * 2;
+      const half = 0.22 + 0.78 * u;                       // the fan widens
+      const side = Math.max(0, 1 - (v / half) ** 2) ** 1.5;
+      const reach = (1 - u) ** 1.4 * Math.min(1, u * 14);  // brightest a little before the bumper, gone at the end
+      const k = (y * along + x) * 4;
+      data[k] = data[k + 1] = data[k + 2] = data[k + 3] = Math.round(255 * side * reach);
+    }
+  }
+  const map = new THREE.DataTexture(data, along, across, THREE.RGBAFormat);
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+// Additive, warm white, only at night (`carNight`): no light is added to the scene, the road is brightened by a flat fan under the beam.
+function coneMaterial() {
+  const material = new THREE.MeshBasicNodeMaterial({ color: 0xffe6b0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  material.opacityNode = texture(coneTexture(), uv()).r.mul(carNight).mul(CONE_STRENGTH);
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = -3;
+  material.polygonOffsetUnits = -3;
   return material;
 }
 
@@ -126,10 +164,15 @@ export function createCarMesh({ scene, capacity }) {
   const shadows = instanced(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowPaint, capacity, 'car-shadows');
   shadows.renderOrder = 2;
 
+  const coneMaterialInstance = coneMaterial();
+  const cones = instanced(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0), coneMaterialInstance, capacity, 'car-light-cones');
+  cones.renderOrder = 3;
+
   const bodies = kinds.flatMap((kind) => [kind.near, kind.far]);
-  const all = [...bodies.map((entry) => entry.mesh), wheels, shadows];
+  const all = [...bodies.map((entry) => entry.mesh), wheels, shadows, cones];
   let wheelCount = 0;
   let shadowCount = 0;
+  let coneCount = 0;
   let drawn = 0;
 
   // Writes a column-major matrix from three basis vectors, each scaled, and the translation.
@@ -205,6 +248,7 @@ export function createCarMesh({ scene, capacity }) {
       for (let i = 0; i < bodies.length; i++) bodies[i].count = 0;
       wheelCount = 0;
       shadowCount = 0;
+      coneCount = 0;
       drawn = 0;
     },
     draw(car, x, y, z, th, pitch, spin, distance, night, blink) {
@@ -225,6 +269,10 @@ export function createCarMesh({ scene, capacity }) {
       if (distance <= SHADOW_METRES) {
         put(shadows.instanceMatrix.array, shadowCount++, f, u, r, KINDS[car.kind].len * 1.16, 1, KINDS[car.kind].wid * 1.3, x, y + 0.03, z);
       }
+      if (night && distance <= CONE_METRES) {   // from the bumper, along the road the car's nose points to
+        const nose = KINDS[car.kind].len / 2;
+        put(cones.instanceMatrix.array, coneCount++, f, u, r, CONE_LENGTH, 1, CONE_WIDTH, x + f[0] * nose, y + f[1] * nose + 0.06, z + f[2] * nose);
+      }
       drawn++;
     },
     end() {
@@ -244,6 +292,9 @@ export function createCarMesh({ scene, capacity }) {
       shadows.count = shadowCount;
       shadows.visible = shadowCount > 0;
       shadows.instanceMatrix.needsUpdate = true;
+      cones.count = coneCount;
+      cones.visible = coneCount > 0;
+      cones.instanceMatrix.needsUpdate = true;
     },
     /**
      * What the last frame drew, for the tests and the page's hook: `drawn` cars, `near` of them as the near model, `calls` (the
@@ -253,7 +304,8 @@ export function createCarMesh({ scene, capacity }) {
       const meshes = [
         ...bodies.map((entry) => ({ name: entry.mesh.name, count: entry.mesh.count, triangles: entry.triangles })),
         { name: wheels.name, count: wheels.count, triangles: wheelTriangles },
-        { name: shadows.name, count: shadows.count, triangles: 2 }
+        { name: shadows.name, count: shadows.count, triangles: 2 },
+        { name: cones.name, count: cones.count, triangles: 2 }
       ];
       return {
         drawn,
@@ -269,7 +321,7 @@ export function createCarMesh({ scene, capacity }) {
         mesh.geometry.dispose();
         mesh.dispose?.();
       }
-      for (const material of [...kinds.map((kind) => kind.material), wheelMaterial, shadowPaint]) material.dispose();
+      for (const material of [...kinds.map((kind) => kind.material), wheelMaterial, shadowPaint, coneMaterialInstance]) material.dispose();
       if (latest === this) latest = null;
     }
   };
