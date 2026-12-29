@@ -116,7 +116,7 @@ import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, 
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
 import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindow, cellTime, liveStops, clockText, minutesUntil, stopInReach } from './timetable.js';   // #801
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
-import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, LED_COLORS, SCROLL, pageAt, pageLines, boardKey, pageColors, pagesFor, adventWeek, placeBoard } from './infoboard.js';   // #750, #2126, #2129, #2753
+import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, LED_COLORS, RANDOM_COLOR, SCROLL, pageAt, pageLines, boardKey, pageColors, pagesFor, adventWeek, placeBoard } from './infoboard.js';   // #750, #2126, #2129, #2753
 import { filterText, cleanLines } from './wordfilter.js';   // #2129: what a child types on the info boards passes here
 import { STELE_TEX, drawSteleFront, drawSteleBack, drawSteleSide, drawAdventPage } from './infoboardart.js';   // #2126
 import { drawLedLines, drawLedArt, drawLedScroll, artFromAscii, artIsEmpty, ART } from './infoboardled.js';   // #2753: the LED face's own drawing
@@ -10963,6 +10963,9 @@ window.__mm.borderPick = borderPick; window.__mm.borderInfo = () => ({ open: BOR
 // backdrop click closes. One app today, "Infotafel", writes onto both boards at once -- more can join later (#810, #745).
 // #2753: art is the editor's grid (16 strings of 24 chars), lineFocus the line a picked emoji goes into,
 // artPaint what a drag over the editor does (null: not painting, true: set, false: clear)
+// the ASCII field starts with a heart, so Übernehmen shows at once how it works; Tafel zurücksetzen puts it back
+const ASCII_HEART = ' ##   ##\n#### ####\n#########\n #######\n  #####\n   ###\n    #';
+$('icascii').value = ASCII_HEART;
 const INFOPC = { open: false, app: null, startMenu: false, color: LED_COLORS[0].hex, art: artFromAscii(''), lineFocus: 0, artPaint: null };
 // the registry the desktop's apps come from; the Start menu and the icon offer them by id and title
 const INFO_APPS = [{ id: 'infotafel', titleKey: 'icApp' }];
@@ -11048,14 +11051,18 @@ function paintArtCell(cell, lit) {
   INFOPC.art[cell.r] = row.slice(0, cell.c) + (lit ? '#' : '.') + row.slice(cell.c + 1);
   drawArtEditor();
 }
-// the four LED colour radios, with the current selection kept across re-renders
+// the four LED colour radios and "Zufällig" (a rainbow swatch: every letter its own colour), with the current
+// selection kept across re-renders
+const RANDOM_SWATCH = `linear-gradient(90deg, ${LED_COLORS.map((c) => c.hex).join(', ')})`;
 function renderInfoColours() {
   const cur = INFOPC.color;
-  $('iccolors').replaceChildren(...LED_COLORS.map((c) => {
+  const choices = [...LED_COLORS.map((c) => ({ value: c.hex, swatch: c.hex, title: c.hex })),
+    { value: RANDOM_COLOR, swatch: RANDOM_SWATCH, title: tr('icColorRandom') }];
+  $('iccolors').replaceChildren(...choices.map((c) => {
     const label = document.createElement('label'), radio = document.createElement('input'), sw = document.createElement('i');
-    radio.type = 'radio'; radio.name = 'iccolor'; radio.value = c.hex; radio.checked = c.hex === cur; sw.title = c.hex;
-    radio.addEventListener('change', () => { INFOPC.color = c.hex; });
-    sw.style.background = c.hex;
+    radio.type = 'radio'; radio.name = 'iccolor'; radio.value = c.value; radio.checked = c.value === cur; sw.title = label.title = c.title;
+    radio.addEventListener('change', () => { INFOPC.color = c.value; });
+    sw.style.background = c.swatch;
     label.append(radio, sw);
     return label;
   }));
@@ -11080,7 +11087,7 @@ function infoPcSend() {
   const art = artIsEmpty(INFOPC.art) ? null : INFOPC.art.slice();   // a copy: later strokes in the editor must not silently repaint the published board
   const scroll = !!lines.length && $('icscroll').checked;   // nothing to scroll without text
   if (!lines.length && !art) { infoPcReset(); return; }
-  INFOBOARDS.custom = { lines, color: INFOPC.color, art, scroll };
+  INFOBOARDS.custom = { lines, color: INFOPC.color, art, scroll, seed: Math.floor(Math.random() * 2 ** 31) };   // seed: the Zufällig colours, new per Senden
   INFOBOARDS.t = 0; INFOBOARDS.key = null;
   for (let i = 0; i < 3; i++) $('icline' + i).value = lines[i] ?? '';
   stepInfoBoards(0);
@@ -11091,7 +11098,7 @@ function infoPcReset() {
   INFOPC.art = artFromAscii('');
   for (let i = 0; i < 3; i++) $('icline' + i).value = '';
   $('icscroll').checked = false;
-  $('icascii').value = '';
+  $('icascii').value = ASCII_HEART;
   drawArtEditor();
   stepInfoBoards(0);
 }
