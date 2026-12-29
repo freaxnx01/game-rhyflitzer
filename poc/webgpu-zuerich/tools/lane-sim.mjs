@@ -4,14 +4,17 @@
 // the world is put back on a random lane. Deterministic for a seed. It reports the cars that stand still too long (a gridlock) with their
 // places, how far any car got from its path, the smallest gap between two car boxes on one level, and the cost of a step.
 //
-//   node poc/webgpu-zuerich/tools/lane-sim.mjs poc/webgpu-zuerich/data/lanes.json [--cars 200] [--minutes 10] [--seed 1] [--around x,z,r]
+//   node poc/webgpu-zuerich/tools/lane-sim.mjs poc/webgpu-zuerich/data/lanes.json [--cars 200] [--minutes 10] [--seed 1] [--around x,z,r] [--no-holds]
 //
-// `--around` spawns (and respawns) the cars inside a circle, for a dense scene.
+// `--around` spawns (and respawns) the cars inside a circle, for a dense scene. The cars stand before the drawn stop lines and zebras (#2791)
+// from traffic.json and crossings.json next to the lanes file; `--no-holds` brings back the stage 1b stand 3 m before the lane's end.
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { parseLanes } from '../js/zuerich-lanes.js';
 import { createTrafficSim, boxGap, seeded, STEP } from '../js/zuerich-traffic-sim.js';
 import { nearestOnPolyline } from '../js/zuerich-lane-geom.js';
+import { stopHolds } from '../js/zuerich-stop-points.js';
+import { parseTraffic } from '../js/zuerich-traffic.js';
 
 export { seeded };
 
@@ -20,11 +23,11 @@ const MIN_LANE = 12;            // m: shorter lanes get no new car
 
 /**
  * Runs the simulation: `{ cars, minutes, seed, around, externals }` in, a report out (see the file header). `net` is a parsed lane
- * network. `externals(t)` (optional) returns `[[x, y, z, th, hl, hw, vx, vz]]`, the boxes cars must not drive into at time `t`.
+ * network. `holds` (stopHolds) says where waiting cars stand at their lines. `externals(t)` (optional) returns `[[x, y, z, th, hl, hw, vx, vz]]`, the boxes cars must not drive into at time `t`.
  */
 export function simulate(net, options = {}) {
-  const { cars: carCount = 200, minutes = 10, seed = 1, around = null, externals = null } = options;
-  const sim = createTrafficSim(net, { seed, capacity: carCount + 4 });
+  const { cars: carCount = 200, minutes = 10, seed = 1, around = null, externals = null, holds = null } = options;
+  const sim = createTrafficSim(net, { seed, capacity: carCount + 4, holds });
   const usable = [];
   for (let id = 0; id < net.laneCount; id++) {
     const lane = net.lane(id);
@@ -181,6 +184,8 @@ function checkDeviation(net, sim, stats) {
   }
 }
 
+const readJson = (lanesFile, name) => JSON.parse(readFileSync(new URL(name, new URL(lanesFile, `file://${process.cwd()}/`)), 'utf8'));
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
   const option = (name, fallback) => {
@@ -190,7 +195,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const file = args.find((arg) => !arg.startsWith('--') && args[args.indexOf(arg) - 1]?.startsWith('--') !== true);
   const net = parseLanes(JSON.parse(readFileSync(file, 'utf8')));
   const around = option('around', null);
+  const holds = args.includes('--no-holds') ? null : stopHolds(net, parseTraffic(readJson(file, 'traffic.json')).stopLines, readJson(file, 'crossings.json').crossings);
   const result = simulate(net, {
+    holds,
     cars: Number(option('cars', 200)), minutes: Number(option('minutes', 10)), seed: Number(option('seed', 1)),
     around: around ? around.split(',').map(Number) : null
   });

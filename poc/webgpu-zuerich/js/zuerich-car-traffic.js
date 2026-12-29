@@ -43,12 +43,13 @@ const angleDiff = (a, b) => {
 
 /**
  * `createCarTraffic({ scene, view, loadNet, clock, trams, visible, count, lib, seed, createMesh })`.
- * `loadNet()` is a promise of the parsed lane network (called once, on the first `set(true)`); `clock()` the signals' clock in
+ * `loadNet()` is a promise of the parsed lane network (called once, on the first `set(true)`); `holdsFor(net)` the lanes' stop holds
+ * (zuerich-stop-points.js, where the cars wait before their stop lines); `clock()` the signals' clock in
  * seconds; `trams()` the drawn tram modules ({ x, y, z, th, length }); `visible(x, y, z)` whether the camera sees a point;
  * `count` the most cars alive at once; `createMesh({ scene, capacity, lib })` the drawing (default: zuerich-car-mesh.js, imported when
  * first needed); `lib` the three.js wrapper. Returns the verbs below.
  */
-export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams = () => [], visible = () => false, count = 60, lib = null, seed = 1, createMesh = null }) {
+export function createCarTraffic({ scene, view, loadNet, holdsFor = () => null, clock = () => 0, trams = () => [], visible = () => false, count = 60, lib = null, seed = 1, createMesh = null }) {
   let on = false;
   let net = null;
   let sim = null;
@@ -169,7 +170,7 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
     const [made, meshModule] = await Promise.all([loadNet(), createMesh ? null : import('./zuerich-car-mesh.js')]);
     net = made;
     stats.parseMs = net.parseMs ?? 0;
-    sim = createTrafficSim(net, { seed, clock, capacity: Math.max(count, 8) + 8 });
+    sim = createTrafficSim(net, { seed, clock, capacity: Math.max(count, 8) + 8, holds: holdsFor(net) });
     mesh = (createMesh ?? meshModule.createCarMesh)({ scene, capacity: Math.max(count, 8) + 8, lib });
     stats.loadMs = performance.now() - started;
   }

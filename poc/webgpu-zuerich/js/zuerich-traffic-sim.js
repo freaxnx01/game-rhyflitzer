@@ -17,11 +17,12 @@
 import { CONTROL, KIND } from './zuerich-lanes.js';
 import { PHASES, CYCLE, setOffset } from './zuerich-signal-phase.js';
 import { KINDS, PALETTE, pickKind, pickColour } from './zuerich-car-kinds.js';
+import { REST_GAP, DEFAULT_HOLD } from './zuerich-stop-points.js';
 
 export const STEP = 0.1;                // s: the fixed simulation step
 export const WHY = Object.freeze({ NONE: 0, RED: 1, STOP: 2, CONFLICT: 3, EXIT_FULL: 4, YIELD: 5, EXTERNAL: 6, LEADER: 7 });
 
-const DRIVER = { b: 3.0, T: 1.25, s0: 2.0, aLat: 3.0 };
+const DRIVER = { b: 3.0, T: 1.25, s0: REST_GAP, aLat: 3.0 };
 const SCAN_METRES = 160;                // m: how far along its path a car looks for a car in the way
 const LOOKAHEAD = 70;                   // m
 const STOP_SIGN_WAIT = 1.0;             // s
@@ -127,11 +128,12 @@ function projection(box, c, s) {
 }
 
 /**
- * `createTrafficSim(net, { seed, clock, capacity })`: the simulation on the lane network `net` (parseLanes). `clock()` is the signals'
- * clock in seconds (the page passes the lamps' own, so a frozen clock freezes the cars' signals too; without it the simulated time). Returns the car pool
- * and the verbs: `spawn`, `remove`, `step`, `setExternal`.
+ * `createTrafficSim(net, { seed, clock, capacity, holds })`: the simulation on the lane network `net` (parseLanes). `clock()` is the signals'
+ * clock in seconds (the page passes the lamps' own, so a frozen clock freezes the cars' signals too; without it the simulated time).
+ * `holds` (zuerich-stop-points.js stopHolds) says per lane where a waiting car stands: its stop line and the zebra before the junction;
+ * without it a car stands 3 m before the lane's end. Returns the car pool and the verbs: `spawn`, `remove`, `step`, `setExternal`.
  */
-export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 } = {}) {
+export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, holds = null } = {}) {
   const rand = seeded(seed);
   const pool = [];
   for (let i = 0; i < capacity; i++) pool.push(newCar(i));
@@ -174,6 +176,8 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
   })());
   const controls = new Array(net.laneCount);
   const controlOf = (lane) => controls[lane] ?? (controls[lane] = net.controlOf(lane));
+  // How many metres before the lane's end the car's stop point lies earlier than the default one (the drawn stop line, the zebra).
+  const earlier = (lane) => (holds && holds[lane] > DEFAULT_HOLD ? holds[lane] - DEFAULT_HOLD : 0);
 
   function pickMovement(laneId) {
     const options = net.nextMovements(laneId);
@@ -400,10 +404,11 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
     return there[0].s - there[0].len > car.len + 2.5;
   }
 
-  // Whether `car`, `toEnd` metres from the end of its lane, may go into its planned movement; sets `car.why` when it may not.
-  function mayEnter(car, toEnd) {
+  // Whether `car`, `toEnd` metres from the stop point of its lane (the lane's end, or the drawn line before it), may go into its planned
+  // movement; sets `car.why` when it may not. A car already beyond the stop point (`committed`) is not stopped by a lamp any more.
+  function mayEnter(car, toEnd, committed) {
     const control = controlOf(car.lane);
-    if (control.type === CONTROL.SIGNAL) {
+    if (control.type === CONTROL.SIGNAL && !committed) {
       const state = signalState(control.group, control.axis, signalTime);
       const brake = (car.v * car.v) / (2 * 3.0);
       if (state === 0 || (state === 1 && brake < toEnd - 0.5)) return WHY.RED;
@@ -431,15 +436,18 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
       ob.gap = o.s - o.len - car.s;
       ob.v = o.v;
     }
-    const toEnd = laneLen(car.lane) - car.s;
     const lane = net.lane(car.lane);
+    const toLaneEnd = laneLen(car.lane) - car.s;
+    const extra = earlier(car.lane);
+    const committed = extra > 0 && toLaneEnd - extra <= 0;   // past the drawn line: it goes on to the lane's end
+    const toEnd = committed ? toLaneEnd : toLaneEnd - extra;  // to where it is to stop
     if (lane.exit) return;
     if (car.plan < 0) {
       if (toEnd - 0.5 < ob.gap) { ob.gap = toEnd - 0.5; ob.v = 0; }
       return;
     }
     if (toEnd > Math.max(LOOKAHEAD, car.v * 5) || ob.gap < toEnd) return;   // a car at 100 km/h looks 140 m ahead
-    const why = mayEnter(car, toEnd);
+    const why = mayEnter(car, toEnd, committed);
     if (why !== WHY.NONE) {
       car.why = why;
       if (ob.gap > toEnd - 1) { ob.gap = toEnd - 1; ob.v = 0; }
@@ -654,7 +662,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200 }
       const a = Math.max(idm(car, limit), -MAX_BRAKE);
       car.a = a;
       // a car held at its line accrues a wait: the longest-waiting goes first among those that cannot go, and a long wait ends yielding
-      const atLine = car.move < 0 && car.plan >= 0 && car.v < 0.3 && laneLen(car.lane) - car.s < 8;
+      const atLine = car.move < 0 && car.plan >= 0 && car.v < 0.3 && laneLen(car.lane) - car.s - earlier(car.lane) < 8;
       car.wait = atLine || (car.v < 0.2 && car.why !== 0) ? car.wait + STEP : 0;
     }
     for (let i = 0; i < n; i++) {

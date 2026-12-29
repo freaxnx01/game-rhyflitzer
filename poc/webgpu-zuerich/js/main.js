@@ -74,6 +74,7 @@ import { createRain } from './zuerich-rain.js';
 import { tramFronts } from './zuerich-weather.js';
 import { isNightPreset } from './poc-car.js';
 import { createCarTraffic } from './zuerich-car-traffic.js';
+import { stopHolds } from './zuerich-stop-points.js';
 import { isTrafficKey, trafficStrings, trafficWanted, trafficProfile, trafficCount, saveTraffic } from './zuerich-car-traffic-settings.js';
 import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
 import { buildFingerprint } from './zuerich-poc-fingerprint.js';
@@ -699,7 +700,8 @@ async function initApp() {
   const carTraffic = createCarTraffic({
     scene, view, lib: threeLib, visible: trafficSeen, clock: signals.time, trams: () => trams.modules,
     count: trafficCount({ search: location.search, profile: trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory }) }),
-    loadNet: async () => (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`))
+    loadNet: async () => (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`)),
+    holdsFor: (net) => stopHolds(net, traffic.stopLines, crossings)   // #2791: the cars wait before the drawn stop lines and the zebras
   });
   view.carRingsNear = carTraffic.ringsNear;   // #2787: the traffic cars are obstacles for the player's car
   function setTraffic(on, { silent = false } = {}) {
