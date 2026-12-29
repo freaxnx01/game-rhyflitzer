@@ -403,10 +403,15 @@ HY_SHOT = """(f) => window.__mm.anomalyShot(f)"""
 
 # #2794: what the page's canvases say about the renderer -- a lost WebGL context draws black from then on (the page keeps simulating).
 # Recorded at the start and the end of a session in findings.json, so a black session carries its evidence.
-RENDER_PROBE = """() => [...document.querySelectorAll('canvas')].map((canvas) => {
-  let lost = null;
-  try { const gl = canvas.getContext('webgl2'); lost = gl ? gl.isContextLost() : null; } catch (e) { lost = null; }
-  return { width: canvas.width, height: canvas.height, glLost: lost };
+RENDER_PROBE = """() => ({
+  canvases: [...document.querySelectorAll('canvas')].map((canvas) => {
+    let lost = null;
+    try { const gl = canvas.getContext('webgl2'); lost = gl ? gl.isContextLost() : null; } catch (e) { lost = null; }
+    return { width: canvas.width, height: canvas.height, glLost: lost };
+  }),
+  frames: window.__poc?.frames ?? null,
+  drawn: window.__poc?.tiles?.render ? window.__poc.tiles.render() : null,
+  visibility: document.visibilityState
 })"""
 
 
@@ -462,6 +467,7 @@ def patrol(page, out, args):
             car = state["car"]
             name = shoot(page, out, f"route-{len(route_shots) + 1:03d}.png")
             route_shots.append({"file": name, "s": round(progress["s"]), "x": round(car["x"], 1), "z": round(car["z"], 1),
+                                "t": round(time.time() - started, 1), "probe": probe_render(page),
                                 "heading": None if car.get("heading") is None else round(car["heading"], 3)})
             next_route_shot = progress["s"] + args.every
         page.wait_for_timeout(POLL_MS)
