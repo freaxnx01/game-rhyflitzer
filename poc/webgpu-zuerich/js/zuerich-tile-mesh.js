@@ -123,6 +123,7 @@ export const STAGES = {
     const { surface, lamps, spots, ribbon, info } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads, hidden, tile.data.lamps ?? null);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
+    context.props.push(...(lamps?.userData.props ?? []));   // #2780: the posts and masts the car cannot drive through
     context.ribbon = ribbon;
     // #2746: the patrol measures what was drawn, at the heights the ribbon took when it was built (typed copies: the record outlives the build)
     tile.ribbon = { positions: Float32Array.from(ribbon.positions), indices: Uint32Array.from(ribbon.indices), parts: ribbon.parts ?? [] };
@@ -166,6 +167,7 @@ export const STAGES = {
     if (!signals) return;
     group.add(signals);
     context.signals = signals.userData;
+    context.props.push(...(signals.userData.props ?? []));   // #2780
   },
   *rail(context) {
     const { tile, view, materials, lib, group } = context;
@@ -177,7 +179,9 @@ export const STAGES = {
     const { tile, view, materials, lib, group } = context;
     const { pieces, areas } = bridgesOf(context);
     yield;
-    group.add(yield* bridgeTileSteps(pieces, areas, view.heightAt, materials, tile.cell, lib));
+    const structures = yield* bridgeTileSteps(pieces, areas, view.heightAt, materials, tile.cell, lib);
+    group.add(structures);
+    context.props.push(...(structures.userData.props ?? []));   // #2780: the pier columns
   },
   // #1590: the frame's tunnels, clipped to the tile -- the tube the car drives through and the head walls at its portals
   *tunnels({ tile, view, materials, lib, group }) {
@@ -188,8 +192,10 @@ export const STAGES = {
     const cuttings = yield* cuttingTileSteps(view.cuttings, tile.box, materials, tile.cell, lib);
     if (cuttings) group.add(cuttings);
   },
-  *trees({ tile, view, materials, lib, group }) {
-    group.add(yield* treeTileSteps(tile, view, materials, lib));
+  *trees({ tile, view, materials, lib, group, props }) {
+    const trees = yield* treeTileSteps(tile, view, materials, lib);
+    group.add(trees);
+    props.push(...trees.userData.props);   // #2780: the trunks
   },
   // #1720: a fountain stands on the ground its own centre reaches -- a deck, a sidewalk or square slab (view.bridges.groundAt
   // includes the #1634 walk raise), or the bare terrain, so it never sinks into a raised slab.
@@ -234,7 +240,7 @@ function assignGroundColour(group, ground, materials) {
 /**
  * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields (undefined) between the bounded steps inside
  * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
- * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), lamps (#1903:
+ * the shared cache. group.userData = { id, props (#2780: the solid props the stages drew -- lamp posts and masts, tree trunks, signal masts, pier columns -- for the car's obstacles, zuerich-props.js), lampSpots (the lamp spots with y, for the 16 lamp lights), lamps (#1903:
  * { real, posts, hanging } of the roads stage's lamp spots, or null if it did not run), rail (the rail tile's
  * update, sleepersNear, stats …, or null), squares (#1719: { count, area } of the tile's squares mesh, or null without
  * one), fountains (#1720: { count, byKind, water } of the tile's fountains, or null without one), signals (#1578: the signals
@@ -244,7 +250,7 @@ function assignGroundColour(group, ground, materials) {
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = `tile ${tile.id}`;
-  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], lampInfo: null, rail: null, ribbon: null, squares: null, fountains: null, signals: null };
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], props: [], lampInfo: null, rail: null, ribbon: null, squares: null, fountains: null, signals: null };
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);
@@ -256,7 +262,7 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   const groundTexture = tile.ground ? makeGroundTexture(tile.ground, lib) : null;
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
-  group.userData = { id: tile.id, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
+  group.userData = { id: tile.id, props: context.props, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
     fountains: context.fountains, signals: context.signals, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
