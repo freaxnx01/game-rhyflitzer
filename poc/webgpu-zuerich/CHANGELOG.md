@@ -13,6 +13,9 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-29 12:10` Die **Patrouille** meldet weniger falsche Funde der ersten Nacht: eine Strasse auf dem **Hügel über einem Tunnel** ist keine Strasse im Tunnel, das Band einer **Unterführung** unter dem stehen gebliebenen Boden ist gewollt, das Auto auf einer **Rampe** steckt nicht im angehobenen Gelände, und ein **Sprung** des Autopiloten zählt nicht als Sturz. Im ganzen Rahmen gehen die Funde «Strasse im Tunnel sichtbar» von 151 auf 34 zurück.
+  - en: The **patrol** raises fewer wrong alarms from the first night: a road on the **hill over a tunnel** is not a road in the tunnel, an **underpass** ribbon under the ground that stays over it is by design, the car on a **ramp** is not in the raised terrain, and an autopilot **snap** is not a fall. Frame-wide, the "road visible in a tunnel" findings drop from 151 to 34.
+
 - `2026-12-29 10:31` Auf der **Autobahn** halten sich die Autos rechts und überholen **links**; rechts vorbei fahren sie nur noch im zähen Kolonnenverkehr. Wer von einer **Einfahrt** kommt, fädelt jetzt im **Reissverschluss** ein, statt am Ende der Einfahrt auf eine Lücke zu warten. Die Autos der beiden Kreuzungen an der A1H stauen sich nicht mehr gegenseitig auf. Die kaputte **Hochbrücken-Einfahrt** bei (-5116, -2911) ist für den Verkehr gesperrt, dort springt kein Auto mehr.
   - en: On the **motorway** cars keep right and pass on the **left**; they pass on the right only in slow queues. A car coming from a **slip road** now zips into the carriageway instead of waiting at the end of the slip road for a gap. The cars of the two junctions at the A1H no longer queue behind each other. The broken **flyover slip road** at (-5116, -2911) is closed to traffic, so no car jumps there any more.
 
