@@ -107,3 +107,13 @@ test('patrolParams_capsRadius', () => {
   assert.equal(patrolParams('?patrol=1&r=300', 1000).r, 300);
   assert.equal(patrolParams('?patrol=1', 600).r, 400, 'the default radius is capped too');
 });
+
+// 2026-12-29: the nightly patrol's area 314,-891 lay on a corner of the Haldenbachplatz, a closed pedestrian ring joined to no
+// street. The route started on it and came out 0 m long, so the area failed every night.
+test('patrolRoute_centreOnACutOffPlaza_startsOnTheStreetNetworkInstead', () => {
+  const plaza = { id: 999, cls: 'pedestrian', w: 5, pts: [[12, 12], [38, 12], [38, 38], [12, 38], [12, 12]] };
+  const roads = [...gridRoads(), plaza];
+  const route = patrolRoute(roads, { cx: 12, cz: 12, r: 200 });
+  assert.ok(route.length > 1000, `route ${route.length} m`);
+  assert.ok(onRoads(route, gridRoads()), 'the route keeps to the street grid');
+});

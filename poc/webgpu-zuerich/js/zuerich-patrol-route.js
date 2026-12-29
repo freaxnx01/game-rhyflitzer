@@ -15,6 +15,7 @@ const DETOUR_FACTOR = 2.5;          // a leg longer than this times the straight
 const DETOUR_SLACK = 120;           // ... plus this many metres is a detour
 const MIN_WIDTH = 3;                // m: narrower lanes (Altstadt gassen of 1 to 2.5 m) the car does not fit through
 const UNDRIVABLE = new Set(['footway', 'steps', 'path', 'cycleway']);
+const MIN_NETWORK = 500;            // m of road a start must be joined to: a cut-off plaza or stub is no start
 
 /** #1551: whether the car fits on the road -- no footways, nothing narrower than MIN_WIDTH (the patrol graph and the big map). */
 export const isDrivable = (road) => !UNDRIVABLE.has(road.cls) && (road.w ?? MIN_WIDTH) >= MIN_WIDTH;
@@ -152,6 +153,26 @@ function componentOf(graph, start) {
   return seen;
 }
 
+function networkLength(graph, nodes) {
+  let length = 0;
+  for (const node of nodes) for (const edge of graph.nodes[node].edges) length += edge.length;
+  return length / 2;   // every edge is listed at both of its ends
+}
+
+// The node nearest to (x, z) that is joined to at least MIN_NETWORK m of road (2026-12-29: a centre on the Haldenbachplatz,
+// a closed pedestrian ring joined to no street, gave a 0 m route); with no such node at all, the nearest one.
+function startNode(graph, x, z) {
+  const order = graph.nodes.map((node, index) => [Math.hypot(node.x - x, node.z - z), index]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const small = new Set();
+  for (const [, index] of order) {
+    if (small.has(index)) continue;
+    const component = componentOf(graph, index);
+    if (networkLength(graph, component) >= MIN_NETWORK) return index;
+    for (const node of component) small.add(node);
+  }
+  return order.length ? order[0][1] : null;
+}
+
 function nearestNode(graph, x, z, within, maxDistance = Infinity) {
   let best = null;
   let bestDistance = maxDistance;
@@ -211,8 +232,7 @@ function loopWaypoints(graph, within, { cx, cz, r }, radius) {
  */
 export function patrolRoute(roads, { cx, cz, r = PATROL_RADIUS }) {
   const graph = roadGraph(roads);
-  const all = graph.nodes.map((_, index) => index);
-  const start = nearestNode(graph, cx, cz, all);
+  const start = startNode(graph, cx, cz);
   const route = { pts: [], ring: [], rings: 0, length: 0 };
   if (start === null) return route;
   const within = [...componentOf(graph, start)].sort((a, b) => a - b);
