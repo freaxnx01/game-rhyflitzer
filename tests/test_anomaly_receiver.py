@@ -142,6 +142,7 @@ def test_validate_report_rejects_broken_sheets():
 def test_origin_allowed():
     assert server.origin_allowed("https://rhyflitzer.ch")
     assert server.origin_allowed("https://github.freaxnx01.ch")
+    assert server.origin_allowed("https://freax.games")   # the game's home since github.freaxnx01.ch redirects there
     assert server.origin_allowed("http://localhost:8000")
     assert server.origin_allowed("http://127.0.0.1:3456")
     assert not server.origin_allowed("https://evil.example")
