@@ -146,3 +146,33 @@ test('sim_twoCarsReachCrossingMovementsTogether_neitherDrivesIntoTheOther', () =
   assert.ok(worst > -0.05, `smallest gap between the two boxes: ${worst.toFixed(2)} m`);
   assert.ok(a.lane !== 7215 || a.move >= 0 || b.lane !== 8657 || b.move >= 0, 'and one of them has gone through');
 });
+
+// #2793: a car that waits at its line on a merge with a movement of the neighbouring junction must not hold back a car that is free to go.
+// 565 -> 1750 waits (a car stands in 1770, which it conflicts with); 7722 -> 1766 conflicts with 1750 only across the junction boundary and
+// is clear of 1770. Before, 1766 deferred to the longer wait of 1750 for good -- on the A1H slip road the queues of both junctions stood
+// behind each other and the cars of the two overlapping carriageways stood side by side for minutes.
+test('sim_carWaitsOnANeighbouringJunctionsMerge_aFreeCarOfTheOtherJunctionStillGoes', () => {
+  const sim = createTrafficSim(city, { seed: 1, capacity: 8 });
+  const exit = city.posAt(2308, 3);
+  sim.setExternal(0, exit.x, 0, exit.z, exit.th, 2, 1.2, 0, 0);   // a stalled car on the exit of 1770: the car in 1770 cannot get out
+  sim.setExternalCount(1);
+  const plan = (car, lane, movement) => { car.plan = movement; car.goal = lane; car.goalMove = movement; };
+  const stalled = sim.spawn(11161, city.lane(11161).length - 12, 6, 1);
+  const waiting = sim.spawn(565, city.lane(565).length - 4, 0.5, 1);
+  assert.ok(stalled && waiting, 'both cars fit');
+  plan(stalled, 11161, 1770);
+  plan(waiting, 565, 1750);
+  let free = null;
+  let enteredAt = -1;
+  for (let i = 0; i < 400; i++) {
+    if (i === 100) {
+      free = sim.spawn(7722, city.lane(7722).length - 30, 8, 1);
+      assert.ok(free, 'the free car fits');
+      plan(free, 7722, 1766);
+    }
+    sim.step();
+    if (free && enteredAt < 0 && free.move >= 0) enteredAt = sim.time;
+  }
+  assert.ok(waiting.wait > 20, `the car on 1750 has waited ${waiting.wait.toFixed(0)} s`);
+  assert.ok(enteredAt > 0 && enteredAt < 25, `the free car entered its movement at ${enteredAt.toFixed(1)} s (never: it deferred to the car that waits)`);
+});

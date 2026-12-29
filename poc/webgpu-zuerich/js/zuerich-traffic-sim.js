@@ -177,7 +177,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
   const laneLen = (id) => (lenOfLane[id] >= 0 ? lenOfLane[id] : (lenOfLane[id] = net.lane(id).length));
   const infoOf = (id) => moveInfo[id] ?? (moveInfo[id] = (() => {
     const m = net.movement(id);
-    return { from: m.from, to: m.to, kind: m.kind, length: m.length, conflicts: net.conflictsOf(id).map((c) => c.movement), curve: net.curve(id) };
+    return { from: m.from, to: m.to, kind: m.kind, length: m.length, conflicts: net.conflictsOf(id).map((c) => c.movement), across: new Set(net.conflictsOf(id).filter((c) => c.neighbour).map((c) => c.movement)), curve: net.curve(id) };
   })());
   const controls = new Array(net.laneCount);
   const controlOf = (lane) => controls[lane] ?? (controls[lane] = net.controlOf(lane));
@@ -407,7 +407,9 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     let free = true;
     for (let i = 0; i < info.conflicts.length; i++) {
       const other = info.conflicts[i];
-      if (heldBy(other, car) || waitBefore[other] > car.wait + 0.05) free = false;
+      // Across the boundary of two junctions only a car that is IN the other movement counts, not one that waits for it (#2793): two
+      // queues that wait for each other through a merge of neighbouring junctions would never move.
+      if (heldBy(other, car) || (waitBefore[other] > car.wait + 0.05 && !info.across.has(other))) free = false;
     }
     if (!free) {
       if (waitNow[movement] < car.wait + 0.05) waitNow[movement] = car.wait + 0.05;

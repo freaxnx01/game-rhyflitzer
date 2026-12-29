@@ -152,7 +152,7 @@ function makeNet(doc) {
       for (const otherId of movements.junctions[index].ids) {
         const other = movements.list[otherId];
         if (other.from === movement.from || lanes[other.from].level !== level) continue;
-        if (curvesMerge(mine, curveOf(otherId), NEIGHBOUR_DIST)) found.push({ movement: otherId, type: CONFLICT.MERGE });
+        if (curvesMerge(mine, curveOf(otherId), NEIGHBOUR_DIST)) found.push({ movement: otherId, type: CONFLICT.MERGE, neighbour: true });
       }
     }
     return found;
@@ -183,7 +183,7 @@ function makeNet(doc) {
     curve: curveOf,
     /** `{ x, z, th }` at arc length `s` along movement `id`. */
     movementPosAt: (id, s) => pointAtLength(curveOf(id), s),
-    /** The movements that conflict with movement `id`: [{ movement, type: CROSSING | MERGE }]. */
+    /** The movements that conflict with movement `id`: [{ movement, type: CROSSING | MERGE, neighbour? }] (`neighbour`: listed across the boundary of two junctions). */
     conflictsOf: (id) => {
       if (!withNeighbours.has(id)) withNeighbours.set(id, [...(conflicts.get(id) ?? []), ...neighbourConflicts(id)]);
       return withNeighbours.get(id);
