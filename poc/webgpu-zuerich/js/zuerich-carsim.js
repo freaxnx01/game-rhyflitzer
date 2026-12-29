@@ -101,8 +101,10 @@ export function createCarSim(view) {
       collide();
       keepInBox(P, view.box);
     },
+    // #2794: a pose without a heading ({ x, z } alone, as the patrol's start gives it) keeps the car's heading; an undefined th made
+    // P and the chase camera NaN for good and every picture of the session black.
     setPose({ x, z, th }) {
-      Object.assign(P, { x, z, th, y: bridges.groundAt(x, z, Infinity), vx: 0, vz: 0, vy: 0 });
+      Object.assign(P, { x, z, th: Number.isFinite(th) ? th : P.th, y: bridges.groundAt(x, z, Infinity), vx: 0, vz: 0, vy: 0 });
       exempt.clear();
       for (const ring of view.propRingsNear?.(P.x, P.z, NEAR_RINGS, P.y) ?? []) if (touching(ring)) exempt.add(ring);
     }
