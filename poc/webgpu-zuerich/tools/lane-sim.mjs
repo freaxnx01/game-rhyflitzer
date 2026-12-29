@@ -23,10 +23,10 @@ const MIN_LANE = 12;            // m: shorter lanes get no new car
 
 /**
  * Runs the simulation: `{ cars, minutes, seed, around, externals }` in, a report out (see the file header). `net` is a parsed lane
- * network. `holds` (stopHolds) says where waiting cars stand at their lines. `externals(t)` (optional) returns `[[x, y, z, th, hl, hw, vx, vz]]`, the boxes cars must not drive into at time `t`.
+ * network. `holds` (stopHolds) says where waiting cars stand at their lines. `onStep(sim)` is called after every step (for traces). `externals(t)` (optional) returns `[[x, y, z, th, hl, hw, vx, vz]]`, the boxes cars must not drive into at time `t`.
  */
 export function simulate(net, options = {}) {
-  const { cars: carCount = 200, minutes = 10, seed = 1, around = null, externals = null, holds = null } = options;
+  const { cars: carCount = 200, minutes = 10, seed = 1, around = null, externals = null, holds = null, onStep = null } = options;
   const sim = createTrafficSim(net, { seed, capacity: carCount + 4, holds });
   const usable = [];
   for (let id = 0; id < net.laneCount; id++) {
@@ -70,6 +70,7 @@ export function simulate(net, options = {}) {
       if (car.still > stats.maxStill) stats.maxStill = car.still;
     }
     stats.time = sim.time;
+    onStep?.(sim);
     if (step % 5 === 0) checkGaps(sim, level, stats);
     if (step % 50 === 0) checkDeviation(net, sim, stats);
   }

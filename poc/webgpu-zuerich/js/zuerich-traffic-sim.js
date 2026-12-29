@@ -39,6 +39,7 @@ const BOLD_SECONDS = 6;                 // s: how long the car that waited longe
 const SAME_LEVEL = 2.5;                 // m
 const SPAWN_GAP = 1.5;                  // m: a new car's box keeps this far from every other car's
 const EXTERNAL_NEAR = 60;               // m: an external farther from a car is not looked at
+const ARRIVAL_TIE = 0.3;                // s: cars whose arrival at crossing lines differs by less arrive together
 const APPROACH_SECONDS = 3.5;           // s: a car that reaches the line of a conflicting movement this soon, at speed, has the right of way
 const MAX_EXTERNALS = 256;
 const BEND_CACHE = new WeakMap();
@@ -340,19 +341,28 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
   // A claim on `other` that does not count the car's own: its tail may still be on a movement that conflicts with the next.
   const heldBy = (other, car) => claimed[other] - (car.tail === other || car.move === other ? 1 : 0) > 0;
 
-  // Whether a car is coming at speed to the line of the movement `other` and reaches it within APPROACH_SECONDS: a car that stands at its
-  // line, or queues behind another, is not coming -- it is first come, first served with the claims.
-  function approachingOn(other, car) {
+  // The car that is coming at speed to the line of the movement `other` and reaches it within APPROACH_SECONDS, or null: a car that
+  // stands at its line, or queues behind another, is not coming -- it is first come, first served with the claims.
+  function approacherOn(other, car) {
     const from = infoOf(other).from;
     const here = onLane[from];
-    if (!here) return false;
+    if (!here) return null;
     const len = laneLen(from);
     for (let i = here.length - 1; i >= 0; i--) {
       const o = here[i];
       if (o === car || o.plan !== other) continue;
-      return o.v > 1.0 && (len - o.s) / o.v < APPROACH_SECONDS;
+      return o.v > 1.0 && (len - o.s) / o.v < APPROACH_SECONDS ? o : null;
     }
-    return false;
+    return null;
+  }
+  const approachingOn = (other, car) => approacherOn(other, car) !== null;
+
+  // Whether `them` reaches its line clearly before `car` reaches its own (or at the same moment, with the lower id): two cars that arrive
+  // together on crossing paths must not both go -- the one that loses would have to stop dead on the line, over the other's path.
+  function arrivesFirst(them, car) {
+    const theirs = (laneLen(them.lane) - them.s) / Math.max(them.v, 1);
+    const mine = (laneLen(car.lane) - car.s) / Math.max(car.v, 1);
+    return Math.abs(theirs - mine) <= ARRIVAL_TIE ? them.id < car.id : theirs < mine;
   }
 
   // Priority of an approach: a green signal and a free road are 3, priority to the right 2, everything that must give way 1.
@@ -368,7 +378,8 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     if (mine === 3 && !left) return false;
     for (let i = 0; i < info.conflicts.length; i++) {
       const other = info.conflicts[i];
-      if (!approachingOn(other, car)) continue;
+      const them = approacherOn(other, car);
+      if (them === null) continue;
       const theirs = rank(controlOf(infoOf(other).from).type);
       if (left) return true;
       if (theirs > mine) return true;
@@ -378,6 +389,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
         const r = rightOf(my.th);
         if (Math.cos(their.th) * r.x + Math.sin(their.th) * r.z < -0.3) return true;
       }
+      if (theirs >= mine && arrivesFirst(them, car)) return true;
     }
     return false;
   }

@@ -22,6 +22,8 @@ export const CONFLICT = Object.freeze({ CROSSING: 1, MERGE: 2 });
 export const CLASS = Object.freeze({ MOTORWAY: 0, PRIMARY: 1, SECONDARY: 2, TERTIARY: 3, UNCLASSIFIED: 4, RESIDENTIAL: 5, LIVING_STREET: 6, SERVICE: 7 });
 
 const CELL = 64;           // m: the edge grid of lanesNear
+const NEIGHBOUR_REACH = 45;  // m: junctions whose centres are this close list conflicts between their movements (the bake lists them inside one junction)
+const NEIGHBOUR_DIST = 2.0;  // m: two movements of neighbouring junctions whose curves end this close merge (pipeline/lanes_net.py CONFLICT_DIST)
 const REACH_PAD = 9;       // m: a lane's centre line may lie this far from its edge's, plus the radius asked for
 
 const FORMAT = 'LAN1';
@@ -95,6 +97,8 @@ function makeNet(doc) {
   }
   const movements = decodeMovements(doc, lanes);
   const conflicts = decodeConflicts(doc, movements);
+  const junctionGrid = junctionIndex(movements.junctions);
+  const withNeighbours = new Map();
   const laneNext = lanes.map(() => []);
   for (const movement of movements.list) {
     laneNext[movement.from].push(movement.id);
@@ -136,6 +140,24 @@ function makeNet(doc) {
     return sig ? { type: CONTROL.SIGNAL, group: sig[0], axis: sig[1] } : EMPTY_CONTROL;
   };
 
+  // The movements of the neighbouring junctions whose curves end within NEIGHBOUR_DIST of movement `id`'s on its level (computed on first use).
+  function neighbourConflicts(id) {
+    const movement = movements.list[id];
+    if (!movement) return [];
+    const mine = curveOf(id);
+    const level = lanes[movement.from].level;
+    const found = [];
+    for (const index of junctionsNear(junctionGrid, movements.junctions[movement.junction])) {
+      if (index === movement.junction) continue;
+      for (const otherId of movements.junctions[index].ids) {
+        const other = movements.list[otherId];
+        if (other.from === movement.from || lanes[other.from].level !== level) continue;
+        if (curvesMerge(mine, curveOf(otherId), NEIGHBOUR_DIST)) found.push({ movement: otherId, type: CONFLICT.MERGE });
+      }
+    }
+    return found;
+  }
+
   return {
     laneCount, edgeCount: edges.length, movementCount: movements.list.length, junctionCount: movements.junctions.length,
     conflictCount: doc.conflicts.length, parseMs: 0,
@@ -162,7 +184,10 @@ function makeNet(doc) {
     /** `{ x, z, th }` at arc length `s` along movement `id`. */
     movementPosAt: (id, s) => pointAtLength(curveOf(id), s),
     /** The movements that conflict with movement `id`: [{ movement, type: CROSSING | MERGE }]. */
-    conflictsOf: (id) => conflicts.get(id) ?? [],
+    conflictsOf: (id) => {
+      if (!withNeighbours.has(id)) withNeighbours.set(id, [...(conflicts.get(id) ?? []), ...neighbourConflicts(id)]);
+      return withNeighbours.get(id);
+    },
     /** The junction `index`: { index, x, z, movements: [ids] }. A junction is one conflict area (several OSM nodes may be in it). */
     junction: (index) => {
       const junction = movements.junctions[index];
@@ -249,6 +274,36 @@ function decodeConflicts(doc, movements) {
     }
   });
   return out;
+}
+
+function junctionIndex(junctions) {
+  const cells = new Map();
+  junctions.forEach((junction, index) => {
+    const key = `${Math.floor(junction.x / NEIGHBOUR_REACH)},${Math.floor(junction.z / NEIGHBOUR_REACH)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(index);
+  });
+  return cells;
+}
+
+function junctionsNear(cells, junction) {
+  const cx = Math.floor(junction.x / NEIGHBOUR_REACH);
+  const cz = Math.floor(junction.z / NEIGHBOUR_REACH);
+  const near = [];
+  for (let a = -1; a <= 1; a++) {
+    for (let b = -1; b <= 1; b++) {
+      for (const index of cells.get(`${cx + a},${cz + b}`) ?? []) near.push(index);
+    }
+  }
+  return near;
+}
+
+// Whether two curves (tables `{ pts }`) end within `dist` of each other: they run into one another's lane there (a merge the bake cannot
+// see across the boundary of two junctions). Curves that merely run side by side or cross are left to the cars' own look-out.
+function curvesMerge(a, b, dist) {
+  const end = a.pts[a.pts.length - 1];
+  const other = b.pts[b.pts.length - 1];
+  return Math.hypot(end[0] - other[0], end[1] - other[1]) < dist;
 }
 
 function edgeGrid(edges) {
