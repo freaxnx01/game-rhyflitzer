@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gearAt, gearLabel, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, smoothVy, climbVoice, buildProp, applyProp, jetMix, buildJet, applyJet, checkSound, RPM_RATE, ROTOR, PROP, JET_SOUND, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
+import { gearAt, gearLabel, targetRpm, engineStep, engineMix, engineLoad, distantMix, rotorMix, propMix, smoothVy, climbVoice, buildProp, applyProp, jetMix, buildJet, applyJet, checkSound, RPM_RATE, ROTOR, ROLL, PROP, JET_SOUND, DRIFT, WIND, stepVoice, WHISTLE } from '../sound.js';
 
 // a copy of VEHICLES.compact.sound in index.html (#14); test_sound.py checks the game's own table passes checkSound
 const SOUND = () => ({
@@ -200,8 +200,8 @@ test('engineMix: louder under load, dips during a shift, road noise grows with s
   const { engine } = SOUND(), s = { rpm: 4000, gear: 2, shift: 0 }, pull = { ...s, load: 1 };
   assert.ok(engineMix(pull, IN({ kmh: 60, gas: 1 }), engine).gain > engineMix(s, IN({ kmh: 60 }), engine).gain);
   assert.ok(Math.abs(engineMix({ ...pull, shift: 0.1 }, IN({ kmh: 60, gas: 1 }), engine).gain - engineMix(pull, IN({ kmh: 60, gas: 1 }), engine).gain * 0.4) < 1e-12);
-  assert.equal(engineMix(s, IN({ kmh: 60 }), engine).road, 0.15);
-  assert.equal(engineMix(s, IN({ kmh: 200 }), engine).road, 0.25);
+  assert.ok(Math.abs(engineMix(s, IN({ kmh: 60 }), engine).road - ROLL.gain * 0.6) < 1e-12);
+  assert.equal(engineMix(s, IN({ kmh: 200 }), engine).road, ROLL.gain);
   assert.equal(engineMix(s, IN({ kmh: 60, air: 1 }), engine).road, 0);
 });
 
@@ -259,7 +259,7 @@ test('engineMix: a dead engine (a wreck, #105) is silent and has no nitro hiss, 
   const dead = engineMix({ ...s, load: 1 }, IN({ kmh: 60, gas: 1, nitro: 1, dead: true }), engine);
   assert.equal(dead.gain, 0);
   assert.equal(dead.hiss, 0);
-  assert.equal(dead.road, 0.15);
+  assert.ok(Math.abs(dead.road - ROLL.gain * 0.6) < 1e-12);
   assert.ok(engineMix({ ...s, load: 1 }, IN({ kmh: 60, gas: 1 }), engine).gain > 0);
 });
 
@@ -456,4 +456,18 @@ test('gearLabel_RollingBackwards_ShowsR', () => {
 test('gearLabel_Forward_ShowsGearNumber', () => {
   assert.equal(gearLabel(12, 3.3, [0, 55, 95, 140, 200, 999]), '1');
   assert.equal(gearLabel(250, 69, [0, 55, 95, 140, 200, 999]), '5');
+});
+
+// the wind and the tyre roll sit well under the engine: a player heard them as a strange hiss
+test('engineMix: road and wind noise stay under the engine at every road speed', () => {
+  const { engine } = SOUND();
+  for (const kmh of [30, 60, 100, 140, 200]) {
+    const mix = engineMix({ rpm: 3000, gear: 3, shift: 0, load: 0.4, drift: 0 }, IN({ kmh }), engine);
+    assert.ok(mix.road <= 0.14 && mix.wind <= 0.18, `${kmh} km/h: ${mix.road} + ${mix.wind}`);
+  }
+});
+
+test('WIND.gusts: the swells never turn the wind off or double it', () => {
+  const depth = WIND.gusts.reduce((sum, [, amount]) => sum + amount, 0);
+  assert.ok(depth > 0.1 && depth < 0.5, depth);
 });

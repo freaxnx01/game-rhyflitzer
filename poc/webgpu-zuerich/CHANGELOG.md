@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-29 13:56` Neben dem Motor rauscht es beim Fahren weniger: **Reifen** und **Fahrtwind** sind leiser, die Reifen brummen dumpfer, und der Wind kommt in leichten **Böen** statt als gleichmässiges Zischen.
+  - en: Less hiss beside the engine while driving: **tyres** and **wind** are quieter, the tyres rumble lower, and the wind comes in light **gusts** instead of an even hiss.
 - `2026-12-29 12:10` Die **Patrouille** meldet weniger falsche Funde der ersten Nacht: eine Strasse auf dem **Hügel über einem Tunnel** ist keine Strasse im Tunnel, das Band einer **Unterführung** unter dem stehen gebliebenen Boden ist gewollt, das Auto auf einer **Rampe** steckt nicht im angehobenen Gelände, und ein **Sprung** des Autopiloten zählt nicht als Sturz. Im ganzen Rahmen gehen die Funde «Strasse im Tunnel sichtbar» von 151 auf 34 zurück.
   - en: The **patrol** raises fewer wrong alarms from the first night: a road on the **hill over a tunnel** is not a road in the tunnel, an **underpass** ribbon under the ground that stays over it is by design, the car on a **ramp** is not in the raised terrain, and an autopilot **snap** is not a fall. Frame-wide, the "road visible in a tunnel" findings drop from 151 to 34.
 
