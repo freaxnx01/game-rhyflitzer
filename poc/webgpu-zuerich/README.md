@@ -575,6 +575,52 @@ for the shipped file). No pictures: the decision rests on the layering, not on a
 treats `crossing=traffic_signals` without a markings tag as marked stripes (an explicit `crossing:markings=no` or `dots` still is not):
 3233 -> 3295 crossings in `data/crossings.json`. No second zebra system, nothing about zebras in `traffic.json`.
 
+## Motorway carriageways (#2808)
+
+Every motorway is drawn where swissTLM3D has it and as wide as its lanes and shoulders. Before, each carriageway was 14 m wide around
+its OSM line, so opposite ones overlapped by up to 8.7 m, and on 1.3 km of the A1H OSM itself has the
+eastbound line on the westbound side of the median (the motorway is being rebuilt there: the 2022 image shows both carriageways, the
+2026 one a building site).
+
+**The measure:** swissTLM3D draws a motorway's axis along the **inner edge** of the carriageway, beside the median, in the direction of
+travel: opposite axes lie 1.4 to 1.6 m apart where only a barrier stands between them. The middle of OSM's lanes lies 4.8, 5.6 and 7.4 m
+to its right for 2, 3 and 4 lanes (medians over the frame), and the lanes need 3.75, 5.5 and 7.25 m. So OSM is right nearly everywhere and
+the drawn width was the fault. Only the A1H between (-5202, -2989) and (-4059, -2416), 1.3 km, lies left of its own edge, by up to 5.8 m.
+`pipeline/tlm_motorways_zuerich.json` holds the 192 edges.
+
+**The rules** (`pipeline/carriageways.py`, tests in `pipeline/tests/test_carriageways.py`):
+
+- Width: 0.25 m inner margin, `lanes` lanes of 3.5 m, 2.5 m hard shoulder: 6.25, 9.75, 13.25 and 16.75 m. The asphalt's middle lies
+  1.125 m right of the lanes' middle. Ramps keep their 7 m.
+- Place: a lane middle over 1 m too close to its inner edge moves right until the lanes fit. We moved lines instead of narrowing lanes because
+  the survey shows room for the full lanes. The move fades out by 0.04 m per m along the motorway and by 0.12 m per m along the ramps and
+  streets that hang on it, so shared nodes stay shared and decks still find their neighbour's end.
+- Tunnel tubes (`Autobahn` in `data/tunnels.json`) lie half their width right of the axis (`tunnels_tlm.py`, `beside_the_edge`). Around it,
+  the two Schöneich tubes lay 9 m deep in each other and the right lane ran through the wall. The Milchbucktunnel (`Autostrasse`) is one
+  bore for both directions and keeps its axis.
+
+**Reading edges and lanes:** a motorway in the tiles has `w`, `lanes` and `cw: [inner margin, lane, hard shoulder]`, and `pts` is the
+middle of its asphalt in the direction of travel. `carriagewayOf(road)` (`js/zuerich-carriageways.js`) gives the polylines `left` (the
+median side) and `right` of the asphalt, `leftLine` and `rightLine` (the solid edge lines), `dividers` (between lanes) and `lanes` (their
+middles). On a bridge take the deck piece's `pts` instead of the road's. `lanes.json` holds the same lanes for the cars; its edges' `w` is
+the lanes alone. `data/carriageways.json` (CWY1) is the source of both and is not loaded by the page.
+
+**Bake:** after `osm.py world` run `carriageways.py build` and `carriageways.py apply`, tile the result, and give the same file to
+`lanes_osm.py --carriageways`. `tools/reroad-tiles.mjs --data DATA --before build/world.json --after build/world-cw.json` patches the committed
+tiles instead of re-tiling them: roads, paving, bridge decks, `map.json` and `index.json`. It stops when the tiles do not hold the world
+before. Then run `street-lamps.mjs apply`, the portals, the cuttings, the underpasses, the rail bed and the road bed. The crossings, traffic
+lights and surfaces do not read what changed.
+
+**The check:** `node poc/webgpu-zuerich/tools/carriageway-audit.mjs [data] [--list]` counts, every 5 m along each side, where opposite carriageways
+overlap within 3 m of height. Both sides count, so 100 m of road give up to 200 m.
+`tests/poc-zuerich-carriageways.test.mjs` keeps all three at 0.
+
+| | before | after |
+|---|---|---|
+| drawn roads | 8530 m, 8.7 m deep | 0 |
+| lanes | 1135 m, 3.7 m deep | 0 |
+| motorway tunnel tubes | 1225 m, 9.1 m deep | 0 |
+
 ## Lane network (#2783)
 
 A directed lane network for car traffic, baked from OpenStreetMap into `data/lanes.json` (format `LAN1`, about 865 KB, 12k lanes).
@@ -582,13 +628,13 @@ It is loaded only with `?lanes=1` (the debug view below); no other page code rea
 and draw cars on it.
 
 **Lane width:** the bake's default edge width is the width the page draws for the road class (`DRAWN_WIDTH` in
-`pipeline/lanes_net.py`, a test compares it with `world_roads.WIDTH`: motorway 14 m, trunk and primary 9, secondary 8, tertiary 7,
+`pipeline/lanes_net.py`, a test compares it with `world_roads.WIDTH`: trunk and primary 9 m, secondary 8, tertiary 7,
 residential 5.5), not a class table of its own (which made the motorway 7.5 m wide, 2.2 m lanes). A lane is `span / n` wide, clamped
 to 2.2 to 3.75 m (`LANE_MIN`, `LANE_MAX`, the same in `lanes_geom.py` and `zuerich-lane-geom.js`, golden vectors in step); `fit_lanes`
 adds a lane only while each stays at least `LANE_COMFORT` 3.0 m wide. Lane spacing of neighbours (motorway and trunk): median 2.50 m
 before, 3.75 m after, minimum 2.50 to 3.00 m.
 
-**Bake:** `pipeline/lanes_osm.py --pbf <cut.osm.pbf> --meta meta.json --data data --world world.json --out data/lanes.json --report data/lanes-report.json`
+**Bake:** `pipeline/lanes_osm.py --pbf <cut.osm.pbf> --meta meta.json --data data --world world-cw.json --carriageways data/carriageways.json --out data/lanes.json --report data/lanes-report.json`
 (`pipeline/lanes_net.py` builds, `lanes_geom.py` holds the pure geometry). OSM is read directly; `world.json` only checks
 the lanes against the drawn roads and houses. The report (`lanes-report.json`) lists every restriction with its status and
 reason, and every violation with its place.
@@ -738,6 +784,11 @@ overlaps over 20 cm outside them; `old` = before #2791, `#2792` = main before #2
 | Limmatquai 1 | 0 / 114 / 0 / 2 | 0 / 78 / 0 / 1 | 0 / 66 / 0 / 5 |
 | Limmatquai 2 | 0 / 66 / 0 / 2 | 0 / 63 / 0 / 1 | 0 / 71 / 0 / 1 |
 | Limmatquai 3 | 0 / 117 / 0 / 4 | 0 / 89 / 4 / 5 | 0 / 55 / 0 / 2 |
+
+**After #2808** (motorway carriageways apart, same method): motorway seeds 1 / 2 / 3 `0 / 52 / 11 / 0`, `0 / 47 / 72 / 0`, `0 / 45 / 36 / 0`;
+Bellevue and Limmatquai unchanged. Split by direction over seeds 1 to 6, the overlap steps between **oncoming** cars went from 198 to 0. Those
+between cars going the same way went from 110 to 264: they stand at two ramp ends, where the ramp's lane runs into the right lane over its
+last 15 m, at (-5083, -2900) and (-4310, -2492).
 
 On the motorway the sum over seeds 1 to 6 is 176 (old), 409 (#2792) and 314 (now) overlap steps in data-fault areas: the rise is
 mostly gone, but not at the level before #2792 for every seed. The rest is traffic that goes another way since #2791 (a car picks a
@@ -1202,6 +1253,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Lampenwald | more than 3 lamp posts (`lamps` key, kind 0) within 10 m of each other | over 3 | #2734 (a dense row of full-height posts along both footways of the Rudolf-Brun-Brücke: the city lists one point per luminaire) |
   | Fester Gegenstand auf der Fahrbahn (`propOnRoad`, proposed) | a solid prop the car would collide with (`group.userData.props`: lamp post or mast, tree trunk, signal mast, pier column) whose foot lies deeper than `LAMP_ON_ROAD` inside a drivable ground road's ribbon (`propOnRoad`); the car drives through it, so a finding says where the placement should move it | 0.3 m inside the ribbon | #2780 (307 of 180 677 props: 29 park trees, 37 signal masts, 239 pier columns, 2 forest trees; the lamps are placed clear since #2057) |
   | Tram knickt | slope between two neighbouring modules of a drawn tram (height difference over distance), `__poc.trams.modules()` with trams on | 0.12 | PR#2717 (deck or ground was picked by the OSM span alone, so trams dived up to 5 m where a deck ran on past its span or had a gap) |
+  | Gegenfahrbahnen überlappen (`carriagewayOverlap`, proposed) | per motorway road of the loaded tiles, every 5 m: the space between its drawn edge and that of the nearest opposite carriageway within 3 m of height (`opposedOverlaps`), and the same for the lanes of `lanes.json` | under -0.05 m, 2 samples in a row | #2808 (A1H (-5095, -2901): both directions 14 m wide on centre lines 6 m apart, cars criss-cross on one strip) |
   | Trams ineinander (`tramOverlap`, proposed) | two trams heading the same way whose bodies (43 m behind the front) are closer than 2 m, from `__poc.trams` positions | under 2 m | #2765 (trams drove into each other at shared stops: 5703 events on a Tuesday, 2215 on a Sunday) |
   | Spannseil zu lang | a span wire's ends against the kerbs of the road it hangs over: either end beyond the ribbon edge + `WIRE_REACH` | 1 m | PR#2677 (the wire was centred on the lamp, the far end 3 m past the kerb on median, up to 17.8 m) |
   | Einschnittstrasse ohne Bett (`cuttingRoadUnbedded`, proposed) | a `roadCrossfall` or `sinking` finding on a road listed in `data/cuttings.json` at a point farther than `ROAD_BED.cutHold` (3 m) from all of its runs | any | #2684 (the Oetenbachgasse below the Urania helix: its neighbours' strips and fades banked the open stretch past the cutting's run, the car sank 0.44-0.62 m) |
@@ -1376,7 +1428,10 @@ osmium tags-filter cache/osm/switzerland-latest.osm.pbf r/boundary=administrativ
 python pipeline/districts_osm.py --pbf build/boundaries.osm.pbf --meta build/meta.json --out build/districts.json
 python pipeline/places_osm.py --pbf build/cut.osm.pbf --meta build/meta.json \
   --ids r9344765 w377214522 w28733849 n7780852122 --out build/places.json
-node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world.json --terrain build/terrain.mmh --gwr build/gwr.json \
+python pipeline/carriageways.py build --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/carriageways.json
+python pipeline/carriageways.py apply --pbf build/cut.osm.pbf --meta build/meta.json \
+  --carriageways poc/webgpu-zuerich/data/carriageways.json --world build/world.json --out build/world-cw.json
+node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world-cw.json --terrain build/terrain.mmh --gwr build/gwr.json \
   --parks build/parks.json --stations build/stations.json --districts build/districts.json --places build/places.json \
   --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json \
   --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data

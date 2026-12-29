@@ -1,8 +1,8 @@
 """#2808: where a motorway carriageway of the Zürich frame really lies and how wide it is -> data/carriageways.json (CWY1).
 
 swissTLM3D draws the axis of a motorway along the inner edge of its carriageway, beside the median: over the whole frame the lane
-middle OSM maps lies 1.9, 3.9, 5.4 and 7.4 m to its right for 1, 2, 3 and 4 lanes, which is n * LANE / 2 + LEFT. That gives both
-rules here:
+middle OSM maps lies 4.8, 5.6 and 7.4 m to its right for 2, 3 and 4 lanes (medians), where the lanes need n * LANE / 2 + LEFT, 3.75, 5.5
+and 7.25 m. That gives both rules here:
 
 - width: a carriageway is its inner margin, `lanes` lanes and a hard shoulder wide (`width_of`), not one width for the class;
 - place: a lane middle that lies on the wrong side of its own inner edge, or closer to it than its lanes need by more than
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import lanes_geom as G
 
-LANE = 3.5            # m: a lane of the city's motorways (the OSM lane middles fit n * 3.5 / 2 + 0.25 from the inner edge)
+LANE = 3.5            # m: a lane of the city's motorways (with LEFT it fits how far OSM's lane middles lie from the inner edge)
 LEFT = 0.25           # m between the inner edge and the first lane
 RIGHT = 2.5           # m of hard shoulder
 SHIFT = (RIGHT - LEFT) / 2     # m the middle of the asphalt lies right of the middle of the lanes
