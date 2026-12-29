@@ -14,7 +14,7 @@
 //     looked for along the car's own path, so a tram on a crossing stops a car as a leader would, and a car waits before a tram
 //     that blocks its way. They are never touched.
 // Right-hand traffic, x east, z south, heading th = atan2(dz, dx).
-import { CONTROL, KIND } from './zuerich-lanes.js';
+import { CONTROL, KIND, CONFLICT } from './zuerich-lanes.js';
 import { PHASES, CYCLE, setOffset } from './zuerich-signal-phase.js';
 import { KINDS, PALETTE, pickKind, pickColour } from './zuerich-car-kinds.js';
 import { REST_GAP, DEFAULT_HOLD } from './zuerich-stop-points.js';
@@ -41,6 +41,8 @@ const SAME_LEVEL = 2.5;                 // m
 const SPAWN_GAP = 1.5;                  // m: a new car's box keeps this far from every other car's
 const EXTERNAL_NEAR = 60;               // m: an external farther from a car is not looked at
 const ARRIVAL_TIE = 0.3;                // s: cars whose arrival at crossing lines differs by less arrive together
+const ZIP_HEADWAY = 1.4;                // s: cars that reach the end of two merging movements this far apart zip into each other, they do not wait
+const ZIP_BRAKE = -3.0;                 // m/s2: the hardest braking a zip may cost the follower
 const APPROACH_SECONDS = 3.5;           // s: a car that reaches the line of a conflicting movement this soon, at speed, has the right of way
 const CONSIDER_EVERY = 5;               // steps between two looks of a car at a lane change (0.5 s)
 const MAX_EXTERNALS = 256;
@@ -177,7 +179,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
   const laneLen = (id) => (lenOfLane[id] >= 0 ? lenOfLane[id] : (lenOfLane[id] = net.lane(id).length));
   const infoOf = (id) => moveInfo[id] ?? (moveInfo[id] = (() => {
     const m = net.movement(id);
-    return { from: m.from, to: m.to, kind: m.kind, length: m.length, conflicts: net.conflictsOf(id).map((c) => c.movement), across: new Set(net.conflictsOf(id).filter((c) => c.neighbour).map((c) => c.movement)), curve: net.curve(id) };
+    return { from: m.from, to: m.to, kind: m.kind, length: m.length, conflicts: net.conflictsOf(id).map((c) => c.movement), across: new Set(net.conflictsOf(id).filter((c) => c.neighbour).map((c) => c.movement)), merges: net.conflictsOf(id).filter((c) => c.type === CONFLICT.MERGE && !c.neighbour).map((c) => c.movement), curve: net.curve(id) };
   })());
   const controls = new Array(net.laneCount);
   const controlOf = (lane) => controls[lane] ?? (controls[lane] = net.controlOf(lane));
@@ -402,6 +404,45 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
     return false;
   }
 
+  // #2793: the metres a car on movement `id` (`ms` along it, -1: still before it, `toEnd` m from its line) has left to the end of it.
+  const leftOn = (movement, ms, toEnd) => infoOf(movement).length - (ms < 0 ? -toEnd : ms);
+
+  // Whether `car`, about to enter `movement`, can zip in with the cars that are on the merging movement `other`: every one of them
+  // leaves it clearly before or clearly after the car, and the car behind has to brake no harder than ZIP_BRAKE for the one in front.
+  // Cars whose tail only is on `other` are not counted by the zip: they are on the lane beyond, a leader as any other.
+  function zipFits(movement, other, car) {
+    const there = onMove[other];
+    if (!there || there.length !== claimed[other] - (car.tail === other || car.move === other ? 1 : 0)) return false;
+    const mine = leftOn(movement, -1, 0);
+    for (let i = 0; i < there.length; i++) {
+      const o = there[i];
+      if (o === car) continue;
+      const theirs = infoOf(other).length - o.ms;
+      const gap = Math.abs(mine - theirs) - (theirs < mine ? o.len : car.len);
+      const follower = theirs < mine ? car : o;
+      const lead = theirs < mine ? o : car;
+      if (gap < 1.5 || idmAccel(follower, speedLimit(follower), gap, lead.v) < ZIP_BRAKE) return false;
+    }
+    return true;
+  }
+
+  // The cars on merging movements that are nearer their common end than the car (`ms` along `movement`, or -1: `toEnd` m before it) are
+  // leaders as well: the car zips in behind them.
+  function mergeLeaders(car, movement, ms, toEnd) {
+    const merges = infoOf(movement).merges;
+    for (let i = 0; i < merges.length; i++) {
+      const list = onMove[merges[i]];
+      if (!list) continue;
+      const mine = leftOn(movement, ms, toEnd);
+      for (let k = 0; k < list.length; k++) {
+        const o = list[k];
+        if (o === car) continue;
+        const gap = mine - (infoOf(merges[i]).length - o.ms) - o.len;
+        if (infoOf(merges[i]).length - o.ms < mine && gap < ob.gap) { ob.gap = Math.max(gap, 0.05); ob.v = o.v; }
+      }
+    }
+  }
+
   function conflictFree(movement, car) {
     const info = infoOf(movement);
     let free = true;
@@ -409,7 +450,8 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
       const other = info.conflicts[i];
       // Across the boundary of two junctions only a car that is IN the other movement counts, not one that waits for it (#2793): two
       // queues that wait for each other through a merge of neighbouring junctions would never move.
-      if (heldBy(other, car) || (waitBefore[other] > car.wait + 0.05 && !info.across.has(other))) free = false;
+      if (heldBy(other, car) && !(info.merges.includes(other) && zipFits(movement, other, car))) free = false;
+      else if (waitBefore[other] > car.wait + 0.05 && !info.across.has(other)) free = false;
     }
     if (!free) {
       if (waitNow[movement] < car.wait + 0.05) waitNow[movement] = car.wait + 0.05;
@@ -478,6 +520,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
       return;
     }
     siblingsAhead(car, car.lane, -1, toEnd);
+    mergeLeaders(car, car.plan, -1, toEnd);
     const info = infoOf(car.plan);
     const ahead = onMove[car.plan];
     if (ahead && ahead.length) {
@@ -536,6 +579,7 @@ export function createTrafficSim(net, { seed = 1, clock = null, capacity = 200, 
   function leaderOnMove(car) {
     const info = infoOf(car.move);
     siblingsAhead(car, info.from, car.ms, 0);
+    mergeLeaders(car, car.move, car.ms, 0);
     const ahead = onMove[car.move];
     const index = ahead.indexOf(car);
     if (index + 1 < ahead.length) {

@@ -176,3 +176,25 @@ test('sim_carWaitsOnANeighbouringJunctionsMerge_aFreeCarOfTheOtherJunctionStillG
   assert.ok(waiting.wait > 20, `the car on 1750 has waited ${waiting.wait.toFixed(0)} s`);
   assert.ok(enteredAt > 0 && enteredAt < 25, `the free car entered its movement at ${enteredAt.toFixed(1)} s (never: it deferred to the car that waits)`);
 });
+
+// #2793: two merging movements of one junction (the A1H slip road 11161 -> 1771 and the carriageway 7724 -> 1768, both into lane 2309)
+// were exclusive: the slip road waited at its line until the carriageway's car had left the junction. The car that arrives later zips in
+// behind the other one, both in their movements at once, when the gap behind the leader is safe.
+test('sim_slipRoadMergesWithAMainRoadCar_zipsInBehindItInsteadOfWaitingForTheJunctionToEmpty', () => {
+  const sim = createTrafficSim(city, { seed: 1, capacity: 4 });
+  const plan = (car, lane, movement) => { car.plan = movement; car.goal = lane; car.goalMove = movement; };
+  const main = sim.spawn(7724, city.lane(7724).length - 22, 8, 1);
+  const slip = sim.spawn(11161, city.lane(11161).length - 20, 9, 1);
+  assert.ok(main && slip, 'both cars fit');
+  plan(main, 7724, 1768);
+  plan(slip, 11161, 1771);
+  let zipped = false;
+  let worst = Infinity;
+  for (let i = 0; i < 250; i++) {
+    sim.step();
+    if (main.move === 1768 && slip.move === 1771) zipped = true;
+    worst = Math.min(worst, boxGap(main, slip));
+  }
+  assert.ok(zipped, 'both cars were in their movements at the same time');
+  assert.ok(worst > -0.2, `smallest gap between the two boxes: ${worst.toFixed(2)} m`);
+});
