@@ -1412,7 +1412,7 @@ the Limmat, and without the pin every height and the landmark models (built on b
 `data/tunnels.json` over a frame that has data already: `tunnels_tlm.py --keep-ids data/tunnels.json`, so the old tunnels keep
 their ids (tests and portals pin them) and new ones follow. The tunnel jump list drops a mouth whose pose lies outside the frame
 (Weinbergtunnel's north mouth) or in no Kreis (Aeschertunnel and the Uetlibergtunnel west mouth, in Schlieren and Urdorf).
-Measured over the new frame: 646 cuttings with 28.1 km of wall (#2621: ways that meet end to end join into one wall; #2635: a both-ends-free wall taller than 0.4 of its length is dropped, the Seilergraben arch), 74 portals, 91 tunnels.
+Measured over the new frame: 646 cuttings with 28.1 km of wall (#2621: ways that meet end to end join into one wall; #2635: a both-ends-free wall taller than 0.4 of its length is dropped, the Seilergraben arch), 75 portals, 91 tunnels.
 
 **Build commands** (tiler `tools/tile-world.mjs`; the sidecars on `agent-jobs`, every step under a memory cap; the cut box for the sidecars is osm.py's own, the frame plus 1 km: `8.430847,47.327428,8.611301,47.41454`):
 

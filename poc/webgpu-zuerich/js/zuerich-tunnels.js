@@ -40,6 +40,7 @@ const NO_SHAPES = Object.freeze([]);
 const WING_THICK = 0.4;     // m: the collision ring of a portal's wing wall
 const WALL_CHUNK = 4;       // m: wall pieces are this long, so the piece inside a twin tube can be left out on its own
 const JOIN_PROBE = 1;       // m past its own edge an end is probed at for the tube it runs into (see withJoins)
+const JOIN_LEVEL = 1.5;     // m the two floors may differ by where an end runs into another tube
 const SHARE_STEP = 2;       // m between the samples undergroundShare counts
 const SHARE_SLACK = 2;      // m a polyline may run beside a tube's edge and still count as inside it
 const PARALLEL = 0.9;       // |cos| between a polyline and a tunnel axis that still counts as running along it
@@ -129,14 +130,30 @@ function axisGap(line, x, z) {
   return best;
 }
 
+// The floor of a tube at the place on its axis nearest to (x, z).
+function floorBeside(tube, x, z) {
+  const { line, ys } = tube;
+  let best = { gap: Infinity, floor: NaN };
+  for (let i = 1; i < line.length; i++) {
+    const [[ax, az], [bx, bz]] = [line[i - 1], line[i]];
+    const span = (bx - ax) ** 2 + (bz - az) ** 2;
+    const u = span === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / span));
+    const gap = Math.hypot(x - (ax + (bx - ax) * u), z - (az + (bz - az) * u));
+    if (gap < best.gap) best = { gap, floor: ys[i - 1] + (ys[i] - ys[i - 1]) * u };
+  }
+  return best.floor;
+}
+
 // Whether an end runs into another road tube rather than into the open: the point JOIN_PROBE m past the tube's own edge, straight
 // out of the end, lies inside another road tube's footprint. A twin portal leaves both footprints there, a ramp merging into the
 // main tube is still inside it.
+// #2808: only on that tube's own level. The Schöneich entry 83 starts in the open 3.4 m over the motorway tube it runs beside; the
+// floors of the real joins lie within 0.4 m.
 function runsIntoATube(tube, end, roads) {
   const mouth = mouthOf(tube, end);
   const reach = tube.hw + JOIN_PROBE;
   const [x, z] = [mouth.x + mouth.ux * reach, mouth.z + mouth.uz * reach];
-  return roads.some((other) => other !== tube && axisGap(other.line, x, z) <= other.hw);
+  return roads.some((other) => other !== tube && axisGap(other.line, x, z) <= other.hw && Math.abs(floorBeside(other, x, z) - mouth.floor) <= JOIN_LEVEL);
 }
 
 /**

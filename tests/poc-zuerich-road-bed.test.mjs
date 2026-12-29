@@ -340,3 +340,21 @@ test('bedBankedSegments_bankAtOneSampleOnly_isNotProtected', () => {
   const long = (x, z) => (x >= 17 && x <= 23 ? 0.3 * z : 0);   // banks at x 18..22: three samples
   assert.ok(bedBankedSegments(road, line, flat, long).some(Boolean), 'a bank over ROAD_BED.run is protected');
 });
+
+// #2808: a ramp in its cutting 8.5 m beside a motorway and 4 m over it (Irchel, (444, -3175): 2.7 m of bump). The ramp's corridor and the fades of the ways around it reach the
+// motorway's carriageway, which is 9.75 m wide now and no longer covers itself with a 14 m strip; it keeps its own level all the same.
+test('roadBedPoints_motorwayBesideARampFourMetresUp_keepsItsLevel', () => {
+  const lattice = { x0: 0, z0: 0, step: 4 };   // the row z = 4 lies under the motorway and in the ramp's corridor
+  const ground = (x, z) => (z <= 7 ? 0 : z >= 9 ? 4 + 0.3 * (z - 9) : 2 * (z - 7)) + (Math.abs(x) <= 2 ? 0.7 : 0);   // 0.7 m of hump under a bridge
+  const motorway = { id: 1, cls: 'motorway', w: 9.75, pts: [[-80, 2], [80, 2]] };
+  const twin = { id: 2, cls: 'motorway', w: 9.75, pts: [[80, -9], [-80, -9]] };
+  const ramp = { id: 3, cls: 'motorway_link', w: 7, pts: [[-80, 10.5], [80, 10.5]] };
+  const run = (id, road, hw, from, to, z, y) => ({ id, road, hw, side: 1, pts: Array.from({ length: (to - from) / 2 + 1 }, (_, k) => [from + k * 2, z, y, y + 4]) });
+  // the motorway's own wall has a 4 m hole at the hump, the ramp's runs past it
+  const cuttings = [run('1:1:0', 1, 4.875, -80, -2, 2, 0), run('1:1:1', 1, 4.875, 2, 80, 2, 0), run('3:1:0', 3, 3.5, -80, 80, 10.5, 4.4)];
+  const points = roadBedPoints([motorway, twin, ramp], ground, lattice, { cuttingRoads: new Set([1, 3]), cuttings });
+  const graded = gradedHeightAt(ground, lattice, points);
+  for (let x = -60; x <= 60; x += 2) {
+    assert.ok(Math.abs(graded(x, 2) - ground(x, 2)) < 0.5, `${(graded(x, 2) - ground(x, 2)).toFixed(2)} m off its ground at x ${x}`);
+  }
+});

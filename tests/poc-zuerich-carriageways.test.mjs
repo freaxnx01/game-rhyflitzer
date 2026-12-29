@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { carriagewayOf, opposedOverlaps } from '../poc/webgpu-zuerich/js/zuerich-carriageways.js';
 import { audit, roadStrips } from '../poc/webgpu-zuerich/tools/carriageway-audit.mjs';
+import { withJoins } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { swap, changedWays, relayTile } from '../poc/webgpu-zuerich/tools/reroad-tiles.mjs';
 
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
@@ -72,4 +73,12 @@ test('frame_reportedPlace_bothCarriagewaysStandApart', () => {
   const near = roadStrips(new URL('.', DATA).pathname).filter((strip) => strip.pts.some(([x, z]) => Math.hypot(x + 5095, z + 2901) < 40));
   assert.ok(near.length >= 2);
   assert.equal(opposedOverlaps(near).metres, 0);
+});
+
+test('withJoins_rampMouthBesideADeeperTube_staysAMouth', () => {
+  // #2808: the Schöneich entry 83 starts in the open, 3.4 m over the motorway tube its approach runs beside
+  const main = { id: 1, kind: 'road', name: 'M', w: 11, pts: [[-50, 0, 10], [150, 0, 10]], portals: ['edge', 'edge'] };
+  const ramp = (floor) => ({ id: 2, kind: 'road', name: '', w: 7, pts: [[0, 4, floor], [90, 5, 10]], portals: [true, true] });
+  assert.deepEqual(withJoins([main, ramp(13.4)])[1].portals, [true, false]);
+  assert.deepEqual(withJoins([main, ramp(10.3)])[1].portals, [false, false]);
 });

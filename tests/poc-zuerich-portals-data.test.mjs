@@ -61,13 +61,13 @@ test('portalsJson_theEndUnderTheSihlquai_isBuriedToo', () => {
 // #1775: 7 / 3 / 8 over the first frame; the frame that reaches Schlieren and Urdorf adds the Aescher-, Buchegg- and further tunnels
 // #2762: 17 / 8 / 15 before three of the ramps with 5 to 7 m of ground over them (59, 66, 70) stood in the open like their neighbours
 // 56, 63, 64, 71, 72 and 73: their face lay 34 to 43 m in, and the cutting before it opened the streets over the tunnel
-// #2808: 14 / 8 / 18 before the motorway tubes moved beside their inner edge: four Schöneich ramp ends (81/0, 82/1 and 83/1 buried, 83/0 open)
+// #2808: 14 / 8 / 18 before the motorway tubes moved beside their inner edge: three Schöneich ramp ends (81/0, 82/1 and 83/1, buried)
 // run into the main tube now, its south end 90/0 is a mouth of its own (buried), the twin mouth of the Entlisbergtunnel is two open
 // ones with the median between them, and the gallery's north end 54/1 lies in the bank it is built into (hill)
-test('portalsJson_hasFifteenHillSixBuriedAndSeventeenOpenRoadPortals', () => {
+test('portalsJson_hasFifteenHillSixBuriedAndEighteenOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 15, buried: 6, open: 17 });
+  assert.deepEqual(counts, { hill: 15, buried: 6, open: 18 });
 });
 
 // #2043: both mouths of the footpath tube 55 beside the Ulmberg portals (35 west, 36 east) sit in the hill; the ends that are open
