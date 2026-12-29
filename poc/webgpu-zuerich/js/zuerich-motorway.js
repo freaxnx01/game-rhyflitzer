@@ -30,7 +30,10 @@ export const MARKING = Object.freeze({
   ramp: Object.freeze({ width: 0.3, dash: 3, gap: 3 }),
   gore: Object.freeze({ width: 0.5, dash: 0, gap: 0, period: 3, lean: 1, minGap: 1, maxGap: 9, reach: 90 }),
   step: 2,
-  rampLane: 300      // m of an entry or exit lane that carry the wide dashed line
+  rampLane: 300,     // m of an entry or exit lane that carry the wide dashed line
+  taper: 12,         // a line that must step aside at a node does so over this many times the step ...
+  taperMax: 40,      // ... but over no more than this, m
+  taperFrom: 0.25    // m: smaller steps are joined directly
 });
 
 /** m: the guard rails. */
@@ -108,6 +111,23 @@ function slice(pts, from, to) {
   return out;
 }
 
+/** Whether (x, z) lies within `reach` of the polyline `pts`: nearestOnPolyline's question without its answer (no object, first hit ends it). */
+function within(pts, x, z, reach) {
+  const limit = reach * reach;
+  for (let i = 1; i < pts.length; i++) {
+    const ax = pts[i - 1][0];
+    const az = pts[i - 1][1];
+    const dx = pts[i][0] - ax;
+    const dz = pts[i][1] - az;
+    const seg2 = dx * dx + dz * dz;
+    const t = seg2 > 1e-12 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / seg2)) : 0;
+    const ex = x - (ax + dx * t);
+    const ez = z - (az + dz * t);
+    if (ex * ex + ez * ez < limit) return true;
+  }
+  return false;
+}
+
 const heading = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 const lengthOf = (pts) => pts.slice(1).reduce((sum, p, i) => sum + dist(p, pts[i]), 0);
 
@@ -120,7 +140,8 @@ const lengthOf = (pts) => pts.slice(1).reduce((sum, p, i) => sum + dist(p, pts[i
  * - gore `{ level, bars: [{ type: LINE.GORE, width, pts: [[x, z], [x, z]] }] }`
  * `laneAt(x, z, level, clear)` names the lane or junction movement of that level whose width plus `clear` holds the point
  * (the rails' rule and the test's), `foreignLaneAt(x, z, level, edge)` a lane of another edge the point lies in.
- * `light` (the light profile) leaves the gores' hatching out.
+ * `light` (the light profile) leaves the gores' hatching out. A tile build steps through `meeting(box)`, `pieces(c, box)` and
+ * `rails(box)` instead of `inBox`: a carriageway's plan is made on first use and kept.
  */
 export function createMotorway(net, { light = false } = {}) {
   const carriageways = [];
@@ -188,8 +209,13 @@ export function createMotorway(net, { light = false } = {}) {
     }
   }
 
+  const tables = new WeakMap();
+  const tableOf = (pts) => {
+    if (!tables.has(pts)) tables.set(pts, withTable(pts));
+    return tables.get(pts);
+  };
   const pointAlong = (pts, s) => {
-    const p = pointAtLength(withTable(pts), s);
+    const p = pointAtLength(tableOf(pts), s);
     return [p.x, p.z];
   };
   // 'right' or 'left': on which side of the travel direction `th` at `origin` the point lies.
@@ -245,6 +271,21 @@ export function createMotorway(net, { light = false } = {}) {
     }
     return null;
   }
+  // The movement curves of `level` whose boxes come within `reach` of `box`.
+  function movementsIn(box, level, reach) {
+    if (!movementsIndexed) indexMovements();
+    const found = [];
+    for (let i = Math.floor((box.x0 - reach) / JUNCTION_CELL) - 1; i <= Math.floor((box.x1 + reach) / JUNCTION_CELL) + 1; i++) {
+      for (let j = Math.floor((box.z0 - reach) / JUNCTION_CELL) - 1; j <= Math.floor((box.z1 + reach) / JUNCTION_CELL) + 1; j++) {
+        for (const entry of movementCells.get(`${i},${j}`) ?? []) {
+          for (const curve of curvesOf(entry)) {
+            if (curve.level === level && curve.x0 - reach <= box.x1 && curve.x1 + reach >= box.x0 && curve.z0 - reach <= box.z1 && curve.z1 + reach >= box.z0) found.push(curve);
+          }
+        }
+      }
+    }
+    return found;
+  }
   const LANE_REACH = 4;   // m: half the widest lane plus the widest clearance asked
   function laneAt(x, z, level, clear = RAIL.laneClear) {
     for (const hit of net.lanesNear(x, z, LANE_REACH, level)) {
@@ -264,26 +305,116 @@ export function createMotorway(net, { light = false } = {}) {
   }
   // Whether a rail point of `c` running along `th` stands on the paved width of another motorway carriageway, or in the wedge beside
   // one that runs the same way (a ramp leaving or joining): the mouth of a ramp stays open, and so does an overlapping median.
-  function onOtherPavement(x, z, th, c, side, own) {
-    for (const edgeId of net.edgesNear(x, z, 16)) {
-      if (own.has(edgeId)) continue;
-      const other = net.edge(edgeId);
-      if (other.cls !== CLASS.MOTORWAY || other.level !== c.level) continue;
+  function onOtherPavement(scope, x, z, th, side, own) {
+    for (const other of scope.edges) {
+      if (own.has(other.id) || offBox(other.box, x, z, other.w / 2 + RAIL.goreClear) || !within(other.pts, x, z, other.w / 2 + RAIL.goreClear)) continue;
       const hit = nearestOnPolyline(other.pts, x, z);
-      const total = lengthOf(other.pts);
-      if (hit.s < END_SLACK || hit.s > total - END_SLACK) continue;
+      if (hit.s < END_SLACK || hit.s > other.table.length - END_SLACK) continue;
       if (hit.d < other.w / 2 - 0.05) return true;
       if (hit.d >= other.w / 2 + RAIL.goreClear) continue;
-      const at = pointAtLength(withTable(other.pts), hit.s);
-      const forward = byKey.has(keyOf(edgeId, true));
-      const otherTh = forward ? at.th : at.th + Math.PI;
+      const at = pointAtLength(other.table, hit.s);
+      const otherTh = other.forward ? at.th : at.th + Math.PI;
       // the wedge: the other carriageway runs the same way and lies on the rail's own side (the rail would stand between the two)
       if (Math.abs(wrap(otherTh - th)) < SAME_WAY && sideOf([x, z], th, [at.x, at.z]) !== side) return true;
     }
     return false;
   }
 
+  // ---- the same questions asked a thousand times along one carriageway: against the lanes and edges that come near it at all
+
+  const NEAR_STEP = 24;    // m between the stations the neighbourhood is gathered at
+  const NEAR_REACH = 34;   // m round a station
+  const boxOf = (pts) => pts.reduce((box, [x, z]) => ({ x0: Math.min(box.x0, x), x1: Math.max(box.x1, x), z0: Math.min(box.z0, z), z1: Math.max(box.z1, z) }),
+    { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+  const offBox = (box, x, z, reach) => x < box.x0 - reach || x > box.x1 + reach || z < box.z0 - reach || z > box.z1 + reach;
+  function neighbourhood(c) {
+    if (c.near) return c.near;
+    const ids = new Set([c.edge]);
+    // the carriageway itself and the first stretch of what follows it (a node's lines and rails reach on to the next one's start)
+    const stations = [...resample(c.centre, NEAR_STEP), ...[...c.succ].flatMap((d) => resample(slice(d.centre, 0, 3 * NEAR_STEP), NEAR_STEP))];
+    for (const [x, z] of stations) for (const id of net.edgesNear(x, z, NEAR_REACH)) ids.add(id);
+    const lanes = [];
+    const edges = [];
+    for (const id of ids) {
+      const edge = net.edge(id);
+      for (const laneId of net.lanesOfEdge(id)) {
+        const lane = net.lane(laneId);
+        const pts = net.rail(laneId).pts;
+        lanes.push({ id: laneId, edge: id, level: lane.level, half: laneWidthOf(lane) / 2, length: lane.length, pts, box: boxOf(pts) });
+      }
+      if (edge.cls === CLASS.MOTORWAY) edges.push({ id, level: edge.level, w: edge.w, pts: edge.pts, table: withTable(edge.pts), box: boxOf(edge.pts), forward: byKey.has(keyOf(id, true)) });
+    }
+    c.near = { lanes, edges };
+    return c.near;
+  }
+  const SCOPE = 24;        // points of a line tested against one scope
+  const SCOPE_REACH = 10;  // m: the widest pavement half and clearance a test asks round a point
+  // What can matter to the points `pts` of a line of `c`: the lanes, motorway edges and movement curves of its level near them.
+  function scopeOf(c, pts) {
+    const box = boxOf(pts);
+    const near = neighbourhood(c);
+    const meetsScope = (other) => other.level === c.level && other.box.x0 - SCOPE_REACH <= box.x1 && other.box.x1 + SCOPE_REACH >= box.x0
+      && other.box.z0 - SCOPE_REACH <= box.z1 && other.box.z1 + SCOPE_REACH >= box.z0;
+    return { lanes: near.lanes.filter(meetsScope), edges: near.edges.filter(meetsScope), curves: movementsIn(box, c.level, SCOPE_REACH) };
+  }
+  // `test(scope, point, index)` for every point of `pts`, the scope renewed every SCOPE points.
+  function mapScoped(c, pts, test) {
+    const out = [];
+    for (let start = 0; start < pts.length; start += SCOPE) {
+      const chunk = pts.slice(start, start + SCOPE);
+      const scope = scopeOf(c, chunk);
+      for (let i = 0; i < chunk.length; i++) out.push(test(scope, chunk[i], start + i));
+    }
+    return out;
+  }
+  // laneAt, within a scope
+  function laneIn(scope, x, z, clear = RAIL.laneClear) {
+    for (const lane of scope.lanes) {
+      if (offBox(lane.box, x, z, lane.half + clear)) continue;
+      if (within(lane.pts, x, z, lane.half + clear)) return `lane ${lane.id}`;
+    }
+    for (const curve of scope.curves) {
+      const reach = curve.half + clear;
+      if (x < curve.x0 - reach || x > curve.x1 + reach || z < curve.z0 - reach || z > curve.z1 + reach) continue;
+      if (within(curve.pts, x, z, reach)) return `movement ${curve.id}`;
+    }
+    return null;
+  }
+  // foreignLaneAt, within a scope
+  function foreignLaneIn(scope, c, x, z) {
+    for (const lane of scope.lanes) {
+      if (lane.edge === c.edge || offBox(lane.box, x, z, lane.half) || !within(lane.pts, x, z, lane.half)) continue;
+      const hit = nearestOnPolyline(lane.pts, x, z);
+      if (hit.d < lane.half - 0.1 && hit.s >= END_SLACK && hit.s <= lane.length - END_SLACK) return lane.id;
+    }
+    return null;
+  }
+
   // ---- one carriageway's pieces
+
+  // Where a boundary of `c` meets its partner of the next carriageway `d` a step aside (a lane more or less, two centre lines
+  // that do not meet), the line leaves its lane edge early and arrives late: half the length of that taper, the same seen
+  // from either carriageway.
+  function taperHalf(c, d, from, to) {
+    const end = from[from.length - 1];
+    const jump = Math.abs((to[0][0] - end[0]) * -Math.sin(c.endTh) + (to[0][1] - end[1]) * Math.cos(c.endTh));
+    if (jump < MARKING.taperFrom) return 0;
+    return Math.min(jump * MARKING.taper / 2, MARKING.taperMax / 2, c.length * 0.4, d.length * 0.4);
+  }
+  // A line of `c` between its tapers: boundary k from where the carriageway before hands it over to where the next takes it.
+  function taperedSpan(c, k) {
+    let from = 0;
+    let to = c.length;
+    if (c.from) {
+      const pair = pairsTo(c.from, c).find(([, kd]) => kd === k);
+      if (pair) from = taperHalf(c.from, c, c.from.bounds[pair[0]], c.bounds[k]);
+    }
+    if (c.through) {
+      const pair = pairsTo(c, c.through).find(([kc]) => kc === k);
+      if (pair) to = c.length - taperHalf(c, c.through, c.bounds[k], c.through.bounds[pair[1]]);
+    }
+    return [from, to];
+  }
 
   const lineOf = (c, type, pts, s0) => ({ type, width: MARKING[type].width, level: c.level, edge: c.edge, s0, pts });
 
@@ -319,16 +450,21 @@ export function createMotorway(net, { light = false } = {}) {
   function linesOf(c, endRamps) {
     const lines = [];
     const ranges = rampLaneRanges(c, endRamps);
+    const spans = [];
     for (let k = 0; k <= c.n; k++) {
       const type = k === 0 || k === c.n ? LINE.EDGE : LINE.LANE;
+      const [start, end] = taperedSpan(c, k);
+      spans.push([start, end]);
       const cuts = ranges.filter((range) => range.k === k && type === LINE.LANE).sort((a, b) => a.from - b.from);
-      let at = 0;
+      let at = start;
       for (const cut of cuts) {
-        if (cut.from > at + 1e-6) lines.push(lineOf(c, type, slice(c.bounds[k], at, cut.from), at));
-        if (cut.to > Math.max(at, cut.from) + 1e-6) lines.push(lineOf(c, LINE.RAMP, slice(c.bounds[k], Math.max(at, cut.from), cut.to), Math.max(at, cut.from)));
-        at = Math.max(at, cut.to);
+        const from = Math.max(at, cut.from);
+        const to = Math.min(end, cut.to);
+        if (from > at + 1e-6) lines.push(lineOf(c, type, slice(c.bounds[k], at, from), at));
+        if (to > from + 1e-6) lines.push(lineOf(c, LINE.RAMP, slice(c.bounds[k], from, to), from));
+        at = Math.max(at, to);
       }
-      if (c.length > at + 1e-6) lines.push(lineOf(c, type, slice(c.bounds[k], at, c.length), at));
+      if (end > at + 1e-6) lines.push(lineOf(c, type, slice(c.bounds[k], at, end), at));
     }
     if (c.through) {
       const d = c.through;
@@ -336,7 +472,8 @@ export function createMotorway(net, { light = false } = {}) {
         const side = k === 0 ? 'left' : k === c.n ? 'right' : null;
         const crossed = side !== null && endRamps.some((entry) => entry.side === side);
         const type = side === null ? LINE.LANE : crossed ? LINE.RAMP : LINE.EDGE;
-        lines.push(lineOf(c, type, [c.bounds[k][c.bounds[k].length - 1], d.bounds[kd][0]], c.length));
+        const half = c.length - spans[k][1];
+        lines.push(lineOf(c, type, [pointAlong(c.bounds[k], spans[k][1]), pointAlong(d.bounds[kd], half)], spans[k][1]));
       }
     }
     // a ramp's outer edge runs on into the edge of the carriageway it leaves or joins
@@ -350,38 +487,49 @@ export function createMotorway(net, { light = false } = {}) {
 
   // The rail line of one side of `c`: outside the outermost lane, on the paved edge.
   function railLine(c, side) {
-    const margin = Math.max(RAIL.clear, (c.w - c.n * c.lw) / 2 - RAIL.inset);
-    return side === 'right' ? offsetPolyline(c.bounds[c.n], margin) : offsetPolyline(c.bounds[0], -margin);
+    c.railLines ??= {};
+    if (!c.railLines[side]) {
+      const margin = Math.max(RAIL.clear, (c.w - c.n * c.lw) / 2 - RAIL.inset);
+      c.railLines[side] = side === 'right' ? offsetPolyline(c.bounds[c.n], margin) : offsetPolyline(c.bounds[0], -margin);
+    }
+    return c.railLines[side];
   }
 
-  function railsOf(c, endRamps) {
+  // The rail lines of `c` to test: [carriageway, side, points, the edges it belongs to].
+  function railJobs(c, endRamps) {
     if (c.level !== LEVEL.GROUND) return [];
-    const rails = [];
+    const jobs = [];
     for (const side of ['left', 'right']) {
       if (side === 'left' && c.twoWay) continue;
-      const pts = railLine(c, side);
+      let pts = railLine(c, side);
       // on to where the next rail starts: the carriageway that continues this one, or the ramp that leaves on this side
       const leaving = endRamps.find((entry) => entry.leaves && entry.side === side);
       const next = leaving?.ramp ?? c.through;
-      if (next && next.level === LEVEL.GROUND) pts.push(railLine(next, side)[0]);
-      rails.push(...keptRuns(c, side, pts, new Set([c.edge, ...(next ? [next.edge] : [])])));
+      // tapered like the lines: both rails give way a little before and after a node where they stand a step apart
+      const before = c.from && c.from.level === LEVEL.GROUND && !rampsAtEnd(c.from).some((entry) => entry.leaves && entry.side === side)
+        ? taperHalf(c.from, c, railLine(c.from, side), pts) : 0;
+      const after = next === c.through && next && next.level === LEVEL.GROUND ? taperHalf(c, next, pts, railLine(next, side)) : 0;
+      if (before > 0 || after > 0) pts = slice(pts, before, lengthOf(pts) - after);
+      pts = pts.slice();
+      if (next && next.level === LEVEL.GROUND) pts.push(after > 0 ? pointAlong(railLine(next, side), after) : railLine(next, side)[0]);
+      jobs.push([c, side, pts, new Set([c.edge, ...(next ? [next.edge] : [])])]);
     }
     // a ramp joining the next carriageway: its outer rail runs on into that one's
     for (const { ramp, side, leaves } of endRamps) {
       if (leaves || ramp.level !== LEVEL.GROUND || c.through.level !== LEVEL.GROUND) continue;
       const from = railLine(ramp, side);
-      rails.push(...keptRuns(ramp, side, [from[from.length - 1], railLine(c.through, side)[0]], new Set([ramp.edge, c.through.edge])));
+      jobs.push([ramp, side, [from[from.length - 1], railLine(c.through, side)[0]], new Set([ramp.edge, c.through.edge])]);
     }
-    return rails;
+    return jobs;
   }
 
   // The stretches of a rail line that stand free: off every lane and junction movement, off other carriageways' pavement.
   function keptRuns(c, side, pts, own) {
     const samples = resample(pts, RAIL.step);
-    const free = samples.map(([x, z], i) => {
+    const free = mapScoped(c, samples, (scope, [x, z], i) => {
       const [nx, nz] = samples[Math.min(i + 1, samples.length - 1)];
       const [px, pz] = samples[Math.max(i - 1, 0)];
-      return laneAt(x, z, c.level) === null && !onOtherPavement(x, z, Math.atan2(nz - pz, nx - px), c, side, own);
+      return laneIn(scope, x, z) === null && !onOtherPavement(scope, x, z, Math.atan2(nz - pz, nx - px), side, own);
     });
     const trim = Math.round(RAIL.endClear / RAIL.step);
     const runs = [];
@@ -402,7 +550,7 @@ export function createMotorway(net, { light = false } = {}) {
   }
 
   // An edge line stops where it would run through a lane of another road (carriageways lying on top of each other).
-  function cutEdgeLine(line) {
+  function cutEdgeLine(line, c) {
     const samples = resample(line.pts, MARKING.step, line.s0);
     if (line.type !== LINE.EDGE) return [{ ...line, pts: samples.map(([x, z]) => [x, z]) }];
     const pieces = [];
@@ -411,10 +559,11 @@ export function createMotorway(net, { light = false } = {}) {
       if (run.length >= 2) pieces.push({ ...line, s0: run[0][2], pts: run.map(([x, z]) => [x, z]) });
       run = [];
     };
-    for (const sample of samples) {
-      if (foreignLaneAt(sample[0], sample[1], line.level, line.edge) === null) run.push(sample);
-      else close();
-    }
+    const inLane = mapScoped(c, samples, (scope, [x, z]) => foreignLaneIn(scope, c, x, z) !== null);
+    samples.forEach((sample, i) => {
+      if (inLane[i]) close();
+      else run.push(sample);
+    });
     close();
     return pieces;
   }
@@ -439,7 +588,8 @@ export function createMotorway(net, { light = false } = {}) {
       const gap = dist(a, b);
       const inset = MARKING.gore.width / 2 / gap;
       const pts = [[a[0] + (b[0] - a[0]) * inset, a[1] + (b[1] - a[1]) * inset], [b[0] + (a[0] - b[0]) * inset, b[1] + (a[1] - b[1]) * inset]];
-      const clear = [0, 0.25, 0.5, 0.75, 1].every((u) => laneAt(pts[0][0] + (pts[1][0] - pts[0][0]) * u, pts[0][1] + (pts[1][1] - pts[0][1]) * u, main.level, 0) === null);
+      const scope = scopeOf(main, pts);
+      const clear = [0, 0.25, 0.5, 0.75, 1].every((u) => laneIn(scope, pts[0][0] + (pts[1][0] - pts[0][0]) * u, pts[0][1] + (pts[1][1] - pts[0][1]) * u, 0) === null);
       if (clear) bars.push({ type: LINE.GORE, width: MARKING.gore.width, pts });
     }
     return bars.length >= 2 ? { level: main.level, edge: main.edge, bars } : null;
@@ -452,15 +602,30 @@ export function createMotorway(net, { light = false } = {}) {
       .filter(Boolean);
   }
 
-  function build(c) {
+  // The plan of one carriageway, made once: a generator that yields between its lines and its rails (a tile build steps
+  // through it), `build` runs it to the end.
+  function* buildSteps(c) {
     if (c.built) return c.built;
     const endRamps = rampsAtEnd(c);
-    c.built = {
-      lines: linesOf(c, endRamps).flatMap(cutEdgeLine),
-      rails: railsOf(c, endRamps),
-      gores: goresOf(c, endRamps)
-    };
+    const lines = [];
+    for (const line of linesOf(c, endRamps)) {
+      lines.push(...cutEdgeLine(line, c));
+      if (line.type === LINE.EDGE && line.pts.length > 2) yield;
+    }
+    const rails = [];
+    for (const [of, side, pts, own] of railJobs(c, endRamps)) {
+      rails.push(...keptRuns(of, side, pts, own));
+      yield;
+    }
+    c.built = { lines, rails, gores: goresOf(c, endRamps) };
     return c.built;
+  }
+  function build(c) {
+    const steps = buildSteps(c);
+    for (;;) {
+      const step = steps.next();
+      if (step.done) return step.value;
+    }
   }
 
   const middle = (pts) => pts[pts.length >> 1];
@@ -488,20 +653,19 @@ export function createMotorway(net, { light = false } = {}) {
 
   // Rails that end where another of the same side starts become one, so a rail runs through a node without a break.
   function joined(rails) {
-    const key = (rail, p) => `${rail.side},${rail.level},${Math.round(p[0] * 100)},${Math.round(p[1] * 100)}`;
+    const key = (rail, p) => `${rail.side},${rail.level},${Math.round(p[0] * 20)},${Math.round(p[1] * 20)}`;
     const startsAt = new Map(rails.map((rail) => [key(rail, rail.pts[0]), rail]));
-    const continued = new Set();
+    // each rail continues one other at most: where two end at the same start (a carriageway and a ramp joining it), the first takes it
+    const continues = new Map();
     for (const rail of rails) {
       const next = startsAt.get(key(rail, rail.pts[rail.pts.length - 1]));
-      if (next && next !== rail && !continued.has(next)) continued.add(next);
+      if (next && next !== rail && !continues.has(next)) continues.set(next, rail);
     }
     const out = [];
     for (const rail of rails) {
-      if (continued.has(rail)) continue;
+      if (continues.has(rail)) continue;
       const pts = rail.pts.slice();
-      const seen = new Set([rail]);
-      for (let next = startsAt.get(key(rail, pts[pts.length - 1])); next && !seen.has(next); next = startsAt.get(key(rail, pts[pts.length - 1]))) {
-        seen.add(next);
+      for (let last = rail, next = startsAt.get(key(rail, pts[pts.length - 1])); next && continues.get(next) === last; last = next, next = startsAt.get(key(rail, pts[pts.length - 1]))) {
         pts.push(...next.pts.slice(1));
       }
       out.push({ ...rail, pts });
@@ -509,18 +673,31 @@ export function createMotorway(net, { light = false } = {}) {
     return out;
   }
 
-  function collect(list, box) {
-    const out = { lines: [], rails: [], gores: [] };
-    const rails = [];
-    for (const c of list) {
-      const built = build(c);
-      for (const line of built.lines) out.lines.push(...(box ? clip(line, box) : [line]));
-      rails.push(...built.rails);
-      for (const gore of built.gores) if (!box || inBox(box, ...middle(gore.bars).pts[0])) out.gores.push(gore);
-    }
-    for (const rail of joined(rails)) {
+  // The lines and gores of one carriageway, cut to `box` (or whole).
+  function paintOf(c, box) {
+    const built = build(c);
+    return {
+      lines: built.lines.flatMap((line) => (box ? clip(line, box) : [line])),
+      gores: built.gores.filter((gore) => !box || inBox(box, ...middle(gore.bars).pts[0]))
+    };
+  }
+
+  // The rails of the carriageways in `list`, joined through the nodes, stubs left out, cut to `box` (or whole).
+  function railsOfAll(list, box) {
+    const out = [];
+    for (const rail of joined(list.flatMap((c) => build(c).rails))) {
       if (lengthOf(rail.pts) < RAIL.minRun - 1e-6) continue;
-      out.rails.push(...(box ? clip(rail, box).map(({ s0, ...rest }) => rest) : [rail]));
+      out.push(...(box ? clip(rail, box).map(({ s0, ...rest }) => rest) : [rail]));
+    }
+    return out;
+  }
+
+  function collect(list, box) {
+    const out = { lines: [], rails: railsOfAll(list, box), gores: [] };
+    for (const c of list) {
+      const paint = paintOf(c, box);
+      out.lines.push(...paint.lines);
+      out.gores.push(...paint.gores);
     }
     return out;
   }
@@ -535,11 +712,14 @@ export function createMotorway(net, { light = false } = {}) {
 
   return {
     count: carriageways.length,
+    light,
     plan: () => collect(carriageways, null),
     inBox: (box) => collect(carriageways.filter((c) => meets(c, box)), box),
-    /** The carriageways meeting `box`, for a build that steps between them: `pieces(c, box)` gives one's share of the box. */
+    /** For a build in steps: the carriageways meeting `box`, `buildSteps(c)` (a generator: one's plan, made once), one's `{ lines, gores }` in the box, and the box's rails. */
     meeting: (box) => carriageways.filter((c) => meets(c, box)),
-    pieces: (c, box) => collect([c], box),
+    buildSteps,
+    pieces: paintOf,
+    rails: (box) => railsOfAll(carriageways.filter((c) => meets(c, box)), box),
     laneAt,
     foreignLaneAt
   };

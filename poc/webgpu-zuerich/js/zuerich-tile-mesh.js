@@ -26,6 +26,7 @@ import { treeTileSteps } from './zuerich-trees.js';
 import { fountainTileSteps } from './zuerich-fountain-mesh.js';
 import { makeGroundTexture } from './zuerich-ground-texture.js';
 import { coarseWeight } from './zuerich-ground-map.js';
+import { motorwayTileSteps } from './zuerich-motorway-mesh.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -208,6 +209,32 @@ export const STAGES = {
   }
 };
 
+// #2809: the tile's motorway -- dark asphalt over the ribbon of its motorway roads, the white lines and the guard rails, planned
+// from the lane network (`view.motorway`, zuerich-motorway.js). Its group joins the tile's, its rails the tile's obstacles.
+// Returns `{ props, info }`, or null without a motorway or before the network is there (the page adds it then: attachMotorway).
+function* motorwaySteps(context) {
+  const { tile, view, materials, lib, group } = context;
+  if (!view.motorway) return null;
+  const built = yield* motorwayTileSteps({ tile, view, materials, lib, ribbon: tile.ribbon, roadGroundAt: roadGroundOf(context) });
+  if (!built) return null;
+  group.add(built.group);
+  return built;
+}
+
+/**
+ * #2809: the motorway of a tile that was built before the lane network arrived, added to its `group` (buildTile's): the same
+ * meshes and obstacles a later build makes itself. A generator that yields between bounded steps; true when it added one.
+ * The caller re-indexes the tile's props (`view.setTileProps`).
+ */
+export function* attachMotorway(tile, view, materials, group, lib = threeLib) {
+  const built = yield* motorwaySteps({ tile, view, materials, lib, group });
+  if (!built) return false;
+  group.userData.props.push(...built.props);
+  group.userData.motorway = built.info;
+  group.userData.stats = { verts: group.userData.stats.verts + built.info.vertices, draws: group.userData.stats.draws + built.info.draws };
+  return true;
+}
+
 function meshesOf(object) {
   const own = object.geometry ? [object] : [];
   return [...own, ...(object.children || []).flatMap(meshesOf)];
@@ -257,13 +284,16 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
     yield* build(context);
     yield stage;
   }
+  // #2809: after the stages, on the ribbon the roads stage left on the record; a tile built without its roads has none
+  const motorway = stages.includes('roads') ? yield* motorwaySteps(context) : null;
+  if (motorway) context.props.push(...motorway.props);
   // #2445: the tile's ground colour map becomes one texture, assigned to its ground meshes at the end (a stage that
   // threw must not leave a texture behind -- the streamer closes the bitmap on the failed build's path).
   const groundTexture = tile.ground ? makeGroundTexture(tile.ground, lib) : null;
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, props: context.props, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
-    fountains: context.fountains, signals: context.signals, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
+    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
 

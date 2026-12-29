@@ -57,13 +57,14 @@ import { createPhotoMaterial } from './zuerich-facades.js';
 // coarse ground and the global water, the tile builders and the streamer that runs them around the car
 import { viewDistances, focusAhead, tileOf, tileId } from './zuerich-tile-grid.js';
 import { createTiledWorld } from './zuerich-tiled-world.js';
+import { createMotorwayLayer } from './zuerich-motorway-layer.js';
 import { createTileFade, threeLib } from './zuerich-tile-fade.js';
 import { tramRingsNear, tramHitText } from './zuerich-tram-footprint.js';
 import { createTramClock, tramsWanted } from './zuerich-tram-clock.js';
 import { createTrams } from './zuerich-trams.js';
 import { createMaterialCache } from './zuerich-material-cache.js';
 import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown, setFarCulling } from './zuerich-far-city.js';
-import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile } from './zuerich-tile-mesh.js';
+import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile, attachMotorway } from './zuerich-tile-mesh.js';
 import { createStreamer } from './zuerich-streamer.js';
 import { createBuildBudget } from './zuerich-build-budget.js';
 import { ringCentre } from './zuerich-building-facts.js';
@@ -240,7 +241,7 @@ function createPipeline(renderer, scene, camera) {
  * and the groups of every loaded tile by id (`detail`, `buildings`). A finished buildings layer is registered with the facade
  * switch, a removed one let go (Task 17 ruling).
  */
-function createTileLayers({ materials, buildingOptions, facadeSwitch, churches = null }) {
+function createTileLayers({ materials, buildingOptions, facadeSwitch, churches = null, onDetail = null, onForget = null }) {
   const detail = new Map();
   const buildings = new Map();
   return {
@@ -250,6 +251,7 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
       const group = yield* buildTile(record, view, materials, DETAIL_STAGES);
       view.setTileProps?.(record.id, group.userData.props);   // #2780: the car's obstacles, indexed with the tile and gone with it
       detail.set(record.id, group);
+      onDetail?.(record, group);   // #2809: the motorway's look, now or once the lane network is there
       return group;
     },
     *buildingSteps(record, view) {
@@ -279,6 +281,7 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
         facadeSwitch.unregister(id);
       }
       if (detail.get(id) === group) detail.delete(id);
+      onForget?.(group);
       if (churches) {
         churches.gltfs.delete(id);
         for (const [churchId] of churchesOfTile(churches.index, id)) {
@@ -391,14 +394,30 @@ async function initApp() {
 
   const facadeSwitch = createFacadeSwitch('derived');
   const buildingOptions = { photos, facadeParams, landmarks: { replaces: { ...landmarkReplaces, ...churchReplaces }, remainders: landmarkRemainders, missing: missingLandmarks } };
-  const layers = createTileLayers({ materials, buildingOptions, facadeSwitch, churches: { index: churchIndex, gltfs: churchGltfs, yOffset: churchYOffset, triangles: churchTriangles, status: churchStatus } });
+  // #2809: the motorway's asphalt, lines and guard rails are planned from the lane network. It is fetched once, by whoever asks
+  // first (a tile with a motorway, the car traffic, ?lanes=1), and the tiles built before it arrived get their motorway then.
+  const deviceProfile = trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory });
+  let laneNet = null;
+  const loadLaneNet = () => (laneNet ??= (async () => {
+    const net = (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), (await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []);
+    motorwayLayer.use(net);
+    return net;
+  })());
+  const motorwayLayer = createMotorwayLayer({
+    view, loadNet: loadLaneNet, light: deviceProfile === 'light',
+    alive: (record, group) => layers.detail.get(record.id) === group,
+    *attach(record, group) {
+      if (yield* attachMotorway(record, view, materials, group)) view.setTileProps?.(record.id, group.userData.props);
+    }
+  });
+  const layers = createTileLayers({ materials, buildingOptions, facadeSwitch, onDetail: motorwayLayer.built, onForget: motorwayLayer.forget, churches: { index: churchIndex, gltfs: churchGltfs, yOffset: churchYOffset, triangles: churchTriangles, status: churchStatus } });
   // #1578: the traffic lights' lamps take the colours of their set's invented phase, from the loaded tiles' signal groups
   const signals = createSignals({ traffic, tiles: () => layers.detail });
   // #2783: ?lanes=1 -- the debug view of the lane network (stage 1a of #2782); lanes.json is fetched for it only, never on a normal load
   let laneView = null;
   if (new URLSearchParams(location.search).get('lanes') === '1') {
-    const [{ createLaneView }, { parseLanes }] = await Promise.all([import('./zuerich-lane-view.js'), import('./zuerich-lanes.js')]);
-    laneView = createLaneView({ scene, view, loadNet: async () => parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), (await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []) });
+    const { createLaneView } = await import('./zuerich-lane-view.js');
+    laneView = createLaneView({ scene, view, loadNet: loadLaneNet });
     laneView.set(true);
   }
   const distances = viewDistances(location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
@@ -699,8 +718,8 @@ async function initApp() {
   };
   const carTraffic = createCarTraffic({
     scene, view, lib: threeLib, visible: trafficSeen, clock: signals.time, trams: () => trams.modules,
-    count: trafficCount({ search: location.search, profile: trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory }) }),
-    loadNet: async () => (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), (await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []),
+    count: trafficCount({ search: location.search, profile: deviceProfile }),
+    loadNet: loadLaneNet,
     holdsFor: (net) => stopHolds(net, traffic.stopLines, crossings),   // #2791: the cars wait before the drawn stop lines and the zebras
     onHorn: (event) => sound.horn(event)   // #2791: a car held up by the player's standing car hoots
   });
@@ -1394,6 +1413,16 @@ async function initApp() {
     /** #2780: the solid props the car collides with within r of (x, z) on the level of y (default: the ground there): [{ kind, x, z, r, y0, y1 }]. */
     propsNear: (x, z, r, y = view.bridges.groundAt(x, z, Infinity)) => view.propRingsNear(x, z, r, y)
       .map(({ prop }) => ({ kind: prop.kind, x: prop.x, z: prop.z, r: prop.r ?? null, y0: prop.y0, y1: prop.y1 })),
+    /** #2809: the motorway's look. `stats()` -> { loaded, waiting, tiles, shown, lineMetres, railMetres, gores, vertices, draws } over the loaded tiles; `show(on)` hides or shows every tile's (the frame-time comparison); `laneAt(x, z, level)` names the lane a point stands on. */
+    motorway: {
+      stats: () => {
+        const infos = [...layers.detail.values()].map((group) => group.userData.motorway).filter(Boolean);
+        const sum = (key) => infos.reduce((total, info) => total + info[key], 0);
+        return { ...motorwayLayer.stats(), light: deviceProfile === 'light', lineMetres: sum('lineMetres'), railMetres: sum('railMetres'), gores: sum('gores'), vertices: sum('vertices'), draws: sum('draws') };
+      },
+      show: (on) => motorwayLayer.show(on),
+      laneAt: (x, z, level = 0) => view.motorway?.laneAt(x, z, level, 0) ?? null
+    },
     /** #1989: the names of the meshes the loaded tiles have drawn (`cutting-walls`, `tunnel-portals`, `roads` …). */
     meshNames: () => [...new Set(detailGroups().flatMap(meshesIn).map((mesh) => mesh.name))],
     /** #1551: resolves once the streamer has nothing left to load, build or fade. */
