@@ -398,7 +398,7 @@ async function initApp() {
   let laneView = null;
   if (new URLSearchParams(location.search).get('lanes') === '1') {
     const [{ createLaneView }, { parseLanes }] = await Promise.all([import('./zuerich-lane-view.js'), import('./zuerich-lanes.js')]);
-    laneView = createLaneView({ scene, view, loadNet: async () => parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`)) });
+    laneView = createLaneView({ scene, view, loadNet: async () => parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), (await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []) });
     laneView.set(true);
   }
   const distances = viewDistances(location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
@@ -700,7 +700,7 @@ async function initApp() {
   const carTraffic = createCarTraffic({
     scene, view, lib: threeLib, visible: trafficSeen, clock: signals.time, trams: () => trams.modules,
     count: trafficCount({ search: location.search, profile: trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory }) }),
-    loadNet: async () => (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`)),
+    loadNet: async () => (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), (await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []),
     holdsFor: (net) => stopHolds(net, traffic.stopLines, crossings),   // #2791: the cars wait before the drawn stop lines and the zebras
     onHorn: (event) => sound.horn(event)   // #2791: a car held up by the player's standing car hoots
   });

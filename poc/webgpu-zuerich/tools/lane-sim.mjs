@@ -4,7 +4,7 @@
 // the world is put back on a random lane. Deterministic for a seed. It reports the cars that stand still too long (a gridlock) with their
 // places, how far any car got from its path, the smallest gap between two car boxes on one level, and the cost of a step.
 //
-//   node poc/webgpu-zuerich/tools/lane-sim.mjs poc/webgpu-zuerich/data/lanes.json [--cars 200] [--minutes 10] [--seed 1] [--around x,z,r] [--no-holds]
+//   node poc/webgpu-zuerich/tools/lane-sim.mjs poc/webgpu-zuerich/data/lanes.json [--cars 200] [--minutes 10] [--seed 1] [--around x,z,r] [--no-holds] [--no-closures]
 //
 // `--around` spawns (and respawns) the cars inside a circle, for a dense scene. The cars stand before the drawn stop lines and zebras (#2791)
 // from traffic.json and crossings.json next to the lanes file; `--no-holds` brings back the stage 1b stand 3 m before the lane's end.
@@ -31,7 +31,7 @@ export function simulate(net, options = {}) {
   const usable = [];
   for (let id = 0; id < net.laneCount; id++) {
     const lane = net.lane(id);
-    if (lane.length < MIN_LANE || (net.nextMovements(id).length === 0 && !lane.exit)) continue;
+    if (lane.length < MIN_LANE || lane.closed || (net.nextMovements(id).length === 0 && !lane.exit)) continue;
     if (around) {
       const p = net.posAt(id, lane.length / 2);
       if (Math.hypot(p.x - around[0], p.z - around[1]) > around[2]) continue;
@@ -51,7 +51,7 @@ export function simulate(net, options = {}) {
   };
   for (let i = 0; i < carCount; i++) spawnOne();
 
-  const stats = { respawns: 0, deviation: 0, minGap: Infinity, overlaps: 0, deep: new Map(), time: 0, faults: dataFaultKeys(net), faultOverlaps: 0, net, stuck: new Map(), maxStill: 0 };
+  const stats = { respawns: 0, deviation: 0, minGap: Infinity, overlaps: 0, deep: new Map(), time: 0, faults: dataFaultKeys(net), faultOverlaps: 0, faultPlaces: new Map(), net, stuck: new Map(), maxStill: 0 };
   const level = (car) => net.lane(car.move >= 0 ? net.movement(car.move).from : car.lane).level;
   const steps = Math.round((minutes * 60) / STEP);
   const costs = new Float64Array(steps);
@@ -85,7 +85,7 @@ export function simulate(net, options = {}) {
     longestStillSeconds: Math.round(stats.maxStill), waitingAtEnd: reasons,
     maxDeviationFromRail: Number(stats.deviation.toFixed(4)),
     minGapMetres: Number((Number.isFinite(stats.minGap) ? stats.minGap : 0).toFixed(3)), overlappingPairs: stats.overlaps,
-    overlapsOver20cm: stats.deep.size, overlapsOnDataFaults: stats.faultOverlaps, overlapExamples: [...stats.deep.values()].sort((p, q) => p.gap - q.gap).slice(0, 12),
+    overlapsOver20cm: stats.deep.size, overlapsOnDataFaults: stats.faultOverlaps, faultPlaces: [...stats.faultPlaces.values()].sort((p, q) => q.steps - p.steps).slice(0, 8), overlapExamples: [...stats.deep.values()].sort((p, q) => p.gap - q.gap).slice(0, 12),
     stepMs: { mean: Number((sorted.reduce((a, b) => a + b, 0) / sorted.length).toFixed(4)), p99: Number(sorted[Math.floor(sorted.length * 0.99)].toFixed(4)), max: Number(sorted[sorted.length - 1].toFixed(3)) }
   };
 }
@@ -159,12 +159,22 @@ function dataFaultKeys(net) {
 
 // One record per pair of cars that overlapped by more than 20 cm, with the deepest moment: where, and what each car was doing.
 function recordOverlap(stats, a, b, gap) {
-  if (stats.faults.has(laneOf(stats.net, a) + '-' + laneOf(stats.net, b)) || stats.faults.has(laneOf(stats.net, b) + '-' + laneOf(stats.net, a))) { stats.faultOverlaps++; return; }
+  if (stats.faults.has(laneOf(stats.net, a) + '-' + laneOf(stats.net, b)) || stats.faults.has(laneOf(stats.net, b) + '-' + laneOf(stats.net, a))) { stats.faultOverlaps++; noteFault(stats, a, b); return; }
   const key = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
   const old = stats.deep.get(key);
   if (old && old.gap <= gap) return;
   const describe = (c) => ({ car: c.id, lane: c.lane, movement: c.move >= 0 ? c.move : null, tail: c.tail >= 0 ? c.tail : null, s: Number((c.move >= 0 ? c.ms : c.s).toFixed(1)), v: Number(c.v.toFixed(1)), why: c.why, lat: Number(c.lat.toFixed(1)) });
   stats.deep.set(key, { gap: Number(gap.toFixed(2)), at: Math.round(stats.time), x: Number(a.x.toFixed(1)), z: Number(a.z.toFixed(1)), a: describe(a), b: describe(b) });
+}
+
+// The lane pairs that the data-fault overlaps happen on, with the steps and the deepest overlap: where the rise would have to be looked for.
+function noteFault(stats, a, b) {
+  const la = laneOf(stats.net, a);
+  const lb = laneOf(stats.net, b);
+  const key = la < lb ? `${la}-${lb}` : `${lb}-${la}`;
+  const row = stats.faultPlaces.get(key) ?? { lanes: key, steps: 0, x: Math.round(a.x), z: Math.round(a.z) };
+  row.steps++;
+  stats.faultPlaces.set(key, row);
 }
 
 function stuckRecord(net, sim, car) {
@@ -195,7 +205,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     return i >= 0 ? args[i + 1] : fallback;
   };
   const file = args.find((arg) => !arg.startsWith('--') && args[args.indexOf(arg) - 1]?.startsWith('--') !== true);
-  const net = parseLanes(JSON.parse(readFileSync(file, 'utf8')));
+  const net = parseLanes(JSON.parse(readFileSync(file, 'utf8')), args.includes('--no-closures') ? [] : readJson(file, 'lane-closures.json').closures);
   const around = option('around', null);
   const holds = args.includes('--no-holds') ? null : stopHolds(net, parseTraffic(readJson(file, 'traffic.json')).stopLines, readJson(file, 'crossings.json').crossings);
   const result = simulate(net, {

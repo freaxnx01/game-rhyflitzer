@@ -10,11 +10,13 @@
 // Every lane change is announced by the indicator for INDICATE seconds and takes SECONDS; it starts only into a gap where neither this car
 // nor the new follower has to brake harder than B_SAFE, never within a junction, never in the last metres of a lane. The car stays on
 // its old lane's list until the middle of the move (`lat`: its offset from the lane it is on, right positive) and is a leader for the
-// cars of both lanes until it is across (`partial`). Motorway lanes are left alone (their behaviour is out of scope of this stage).
+// cars of both lanes until it is across (`partial`).
+// #2793: on a motorway a car keeps right (it moves into the right lane when that costs it nothing and nobody a hard brake) and passes on the
+// left; it passes on the right only in a slow queue (both cars under SLOW_QUEUE).
 import { CLASS, KIND } from './zuerich-lanes.js';
 import { nearestOnPolyline } from './zuerich-lane-geom.js';
 
-export const LC = Object.freeze({ GOAL: 1, PASS: 2, EVADE: 3 });
+export const LC = Object.freeze({ GOAL: 1, PASS: 2, EVADE: 3, KEEP_RIGHT: 4 });
 const SECONDS = 2.4;                    // s one lane change takes
 const INDICATE = 1.0;                   // s the indicator blinks before the car moves
 const COOLDOWN = 8;                     // s before a car changes lane again
@@ -31,6 +33,8 @@ const ONCOMING_TIME = 9;                // s an oncoming car needs at most to me
 const ONCOMING_PAD = 25;                // m
 const MIN_LANE_END = 20;                // m: no lane change closer to the end of the lane than this plus the speed's share
 const GOAL_GIVE_UP = 30;                // m before the end where a car that did not reach its turn lane takes a turn of its own lane
+const SLOW_QUEUE = 5;                   // m/s: both cars slower than this are a slow queue, where passing on the right is allowed
+const KEEP_RIGHT_LOOK = 60;             // m: a leader on the right lane this close, slower than the car wants, keeps it where it is
 const SIDE_MIN = 1.0;                   // m and
 const SIDE_MAX = 6.0;                   // m: the distance between neighbouring lanes the change accepts (anything else is a data fault)
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -44,7 +48,7 @@ const rightOf = (th) => ({ x: -Math.sin(th), z: Math.cos(th) });
 export function createLaneChanger(host) {
   const { net, laneCars, laneLen, infoOf, ext } = host;
   const partial = new Map();     // lane id -> cars that are partly in it (moving into it, or just out of it)
-  const counts = { started: 0, finished: 0, cancelled: 0, goal: 0, pass: 0, evade: 0, evadeOncoming: 0, inJunction: 0 };
+  const counts = { started: 0, finished: 0, cancelled: 0, goal: 0, pass: 0, evade: 0, evadeOncoming: 0, inJunction: 0, keepRight: 0 };
 
   const partialOn = (laneId) => partial.get(laneId) ?? [];
   const addPartial = (laneId, car) => { if (!partial.has(laneId)) partial.set(laneId, []); partial.get(laneId).push(car); };
@@ -141,7 +145,7 @@ export function createLaneChanger(host) {
     car.lcSwitched = false;
     car.lcReason = reason;
     counts.started++;
-    if (reason === LC.GOAL) counts.goal++; else if (reason === LC.PASS) counts.pass++; else counts.evade++;
+    if (reason === LC.GOAL) counts.goal++; else if (reason === LC.PASS) counts.pass++; else if (reason === LC.KEEP_RIGHT) counts.keepRight++; else counts.evade++;
     return true;
   }
 
@@ -178,6 +182,25 @@ export function createLaneChanger(host) {
     return i >= 0 && i + 1 < list.length ? list[i + 1] : null;
   }
 
+  const isMotorway = (car) => net.lane(car.lane).cls === CLASS.MOTORWAY;
+
+  // The sides a car may pass on: on a motorway the left, and the right only in a slow queue.
+  const passSides = (car, slowQueue) => (!isMotorway(car) || slowQueue ? [-1, 1] : [-1]);
+
+  // A car on a motorway that is not in the right lane moves right when nothing slower holds it up there or here (else it is passing).
+  function keepRight(car, toEnd) {
+    if (toEnd < minToEnd(car) || car.v < 2) return;
+    const target = sideNeighbour(car, 1);
+    if (target < 0 || !laneSafe(car, target, B_SAFE)) return;
+    const wanted = host.limitOf(car);
+    const own = leaderOf(car);
+    if (own && own.s - own.len - car.s < PASS_LOOK + car.v && own.v < wanted - PASS_SPEED_MARGIN) return;
+    const sT = mapS(car, car.lane, target);
+    const lead = laneCars(target).find((o) => o.s > sT);
+    if (lead && lead.s - lead.len - sT < KEEP_RIGHT_LOOK + car.v && lead.v < wanted - PASS_SPEED_MARGIN) return;
+    begin(car, target, LC.KEEP_RIGHT);
+  }
+
   function changeToPass(car, toEnd) {
     if (toEnd < minToEnd(car) || car.v < 2) return;
     const lead = leaderOf(car);
@@ -188,7 +211,8 @@ export function createLaneChanger(host) {
     const stay = accelBehind(car, lead, gap);
     let best = stay + GAIN;
     let target = -1;
-    for (const side of [-1, 1]) {
+    const slowQueue = car.v < SLOW_QUEUE && lead.v < SLOW_QUEUE;
+    for (const side of passSides(car, slowQueue)) {
       const candidate = sideNeighbour(car, side);
       if (candidate < 0 || !laneSafe(car, candidate, B_SAFE)) continue;
       const sT = mapS(car, car.lane, candidate);
@@ -246,11 +270,12 @@ export function createLaneChanger(host) {
   function consider(car) {
     if (car.lcTo >= 0 || car.evading || car.lcCool > 0 || car.move >= 0 || car.tail >= 0 || car.plan < 0) return;
     const lane = net.lane(car.lane);
-    if (lane.exit || lane.cls === CLASS.MOTORWAY || car.s < car.len + 6) return;
+    if (lane.exit || car.s < car.len + 6) return;
     const toEnd = laneLen(car.lane) - car.s;
     if (car.goal >= 0 && car.goal !== car.lane) return changeForGoal(car, toEnd);
     if (car.why === host.why.EXTERNAL && car.still > EVADE_WAIT) return evade(car, toEnd);
     if (car.v > 2 || car.why === 0) changeToPass(car, toEnd);
+    if (car.lcTo < 0 && lane.cls === CLASS.MOTORWAY && car.why === 0) keepRight(car, toEnd);
   }
 
   function switchLane(car) {

@@ -31,10 +31,14 @@ const EMPTY_CONTROL = Object.freeze({ type: CONTROL.FREE });
 
 export const EMPTY_LANES = Object.freeze(makeNet(null));
 
-/** The network of a LAN1 document; anything else gives the empty network (`laneCount` 0). */
-export function parseLanes(doc) {
+/**
+ * The network of a LAN1 document; anything else gives the empty network (`laneCount` 0). `closures` (data/lane-closures.json) are
+ * `{ x, z, r, level }` circles: the lanes of that level whose middle lies inside are closed to traffic (`lane.closed`), their movements
+ * are gone, and a lane left without a way on becomes an exit (a car leaves the world at its end instead of standing at a dead end).
+ */
+export function parseLanes(doc, closures = []) {
   const started = typeof performance !== 'undefined' ? performance.now() : 0;
-  const net = isDocument(doc) ? makeNet(doc) : EMPTY_LANES;
+  const net = isDocument(doc) ? makeNet(doc, closures) : EMPTY_LANES;
   if (net !== EMPTY_LANES) net.parseMs = (typeof performance !== 'undefined' ? performance.now() : 0) - started;
   return net;
 }
@@ -74,7 +78,7 @@ function decodeEdges(doc) {
   return { edges, laneCount: laneId };
 }
 
-function makeNet(doc) {
+function makeNet(doc, closures = []) {
   if (!doc) {
     return { laneCount: 0, edgeCount: 0, movementCount: 0, junctionCount: 0, conflictCount: 0, parseMs: 0, ...emptyApi() };
   }
@@ -119,6 +123,26 @@ function makeNet(doc) {
     rails[id] = line;
     return line;
   };
+  applyClosures();
+  function applyClosures() {
+    const closed = new Set();
+    for (const { x, z, r, level } of closures) {
+      for (const edge of nearEdges(grid, edges, x, z, r + REACH_PAD)) {
+        if (level !== undefined && edge.level !== level) continue;
+        for (const entry of edge.lanes) {
+          const middle = pointAtLength(railOf(entry.id), railOf(entry.id).length / 2);
+          if (Math.hypot(middle.x - x, middle.z - z) <= r) closed.add(entry.id);
+        }
+      }
+    }
+    if (closed.size === 0) return;
+    for (const id of closed) lanes[id].closed = true;
+    for (let id = 0; id < laneNext.length; id++) {
+      if (laneNext[id].length === 0) continue;
+      laneNext[id] = laneNext[id].filter((movementId) => !closed.has(movements.list[movementId].from) && !closed.has(movements.list[movementId].to));
+      if (laneNext[id].length === 0) lanes[id].exit = true;
+    }
+  }
   const curveOf = (id) => {
     if (curves[id]) return curves[id];
     const movement = movements.list[id];
@@ -152,7 +176,7 @@ function makeNet(doc) {
       for (const otherId of movements.junctions[index].ids) {
         const other = movements.list[otherId];
         if (other.from === movement.from || lanes[other.from].level !== level) continue;
-        if (curvesMerge(mine, curveOf(otherId), NEIGHBOUR_DIST)) found.push({ movement: otherId, type: CONFLICT.MERGE });
+        if (curvesMerge(mine, curveOf(otherId), NEIGHBOUR_DIST)) found.push({ movement: otherId, type: CONFLICT.MERGE, neighbour: true });
       }
     }
     return found;
@@ -183,7 +207,7 @@ function makeNet(doc) {
     curve: curveOf,
     /** `{ x, z, th }` at arc length `s` along movement `id`. */
     movementPosAt: (id, s) => pointAtLength(curveOf(id), s),
-    /** The movements that conflict with movement `id`: [{ movement, type: CROSSING | MERGE }]. */
+    /** The movements that conflict with movement `id`: [{ movement, type: CROSSING | MERGE, neighbour? }] (`neighbour`: listed across the boundary of two junctions). */
     conflictsOf: (id) => {
       if (!withNeighbours.has(id)) withNeighbours.set(id, [...(conflicts.get(id) ?? []), ...neighbourConflicts(id)]);
       return withNeighbours.get(id);
