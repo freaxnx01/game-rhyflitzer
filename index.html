@@ -695,7 +695,7 @@ table.ttgrid button{font:inherit;color:#f5efe0;background:none;border:2px solid 
 #sisselnos .ic-art,#sisselnos .ic-ascii{display:flex;flex-direction:column;gap:6px;font-weight:700}
 #sisselnos .ic-art>span,#sisselnos .ic-ascii>span{color:#cfe9e6;font-size:14px;letter-spacing:1px}
 #icart{width:240px;height:160px;background:#07100f;border:2px solid #2a5a55;cursor:crosshair;touch-action:none}
-#icascii::placeholder{color:#3d6b66}#icascii{width:240px;padding:4px 6px;font:14px/1.15 monospace;color:#ffe7a3;background:#07100f;border:2px solid #2a5a55;resize:none;box-sizing:border-box}
+#icascii{width:240px;padding:4px 6px;font:14px/1.15 monospace;color:#ffe7a3;background:#07100f;border:2px solid #2a5a55;resize:none;box-sizing:border-box}
 #sisselnos .ic-artbtns{display:flex;gap:8px}
 #sisselnos .ic-artbtns button{padding:4px 10px;font:inherit;font-weight:700;font-size:14px;color:#cfe9e6;background:#07100f;border:2px solid #2a5a55;cursor:pointer}
 #sisselnos .ic-artbtns button:hover,#sisselnos .ic-artbtns button:focus-visible{border-color:#8fd8e8;outline:none}
@@ -1496,8 +1496,8 @@ body:has(#carsel:not([hidden])) #hud,body:has(#carsel:not([hidden])) #touch{disp
         </div>
         <div class="ic-ascii">
           <span id="icasciilbl">ASCII-Bild</span>
-          <textarea id="icascii" rows="16" cols="24" spellcheck="false" placeholder=" ##   ##&#10;#### ####&#10;#########&#10; #######&#10;  #####&#10;   ###&#10;    #"></textarea>
-          <div class="ic-artbtns"><button id="icascii-apply" type="button">Übernehmen</button></div>
+          <textarea id="icascii" rows="16" cols="24" spellcheck="false"></textarea>
+          <div class="ic-artbtns"><button id="icascii-apply" type="button">← Übernehmen</button></div>
         </div>
       </div>
       <div class="ic-buttons">

@@ -370,6 +370,27 @@ them), or inside a tunnel tube or a hill portal's cutting, which #1940 owns. Ove
 18.7 km of wall**: Tunnelstrasse, Rämistrasse, Seilergraben, Wasserwerkstrasse, Manessestrasse, the Sihlhölzlistrasse and the
 motorway trenches.
 
+Three rules decide where a wall runs and how it ends (#2801, measured with the patrol's own checks over the committed frame: **Einschnitt endet mit
+Stufe** 20 to 3, **Mauerende springt** 33 to 0):
+
+- A **rail tube lies under the street, not in it**. Its footprint holds the centre line of the Rämistrasse (the Hirschengrabentunnel's ceiling,
+  floor 18.3 m + 7 m, reaches the cutting's floor at 25.3 m), so the whole wall beside it was dropped, 4 to 6 samples with 8.7 m of bank, and the
+  ground stood over the carriageway. A rail tube (`tubeOwnsSample`) owns a sample only where its footprint reaches the **wall foot** and the ground
+  there is under `KEEP.rail` (8.5 m) over the tube's floor, the rule the terrain's own clip uses; a road tube and a hill portal own it as before.
+- Two ways that **meet at one node** join into one wall although their mitred wall feet are 2 m apart in a bend (`CUTTING.joinNode`, 2.5 m between the
+  end samples; the Rämistrasse at (392.7, 347.4) had two 4 m dead ends there). Rämistrasse from (332, 411) to (463, 232) is now one wall of 111 samples.
+- **Every end rises out of the ground no steeper than 0.8 m per m** (`CUTTING.endSlope`): a free end fades over `max(runIn, wall / 0.8)` (both ends
+  free: a quarter of the length at least), and a dead end against a tunnel's samples, a side street or the road's end tapers the same way instead of
+  standing square, 4 m of wall within one sample. A dead end against a **house** keeps its top (the house face carries the wall on, #2707), and a fade
+  never takes the plateau of 4 m (`CUTTING.plateau`) a short wall needs against the patrol's "Mauer steht frei". 3 short walls still step.
+
+**Not solved here** (#2801, #2805): a bank behind a row of **houses** (the wall would stand in the footprints, `CUTTING.houseGap`) leaves the street without
+a cutting: no floor, no corridor, the terrain's 4 m grid slants over the carriageway (Universitätstrasse at (378, 344): 9 m of bank on 48 m,
+**Stützmauer fehlt**); the house face is the retaining wall there, and a cutting that keeps its floor and corridor but draws no wall is a new kind of
+sample (a flag per sample in `data/cuttings.json`, the mesh, the collision ring and the lift would read it). And a street that **ends at a hill face**
+(lane 27390441 at (293, 348): the ground rises 3 m within 4 m ahead of its last sample, the banks beside it are under 0.5 m, so no cutting is meant
+there) needs a head wall at the road's end, which no cutting is.
+
 A cutting is drawn like a portal's: the terrain loses the corridor between the far carriageway edge and the wall line
 (`hw + 1.5 m`, the back of the pavement) along the same exact clip, the grid points from a cell inside the wall out to the probe
 are **lifted** to the top of the wall so the ground up there lies level instead of sagging in, a paved floor fills the corridor
@@ -1339,7 +1360,7 @@ the Limmat, and without the pin every height and the landmark models (built on b
 `data/tunnels.json` over a frame that has data already: `tunnels_tlm.py --keep-ids data/tunnels.json`, so the old tunnels keep
 their ids (tests and portals pin them) and new ones follow. The tunnel jump list drops a mouth whose pose lies outside the frame
 (Weinbergtunnel's north mouth) or in no Kreis (Aeschertunnel and the Uetlibergtunnel west mouth, in Schlieren and Urdorf).
-Measured over the new frame: 666 cuttings with 29.0 km of wall (#2621: ways that meet end to end join into one wall; #2635: a both-ends-free wall taller than 0.4 of its length is dropped, the Seilergraben arch), 76 portals, 91 tunnels.
+Measured over the new frame: 654 cuttings with 29.1 km of wall (#2621: ways that meet end to end join into one wall; #2635: a both-ends-free wall taller than 0.4 of its length is dropped, the Seilergraben arch), 76 portals, 91 tunnels.
 
 **Build commands** (tiler `tools/tile-world.mjs`; the sidecars on `agent-jobs`, every step under a memory cap; the cut box for the sidecars is osm.py's own, the frame plus 1 km: `8.430847,47.327428,8.611301,47.41454`):
 

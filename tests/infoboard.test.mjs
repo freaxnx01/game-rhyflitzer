@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INFO_BOARDS, BOARD, STELE, SCREEN, CLEAR, PAGES, LED_COLORS, SCROLL, scrollPassSeconds, pageDurations, pageAt, boardYaw, pageIndex, pageLines, boardKey, pageColors, firstAdvent, inAdvent, adventWeek, pagesFor, placeBoard } from '../infoboard.js';
+import { INFO_BOARDS, BOARD, STELE, SCREEN, CLEAR, PAGES, LED_COLORS, SCROLL, scrollPassSeconds, pageDurations, pageAt, boardYaw, pageIndex, pageLines, boardKey, pageColors, RANDOM_COLOR, firstAdvent, inAdvent, adventWeek, pagesFor, placeBoard } from '../infoboard.js';
 
 const D = new Date(2026, 11, 8, 20, 15, 30);   // Tuesday, local time -- inside Advent 2026
 const SUMMER = new Date(2026, 6, 1, 20, 15, 30);   // outside Advent: the four everyday pages
@@ -311,4 +311,13 @@ test('INFO_BOARDS_StandRightOfTheHauptstrasse_InTheWorldFile', { skip: !fs.exist
     assert.ok(nearest(placed.foot.x, placed.foot.z).edge - (STELE.w / 2 + STELE.plinthPad) >= CLEAR.plinth - 1e-9, b.id);
     assert.ok(Math.hypot(placed.foot.x - b.x, placed.foot.z - b.z) <= 1.0, `${b.id}: pushed ${placed.shift} m`);
   }
+});
+
+test('pageColors_RandomCustom_PaletteOfTheFourLedColoursAndTheSeed', () => {
+  const c = pageColors('custom', { color: RANDOM_COLOR, seed: 7 });
+  assert.deepEqual(c.palette, LED_COLORS.map((l) => l.hex));
+  assert.equal(c.seed, 7);
+  assert.equal(c.bg, '#050607');
+  assert.deepEqual(pageColors('art', { color: RANDOM_COLOR, seed: 7 }), c);
+  assert.deepEqual(pageColors('custom', { color: '#39ff6a' }), { bg: '#050607', fg: '#39ff6a' });   // the four plain ones unchanged
 });
