@@ -4,14 +4,17 @@
 // the world is put back on a random lane. Deterministic for a seed. It reports the cars that stand still too long (a gridlock) with their
 // places, how far any car got from its path, the smallest gap between two car boxes on one level, and the cost of a step.
 //
-//   node poc/webgpu-zuerich/tools/lane-sim.mjs poc/webgpu-zuerich/data/lanes.json [--cars 200] [--minutes 10] [--seed 1] [--around x,z,r]
+//   node poc/webgpu-zuerich/tools/lane-sim.mjs poc/webgpu-zuerich/data/lanes.json [--cars 200] [--minutes 10] [--seed 1] [--around x,z,r] [--no-holds]
 //
-// `--around` spawns (and respawns) the cars inside a circle, for a dense scene.
+// `--around` spawns (and respawns) the cars inside a circle, for a dense scene. The cars stand before the drawn stop lines and zebras (#2791)
+// from traffic.json and crossings.json next to the lanes file; `--no-holds` brings back the stage 1b stand 3 m before the lane's end.
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { parseLanes } from '../js/zuerich-lanes.js';
 import { createTrafficSim, boxGap, seeded, STEP } from '../js/zuerich-traffic-sim.js';
 import { nearestOnPolyline } from '../js/zuerich-lane-geom.js';
+import { stopHolds } from '../js/zuerich-stop-points.js';
+import { parseTraffic } from '../js/zuerich-traffic.js';
 
 export { seeded };
 
@@ -20,11 +23,11 @@ const MIN_LANE = 12;            // m: shorter lanes get no new car
 
 /**
  * Runs the simulation: `{ cars, minutes, seed, around, externals }` in, a report out (see the file header). `net` is a parsed lane
- * network. `externals(t)` (optional) returns `[[x, y, z, th, hl, hw, vx, vz]]`, the boxes cars must not drive into at time `t`.
+ * network. `holds` (stopHolds) says where waiting cars stand at their lines. `onStep(sim)` is called after every step (for traces). `externals(t)` (optional) returns `[[x, y, z, th, hl, hw, vx, vz]]`, the boxes cars must not drive into at time `t`.
  */
 export function simulate(net, options = {}) {
-  const { cars: carCount = 200, minutes = 10, seed = 1, around = null, externals = null } = options;
-  const sim = createTrafficSim(net, { seed, capacity: carCount + 4 });
+  const { cars: carCount = 200, minutes = 10, seed = 1, around = null, externals = null, holds = null, onStep = null } = options;
+  const sim = createTrafficSim(net, { seed, capacity: carCount + 4, holds });
   const usable = [];
   for (let id = 0; id < net.laneCount; id++) {
     const lane = net.lane(id);
@@ -67,6 +70,7 @@ export function simulate(net, options = {}) {
       if (car.still > stats.maxStill) stats.maxStill = car.still;
     }
     stats.time = sim.time;
+    onStep?.(sim);
     if (step % 5 === 0) checkGaps(sim, level, stats);
     if (step % 50 === 0) checkDeviation(net, sim, stats);
   }
@@ -76,7 +80,7 @@ export function simulate(net, options = {}) {
   for (const car of sim.cars) if (car.still > 5) reasons[car.why || 'queue'] = (reasons[car.why || 'queue'] ?? 0) + 1;
   return {
     cars: carCount, minutes, seed, around, steps,
-    junctionsCrossed: sim.stats.junctionsCrossed, respawns: stats.respawns,
+    junctionsCrossed: sim.stats.junctionsCrossed, laneChanges: { ...sim.laneChanges }, respawns: stats.respawns,
     stuckCars: stats.stuck.size, stuck: [...stats.stuck.values()],
     longestStillSeconds: Math.round(stats.maxStill), waitingAtEnd: reasons,
     maxDeviationFromRail: Number(stats.deviation.toFixed(4)),
@@ -159,7 +163,7 @@ function recordOverlap(stats, a, b, gap) {
   const key = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
   const old = stats.deep.get(key);
   if (old && old.gap <= gap) return;
-  const describe = (c) => ({ car: c.id, lane: c.lane, movement: c.move >= 0 ? c.move : null, tail: c.tail >= 0 ? c.tail : null, s: Number((c.move >= 0 ? c.ms : c.s).toFixed(1)), v: Number(c.v.toFixed(1)), why: c.why });
+  const describe = (c) => ({ car: c.id, lane: c.lane, movement: c.move >= 0 ? c.move : null, tail: c.tail >= 0 ? c.tail : null, s: Number((c.move >= 0 ? c.ms : c.s).toFixed(1)), v: Number(c.v.toFixed(1)), why: c.why, lat: Number(c.lat.toFixed(1)) });
   stats.deep.set(key, { gap: Number(gap.toFixed(2)), at: Math.round(stats.time), x: Number(a.x.toFixed(1)), z: Number(a.z.toFixed(1)), a: describe(a), b: describe(b) });
 }
 
@@ -176,10 +180,13 @@ function checkDeviation(net, sim, stats) {
   for (const car of sim.cars) {
     const line = car.move >= 0 ? net.curve(car.move) : net.rail(car.lane);
     if (car.move < 0 && (car.s < car.len || car.tail >= 0)) continue;   // the car's body is partly on another line: the centre is off this one
+    if (car.lat !== 0) continue;   // changing lanes or going round the player's car: it is beside its lane on purpose
     if (car.move >= 0 && car.ms < car.len) continue;
     stats.deviation = Math.max(stats.deviation, nearestOnPolyline(line.pts, car.x, car.z).d);
   }
 }
+
+const readJson = (lanesFile, name) => JSON.parse(readFileSync(new URL(name, new URL(lanesFile, `file://${process.cwd()}/`)), 'utf8'));
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
@@ -190,7 +197,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const file = args.find((arg) => !arg.startsWith('--') && args[args.indexOf(arg) - 1]?.startsWith('--') !== true);
   const net = parseLanes(JSON.parse(readFileSync(file, 'utf8')));
   const around = option('around', null);
+  const holds = args.includes('--no-holds') ? null : stopHolds(net, parseTraffic(readJson(file, 'traffic.json')).stopLines, readJson(file, 'crossings.json').crossings);
   const result = simulate(net, {
+    holds,
     cars: Number(option('cars', 200)), minutes: Number(option('minutes', 10)), seed: Number(option('seed', 1)),
     around: around ? around.split(',').map(Number) : null
   });

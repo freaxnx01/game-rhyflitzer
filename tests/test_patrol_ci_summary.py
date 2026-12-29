@@ -56,3 +56,9 @@ def test_collect_summaries_oneSummaryPerAreaIsFlattened(tmp_path):
 
 def test_collect_summaries_nothing_isNone(tmp_path):
     assert patrol_ci_summary.collect_summaries(tmp_path) is None
+
+
+def test_render_blackPictures_areFlaggedPerMode():
+    summary = {"photo": {**SUMMARY["photo"], "shots": 10, "black_shots": 9}, "derived": {**SUMMARY["derived"], "shots": 10, "black_shots": 0}}
+    text = patrol_ci_summary.render("zuerich", summary, [], [])
+    assert "9 of 10 pictures BLACK" in text and text.count("BLACK") == 1

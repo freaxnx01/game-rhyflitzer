@@ -655,6 +655,22 @@ and nothing is computed. The page tests, the patrol and the `__poc` scripted dri
 - `js/zuerich-carsim.js`: the player is pushed out of a car's box like out of a wall (`view.carRingsNear`), but only when the player
   moves (above 0.3 m/s): the pushing force never acts on a standing player, the car brakes for it and the contact ends by itself.
 
+- `js/zuerich-stop-points.js` (#2791): `stopHolds(net, stopLines, crossings)` gives every lane the distance before its end at which
+  the virtual obstacle for a red lamp, stop sign or give-way stands. The lanes end in the middle of the junction, the drawn stop line
+  is typically 8 to 11 m before that, so the old 3 m stand point lay beyond the line, on the zebra. A hold puts the front bumper
+  at least 1.8 m before the furthest stop line and zebra of the lane (capped so that short lanes stand as far back as they fit); a
+  car already beyond the point is committed and drives on. `tools/stop-audit.mjs` drives one car up to a frozen red lamp on every
+  signal lane with a drawn line (`--before` = the old 3 m point) and counts bumpers beyond the line and on a zebra.
+- `js/zuerich-lane-change.js` (#2791): lane changes in the style of the demo's MOBIL (`poc/webgpu/js/traffic.js`, MIT): to the lane
+  of the planned turn and to pass a slower car, with an indicator for one second first, only into a gap that needs no hard braking
+  from either car, never within a junction, never on motorway lanes. A car held up by the player's standing car passes it through a
+  free neighbour lane or on the oncoming side (the oncoming side only when no car comes within 9 s). `sim.laneChanges` counts them.
+- `js/zuerich-car-horn.js` (#2791): a car that the player has held up for 5 s hoots (twice at most every 12 s, one horn at a time
+  within 3.5 s, within 70 m), positioned in space with a `PannerNode`; `zuerich-sound.js` keeps it silent while the game sound is off.
+  The headlight cone at night is an instanced additive mesh in `zuerich-car-mesh.js` (cars within 70 m, no light per car).
+- Cross-junction conflicts (#2791): `zuerich-lanes.js` adds MERGE conflicts for movements of neighbouring junctions whose curves
+  end within 2 m of each other. Two cars arriving together at crossing movements are ordered by the arrival rule (0.3 s tie).
+
 **Debug hooks:** `__poc.traffic.set(on)`, `.on`, `.stats()` (cars, drawn, simMs, renderMs, ...), `.snapshot()` (position, heading, size,
 level, lane, speed per car), `.sim()`, `.net()`.
 

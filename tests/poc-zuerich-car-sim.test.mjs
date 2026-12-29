@@ -130,3 +130,19 @@ test('traffic_groundNotLoaded_carsAreHiddenAndNotDrawn_thenPutOnTheGroundWhenItI
   traffic.update(0.1, focus, focus, false, { x: 100, y: 0, z: 0, th: 0 });
   assert.equal(drawn, 0, 'a car whose ground is gone is not drawn');
 });
+
+// #2791: two cars that reach the line of crossing movements at the same moment (lanes 7215 and 8657 at (-262, -285)): the one that
+// loses used to be stopped dead on the line, over the other's path -- boxes overlapped by 0.3 m. Now the later one waits before it.
+test('sim_twoCarsReachCrossingMovementsTogether_neitherDrivesIntoTheOther', () => {
+  const sim = createTrafficSim(city, { seed: 1, capacity: 4 });
+  const a = sim.spawn(7215, city.lane(7215).length - 3.08, 0.66, 1);
+  const b = sim.spawn(8657, city.lane(8657).length - 2.96, 0.65, 1);
+  assert.ok(a && b, 'both cars fit');
+  let worst = Infinity;
+  for (let i = 0; i < 300; i++) {
+    sim.step();
+    worst = Math.min(worst, boxGap(a, b));
+  }
+  assert.ok(worst > -0.05, `smallest gap between the two boxes: ${worst.toFixed(2)} m`);
+  assert.ok(a.lane !== 7215 || a.move >= 0 || b.lane !== 8657 || b.move >= 0, 'and one of them has gone through');
+});

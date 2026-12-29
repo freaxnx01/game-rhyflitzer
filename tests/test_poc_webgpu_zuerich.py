@@ -2588,6 +2588,7 @@ def wait_for_cars(page, minimum, timeout=90000):
     page.wait_for_function(f"() => window.__poc.traffic.stats().cars >= {minimum}", timeout=timeout)
 
 
+@fresh_page
 def test_traffic_off_by_default_in_tests_loads_and_computes_nothing(poc_page):
     """#2787: a page without traffic does not even fetch the lane network."""
     requests = []
@@ -2602,6 +2603,7 @@ def test_traffic_off_by_default_in_tests_loads_and_computes_nothing(poc_page):
     assert errors == [], errors
 
 
+@fresh_page
 def test_traffic_switch_key_o_turns_cars_on_and_off_and_is_remembered(poc_page):
     """#2787: O switches the traffic; the choice is kept in localStorage; the link parameter wins."""
     errors = watch_console_errors(poc_page)
@@ -2617,6 +2619,7 @@ def test_traffic_switch_key_o_turns_cars_on_and_off_and_is_remembered(poc_page):
     assert errors == [], errors
 
 
+@fresh_page
 def test_traffic_cars_appear_away_from_the_player_and_stand_on_the_ground(poc_page):
     """#2787: cars spawn out of the player's way (45 m and more), on lanes, on the drawn ground."""
     errors = watch_console_errors(poc_page)
@@ -2634,6 +2637,7 @@ def test_traffic_cars_appear_away_from_the_player_and_stand_on_the_ground(poc_pa
     assert errors == [], errors
 
 
+@fresh_page
 def test_traffic_car_brakes_for_the_standing_player_and_never_pushes_it(poc_page):
     """#2787: a car put on a lane behind the standing player stops before the player's car; the player stays where it is."""
     errors = watch_console_errors(poc_page)
@@ -2666,6 +2670,7 @@ def test_traffic_car_brakes_for_the_standing_player_and_never_pushes_it(poc_page
     assert errors == [], errors
 
 
+@fresh_page
 def test_traffic_car_waits_before_a_standing_tram_and_drives_on_when_it_is_gone(poc_page):
     """#2787: a tram's modules are boxes on a car's path (a tram on the car's lane, Bellevue): the car stops before them and
     drives on when the timetable has moved the tram away."""
@@ -2696,13 +2701,20 @@ def test_traffic_car_waits_before_a_standing_tram_and_drives_on_when_it_is_gone(
     car = poc_page.evaluate("([lane, s]) => { const c = window.__poc.traffic.sim().spawn(lane, s - 26, 8); return c ? c.id : null; }", [found["lane"], found["s"]])
     assert car is not None
     poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && c.v < 0.3 && c.why === 6)", arg=car, timeout=60000)
-    stopped = poc_page.evaluate("(id) => window.__poc.traffic.snapshot().find((c) => c.id === id)", car)
-    assert stopped["s"] < found["s"] - 3, f"the car stands at {stopped['s']:.1f}, the tram at {found['s']:.1f}"
+    # the gap to the tram's boxes, not the place along the lane: the car may have changed to the lane beside (#2791)
+    stopped = poc_page.evaluate("""async (id) => {
+      const { boxGap } = await import(new URL('js/zuerich-traffic-sim.js', document.baseURI).href);
+      const c = window.__poc.traffic.sim().cars.find((car) => car.id === id);
+      const gaps = window.__poc.trams.modules().map((m) => boxGap(c, { x: m.x, z: m.z, th: m.th, len: m.length, wid: 2.4 }));
+      return { lane: c.lane, gap: Math.min(...gaps) };
+    }""", car)
+    assert 0.5 < stopped["gap"] < 4, f"the car stands {stopped['gap']:.2f} m from the tram"
     poc_page.evaluate("(t) => window.__poc.trams.freeze(t, 6)", 3 * 3600)   # the middle of the night: no tram
-    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && (c.v > 1 || c.lane !== %d))" % found["lane"], arg=car, timeout=60000)
+    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && (c.v > 1 || c.lane !== %d))" % stopped["lane"], arg=car, timeout=60000)
     assert errors == [], errors
 
 
+@fresh_page
 def test_traffic_follows_a_beam_and_a_flight_and_never_spawns_on_the_car(poc_page):
     """#2787: a beam far away clears the cars and new ones appear round the new place, none on the car; in flight the traffic
     stays round the car."""

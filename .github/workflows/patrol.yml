@@ -234,7 +234,9 @@ jobs:
             python poc/webgpu-zuerich/tools/patrol_shots.py "${extra[@]}" "${centre_args[@]}" --r "$radius" --loops "$LOOPS" --budget "$per" \
               --report-service "$SERVICE" --out "$out/$dir" 2>&1 | tee -a "$log"
             code="${PIPESTATUS[0]}"
-            [ "$code" -eq 0 ] || status=1
+            # exit 4: the page found no road to drive from this centre (a fact about the area list, noted by the timer, #2794): the job
+            # stays green. 3 (refused) and 5 (black pictures) and any other code fail it; the timer's push says which area and why.
+            [ "$code" -eq 0 ] || [ "$code" -eq 4 ] || status=1
             listing="$listing${listing:+,}{\"centre\":\"$centre\",\"dir\":\"$dir\",\"exit\":$code}"
           done
           echo "[$listing]" > "$out/areas.json"

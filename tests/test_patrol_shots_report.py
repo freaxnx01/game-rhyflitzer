@@ -271,3 +271,112 @@ def test_make_handler_withoutVersion_servesTheCheckoutPlaceholder():
         assert b"0.0.0" in body
     finally:
         server.shutdown()
+
+
+# --- #2794: an area without a route and black sessions -- pure parts and the exit codes, no browser ---------------------
+
+def png_file(path, color):
+    from PIL import Image
+    Image.new("RGB", (320, 180), color).save(path)
+    return path
+
+
+def test_png_is_black_tellsBlackFromScene_andNeverRaises(tmp_path):
+    pytest.importorskip("PIL")
+    assert patrol_shots.png_is_black(png_file(tmp_path / "b.png", (0, 0, 0)))
+    assert not patrol_shots.png_is_black(png_file(tmp_path / "s.png", (90, 120, 200)))
+    (tmp_path / "x.png").write_bytes(b"not an image")
+    assert not patrol_shots.png_is_black(tmp_path / "x.png")
+    assert not patrol_shots.png_is_black(tmp_path / "missing.png")
+
+
+def test_count_black_countsTheNamedShots(tmp_path):
+    pytest.importorskip("PIL")
+    png_file(tmp_path / "a.png", (0, 0, 0))
+    png_file(tmp_path / "b.png", (90, 120, 200))
+    png_file(tmp_path / "c.png", (1, 1, 1))
+    assert patrol_shots.count_black(tmp_path, ["a.png", "b.png", "c.png"]) == 2
+
+
+def test_black_session_needsMostShotsBlack():
+    assert patrol_shots.black_session({"shots": 10, "black_shots": 9})
+    assert patrol_shots.black_session({"shots": 10, "black_shots": 5})
+    assert not patrol_shots.black_session({"shots": 10, "black_shots": 4})
+    assert not patrol_shots.black_session({"shots": 0, "black_shots": 0})
+    assert not patrol_shots.black_session({})
+
+
+def test_exit_codes_areDistinct_andMatchTheTimersView():
+    nightly = load_module("nightly_patrol_for_codes", ROOT / "tools" / "nightly-patrol" / "nightly_patrol.py")
+    assert (patrol_shots.EXIT_NO_ROUTE, patrol_shots.EXIT_BLACK) == (nightly.NO_ROUTE_EXIT, nightly.BLACK_EXIT) == (4, 5)
+    assert patrol_shots.EXIT_REFUSED == 3
+    assert patrol_shots.BLACK_SHARE == nightly.BLACK_SHARE
+
+
+class FakePage:
+    def __init__(self, started):
+        self.started = started
+
+    def evaluate(self, script, *args):
+        return self.started if "setFacadeMode" in script or "patrol.start" in script else None
+
+
+class FakeContext:
+    closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def test_patrol_mode_noRoute_raisesNoRoute_andClosesThePage(tmp_path, monkeypatch):
+    context = FakeContext()
+    monkeypatch.setattr(patrol_shots, "open_page", lambda browser, url, args: (context, FakePage(False), []))
+    args = patrol_shots.parse_args(["--out", str(tmp_path), "--cx", "314", "--cz", "-891"])
+    with pytest.raises(patrol_shots.NoRoute) as raised:
+        patrol_shots.patrol_mode(None, "http://x", tmp_path / "photo", args, "photo")
+    assert "no route from (314.0, -891.0)" in str(raised.value) and context.closed
+
+
+def fake_main(monkeypatch, tmp_path, outcome):
+    """main() with the browser, the server and the Playwright runtime replaced; `outcome` is what patrol_mode does."""
+    class Playwright:
+        def __enter__(self):
+            return type("P", (), {"chromium": None})()
+
+        def __exit__(self, *exc):
+            return False
+
+    class Browser:
+        def close(self):
+            pass
+
+    monkeypatch.setattr(patrol_shots, "sync_playwright", Playwright)
+    monkeypatch.setattr(patrol_shots, "open_browser", lambda p, endpoint: Browser())
+    monkeypatch.setattr(patrol_shots, "serve", lambda endpoint: (type("H", (), {"shutdown": lambda self: None})(), "http://x"))
+    monkeypatch.setattr(patrol_shots.gpu_browser, "resolve_endpoint", lambda env: (None, None))
+    monkeypatch.setattr(patrol_shots, "patrol_mode", outcome)
+    return patrol_shots.main(["--out", str(tmp_path), "--modes", "photo"])
+
+
+def test_main_noRoute_exitsFour_notThree(tmp_path, monkeypatch):
+    def outcome(*args):
+        raise patrol_shots.NoRoute("the zuerich patrol found no route from (314.0, -891.0)")
+    assert fake_main(monkeypatch, tmp_path, outcome) == 4
+
+
+def test_main_softwareRenderer_stillExitsThree(tmp_path, monkeypatch):
+    def outcome(*args):
+        raise patrol_shots.Refused("software WebGL renderer")
+    assert fake_main(monkeypatch, tmp_path, outcome) == 3
+
+
+def test_main_blackSession_writesTheSummary_thenExitsFive(tmp_path, monkeypatch):
+    record = {"mode": "photo", "counts": {}, "reached_m": 9, "route_m": 9, "completed": True, "seconds": 1, "shots": 10, "black_shots": 10}
+    assert fake_main(monkeypatch, tmp_path, lambda *args: record) == 5
+    summary = __import__("json").loads((tmp_path / "summary.json").read_text())
+    assert summary["photo"]["black_shots"] == 10 and summary["photo"]["shots"] == 10
+
+
+def test_main_cleanSession_exitsZero(tmp_path, monkeypatch):
+    record = {"mode": "photo", "counts": {}, "reached_m": 9, "route_m": 9, "completed": True, "seconds": 1, "shots": 10, "black_shots": 0}
+    assert fake_main(monkeypatch, tmp_path, lambda *args: record) == 0

@@ -11,6 +11,7 @@
 import { createTrafficSim, STEP } from './zuerich-traffic-sim.js';
 import { KINDS } from './zuerich-car-kinds.js';
 import { LEVEL, CLASS } from './zuerich-lanes.js';
+import { createHornPlanner } from './zuerich-car-horn.js';
 
 export const SPAWN_MIN_METRES = 45;
 export const SPAWN_VISIBLE_METRES = 120;
@@ -43,12 +44,14 @@ const angleDiff = (a, b) => {
 
 /**
  * `createCarTraffic({ scene, view, loadNet, clock, trams, visible, count, lib, seed, createMesh })`.
- * `loadNet()` is a promise of the parsed lane network (called once, on the first `set(true)`); `clock()` the signals' clock in
+ * `loadNet()` is a promise of the parsed lane network (called once, on the first `set(true)`); `holdsFor(net)` the lanes' stop holds
+ * (zuerich-stop-points.js, where the cars wait before their stop lines); `onHorn({ id, x, y, z, variant })` plays the horn of a car the
+ * player holds up (zuerich-car-horn.js; the page's sound decides whether it is heard); `clock()` the signals' clock in
  * seconds; `trams()` the drawn tram modules ({ x, y, z, th, length }); `visible(x, y, z)` whether the camera sees a point;
  * `count` the most cars alive at once; `createMesh({ scene, capacity, lib })` the drawing (default: zuerich-car-mesh.js, imported when
  * first needed); `lib` the three.js wrapper. Returns the verbs below.
  */
-export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams = () => [], visible = () => false, count = 60, lib = null, seed = 1, createMesh = null }) {
+export function createCarTraffic({ scene, view, loadNet, holdsFor = () => null, onHorn = () => false, clock = () => 0, trams = () => [], visible = () => false, count = 60, lib = null, seed = 1, createMesh = null }) {
   let on = false;
   let net = null;
   let sim = null;
@@ -58,6 +61,7 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
   let sinceManage = MANAGE_EVERY;
   let pool = null;                    // { x, z, lanes: [id] }: the lanes round the player a car may be put on
   let lastFocus = null;
+  const horns = createHornPlanner();
   let elapsed = 0;
   const stats = { cars: 0, spawned: 0, retired: 0, cleared: 0, steps: 0, simMs: 0, renderMs: 0, manageMs: 0, loadMs: 0, parseMs: 0, drawn: 0, jumps: 0, stuckRetired: 0, nearestSpawn: null };   // nearestSpawn: m, the closest to the player any car has appeared
 
@@ -169,7 +173,7 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
     const [made, meshModule] = await Promise.all([loadNet(), createMesh ? null : import('./zuerich-car-mesh.js')]);
     net = made;
     stats.parseMs = net.parseMs ?? 0;
-    sim = createTrafficSim(net, { seed, clock, capacity: Math.max(count, 8) + 8 });
+    sim = createTrafficSim(net, { seed, clock, capacity: Math.max(count, 8) + 8, holds: holdsFor(net) });
     mesh = (createMesh ?? meshModule.createCarMesh)({ scene, capacity: Math.max(count, 8) + 8, lib });
     stats.loadMs = performance.now() - started;
   }
@@ -228,6 +232,8 @@ export function createCarTraffic({ scene, view, loadNet, clock = () => 0, trams 
       }
       if (steps === 4) accumulator = 0;
       stats.steps += steps;
+      const horn = horns.update(dt, sim.cars, camera);
+      if (horn) onHorn(horn);
       const stepped = performance.now();
       sinceManage += dt;
       if (sinceManage >= MANAGE_EVERY) {
