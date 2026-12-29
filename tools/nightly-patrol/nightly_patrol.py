@@ -47,6 +47,7 @@ LIMIT_S = 4.5 * 3600     # the guard waits up to 150 min for the full test run, 
 POLL_S = 60
 NO_ROUTE_EXIT = 4        # patrol_shots.py: the page found no route from the centre (#2794)
 BLACK_EXIT = 5           # patrol_shots.py: the session rendered black pictures (#2794)
+HISTORY = 10             # clean nights kept per area in the state file (the anomaly automation counts them)
 NO_ROUTE_KEY = "_no_route"   # in the state file: {game: {"list": digest of the area list, "areas": {"x,z": day}}}
 BLACK_SHARE = 0.5        # a mode whose shots are black above this share is a black session (as patrol_shots.py)
 
@@ -309,8 +310,22 @@ def load_areas(game, ref):
         return None
 
 
+def valid_day(day):
+    return isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) is not None
+
+
 def valid_dates(done):
-    return isinstance(done, dict) and all(isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) for day in done.values())
+    return isinstance(done, dict) and all(valid_day(day) for day in done.values())
+
+
+def valid_history(done):
+    return isinstance(done, dict) and all(isinstance(days, list) and days and all(valid_day(day) for day in days) for days in done.values())
+
+
+def migrated(state):
+    """The old shape {game: {"x,z": "YYYY-MM-DD"}} read as {game: {"x,z": ["YYYY-MM-DD"]}}; anything else is left alone."""
+    return {name: ({key: [day] if valid_day(day) else day for key, day in done.items()} if name != NO_ROUTE_KEY and isinstance(done, dict) else done)
+            for name, done in state.items()}
 
 
 def valid_no_route(memory):
@@ -320,11 +335,12 @@ def valid_no_route(memory):
 
 def valid_state(state):
     return isinstance(state, dict) and all(
-        valid_no_route(done) if name == NO_ROUTE_KEY else valid_dates(done) for name, done in state.items())
+        valid_no_route(done) if name == NO_ROUTE_KEY else valid_history(done) for name, done in state.items())
 
 
 def load_state(path):
-    """{game: {"cx,cz": "YYYY-MM-DD"}}; a missing or corrupt file means start over, which is logged."""
+    """{game: {"cx,cz": ["YYYY-MM-DD", ...]}} (the last HISTORY clean nights, newest last; the old one-date shape is migrated);
+    a missing or corrupt file means start over, which is logged."""
     try:
         state = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -333,6 +349,7 @@ def load_state(path):
     except (OSError, ValueError) as error:
         print(f"The state file {path} is corrupt ({type(error).__name__}): starting the rotation over.")
         return {}
+    state = migrated(state) if isinstance(state, dict) else state
     if not valid_state(state):
         print(f"The state file {path} is corrupt (unexpected content): starting the rotation over.")
         return {}
@@ -384,7 +401,7 @@ def mark_no_route(state, game, results, keys, day):
 def pick(keys, done, count, skip=()):
     """Tonight's areas: never patrolled first, then the longest ago; equal dates keep the file order (deterministic).
     `skip` are areas without a route (#2794): they are never picked."""
-    order = sorted((index for index in range(len(keys)) if keys[index] not in skip), key=lambda index: (done.get(keys[index], ""), index))
+    order = sorted((index for index in range(len(keys)) if keys[index] not in skip), key=lambda index: (done.get(keys[index], [""])[-1], index))
     return [keys[index] for index in order[:count]]
 
 
@@ -441,7 +458,10 @@ def mark_done(state, game, results, keys, day):
     """Record `day` for every good area of `results` that is in the list; a failed area stays as it was."""
     for result in results:
         if result["ok"] and result["centre"] in keys:
-            state.setdefault(game, {})[result["centre"]] = day.isoformat()
+            days = state.setdefault(game, {}).setdefault(result["centre"], [])
+            if day.isoformat() not in days:
+                days.append(day.isoformat())
+            del days[:-HISTORY]
 
 
 def wait(run_id):
@@ -586,6 +606,25 @@ def report(run_id, jobs, before, games, areas, state, day):
     return (f"Patrouille: {new} neue Funde", text, 3, ["mag"]) if new else ("Patrouille: nichts Neues", text, 2, ["white_check_mark"])
 
 
+def automation_module():
+    """anomaly_automation.py, installed next to this script (both are copied to ~/bin/)."""
+    folder = str(Path(__file__).resolve().parent)
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    import anomaly_automation
+    return anomaly_automation
+
+
+def automation_lines(games, state, day, dry_run):
+    """The anomaly automation's summary lines for the push (stage A); any failure becomes one line, it never stops the push."""
+    try:
+        return automation_module().run(games, state, day, dry_run, command=GH)
+    except Exception as error:   # deliberate: whatever the automation does wrong, the morning push still goes out
+        reason = (str(error).strip().splitlines() or [type(error).__name__])[0][:120]
+        print(f"The anomaly automation failed: {type(error).__name__}: {reason}")
+        return [f"Automatik fehlgeschlagen: {reason}"]
+
+
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("-f", dest="fields", action="append", default=[], metavar="KEY=VALUE", help="an input for `gh workflow run`")
@@ -625,6 +664,7 @@ def main(argv):
     pushed = report(run_id, jobs, before, games, areas, state, day)
     save_state(args.state, state)   # before the push: a failed push must not repeat tonight's areas
     title, text, priority, tags = pushed
+    text = "\n".join([text, *automation_lines(games, state, day, dry_run=args.no_push)])   # a trial only prints what it would do
     # the sheet of the new findings goes out whatever else the night had, a failed area included (#2794); with nothing new it is None
     image = night_sheet(before, {name: fingerprints(name) for name in games}, args.state.parent / "sheets", day)
     send(args.title_prefix + title, text, priority, tags, link, **({"image": image} if image else {}))

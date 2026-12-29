@@ -30,7 +30,8 @@ or after the timer's run). Only a dispatch with `nightly=true` counts as the nig
   games, waits for the end and sends one push to the ntfy topic `pipeline-alerts`: new findings per game (against the anomaly
   service's state before the run), "nichts Neues", or a warning when a run failed, hung or did not start. It uses the direnv
   GitHub PAT and the Passbolt login of the ntfy user `pipeline`, both read at runtime.
-  Install: `install -m 755 tools/nightly-patrol/nightly_patrol.py ~/bin/`, copy the two units to `~/.config/systemd/user/`,
+  Install: `install -m 755 tools/nightly-patrol/nightly_patrol.py tools/nightly-patrol/anomaly_automation.py ~/bin/` (two files: the script imports
+  the automation from its own folder), copy the two units to `~/.config/systemd/user/`,
   `systemctl --user daemon-reload && systemctl --user enable --now rhyflitzer-patrol.timer`.
   Log: `journalctl --user -u rhyflitzer-patrol`. If agent-dev is down, no patrol and no push happens.
 - **Pool:** the Windows desktop (`gpu-windows`) by default; `pool=linux|any` per dispatch. The runner must reach
@@ -60,7 +61,7 @@ One fixed centre would drive the same streets every night. The nightly patrol th
   `patrol (hochrhein #1)`; each job patrols its areas one after the other (one `patrol_shots.py` process each, budget divided evenly) and
   uploads the artifact `patrol-<game>-<job number>` with `areas.json` (centre and exit code per area). Without the inputs a dispatch
   behaves as before (one job per game, page start / Sisseln).
-- **State:** `~/.local/state/rhyflitzer-patrol/areas.json` on agent-dev (`{game: {"x,z": "YYYY-MM-DD"}}`), written atomically after the
+- **State:** `~/.local/state/rhyflitzer-patrol/areas.json` on agent-dev (`{game: {"x,z": ["YYYY-MM-DD", ...]}}`: the last 10 clean nights per area, newest last; an old file with one date per area is read as a one-entry list), written atomically after the
   run and only for areas whose process exited 0 and drove at least 80 % of the route, so a failed night is repeated. A missing or
   corrupt file starts the rotation over (logged in the journal). Delete it to restart on purpose.
 - **Exit codes per area (#2794):** `areas.json` holds each area's `patrol_shots.py` exit code: 0 done, 3 refused (software renderer, page
@@ -86,3 +87,26 @@ One fixed centre would drive the same streets every night. The nightly patrol th
   for 30 days (ntfy drops the attachment after about 3 h).
 - **Trial of a branch:** `python3 tools/nightly-patrol/nightly_patrol.py --ref <branch> --state /tmp/areas.json --title-prefix 'Probelauf · ' --zuerich-areas 2 --hochrhein-areas 1 -f nightly=false -f budget=5`
   (reads the lists and the workflow from that branch, own state file, title prefixed; `--no-push` prints instead of pushing).
+
+### Anomaly automation, stage A (no AI)
+
+Spec: `docs/superpowers/specs/2026-12-29-anomaly-automation-design.md`. `tools/nightly-patrol/anomaly_automation.py` runs at the end of
+`nightly_patrol.py` (after the state is saved, before the push) for the games of the night; it can also run by hand:
+`python3 tools/nightly-patrol/anomaly_automation.py [--dry-run] [--game zuerich|hochrhein|both]` (`--dry-run` prints the planned actions and posts nothing).
+Constants at the top of the file: `LINK_RADIUS = 40` m, `CONFIRM_NIGHTS = 2`.
+
+1. **Link repeats:** an `open` patrol finding within 40 m of a finding of the same game and kind that has a link takes that link
+   (`in-progress`, cause `same place and kind as <fp>`); next to a `fixed` one it stays `open` with cause `again near <fp>, fixed by <link>`.
+   Manual X reports are never touched.
+2. **Notice fixes:** the links of the `in-progress` findings are read with `gh` (PR merged, issue closed as completed or as not planned).
+   Merged or completed: status `verifying` (`fix` = the link); not planned: `wontfix`.
+3. **Confirm fixes:** a `verifying` finding whose area had 2 clean nights after the day it went verifying (the state history) and that was
+   not seen since becomes `fixed`. A sighting of a `verifying` finding makes the receiver set `regressed`, as for `fixed`.
+4. **Push:** one extra line per game, e.g. `Zürich: 5 zugeordnet · 10 in Prüfung · 3 behoben bestätigt · 2 wieder da · 4 neu`
+   ("neu" = open patrol findings without a link left after linking). A failure of the automation adds `Automatik fehlgeschlagen: <reason>`
+   to the push and never stops it. A trial with `--no-push` runs the automation as a dry run.
+
+Needs: the receiver with the status `verifying` (redeploy `tools/anomaly-receiver/` first, otherwise the service answers 400 to step 2),
+the service at `http://127.0.0.1:8788` (`$ANOMALY_SERVICE`), the token from `$ANOMALY_TOKEN` or `~/services/anomaly-receiver/.env`, and the
+direnv GitHub PAT for `gh` (a 401 stops the step and shows in the push; there is no fallback login). By hand, `PATROL_GH="direnv exec <dir> gh"`
+chooses the `gh` command (default `gh`); `PATROL_AREAS_DIR` reads the area lists from a folder instead of `main`.

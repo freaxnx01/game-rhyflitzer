@@ -22,7 +22,7 @@ STATE = Path.home() / ".local/state/rhyflitzer-patrol/areas.json"
 LIVE = "https://freax.games/game-rhyflitzer/"
 REPO = "freaxnx01/game-rhyflitzer"
 OPEN = {"open", "regressed", "in-progress"}
-STATUSES = ("open", "in-progress", "fixed", "wontfix", "duplicate")
+STATUSES = ("open", "in-progress", "verifying", "fixed", "wontfix", "duplicate")
 
 
 # --- pure ---------------------------------------------------------------------------------------------------------
@@ -44,6 +44,13 @@ def stats(records):
     return {game: dict(sorted(counts[game].items())) for game in sorted(counts)}
 
 
+def newest_night(nights):
+    """The newest clean night of a state entry: a list of dates (oldest first) or, in an old file, one date."""
+    if isinstance(nights, list):
+        return nights[-1] if nights else None
+    return nights
+
+
 def stale(records, areas_by_game, state):
     """Open patrol findings whose area the nightly patrol drove cleanly on a later day than the finding's last sighting:
     candidates for "not seen again". Each: the record plus `area` and `patrolled` (the area's last clean night)."""
@@ -52,7 +59,7 @@ def stale(records, areas_by_game, state):
         if item["status"] not in OPEN or item.get("source") != "patrol" or item["game"] not in areas_by_game:
             continue
         area = area_of(item["pose"], areas_by_game[item["game"]])
-        patrolled = state.get(item["game"], {}).get(area) if area else None
+        patrolled = newest_night(state.get(item["game"], {}).get(area)) if area else None
         if patrolled and patrolled > item["last_seen"][:10]:
             found.append({**item, "area": area, "patrolled": patrolled})
     return found
