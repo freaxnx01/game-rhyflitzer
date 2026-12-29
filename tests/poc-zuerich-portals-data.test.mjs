@@ -61,22 +61,25 @@ test('portalsJson_theEndUnderTheSihlquai_isBuriedToo', () => {
 // #1775: 7 / 3 / 8 over the first frame; the frame that reaches Schlieren and Urdorf adds the Aescher-, Buchegg- and further tunnels
 // #2762: 17 / 8 / 15 before three of the ramps with 5 to 7 m of ground over them (59, 66, 70) stood in the open like their neighbours
 // 56, 63, 64, 71, 72 and 73: their face lay 34 to 43 m in, and the cutting before it opened the streets over the tunnel
-test('portalsJson_hasFourteenHillEightBuriedAndEighteenOpenRoadPortals', () => {
+// #2808: 14 / 8 / 18 before the motorway tubes moved beside their inner edge: four Schöneich ramp ends (81/0, 82/1 and 83/1 buried, 83/0 open)
+// run into the main tube now, its south end 90/0 is a mouth of its own (buried), the twin mouth of the Entlisbergtunnel is two open
+// ones with the median between them, and the gallery's north end 54/1 lies in the bank it is built into (hill)
+test('portalsJson_hasFifteenHillSixBuriedAndSeventeenOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 14, buried: 8, open: 18 });
+  assert.deepEqual(counts, { hill: 15, buried: 6, open: 17 });
 });
 
 // #2043: both mouths of the footpath tube 55 beside the Ulmberg portals (35 west, 36 east) sit in the hill; the ends that are open
-// on purpose stay open -- the rail portal 7 (9/0 + 10/0), 49 (68/0, Wasserwerkstrasse) and the other road ends whose cover never
+// on purpose stay open -- the rail portal 7 (9/0 + 10/0), 50 (68/0, Wasserwerkstrasse) and the other road ends whose cover never
 // starts within faceReach.
 test('portalsJson_footpathTubeEnds_areHillAndTheLevelEndsStayOpen', () => {
   for (const end of [[55, 0], [55, 1]]) assert.equal(holding(end).cls, 'hill', `footpath end ${end} is ${holding(end).cls}`);
-  const open = [[[9, 0], [10, 0]], [[68, 0]], [[53, 0]], [[53, 1]], [[54, 0]], [[54, 1]], [[56, 0]], [[57, 0], [58, 1]],
+  const open = [[[9, 0], [10, 0]], [[68, 0]], [[53, 0]], [[53, 1]], [[54, 0]], [[56, 0]], [[57, 0]], [[58, 1]],
     [[68, 1], [69, 0]]];
   for (const ends of open) assert.equal(holding(...ends).cls, 'open', `${JSON.stringify(ends)} is ${holding(...ends).cls}`);
   assert.equal(holding([9, 0], [10, 0]).id, 7);
-  assert.equal(holding([68, 0]).id, 49);
+  assert.equal(holding([68, 0]).id, 50);   // the number moved with the Entlisbergtunnel's second mouth (#2808)
 });
 
 // Whether the ground over `portal`'s openings covers its crown (faceCover) and holds for faceHold, starting at some depth no

@@ -180,7 +180,8 @@ test('cuttingsData_seilergrabenArch_isGone', () => {
 // CUTTING.plateau m remains, which took 17 of the 20 short walls under the 1.0 m per m limit; the 3 steps that remain
 // (34625049:1:0 at both ends, 381223036:1:0 at one) are 18 and 22 m walls of 6.5 and 7.7 m whose plateau the gentler fade would
 // eat (checkWallFree would read them as free-standing instead). (#1775: re-recorded over the re-cut frame; #2621: re-recorded
-// over the quarter fade; #2635: the Seilergraben arch and its two ends are gone.)
+// over the quarter fade; #2635: the Seilergraben arch and its two ends are gone; #2808: motorway 34625049 is 9.75 m wide instead of
+// 14 and no longer cuts into the bank, so its wall and both its steps are gone.)
 test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortPlateauBoundWalls', () => {
   const ground = bakeHeightAt();
   const findings = [];
@@ -193,7 +194,7 @@ test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortPlateauBoundWalls
       findings.push(`${cutting.id}/${end}`);
     }
   }
-  assert.deepEqual(findings, ['34625049:1:0/0', '34625049:1:0/1', '381223036:1:0/0']);
+  assert.deepEqual(findings, ['381223036:1:0/0']);
 });
 
 // #2801: no cutting ends in a jump the patrol reads (wallEndJump, 33 of them before: dead ends against a tunnel's samples, a

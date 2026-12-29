@@ -608,8 +608,8 @@ the lanes alone. `data/carriageways.json` (CWY1) is the source of both and is no
 **Bake:** after `osm.py world` run `carriageways.py build` and `carriageways.py apply`, tile the result, and give the same file to
 `lanes_osm.py --carriageways`. `tools/reroad-tiles.mjs --data DATA --before build/world.json --after build/world-cw.json` patches the committed
 tiles instead of re-tiling them: roads, paving, bridge decks, `map.json` and `index.json`. It stops when the tiles do not hold the world
-before. Then run `street-lamps.mjs apply`, the portals, the cuttings, the underpasses, the rail bed and the road bed. The crossings, traffic
-lights and surfaces do not read what changed.
+before. Then run `street-lamps.mjs apply`, `traffic_osm.py` (it keeps signal masts off the carriageways: one moved by 2 m here), the
+portals, the cuttings, the underpasses, the rail bed (unchanged here) and the road bed. The crossings and surfaces do not read what changed.
 
 **The check:** `node poc/webgpu-zuerich/tools/carriageway-audit.mjs [data] [--list]` counts, every 5 m along each side, where opposite carriageways
 overlap within 3 m of height. Both sides count, so 100 m of road give up to 200 m.
@@ -1412,7 +1412,7 @@ the Limmat, and without the pin every height and the landmark models (built on b
 `data/tunnels.json` over a frame that has data already: `tunnels_tlm.py --keep-ids data/tunnels.json`, so the old tunnels keep
 their ids (tests and portals pin them) and new ones follow. The tunnel jump list drops a mouth whose pose lies outside the frame
 (Weinbergtunnel's north mouth) or in no Kreis (Aeschertunnel and the Uetlibergtunnel west mouth, in Schlieren and Urdorf).
-Measured over the new frame: 654 cuttings with 29.1 km of wall (#2621: ways that meet end to end join into one wall; #2635: a both-ends-free wall taller than 0.4 of its length is dropped, the Seilergraben arch), 76 portals, 91 tunnels.
+Measured over the new frame: 646 cuttings with 28.1 km of wall (#2621: ways that meet end to end join into one wall; #2635: a both-ends-free wall taller than 0.4 of its length is dropped, the Seilergraben arch), 74 portals, 91 tunnels.
 
 **Build commands** (tiler `tools/tile-world.mjs`; the sidecars on `agent-jobs`, every step under a memory cap; the cut box for the sidecars is osm.py's own, the frame plus 1 km: `8.430847,47.327428,8.611301,47.41454`):
 
