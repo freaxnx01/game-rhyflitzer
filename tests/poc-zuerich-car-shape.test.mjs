@@ -112,8 +112,8 @@ test('isNear_aCarAtTheBorder_keepsItsModelBetweenNearInAndNearOut', async () => 
   assert.equal(isNear(true, NEAR_OUT + 0.1), false);
   let near = false;
   let switches = 0;
-  for (let d = 70; d > 50; d -= 0.5) { const next = isNear(near, d); if (next !== near) switches++; near = next; }
-  for (let d = 50; d < 70; d += 0.5) { const next = isNear(near, d); if (next !== near) switches++; near = next; }
-  for (let i = 0; i < 100; i++) { const next = isNear(near, 60 + Math.sin(i) * 2.5); if (next !== near) switches++; near = next; }
+  for (let d = NEAR_OUT + 10; d > NEAR_IN - 10; d -= 0.5) { const next = isNear(near, d); if (next !== near) switches++; near = next; }
+  for (let d = NEAR_IN - 10; d < NEAR_OUT + 10; d += 0.5) { const next = isNear(near, d); if (next !== near) switches++; near = next; }
+  for (let i = 0; i < 100; i++) { const next = isNear(near, (NEAR_IN + NEAR_OUT) / 2 + Math.sin(i) * 2.5); if (next !== near) switches++; near = next; }
   assert.equal(switches, 2, 'one switch in and one out, none while the distance wobbles inside the band');
 });
