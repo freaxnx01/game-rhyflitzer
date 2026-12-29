@@ -74,6 +74,32 @@ test('carriagewayHeight_groundLane_liesOnTheRibbonNotOnADeckOverIt', () => {
   assert.ok(Math.abs(heightAt(100, 30, LEVEL.GROUND) - (slope(100) + 0.06)) < 1e-9, 'beside the ribbon: the road\'s ground');
 });
 
+test('carriagewayHeight_groundLaneOnARaisedApproach_liesOnItsRibbonNotInTheEmbankment', () => {
+  const raised = (x) => 400 + Math.max(0, x - 200) * 0.05;   // the ribbon climbs to a bridge from x = 200, the terrain stays at 400
+  const ribbon = ribbonOf([MOTORWAY_ROAD], (x) => raised(x));
+  const heightAt = carriagewayHeight(motorwayAsphalt([MOTORWAY_ROAD], ribbon), () => 400, flatView);
+  assert.ok(Math.abs(heightAt(300, 2, LEVEL.GROUND) - raised(300)) < 0.15, `5 m over the terrain: ${heightAt(300, 2, LEVEL.GROUND)}`);
+});
+
+test('carriagewayHeight_groundLaneWhereABridgesRibbonOverlapsIt_liesOnTheUpperOne', () => {
+  const joint = { id: 9, cls: 'motorway', w: 14, pts: [[150, 0], [260, 0]] };   // the bridge's ribbon, 0.6 m over the ground road's
+  const groundAt = (x, z, road) => (road === joint ? slope(x) + 0.6 : slope(x));
+  const ribbon = ribbonOf([MOTORWAY_ROAD, joint], groundAt);
+  const heightAt = carriagewayHeight(motorwayAsphalt([MOTORWAY_ROAD, joint], ribbon), (x) => slope(x), flatView);
+  assert.ok(Math.abs(heightAt(200, 0, LEVEL.GROUND) - (slope(200) + 0.6)) < 0.1, 'seen from above: the upper ribbon');
+  assert.ok(Math.abs(heightAt(100, 0, LEVEL.GROUND) - slope(100)) < 0.1, 'before the joint: the road');
+});
+
+test('railSurface_railOffTheAsphaltUnderADeck_standsOnItsOwnCarriageway', () => {
+  // the height is asked for a little inside the rail: here the "deck" is everything outside |z| < 7
+  const { rails } = createMotorway(straightNet()).plan();
+  const moved = rails.map((rail) => ({ ...rail, pts: rail.pts.map(([x, z]) => [x, Math.sign(z) * 7.3]) }));
+  const heightAt = (x, z) => (Math.abs(z) < 7 ? 400 : 409);
+  const surface = railSurface(moved, heightAt);
+  for (let v = 0; v < surface.positions.length / 3; v++) assert.ok(surface.positions[v * 3 + 1] <= 400 + RAIL.height + 1e-6);
+  assert.ok(railProps(moved, heightAt).every((prop) => prop.y0 === 400));
+});
+
 test('carriagewayHeight_tunnelLane_liesOnTheTubesFloor', () => {
   const view = { tunnels: { at: (x) => (x > 100 ? { tunnel: { kind: 'road' }, floor: 380 } : null) }, bridges: { surfaceAt: () => null } };
   const heightAt = carriagewayHeight(motorwayAsphalt([], null), () => 400, view);

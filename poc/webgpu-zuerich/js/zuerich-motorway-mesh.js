@@ -18,6 +18,7 @@ const TUBE_LIFT = 0.02;            // TUBE.lift in zuerich-tunnel-mesh.js: the t
 export const ASPHALT_LIFT = 0.015; // m the dark asphalt lies over the road ribbon it covers
 export const LINE_LIFT = 0.04;     // m the lines lie over the ribbon (MARK_LIFT of the other markings)
 const CELL = 4;                    // m: the grid the asphalt's triangles are sorted into
+const JOINT = 1.2;                 // m: ribbons this little over one another are one road at a joint, not a deck over a road
 const ON_GROUND = 1.5;             // m: a ribbon triangle this near the road's ground is the ground road, not a deck over it
 const WALL = 0.6;                  // m: the collision wall behind a rail's face (WALL_THICK of the bridges' parapets)
 
@@ -94,6 +95,17 @@ export function triangleIndex(surface) {
   };
 }
 
+// Of the ribbons over a point the one a ground lane lies on: the one at the road's ground, or without one there the lowest (the
+// road's own, raised on the approach to a bridge) -- and from it up over every ribbon that overlaps it within JOINT (where a
+// bridge's ribbon and the ground road's meet they overlap, the upper one is seen); a deck crossing over the road is higher.
+function groundRibbon(heights, ground) {
+  const sorted = [...heights].sort((a, b) => a - b);
+  const near = sorted.filter((y) => Math.abs(y - ground) <= ON_GROUND);
+  let chosen = near.length > 0 ? near.reduce((best, y) => (Math.abs(y - ground) < Math.abs(best - ground) ? y : best)) : sorted[0];
+  for (const y of sorted) if (y > chosen && y - chosen <= JOINT) chosen = y;
+  return chosen;
+}
+
 /**
  * The height of the drawn carriageway at a point of a lane on `level`, as `(x, z, level) => y`: the asphalt's own triangle
  * there (the deck for a bridge lane, the one on the road's ground for a ground lane), a road tube's floor for a tunnel
@@ -114,8 +126,8 @@ export function carriagewayHeight(asphalt, roadGroundAt, view) {
       const deck = view.bridges?.surfaceAt(x, z, Infinity) ?? null;
       return deck === null ? ground : deck + ROAD_LIFT;
     }
-    const near = heights.filter((y) => Math.abs(y - ground) <= ON_GROUND);
-    return near.length > 0 ? near.reduce((best, y) => (Math.abs(y - ground) < Math.abs(best - ground) ? y : best)) : ground;
+    if (heights.length === 0) return ground;
+    return groundRibbon(heights, ground);
   };
 }
 
@@ -162,6 +174,18 @@ export function lineSurface(lines, heightAt) {
  * The rails as one surface (`{ positions, indices }`): the W beam's section swept along every rail, its waves towards the
  * carriageway, and a post every RAIL.post m. The light profile draws a flat-fronted beam and half the posts.
  */
+const FOOT_INSIDE = RAIL.clear + 0.4;   // m towards the lanes: where a rail asks for its height, on its own carriageway
+
+// The height of each point of a rail: the carriageway's beside it (a rail may stand a little off the asphalt, where the only
+// ribbon over it could be a deck crossing above).
+function railFeet(rail, heightAt) {
+  const inward = rail.side === 'right' ? -1 : 1;
+  return rail.pts.map(([x, z], i) => {
+    const [rx, rz] = rightAt(rail.pts, i);
+    return heightAt(x + rx * inward * FOOT_INSIDE, z + rz * inward * FOOT_INSIDE, rail.level);
+  });
+}
+
 export function railSurface(rails, heightAt, light = false) {
   const out = { positions: [], indices: [], uvs: null };
   const section = beamSection(light);
@@ -169,7 +193,7 @@ export function railSurface(rails, heightAt, light = false) {
   for (const rail of rails) {
     const inward = rail.side === 'right' ? -1 : 1;   // the carriageway lies left of its right rail
     const base = out.positions.length / 3;
-    const feet = rail.pts.map(([x, z]) => heightAt(x, z, rail.level));
+    const feet = railFeet(rail, heightAt);
     for (let i = 0; i < rail.pts.length; i++) {
       const [x, z] = rail.pts[i];
       const [rx, rz] = rightAt(rail.pts, i);
@@ -209,13 +233,14 @@ export function railProps(rails, heightAt) {
   const props = [];
   for (const rail of rails) {
     const outward = rail.side === 'right' ? 1 : -1;
+    const feet = railFeet(rail, heightAt);
     for (let i = 1; i < rail.pts.length; i++) {
       const [ax, az] = rail.pts[i - 1];
       const [bx, bz] = rail.pts[i];
       const [arx, arz] = rightAt(rail.pts, i - 1);
       const [brx, brz] = rightAt(rail.pts, i);
       const corners = [[ax, az], [bx, bz], [bx + brx * outward * WALL, bz + brz * outward * WALL], [ax + arx * outward * WALL, az + arz * outward * WALL]];
-      const foot = Math.min(heightAt(ax, az, rail.level), heightAt(bx, bz, rail.level));
+      const foot = Math.min(feet[i - 1], feet[i]);
       props.push({ kind: 'guard-rail', x: (ax + bx) / 2, z: (az + bz) / 2, corners, y0: foot, y1: foot + RAIL.height, onRoad: false });
     }
   }

@@ -1413,7 +1413,7 @@ async function initApp() {
     /** #2780: the solid props the car collides with within r of (x, z) on the level of y (default: the ground there): [{ kind, x, z, r, y0, y1 }]. */
     propsNear: (x, z, r, y = view.bridges.groundAt(x, z, Infinity)) => view.propRingsNear(x, z, r, y)
       .map(({ prop }) => ({ kind: prop.kind, x: prop.x, z: prop.z, r: prop.r ?? null, y0: prop.y0, y1: prop.y1 })),
-    /** #2809: the motorway's look. `stats()` -> { loaded, waiting, tiles, shown, lineMetres, railMetres, gores, vertices, draws } over the loaded tiles; `show(on)` hides or shows every tile's (the frame-time comparison); `laneAt(x, z, level)` names the lane a point stands on. */
+    /** #2809: the motorway's look. `stats()` -> { loaded, waiting, tiles, shown, lineMetres, railMetres, gores, vertices, draws } over the loaded tiles; `heightsNear(x, z, r)` the heights the tiles' meshes have there; `show(on)` hides or shows every tile's (the frame-time comparison); `laneAt(x, z, level)` names the lane a point stands on. */
     motorway: {
       stats: () => {
         const infos = [...layers.detail.values()].map((group) => group.userData.motorway).filter(Boolean);
@@ -1421,7 +1421,22 @@ async function initApp() {
         return { ...motorwayLayer.stats(), light: deviceProfile === 'light', lineMetres: sum('lineMetres'), railMetres: sum('railMetres'), gores: sum('gores'), vertices: sum('vertices'), draws: sum('draws') };
       },
       show: (on) => motorwayLayer.show(on),
-      laneAt: (x, z, level = 0) => view.motorway?.laneAt(x, z, level, 0) ?? null
+      laneAt: (x, z, level = 0) => view.motorway?.laneAt(x, z, level, 0) ?? null,
+      // { mesh name: [lowest, highest] } of the vertices the tiles' meshes have within `r` of (x, z)
+      heightsNear: (x, z, r = 1.5) => {
+        const found = {};
+        for (const mesh of detailGroups().flatMap(meshesIn)) {
+          const at = mesh.geometry.getAttribute('position');
+          if (!at || mesh.isInstancedMesh) continue;
+          for (let i = 0; i < at.count; i++) {
+            if (Math.hypot(at.getX(i) - x, at.getZ(i) - z) > r) continue;
+            const span = (found[mesh.name] ??= [Infinity, -Infinity]);
+            span[0] = Math.min(span[0], at.getY(i));
+            span[1] = Math.max(span[1], at.getY(i));
+          }
+        }
+        return found;
+      }
     },
     /** #1989: the names of the meshes the loaded tiles have drawn (`cutting-walls`, `tunnel-portals`, `roads` …). */
     meshNames: () => [...new Set(detailGroups().flatMap(meshesIn).map((mesh) => mesh.name))],
