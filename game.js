@@ -4056,7 +4056,7 @@ const VEHICLES = {
     camera: { chase: { dist: 6.9, h: 2.6 }, near: { dist: 4.6, h: 1.85 }, cockpit: { eye: [-0.25, 1.22, -0.38] }, bumper: { eye: [2.35, 0.55, 0] }, drone: { dist: 18, h: 12 } },
     sound: { gears: [0, 20, 45, 75, 110, 150, 999],
       engine: { cylinders: 4, idleRpm: 850, shiftRpm: 6200, limitRpm: 6800, topKmh: 330, harmonics: [{ mul: 0.5, gain: 0.35, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.5, detune: 6 }, { mul: 3, gain: 0.22, detune: -5 }, { mul: 4, gain: 0.1, detune: 9 }],
-        filter: { idle: 450, open: 2600, offLoad: 0.55, q: 1.6 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+        filter: { idle: 450, open: 2600, offLoad: 0.55, q: 1.6 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6 },
       horn: { notes: [415, 523], dur: 0.9, gain: 0.22, band: 1400, wave: 'square' },
       crash: { weight: 1, thump: 70, noise: 1800, gain: 1 } } },
   hatchback: HATCHBACK,   // #236: a glTF car (assets/hatchback.glb), lazy-loaded; the compact stands in until it is ready
@@ -4069,7 +4069,7 @@ const VEHICLES = {
     camera: { chase: { dist: 6.9, h: 2.4 }, near: { dist: 4.6, h: 1.7 }, cockpit: { eye: [-0.15, 0.95, -0.38] }, bumper: { eye: [2.15, 0.45, 0] }, drone: { dist: 18, h: 12 } },
     sound: { gears: [0, 20, 42, 70, 105, 999],
       engine: { cylinders: 6, idleRpm: 800, shiftRpm: 5200, limitRpm: 5800, topKmh: 295, harmonics: [{ mul: 0.5, gain: 0.45, detune: -7 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.4, detune: 5 }, { mul: 3, gain: 0.18, detune: -6 }],
-        filter: { idle: 380, open: 2200, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.06, rev: 0.05, load: 0.09 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+        filter: { idle: 380, open: 2200, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.06, rev: 0.05, load: 0.09 }, shiftTime: 0.15, shiftDip: 0.6 },
       horn: { notes: [370, 466], dur: 0.9, gain: 0.22, band: 1200, wave: 'square' },
       crash: { weight: 1, thump: 80, noise: 2200, gain: 1 } } },   // the PRV V6 sits behind the cabin: lazier revs, darker filter, a lower horn than the compact's
   // #463: Little Classic -- a 1970s city-car look-alike (Mr. Bean's Mini; primitives only, no logo, no lettering).
@@ -4083,7 +4083,7 @@ const VEHICLES = {
     camera: { chase: { dist: 6.9, h: 2.2 }, near: { dist: 4.6, h: 1.6 }, cockpit: { eye: [-0.25, 1.05, 0.33] }, bumper: { eye: [1.45, 0.42, 0] }, drone: { dist: 18, h: 12 }, chair: { eye: CHAIR.eye } },
     sound: { gears: [0, 30, 58, 95, 999],
       engine: { cylinders: 4, idleRpm: 900, shiftRpm: 6300, limitRpm: 6900, topKmh: 194, harmonics: [{ mul: 0.5, gain: 0.28, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.62, detune: 7 }, { mul: 3, gain: 0.3, detune: -5 }, { mul: 4, gain: 0.18, detune: 10 }],
-        filter: { idle: 550, open: 2800, offLoad: 0.55, q: 1.7 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+        filter: { idle: 550, open: 2800, offLoad: 0.55, q: 1.7 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6 },
       horn: { notes: [466, 587], dur: 0.5, gain: 0.2, band: 1600, wave: 'square' },
       crash: { weight: 0.8, thump: 85, noise: 2400, gain: 1 } } },   // buzzier than the compact: higher idle filter, a thin high horn, a lighter, brighter crash
   // #473: Regional Bus -- a 12.2 m Swiss regional bus in the Postauto look (a Setra S 415 UL as reference; primitives, no logo,
@@ -4098,7 +4098,7 @@ const VEHICLES = {
     camera: { chase: { dist: 14, h: 5 }, near: { dist: 10, h: 4 }, cockpit: { eye: [5.4, 2.3, -0.75] }, bumper: { eye: [6.2, 0.9, 0] }, drone: { dist: 26, h: 16 } },
     sound: { gears: [0, 12, 24, 38, 55, 999],
       engine: { cylinders: 6, idleRpm: 600, shiftRpm: 2000, limitRpm: 2300, topKmh: 100, harmonics: [{ mul: 0.5, gain: 0.6, detune: -6 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.35, detune: 4 }, { mul: 3, gain: 0.12, detune: -4 }],
-        filter: { idle: 260, open: 1300, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.07, rev: 0.05, load: 0.1 }, shiftTime: 0.3, shiftDip: 0.5, nitroHiss: 0.07 },
+        filter: { idle: 260, open: 1300, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.07, rev: 0.05, load: 0.1 }, shiftTime: 0.3, shiftDip: 0.5 },
       horn: BUS_HORN,
       crash: { weight: 2, thump: 45, noise: 1000, gain: 1 } } },   // a slow, deep diesel: low revs, dark filter, long shifts; a heavy, dull crash
   modelt: MODEL_T,   // #521: Tin Lizzie, a Ford Model T look-alike (assets/modelt.glb); the compact stands in until it is ready

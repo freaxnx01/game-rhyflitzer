@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-29 17:25` Kein **Fahrtwind-Rauschen** und kein **Nitro-Zischen** mehr: Beim Fahren hörst Du nur noch den Motor und das Abrollen der Reifen, auch bei hohem Tempo.
+  - en: No more **wind rush** and no **nitro hiss**: while driving you only hear the engine and the tyres rolling, even at high speed.
 - `2026-12-29 13:56` Neben dem Motor rauscht es beim Fahren weniger: **Reifen** und **Fahrtwind** sind leiser, die Reifen brummen dumpfer, und der Wind kommt in leichten **Böen** statt als gleichmässiges Zischen.
   - en: Less hiss beside the engine while driving: **tyres** and **wind** are quieter, the tyres rumble lower, and the wind comes in light **gusts** instead of an even hiss.
 - `2026-12-29 12:10` Die **Patrouille** meldet weniger falsche Funde der ersten Nacht: eine Strasse auf dem **Hügel über einem Tunnel** ist keine Strasse im Tunnel, das Band einer **Unterführung** unter dem stehen gebliebenen Boden ist gewollt, das Auto auf einer **Rampe** steckt nicht im angehobenen Gelände, und ein **Sprung** des Autopiloten zählt nicht als Sturz. Im ganzen Rahmen gehen die Funde «Strasse im Tunnel sichtbar» von 151 auf 34 zurück.

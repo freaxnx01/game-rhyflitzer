@@ -15,7 +15,7 @@ export const HARVESTER = {
   camera: { chase: { dist: 16, h: 7 }, near: { dist: 12, h: 5.5 }, cockpit: { eye: [2.6, 3.1, 0] }, bumper: { eye: [5.6, 1.2, 0] }, drone: { dist: 30, h: 20 } },
   sound: { gears: [0, 10, 20, 30, 999],
     engine: { cylinders: 6, idleRpm: 800, shiftRpm: 2000, limitRpm: 2200, topKmh: 40, harmonics: [{ mul: 0.5, gain: 0.6, detune: -6 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.4, detune: 5 }, { mul: 3, gain: 0.15, detune: -4 }],
-      filter: { idle: 300, open: 1400, offLoad: 0.5, q: 1.3 }, gain: { idle: 0.09, rev: 0.05, load: 0.11 }, shiftTime: 0.3, shiftDip: 0.6, nitroHiss: 0.06 },
+      filter: { idle: 300, open: 1400, offLoad: 0.5, q: 1.3 }, gain: { idle: 0.09, rev: 0.05, load: 0.11 }, shiftTime: 0.3, shiftDip: 0.6 },
     horn: { notes: [196], dur: 0.8, gain: 0.24, band: 900, wave: 'sawtooth' },
     crash: { weight: 2.4, thump: 48, noise: 1100, gain: 1 } },   // a busy diesel that stays near its working revs, four ranges; one deep honk
   blinkers: [[3.55, 3.4, 1.15], [-3.9, 2.8, 1.5]],   // on the cab roof corners and at the back of the grain tank

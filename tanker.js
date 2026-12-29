@@ -17,7 +17,7 @@ export const TANKER = {
   camera: { chase: { dist: 20, h: 6.5 }, near: { dist: 15, h: 5 }, cockpit: { eye: [3.5, 2.5, -0.62] }, bumper: { eye: [4.7, 0.9, 0] }, drone: { dist: 32, h: 20 } },
   sound: { gears: [0, 9, 18, 28, 40, 54, 999],
     engine: { cylinders: 6, idleRpm: 580, shiftRpm: 2000, limitRpm: 2300, topKmh: 80, harmonics: [{ mul: 0.5, gain: 0.7, detune: -6 }, { mul: 1, gain: 1, detune: 0 }, { mul: 1.5, gain: 0.32, detune: 5 }, { mul: 2, gain: 0.3, detune: -4 }],
-      filter: { idle: 230, open: 1150, offLoad: 0.45, q: 1.25 }, gain: { idle: 0.08, rev: 0.05, load: 0.12 }, shiftTime: 0.4, shiftDip: 0.5, nitroHiss: 0.07 },
+      filter: { idle: 230, open: 1150, offLoad: 0.45, q: 1.25 }, gain: { idle: 0.08, rev: 0.05, load: 0.12 }, shiftTime: 0.4, shiftDip: 0.5 },
     horn: { notes: [196, 247], dur: 1.1, gain: 0.26, band: 900, wave: 'sawtooth' },
     crash: { weight: 3, thump: 42, noise: 950, gain: 1 } },   // a loaded diesel: low revs, a dark filter, slow shifts; a deep two-tone air horn
   blinkers: [[4.45, 0.95, 1.12], [-5.3, 0.6, 0.95]],   // on the cab's front corners and beside the truck's tail lamps

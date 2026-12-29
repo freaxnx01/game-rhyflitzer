@@ -45,7 +45,6 @@ test('engineMix_offInput_isSilent', async () => {   // #1779: what sound.js does
   const mix = engineMix({ rpm: 4000, gear: 2, shift: 0, load: 1, drift: 0 }, input, BULLDOG.sound.engine);
   assert.equal(mix.gain, 0);
   assert.equal(mix.road, 0);
-  assert.equal(mix.hiss, 0);
 });
 
 test('sound_trafficHornBeforeAnySoundIsOn_isSilent', async () => {   // #2791: no AudioContext before the first key or pointer press

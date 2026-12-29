@@ -77,6 +77,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-29 17:25` Kein **Fahrtwind-Rauschen** und kein **Nitro-Zischen** mehr: Beim Fahren hörst Du nur noch den Motor und das Abrollen der Reifen, auch bei hohem Tempo.
+  - en: No more **wind rush** and no **nitro hiss**: while driving you only hear the engine and the tyres rolling, even at high speed.
 - `2026-12-29 13:58` **SisselnOS**: Die neue LED-Farbe **Zufällig pro Buchstabe** (das Regenbogenfeld) malt jeden Buchstaben und jeden Punkt des Pixelbilds in einer eigenen Farbe. Im ASCII-Feld steht jetzt gleich ein **Herz**, das **← Übernehmen** ins Pixelbild holt.
   - en: **SisselnOS**: the new LED colour **Random per letter** (the rainbow swatch) paints every letter and every pixel-art dot its own colour. The ASCII field now starts with a **heart**, which **← Apply** copies into the pixel picture.
 - `2026-12-29 13:56` Neben dem Motor rauscht es beim Fahren weniger: **Reifen** und **Fahrtwind** sind leiser, die Reifen brummen dumpfer, und der Wind kommt in leichten **Böen** statt als gleichmässiges Zischen.

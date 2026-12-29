@@ -13,7 +13,7 @@ export const HYPER = {
   camera: { chase: { dist: 7, h: 2.3 }, near: { dist: 4.7, h: 1.6 }, cockpit: { eye: [0.1, 1.0, -0.39] }, bumper: { eye: [2.35, 0.45, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 60, 100, 145, 190, 235, 280, 999],
     engine: { cylinders: 16, idleRpm: 900, shiftRpm: 6500, limitRpm: 6700, topKmh: 300, harmonics: [{ mul: 0.5, gain: 0.35, detune: -4 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.4, detune: 3 }, { mul: 3, gain: 0.2, detune: -5 }],
-      filter: { idle: 380, open: 2600, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.07, rev: 0.08, load: 0.12 }, shiftTime: 0.1, shiftDip: 0.6, nitroHiss: 0.09 },
+      filter: { idle: 380, open: 2600, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.07, rev: 0.08, load: 0.12 }, shiftTime: 0.1, shiftDip: 0.6 },
     horn: { notes: [392, 494], dur: 0.7, gain: 0.22, band: 1400, wave: 'square' },
     crash: { weight: 1.67, thump: 62, noise: 1700, gain: 1 } },   // a deep, smooth W16 roar: strong half orders, very quick shifts, a two-tone horn
   blinkers: [[1.86, 0.6, 0.72], [-2.08, 0.69, 0.75]],   // in the head lamps and in the tail lamp band
