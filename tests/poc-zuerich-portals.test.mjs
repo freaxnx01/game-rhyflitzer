@@ -148,6 +148,23 @@ test('buildPortals_railMouthUnderTheSameGround_staysOpen', () => {
   assert.equal(buildPortals([rail], () => 10 + CEILING.rail + PORTAL.buried - 0.1)[0].cls, 'open');
 });
 
+// #2777: a rail tunnel end the ground has closed over (a metre over its crown across the whole opening) ends under the street: no
+// closing wall, no batter, no cut -- the wall used to stand 0.5 m out of the Bahnhofplatz over the 7 m of ground on it.
+test('buildPortals_railMouthTheGroundHasClosedOver_isBuriedWithNoWallAndNoBatter', () => {
+  const rail = tube(1, 0, { kind: 'rail', name: 'R', cls: 'Normalspur', w: 5 });
+  const [portal] = buildPortals([rail], () => 10 + CEILING.rail + PORTAL.buried, { x0: -20, z0: -20, step: 4 });
+  assert.equal(portal.cls, 'buried');
+  assert.equal(portal.top, null);
+  assert.equal(portal.foot, null);
+  assert.equal(portal.batter, null);
+});
+
+test('buildPortals_railMouthCoveredOnlyAcrossPartOfItsOpening_staysOpen', () => {
+  const rail = tube(1, 0, { kind: 'rail', name: 'R', cls: 'Normalspur', w: 5 });
+  const half = (x, z) => 10 + CEILING.rail + (z < 0 ? PORTAL.buried : -3);
+  assert.equal(buildPortals([rail], half)[0].cls, 'open');
+});
+
 test('buildPortals_tubeOnFlatGround_isOpenAndBakesOneWallTop', () => {
   const [portal] = buildPortals([tube(1, 0)], FLAT);
   assert.equal(portal.cls, 'open');

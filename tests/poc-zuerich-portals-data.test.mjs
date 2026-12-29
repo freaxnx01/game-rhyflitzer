@@ -114,10 +114,15 @@ test('portalsJson_namesNoEndOfTheMilchbuckJunction', () => {
   for (const end of [[59, 1], [60, 0], [61, 0]]) assert.equal(holding(end), undefined, `${end} still has a portal`);
 });
 
-test('portalsJson_everyRailPortalStandsInTheOpen', () => {
+test('portalsJson_everyRailPortalStandsInTheOpenOrIsBuriedUnderTheStreet', () => {
   const rail = committed.portals.filter((portal) => portal.kind === 'rail');
   assert.equal(rail.length, 36);   // 28 in the first frame (#1775: 8 more in the west and north strips)
-  assert.deepEqual([...new Set(rail.map((portal) => portal.cls))], ['open']);
+  assert.deepEqual([...new Set(rail.map((portal) => portal.cls))].sort(), ['buried', 'open']);
+  // #2777: the rail ends the ground has closed over (1 to 19.7 m over the crown) -- no wall, no batter
+  assert.deepEqual(rail.filter((portal) => portal.cls === 'buried').map((portal) => portal.id), [8, 15, 16, 17, 18, 20, 21]);
+  for (const portal of rail.filter((p) => p.cls === 'buried')) {
+    assert.deepEqual([portal.top, portal.foot, portal.batter], [null, null, null], `portal ${portal.id}`);
+  }
 });
 
 test('portalsJson_everyHillPortalHasItsCuttingAndWallsBaked', () => {

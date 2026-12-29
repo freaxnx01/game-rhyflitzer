@@ -290,11 +290,13 @@ function opensKeptGround(frame, group, lats, face, heightAt) {
 // its crown plus COVER, so there its own crown is still what decides.
 const buriedFrom = (kind, floor, crown) => (kind === 'rail' ? crown + PORTAL.buried : floor + KEEP.road);
 
-// A rail portal always stands in the open (its tube is not drawn at all); a road portal whose crown the ground has closed over at
-// the mouth is buried, one whose cover starts within faceReach is a hill portal, anything else stands in the open.
+// A rail portal is never a hill portal (its tube is not drawn at all): it is buried where the ground has closed over its crown at the
+// mouth across the whole opening (#2777: a closing wall there stood 0.5 m out of the Bahnhofplatz over 7 m of ground), else it stands
+// in the open. A road portal whose crown the ground has closed over at the mouth is buried, one whose cover starts within faceReach
+// is a hill portal, anything else stands in the open.
 function classOf(kind, buried, face) {
-  if (kind === 'rail') return 'open';
   if (buried) return 'buried';
+  if (kind === 'rail') return 'open';
   return face === null ? 'open' : 'hill';
 }
 
