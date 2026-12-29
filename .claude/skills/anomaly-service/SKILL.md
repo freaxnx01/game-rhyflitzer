@@ -27,12 +27,22 @@ Fund Buch: Status, Ursache, Fix, Link. Vertrag: `tools/anomaly-receiver/README.m
 | `stats [--game]` | Anzahl pro Spiel und Status |
 | `list [--game] [--status] [--limit]` | Funde kompakt |
 | `show <fp>` / `png <fp> <out>` | ein Datensatz / sein Bild |
-| `resolve <fp>... --status S [--cause] [--fix] [--link]` | Status zurückmelden (open, in-progress, fixed, wontfix, duplicate) |
+| `resolve <fp>... --status S [--cause] [--fix] [--link]` | Status zurückmelden (open, in-progress, verifying, fixed, wontfix, duplicate) |
 | `health` | Dienst, Token, CORS für freax.games / github.freaxnx01.ch / rhyflitzer.ch |
 | `stale [--game]` | Nachprüfung: offene Patrouillen-Funde, deren Gebiet nach dem letzten Sichten sauber abgefahren wurde |
 | `aftershot <fp> <out.jpg> [--wait 40]` | Vorher (gespeichertes Bild) und Nachher (Live-Seite am `?at=`, GPU-Browser) nebeneinander |
 
-Fingerprint = `game:kind:id`; Status `regressed` (behoben, aber wieder gesehen) zählt als offen.
+Fingerprint = `game:kind:id`; Status `regressed` (behoben oder in Prüfung, aber wieder gesehen) zählt als offen.
+`verifying` = Fix gemergt, die Patrouille hat ihn noch nicht bestätigt.
+
+## Was automatisch läuft (Stufe A, nach jeder Nacht-Patrouille)
+
+`tools/nightly-patrol/anomaly_automation.py` (Doku: `docs/ci/nightly-timer.md`): ordnet neue Patrouillen-Funde im Umkreis
+von 40 m eines verlinkten Fundes (gleiche Art) dem Issue zu (`in-progress`); neben einem `fixed`-Fund bleibt der neue `open`
+mit Ursache „again near …“. Gemergter PR oder erledigtes Issue setzt `in-progress` auf `verifying`, „not planned“ auf
+`wontfix`; nach 2 sauberen Nächten ohne neues Sichten wird `verifying` zu `fixed`. Manuelle X-Reports fasst es nie an.
+`python3 tools/nightly-patrol/anomaly_automation.py --dry-run --game <g>` zeigt, was es tun würde. Von Hand deshalb nur noch
+neue Gruppen abholen und `verifying`/`fixed` nicht von Hand setzen, ausser mit Beleg.
 
 ## Abläufe
 
@@ -56,7 +66,7 @@ Dann `stale` laufen lassen: andere Funde am selben Ort, die derselbe Fix mitbeho
 
 **Nachprüfung (`stale`):** Kandidat = offener Patrouillen-Fund, dessen Gebiet (`tools/nightly-patrol/areas-*.json`,
 Radius der Liste) die Nacht-Patrouille an einem späteren Tag sauber abgefahren hat (`~/.local/state/rhyflitzer-patrol/areas.json`,
-speichert nur den **letzten** sauberen Tag pro Gebiet). Die Patrouille fährt nicht jede Nacht die ganze Strecke und
+speichert die letzten 10 sauberen Tage pro Gebiet, `stale` nimmt den neuesten). Die Patrouille fährt nicht jede Nacht die ganze Strecke und
 rotiert die Fassaden-Modi: ein Kandidat ist ein Hinweis, kein Beweis. Pro Kandidat (oder Ortsgruppe) `aftershot`
 machen und ansehen; nur was im Nachher-Bild sichtbar weg ist, mit `--status fixed --cause "nicht mehr gesehen nach
 <Datum>" --link <PR falls bekannt>` schliessen. Kommt er wieder, setzt der Dienst ihn selbst auf `regressed`.

@@ -12,11 +12,11 @@ Contract (see tools/anomaly-receiver/README.md and docs/superpowers/specs/2026-1
   x/z, the PNG (only sent for a fingerprint the page has not sent before) base64 with the magic bytes. A new
   fingerprint (``game:kind:id``) is answered 201 ``{fingerprint, new: true, status: "open"}``, a known one 200
   ``{fingerprint, new: false, status}`` with ``seen``/``last_seen``/``runs`` bumped -- a PNG is only stored when none
-  was, and a report for a ``fixed`` fingerprint flips it to ``regressed``.
+  was, and a report for a ``fixed`` or ``verifying`` fingerprint flips it to ``regressed``.
 - ``GET /reports?status=&game=`` lists the records (no PNG bytes), ``GET /reports/<fingerprint>`` one record,
   ``GET /reports/<fingerprint>/png`` its screenshot (the fingerprint percent-encoded),
   ``POST /reports/<fingerprint>/resolution {cause, fix, link, status}`` stores the fix agent's answer with a
-  timestamp and sets the status (one of open, in-progress, fixed, wontfix, duplicate).
+  timestamp and sets the status (one of open, in-progress, verifying, fixed, wontfix, duplicate).
 - ``GET /health`` answers 200 ``{"ok": true}``; ``OPTIONS`` answers the CORS preflight (the allowed origins only).
 - The bearer token guards everything except ``/health``. One log line per request on stdout, never a body (12-factor).
 
@@ -53,7 +53,7 @@ DEFAULT_GAMES = {
     "zuerich": {"repo": "freaxnx01/game-rhyflitzer", "label": "game:zuerich"},
     "hochrhein": {"repo": "freaxnx01/game-rhyflitzer", "label": "game:hochrhein"},
 }
-RESOLUTION_STATUSES = ("open", "in-progress", "fixed", "wontfix", "duplicate")
+RESOLUTION_STATUSES = ("open", "in-progress", "verifying", "fixed", "wontfix", "duplicate")
 
 
 def storage_dir():
@@ -153,7 +153,7 @@ LATEST_FACTS = ("value", "text", "pose", "repro", "version")
 
 def bump_sighting(record, envelope, now):
     """One more sighting of a known fingerprint: seen, last_seen and runs (the last 20) bump, and the envelope's facts
-    (LATEST_FACTS) replace the stored ones. A fixed defect that comes back is regressed (it counts as open for the fix
+    (LATEST_FACTS) replace the stored ones. A fixed or verifying defect that comes back is regressed (it counts as open for the fix
     agent); wontfix and duplicate count the sighting the same way."""
     record["seen"] = record.get("seen", 0) + 1
     for key in LATEST_FACTS:
@@ -165,7 +165,7 @@ def bump_sighting(record, envelope, now):
     if isinstance(run, str) and run and run not in runs:
         runs.append(run)
         del runs[:-RUNS_MAX]
-    if record.get("status") == "fixed":
+    if record.get("status") in ("fixed", "verifying"):
         record["status"] = "regressed"
     return record
 

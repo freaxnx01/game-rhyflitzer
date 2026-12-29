@@ -47,3 +47,9 @@ def test_public_repro_movesThePatrolsLocalLinkToTheLiveSite():
     zuerich = {**record("zuerich:x:1"), "repro": "http://127.0.0.1:5000/poc/webgpu-zuerich/?at=1,2,3&time=golden"}
     assert anomaly.public_repro(zuerich) == "https://freax.games/game-rhyflitzer/poc/webgpu-zuerich/?at=1,2,3&time=golden"
     assert anomaly.public_repro({**record(), "repro": None}) is None
+
+
+def test_stale_acceptsTheHistoryShape_newestDateCounts():
+    state = {"zuerich": {"0,0": ["2026-12-20", "2026-12-29"], "600,0": ["2026-12-20", "2026-12-26"]}}
+    found = anomaly.stale([record("zuerich:a:1"), record("zuerich:a:2", x=590)], {"zuerich": AREAS}, state)
+    assert [(item["fingerprint"], item["patrolled"]) for item in found] == [("zuerich:a:1", "2026-12-29")]
