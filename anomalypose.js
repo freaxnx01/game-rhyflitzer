@@ -52,6 +52,19 @@ export function serviceUrl(search, stored, fallback = DEFAULT_SERVICE) {
 }
 
 /**
+ * The debug panel's status of the report service: 'off' (no URL), 'noToken', 'unreachable' (the /health call failed, or
+ * the authenticated call answered neither 401 nor 200/404), 'badToken' (401) or 'connected' (200, or 404 for the unknown
+ * probe fingerprint). Pure: the caller makes the two requests and passes `healthOk` and `authStatus` (0 = no answer).
+ */
+export function serviceState({ url, token, healthOk = false, authStatus = 0 }) {
+  if (!url) return 'off';
+  if (!token) return 'noToken';
+  if (!healthOk) return 'unreachable';
+  if (authStatus === 401) return 'badToken';
+  return authStatus === 200 || authStatus === 404 ? 'connected' : 'unreachable';
+}
+
+/**
  * The pose one report describes: world metres, the height from the caller, the heading as th, and the spot's LV95 /
  * WGS84 (null without an origin). `spot` is { x, z }, `th` the heading the view faces the spot from.
  */
