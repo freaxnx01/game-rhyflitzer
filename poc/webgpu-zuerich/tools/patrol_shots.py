@@ -386,12 +386,28 @@ def open_browser(p, endpoint):
     raise Refused("PW_CDP_ENDPOINT is not set or not reachable: a local SwiftShader Chromium is never started")
 
 
+def probe_render(page):
+    """The canvases' state (RENDER_PROBE), or the error text when the page cannot answer (it may be gone)."""
+    try:
+        return page.evaluate(RENDER_PROBE)
+    except Exception as error:   # noqa: BLE001 - the probe is evidence, never a reason to end the patrol
+        return f"probe failed: {type(error).__name__}"
+
+
 def shoot(page, out, name):
     page.screenshot(path=str(out / name))
     return name
 
 
 HY_SHOT = """(f) => window.__mm.anomalyShot(f)"""
+
+# #2794: what the page's canvases say about the renderer -- a lost WebGL context draws black from then on (the page keeps simulating).
+# Recorded at the start and the end of a session in findings.json, so a black session carries its evidence.
+RENDER_PROBE = """() => [...document.querySelectorAll('canvas')].map((canvas) => {
+  let lost = null;
+  try { const gl = canvas.getContext('webgl2'); lost = gl ? gl.isContextLost() : null; } catch (e) { lost = null; }
+  return { width: canvas.width, height: canvas.height, glLost: lost };
+})"""
 
 
 def shoot_report(page, out, finding, number):
@@ -431,6 +447,7 @@ def patrol(page, out, args):
     route_shots = []
     next_route_shot = 0.0
     state = page.evaluate(game["state"])
+    render_start = probe_render(page)
     total = state["progress"]["total"] if state["progress"] else 0
     centre = state["progress"]["centre"] if state["progress"] else None
     while state["running"] and time.time() - started < args.budget:
@@ -455,7 +472,7 @@ def patrol(page, out, args):
     return {
         "shots": len(taken), "black_shots": count_black(out, taken),
         "centre": centre, "r": args.r, "warp": args.warp, "route_m": round(total), "reached_m": round(reached),
-        "completed": not state["running"], "seconds": round(time.time() - started), "counts": state["counts"],
+        "completed": not state["running"], "seconds": round(time.time() - started), "counts": state["counts"], "render_start": render_start, "render_end": probe_render(page),
         "findings": findings, "route_shots": route_shots,
     }
 
@@ -585,6 +602,7 @@ def patrol_mode(browser, base, out, args, mode):
     (out / "findings.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{out} [{shown}]: {len(record['findings'])} findings {record['counts']}, {len(record['route_shots'])} route shots, "
           f"{record['reached_m']} of {record['route_m']} m in {record['seconds']} s, sheets {record['sheets']}", flush=True)
+    print(f"{out}: {record['black_shots']} of {record['shots']} shots black, canvases at start {record['render_start']}, at end {record['render_end']}", flush=True)
     if args.report_service and record.get("reported") is not None:
         new, known, sent = record["reported"]
         print(summary_line(record["counts"], new, known, record["reached_m"], record["route_m"], record["completed"]),
