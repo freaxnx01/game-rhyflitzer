@@ -19,7 +19,8 @@
 // - Guard rail: profile A, top edge 750 mm, posts 2.00 m or 4.00 m apart (ASTRA 11005 as quoted by the Tiefbauamt Thurgau's
 //   sheets 281.211 and its checklist).
 import { LEVEL, CLASS } from './zuerich-lanes.js';
-import { laneWidth, offsetPolyline, nearestOnPolyline, withTable, pointAtLength, wrap } from './zuerich-lane-geom.js';
+import { laneWidth, laneOffset, offsetPolyline, trimPolyline, nearestOnPolyline, withTable, pointAtLength, wrap } from './zuerich-lane-geom.js';
+import { SMOOTH, rounded, offsetVarying, connector, uniform, spread, smoothstep, startHeading, endHeading } from './zuerich-smooth-line.js';
 
 export const LINE = Object.freeze({ EDGE: 'edge', LANE: 'lane', RAMP: 'ramp', GORE: 'gore' });
 
@@ -31,9 +32,8 @@ export const MARKING = Object.freeze({
   gore: Object.freeze({ width: 0.5, dash: 0, gap: 0, period: 3, lean: 1, minGap: 1, maxGap: 9, reach: 90 }),
   step: 2,
   rampLane: 300,     // m of an entry or exit lane that carry the wide dashed line
-  taper: 12,         // a line that must step aside at a node does so over this many times the step ...
-  taperMax: 40,      // ... but over no more than this, m
-  taperFrom: 0.25    // m: smaller steps are joined directly
+  taper: 30,         // a line that must step aside at a node does so over this many times the step, in an S ...
+  taperMax: 80       // ... but over no more than this, m
 });
 
 /** m: the guard rails. */
@@ -60,6 +60,11 @@ const END_SLACK = 0.5;             // m: a point that projects onto the very end
 const THROUGH_TURN = 0.6;          // rad: a successor turning more than this is a ramp when a straighter one exists
 const JUNCTION_CELL = 100;         // m: the grid of the junctions whose movements a rail must stay clear of
 const SIDE_PROBE = 25;             // m along a ramp where its side of the carriageway is read
+const TAPER_FROM = 1e-3;           // m: a smaller step between two carriageways is none
+const TAPER_HOPS = 8;              // carriageways a taper is followed through at most (short ones between two nodes)
+const NODE_ROOM = 0.4;             // the share of a carriageway's length a node's rounding may take from it
+const STRIP_UNDER = 0.6;           // m: how far a strip of taper asphalt reaches under the drawn road
+const STRIP_FROM = 0.01;           // m: asphalt is added where the edge stands at least this far outside the drawn road's
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const inBox = (box, x, z) => x >= box.x0 && x < box.x1 && z >= box.z0 && z < box.z1;
@@ -132,7 +137,6 @@ function within(pts, x, z, reach) {
   return false;
 }
 
-const heading = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 const lengthOf = (pts) => pts.slice(1).reduce((sum, p, i) => sum + dist(p, pts[i]), 0);
 
 /**
@@ -144,6 +148,7 @@ const lengthOf = (pts) => pts.slice(1).reduce((sum, p, i) => sum + dist(p, pts[i
  * - gore `{ level, bars: [{ type: LINE.GORE, width, pts: [[x, z], [x, z]] }] }`
  * `laneAt(x, z, level, clear)` names the lane or junction movement of that level whose width plus `clear` holds the point
  * (the rails' rule and the test's), `foreignLaneAt(x, z, level, edge)` a lane of another edge the point lies in.
+ * `tapers(box)` gives the strips of asphalt under the tapers: `{ level, edge, inner, outer }`, two lines with as many points.
  * `light` (the light profile) leaves the gores' hatching out. A tile build steps through `meeting(box)`, `pieces(c, box)` and
  * `rails(box)` instead of `inBox`: a carriageway's plan is made on first use and kept.
  */
@@ -172,14 +177,28 @@ export function createMotorway(net, { light = false } = {}) {
       const lanes = all.filter((lane) => lane.forward === forward).sort((a, b) => a.index - b.index);
       if (lanes.length === 0) continue;
       const lw = laneWidthOf(lanes[0]);
-      const rails = lanes.map((lane) => net.rail(lane.id).pts);
-      const bounds = rails.map((pts) => offsetPolyline(pts, -lw / 2));
-      bounds.push(offsetPolyline(rails[rails.length - 1], lw / 2));
-      const first = rails[0];
+      const twoWay = all.length > lanes.length;
+      const [nThis, nOther] = forward ? [edge.nF, edge.nB] : [edge.nB, edge.nF];
+      // the lanes' edges as offsets from the centre line (zuerich-lanes.js lays the lanes' rails the same way)
+      const offs = lanes.map((lane) => laneOffset(lane.index, nThis, nOther, edge.w) - lw / 2);
+      offs.push(offs[offs.length - 1] + lw);
+      const centre = forward ? edge.pts : edge.pts.slice().reverse();
+      const spare = (edge.w - lanes.length * lw) / 2;
+      const margins = spare > 0.05 || twoWay ? { left: Math.max(0, spare), right: Math.max(0, spare) } : { left: RAIL.inner, right: RAIL.shoulder };
+      // The centre line cut at the junctions as the lanes are (`trimmed`, `length` m): `sigma0` is where it starts along the
+      // whole centre line, `full` that line's length. A corner is rounded no further off than `dev`: the narrower margin, so a
+      // rounded edge line stays on the asphalt.
+      const full = lengthOf(centre);
+      const [trimStart, trimEnd] = forward ? edge.trim : [edge.trim[1], edge.trim[0]];
+      const sigma0 = full - trimStart - trimEnd < 0.2 ? Math.max(0, full / 2 - 0.1) : trimStart;
+      const trimmed = trimPolyline(centre, trimStart, trimEnd);
+      const dev = Math.min(SMOOTH.dev, Math.max(0.15, Math.min(margins.left, margins.right) - 0.1));
       const carriageway = {
-        index: carriageways.length, edge: edgeId, forward, level: edge.level, w: edge.w, n: lanes.length, twoWay: all.length > lanes.length,
-        lw, lanes, bounds, length: lengthOf(first), startTh: heading(first[0], first[1]), endTh: heading(first[first.length - 2], first[first.length - 1]),
-        centre: forward ? edge.pts : edge.pts.slice().reverse(), succ: new Set(), pred: new Set(), through: null, from: null, built: null
+        index: carriageways.length, edge: edgeId, forward, level: edge.level, w: edge.w, n: lanes.length, twoWay,
+        lw, lanes, offs, margins, dev, trimmed, full, sigma0, length: lengthOf(trimmed), startTh: startHeading(trimmed), endTh: endHeading(trimmed),
+        // the lanes' edges as the lanes have them: bounds[k] left of lane k, bounds[n] right of the last
+        bounds: offs.map((offset) => offsetPolyline(trimmed, offset)),
+        centre, succ: new Set(), pred: new Set(), through: null, from: null, built: null, strands: new Map()
       };
       byKey.set(keyOf(edgeId, forward), carriageway);
       carriageways.push(carriageway);
@@ -228,10 +247,12 @@ export function createMotorway(net, { light = false } = {}) {
 
   /** The ramps at the end of `c` ({ ramp, side }): what leaves it there, and what joins the carriageway that continues it. */
   function rampsAtEnd(c) {
+    if (c.endRamps) return c.endRamps;
     const node = middleOf(c, c.length);
     const out = [];
     for (const d of c.succ) if (d !== c.through) out.push({ ramp: d, side: sideOf(node, c.endTh, middleOf(d, Math.min(SIDE_PROBE, d.length))), leaves: true });
     for (const p of c.through?.pred ?? []) if (p !== c) out.push({ ramp: p, side: sideOf(node, c.endTh, middleOf(p, Math.max(0, p.length - SIDE_PROBE))), leaves: false });
+    c.endRamps = out;
     return out;
   }
 
@@ -338,7 +359,7 @@ export function createMotorway(net, { light = false } = {}) {
   function pavementOf(id, edge) {
     const forward = byKey.has(keyOf(id, true));
     const one = byKey.get(keyOf(id, forward));
-    const margins = marginsOf(one);
+    const margins = one.margins;
     const beside = !one.twoWay && (one.w - one.n * one.lw) / 2 <= 0.05 ? margins : { left: 0, right: 0 };
     return { id, level: edge.level, w: edge.w, pts: edge.pts, table: withTable(edge.pts), box: boxOf(edge.pts), forward, beside, widest: Math.max(beside.left, beside.right) };
   }
@@ -407,42 +428,155 @@ export function createMotorway(net, { light = false } = {}) {
 
   // ---- one carriageway's pieces
 
-  // Where a boundary of `c` meets its partner of the next carriageway `d` a step aside (a lane more or less, two centre lines
-  // that do not meet), the line leaves its lane edge early and arrives late: half the length of that taper, the same seen
-  // from either carriageway.
-  function taperHalf(c, d, from, to) {
-    const end = from[from.length - 1];
-    const jump = Math.abs((to[0][0] - end[0]) * -Math.sin(c.endTh) + (to[0][1] - end[1]) * Math.cos(c.endTh));
-    if (jump < MARKING.taperFrom) return 0;
-    return Math.min(jump * MARKING.taper / 2, MARKING.taperMax / 2, c.length * 0.4, d.length * 0.4);
+  // ---- strands: the lines that run along a carriageway and on into the next one
+
+  // A strand is a line beside a carriageway's centre: a lane's edge (its key the boundary's number), a rail or the edge of the
+  // asphalt (`rail:left`, `paved:right`, ...). Each kind says how far right of the centre it lies (`offset`), which strand
+  // continues it (`next`) and which it continues (`prev`), and on which side of the lanes it lies (`side`; null between lanes).
+  const sideOfBound = (c, k) => (k === 0 ? 'left' : k === c.n ? 'right' : null);
+  const pairOf = (c, d, k) => pairsTo(c, d).find(([kc]) => kc === k)?.[1] ?? null;
+  const pairBack = (c, d, kd) => pairsTo(c, d).find(([, k]) => k === kd)?.[0] ?? null;
+  const strandOf = (c, key) => (c === null || key === null ? null : { c, key });
+  // Whether a ramp leaves or joins at the end of `c` on `side`: the lanes' edge then does not run on into the next carriageway's
+  // (the lane more or less is the ramp's; the wide dashed line crosses its mouth).
+  const rampBeside = (c, side) => side !== null && rampsAtEnd(c).some((entry) => entry.side === side);
+  const lineStrand = {
+    offset: (c, k) => c.offs[k],
+    side: sideOfBound,
+    next: (c, k) => (c.through && !rampBeside(c, sideOfBound(c, k)) ? strandOf(c.through, pairOf(c, c.through, k)) : null),
+    prev: (c, k) => (c.from && !rampBeside(c.from, sideOfBound(c, k)) ? strandOf(c.from, pairBack(c.from, c, k)) : null)
+  };
+  const sideKey = (key) => key.slice(key.indexOf(':') + 1);
+  const edgeOffset = (c, side, beside) => (side === 'right' ? c.offs[c.n] + beside : c.offs[0] - beside);
+  // the asphalt's edge follows the carriageway that continues this one, on the ground (a deck and a tube have their own width)
+  const pavedMate = (c, d, side) => (d && !c.twoWay && !d.twoWay && c.level === LEVEL.GROUND && d.level === LEVEL.GROUND && !rampBeside(c, side) ? d : null);
+  const pavedStrand = {
+    offset: (c, key) => edgeOffset(c, sideKey(key), c.margins[sideKey(key)]),
+    side: (c, key) => sideKey(key),
+    next: (c, key) => strandOf(pavedMate(c, c.through, sideKey(key)), key),
+    prev: (c, key) => strandOf(c.from && pavedMate(c.from, c, sideKey(key)) ? c.from : null, key)
+  };
+  const hasRail = (c, side) => c.level === LEVEL.GROUND && !(side === 'left' && c.twoWay);
+  // a rail keeps its place on the asphalt: it steps aside where the asphalt's edge does (a rail that swings out along a ramp
+  // is joined to the ramp's by a curve, railJobs)
+  const railStrand = {
+    offset: (c, key) => edgeOffset(c, sideKey(key), Math.max(RAIL.clear, c.margins[sideKey(key)] - RAIL.inset)),
+    side: (c, key) => sideKey(key),
+    next: (c, key) => pavedStrand.next(c, key),
+    prev: (c, key) => pavedStrand.prev(c, key)
+  };
+  const kindOf = (key) => (typeof key === 'number' ? lineStrand : key.startsWith('rail') ? railStrand : pavedStrand);
+  const same = (strand, c, key) => Boolean(strand) && strand.c === c && strand.key === key;
+
+  // One step aside at a node, `at` m along the strand's carriageway (its reference line's arc length; negative: before its
+  // start), by `delta` m to the right. The strand takes it in an S, MARKING.taper times as long as the step: an edge of the
+  // lanes, a rail and the asphalt's edge on the narrower side of the node only (they never stand inside a lane that way), a line
+  // between two lanes half before and half after the node. `ahead`: the node lies ahead of the carriageway.
+  function taperTerm(at, delta, side, ahead) {
+    const length = Math.min(Math.abs(delta) * MARKING.taper, MARKING.taperMax);
+    const outwards = side === 'left' ? delta < 0 : delta > 0;
+    const from = side === null ? -length / 2 : outwards ? -length : 0;
+    return { at: at + from, length, delta, ahead };
   }
-  // A line of `c` between its tapers: boundary k from where the carriageway before hands it over to where the next takes it.
-  function taperedSpan(c, k) {
-    let from = 0;
-    let to = c.length;
-    if (c.from) {
-      const pair = pairsTo(c.from, c).find(([, kd]) => kd === k);
-      if (pair) from = taperHalf(c.from, c, c.from.bounds[pair[0]], c.bounds[k]);
+  // The steps of the nodes round a strand: followed through the carriageways before and after it for as far as a taper reaches.
+  function taperTerms(c, key) {
+    const kind = kindOf(key);
+    const terms = [];
+    const end = c.full - c.sigma0;
+    let [cur, k, at] = [c, key, end];
+    for (let hop = 0; hop < TAPER_HOPS && at - end <= MARKING.taperMax; hop++) {
+      const next = kind.next(cur, k);
+      if (!next || !same(kind.prev(next.c, next.key), cur, k)) break;
+      const delta = kind.offset(next.c, next.key) - kind.offset(cur, k);
+      if (Math.abs(delta) > TAPER_FROM) terms.push(taperTerm(at, delta, kind.side(cur, k), true));
+      [cur, k, at] = [next.c, next.key, at + next.c.full];
     }
-    if (c.through) {
-      const pair = pairsTo(c, c.through).find(([kc]) => kc === k);
-      if (pair) to = c.length - taperHalf(c, c.through, c.bounds[k], c.through.bounds[pair[1]]);
+    [cur, k, at] = [c, key, -c.sigma0];
+    for (let hop = 0; hop < TAPER_HOPS && -c.sigma0 - at <= MARKING.taperMax; hop++) {
+      const prev = kind.prev(cur, k);
+      if (!prev || !same(kind.next(prev.c, prev.key), cur, k)) break;
+      const delta = kind.offset(cur, k) - kind.offset(prev.c, prev.key);
+      if (Math.abs(delta) > TAPER_FROM) terms.push(taperTerm(at, delta, kind.side(cur, k), false));
+      [cur, k, at] = [prev.c, prev.key, at - prev.c.full];
     }
-    return [from, to];
+    return terms;
   }
+  // How far the steps of `terms` have moved a strand aside at arc length `s`.
+  function asideAt(terms, s) {
+    let sum = 0;
+    for (const term of terms) {
+      const share = smoothstep((s - term.at) / term.length);
+      sum += term.ahead ? term.delta * share : -term.delta * (1 - share);
+    }
+    return sum;
+  }
+
+  // What the corner between `c` and the carriageway that continues it takes off the two (the lines of both stop that far from
+  // the node and a curve joins them): nothing where the junction's trims leave room enough already.
+  function nodeRoom(c, d) {
+    const theta = Math.abs(wrap(d.startTh - c.endTh));
+    if (theta < SMOOTH.straight) return [0, 0];
+    const reach = Math.min(SMOOTH.cut, 2 * SMOOTH.dev / Math.sin(theta / 2));
+    const before = Math.max(0, c.full - c.sigma0 - c.length);   // what the trims leave between the line's end and the node
+    return [Math.max(0, Math.min(reach - before, NODE_ROOM * c.length)), Math.max(0, Math.min(reach - d.sigma0, NODE_ROOM * d.length))];
+  }
+  // The stretch of `c`'s reference line its strands are drawn along: [from, to].
+  function spanOf(c) {
+    c.span ??= [c.from ? nodeRoom(c.from, c)[1] : 0, c.length - (c.through ? nodeRoom(c, c.through)[0] : 0)];
+    return c.span;
+  }
+  // The part of `line` ([[x, z, a], ...], `a` its arc length) between two arc lengths.
+  function between(line, from, to) {
+    const at = (a) => {
+      let i = 1;
+      while (i < line.length - 1 && line[i][2] < a) i += 1;
+      const [p, q] = [line[i - 1], line[i]];
+      const t = q[2] - p[2] > 1e-9 ? Math.min(1, Math.max(0, (a - p[2]) / (q[2] - p[2]))) : 0;
+      return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, a];
+    };
+    // no piece shorter than SMOOTH.join: its direction would be noise, and the lines are moved aside along their normals
+    const out = [at(from)];
+    for (const point of line) if (point[2] > out[out.length - 1][2] + SMOOTH.join && point[2] < to - SMOOTH.join) out.push(point);
+    if (to > from + 1e-3) out.push(at(to));
+    return out;
+  }
+  /**
+   * The strand `key` of `c` along the carriageway's span: `{ pts, base, aside, terms }` -- `base` the lanes' own line there
+   * (the centre line moved aside, its corners rounded, a point every MARKING.step), `aside` how far a node's taper moves each
+   * point of it to the right, `pts` the line that is drawn.
+   */
+  function strand(c, key) {
+    if (!c.strands.has(key)) {
+      const line = resample(rounded(offsetPolyline(c.trimmed, kindOf(key).offset(c, key)), { dev: c.dev }), MARKING.step);
+      const scale = c.length / (line[line.length - 1][2] || 1);   // the strand's arc length against the centre line's
+      const [from, to] = spanOf(c);
+      const cut = between(line, from / scale, to / scale);
+      const terms = taperTerms(c, key);
+      const base = cut.map(([x, z]) => [x, z]);
+      const aside = cut.map(([, , a]) => asideAt(terms, a * scale));
+      c.strands.set(key, { pts: terms.length > 0 ? offsetVarying(base, aside) : base, base, aside, terms });
+    }
+    return c.strands.get(key);
+  }
+  // The curve that takes a strand on into the next one: from the end of `a` to the start of `b`.
+  const linkOf = (a, b) => connector(a[a.length - 1], endHeading(a), b[0], startHeading(b), MARKING.step);
 
   const lineOf = (c, type, pts, s0) => ({ type, width: MARKING[type].width, level: c.level, edge: c.edge, s0, pts });
 
   // The boundaries of `c` and of the carriageway that continues it, paired: [[k, k'], ...]. A lane more or less is on the side
   // whose edges lie further apart.
   function pairsTo(c, d) {
-    const endOf = (k) => c.bounds[k][c.bounds[k].length - 1];
-    const leftAligned = dist(endOf(0), d.bounds[0][0]) <= dist(endOf(c.n), d.bounds[d.n][0]);
-    const shared = Math.min(c.n, d.n);
-    const pairs = [];
-    for (let k = 0; k < shared; k++) pairs.push(leftAligned ? [k, k] : [c.n - k, d.n - k]);
-    pairs.push(leftAligned ? [c.n, d.n] : [0, 0]);
-    return pairs;
+    c.pairs ??= new Map();
+    if (!c.pairs.has(d)) {
+      const endOf = (k) => c.bounds[k][c.bounds[k].length - 1];
+      const leftAligned = dist(endOf(0), d.bounds[0][0]) <= dist(endOf(c.n), d.bounds[d.n][0]);
+      const shared = Math.min(c.n, d.n);
+      const pairs = [];
+      for (let k = 0; k < shared; k++) pairs.push(leftAligned ? [k, k] : [c.n - k, d.n - k]);
+      pairs.push(leftAligned ? [c.n, d.n] : [0, 0]);
+      c.pairs.set(d, pairs);
+    }
+    return c.pairs.get(d);
   }
 
   // The boundary of an entry or exit lane and the stretch that carries the wide dashed line: [{ k, from, to }].
@@ -465,91 +599,118 @@ export function createMotorway(net, { light = false } = {}) {
   function linesOf(c, endRamps) {
     const lines = [];
     const ranges = rampLaneRanges(c, endRamps);
-    const spans = [];
+    const [start, end] = spanOf(c);
     for (let k = 0; k <= c.n; k++) {
       const type = k === 0 || k === c.n ? LINE.EDGE : LINE.LANE;
-      const [start, end] = taperedSpan(c, k);
-      spans.push([start, end]);
+      const { pts } = strand(c, k);
+      const piece = (from, to) => slice(pts, from - start, to >= end ? Infinity : to - start);
       const cuts = ranges.filter((range) => range.k === k && type === LINE.LANE).sort((a, b) => a.from - b.from);
       let at = start;
       for (const cut of cuts) {
         const from = Math.max(at, cut.from);
         const to = Math.min(end, cut.to);
-        if (from > at + 1e-6) lines.push(lineOf(c, type, slice(c.bounds[k], at, from), at));
-        if (to > from + 1e-6) lines.push(lineOf(c, LINE.RAMP, slice(c.bounds[k], from, to), from));
+        if (from > at + 1e-6) lines.push(lineOf(c, type, piece(at, from), at));
+        if (to > from + 1e-6) lines.push(lineOf(c, LINE.RAMP, piece(from, to), from));
         at = Math.max(at, to);
       }
-      if (end > at + 1e-6) lines.push(lineOf(c, type, slice(c.bounds[k], at, end), at));
+      if (end > at + 1e-6) lines.push(lineOf(c, type, piece(at, end), at));
     }
     if (c.through) {
       const d = c.through;
       for (const [k, kd] of pairsTo(c, d)) {
-        const side = k === 0 ? 'left' : k === c.n ? 'right' : null;
+        const side = sideOfBound(c, k);
         const crossed = side !== null && endRamps.some((entry) => entry.side === side);
         const type = side === null ? LINE.LANE : crossed ? LINE.RAMP : LINE.EDGE;
-        const half = c.length - spans[k][1];
-        lines.push(lineOf(c, type, [pointAlong(c.bounds[k], spans[k][1]), pointAlong(d.bounds[kd], half)], spans[k][1]));
+        lines.push(lineOf(c, type, linkOf(strand(c, k).pts, strand(d, kd).pts), end));
       }
     }
     // a ramp's outer edge runs on into the edge of the carriageway it leaves or joins
     for (const { ramp, side, leaves } of endRamps) {
       const k = (carriageway) => (side === 'right' ? carriageway.n : 0);
-      if (leaves) lines.push(lineOf(c, LINE.EDGE, [c.bounds[k(c)][c.bounds[k(c)].length - 1], ramp.bounds[k(ramp)][0]], c.length));
-      else lines.push(lineOf(ramp, LINE.EDGE, [ramp.bounds[k(ramp)][ramp.bounds[k(ramp)].length - 1], c.through.bounds[k(c.through)][0]], ramp.length));
+      if (leaves) lines.push(lineOf(c, LINE.EDGE, linkOf(strand(c, k(c)).pts, strand(ramp, k(ramp)).pts), end));
+      else lines.push(lineOf(ramp, LINE.EDGE, linkOf(strand(ramp, k(ramp)).pts, strand(c.through, k(c.through)).pts), ramp.length));
     }
     return lines.filter((line) => line.pts.length >= 2 && lengthOf(line.pts) > 1e-3);
   }
 
-  // The paved strips beside the lanes of `c`, { left, right } in m: what its width holds beyond its lanes, half on either side;
-  // a width that is the lanes' alone has the standard margin and hard shoulder beside it.
-  function marginsOf(c) {
-    if (!c.margins) {
-      const spare = (c.w - c.n * c.lw) / 2;
-      c.margins = spare > 0.05 || c.twoWay ? { left: Math.max(0, spare), right: Math.max(0, spare) } : { left: RAIL.inner, right: RAIL.shoulder };
-    }
-    return c.margins;
-  }
   // The rail line of one side of `c`: outside the outermost lane, on the paved edge.
-  function railLine(c, side) {
-    c.railLines ??= {};
-    if (!c.railLines[side]) {
-      const margin = Math.max(RAIL.clear, marginsOf(c)[side] - RAIL.inset);
-      c.railLines[side] = side === 'right' ? offsetPolyline(c.bounds[c.n], margin) : offsetPolyline(c.bounds[0], -margin);
-    }
-    return c.railLines[side];
-  }
+  const railLine = (c, side) => strand(c, `rail:${side}`).pts;
 
   // The rail lines of `c` to test: [carriageway, side, points, the edges it belongs to].
   function railJobs(c, endRamps) {
     if (c.level !== LEVEL.GROUND) return [];
     const jobs = [];
     for (const side of ['left', 'right']) {
-      if (side === 'left' && c.twoWay) continue;
-      let pts = railLine(c, side);
+      if (!hasRail(c, side)) continue;
       // on to where the next rail starts: the carriageway that continues this one, or the ramp that leaves on this side
       const leaving = endRamps.find((entry) => entry.leaves && entry.side === side);
       const next = leaving?.ramp ?? c.through;
-      // tapered like the lines: both rails give way a little before and after a node where they stand a step apart
-      const before = c.from && c.from.level === LEVEL.GROUND && !rampsAtEnd(c.from).some((entry) => entry.leaves && entry.side === side)
-        ? taperHalf(c.from, c, railLine(c.from, side), pts) : 0;
-      const after = next === c.through && next && next.level === LEVEL.GROUND ? taperHalf(c, next, pts, railLine(next, side)) : 0;
-      if (before > 0 || after > 0) pts = slice(pts, before, lengthOf(pts) - after);
-      pts = pts.slice();
-      if (next && next.level === LEVEL.GROUND) pts.push(after > 0 ? pointAlong(railLine(next, side), after) : railLine(next, side)[0]);
-      jobs.push([c, side, pts, new Set([c.edge, ...(next ? [next.edge] : [])])]);
+      const pts = railLine(c, side).slice();
+      if (next && hasRail(next, side)) pts.push(...linkOf(pts, railLine(next, side)).slice(1));
+      // a rail that swings out along a ramp passes the start of the carriageway that runs on: that one's edge is its own too
+      jobs.push([c, side, pts, new Set([c.edge, ...(next ? [next.edge] : []), ...(c.through ? [c.through.edge] : [])])]);
     }
     // a ramp joining the next carriageway: its outer rail runs on into that one's
     for (const { ramp, side, leaves } of endRamps) {
-      if (leaves || ramp.level !== LEVEL.GROUND || c.through.level !== LEVEL.GROUND) continue;
-      const from = railLine(ramp, side);
-      jobs.push([ramp, side, [from[from.length - 1], railLine(c.through, side)[0]], new Set([ramp.edge, c.through.edge])]);
+      if (leaves || !hasRail(ramp, side) || !hasRail(c.through, side)) continue;
+      jobs.push([ramp, side, linkOf(railLine(ramp, side), railLine(c.through, side)), new Set([ramp.edge, c.through.edge])]);
     }
     return jobs;
   }
 
+  // ---- the asphalt under a taper
+
+  // Where the asphalt's edge of `side` stands outside the drawn road's (a taper): strips `{ level, edge, inner, outer }`, two
+  // lines with as many points, `inner` STRIP_UNDER under the drawn road, `outer` the edge. The tiles' roads are as wide as their
+  // own lanes ask and step at the node; the strips lay asphalt under the lines and rails that taper there.
+  function taperStrips(c) {
+    const strips = [];
+    if (c.twoWay || c.level !== LEVEL.GROUND) return strips;
+    for (const side of ['left', 'right']) {
+      const key = `paved:${side}`;
+      const { pts, terms, base, aside } = strand(c, key);
+      if (terms.length === 0) continue;
+      const inwards = side === 'right' ? -1 : 1;
+      const under = offsetVarying(base, base.map(() => inwards * STRIP_UNDER));
+      const out = aside.map((value) => -inwards * value);
+      let run = null;
+      const close = () => {
+        if (run && run.outer.length >= 2) strips.push({ level: c.level, edge: c.edge, inner: run.inner, outer: run.outer });
+        run = null;
+      };
+      for (let i = 0; i < base.length; i++) {
+        // a point belongs to a strip when the edge stands out there or at a neighbour (the strip ends on the drawn edge)
+        const wide = [i - 1, i, i + 1].some((j) => j >= 0 && j < base.length && out[j] > STRIP_FROM);
+        if (!wide) {
+          close();
+          continue;
+        }
+        run ??= { inner: [], outer: [] };
+        run.inner.push(under[i]);
+        run.outer.push(pts[i]);
+      }
+      close();
+      // across the node: from this carriageway's edge to the next one's, reaching under both drawn roads
+      const d = pavedMate(c, c.through, side);
+      const step = d ? kindOf(key).offset(d, key) - kindOf(key).offset(c, key) : 0;
+      const next = d ? strand(d, key) : null;
+      // ... also where no step is taken at this node but the taper of another one is still under way
+      const underWay = next !== null && (out[out.length - 1] > STRIP_FROM || -inwards * next.aside[0] > STRIP_FROM);
+      if (Math.abs(step) > TAPER_FROM || underWay) {
+        const outer = linkOf(pts, next.pts);
+        const deep = inwards * (STRIP_UNDER + Math.abs(step));
+        const deepLine = (line) => offsetVarying(line, line.map(() => deep));
+        const inner = linkOf(deepLine(base.slice(-2)), deepLine(next.base.slice(0, 2)));
+        const count = Math.max(outer.length, inner.length);
+        if (lengthOf(outer) > 0.2) strips.push({ level: c.level, edge: c.edge, inner: spread(inner, count), outer: spread(outer, count) });
+      }
+    }
+    return strips;
+  }
+
   // The stretches of a rail line that stand free: off every lane and junction movement, off other carriageways' pavement.
   function keptRuns(c, side, pts, own) {
-    const samples = resample(pts, RAIL.step);
+    const samples = uniform(pts, RAIL.step);   // even pieces: a post stands at every other point
     const free = mapScoped(c, samples, (scope, [x, z], i) => {
       const [nx, nz] = samples[Math.min(i + 1, samples.length - 1)];
       const [px, pz] = samples[Math.max(i - 1, 0)];
@@ -594,8 +755,8 @@ export function createMotorway(net, { light = false } = {}) {
 
   // The hatched wedge between a carriageway's edge and a ramp's: bars from one edge to the other, leaning with the traffic.
   function goreOf(main, ramp, side, leaves) {
-    const mainEdge = main.bounds[side === 'right' ? main.n : 0];
-    const rampEdge = ramp.bounds[side === 'right' ? 0 : ramp.n];
+    const mainEdge = strand(main, side === 'right' ? main.n : 0).pts;
+    const rampEdge = strand(ramp, side === 'right' ? 0 : ramp.n).pts;
     const mainLength = lengthOf(mainEdge);
     const rampLength = lengthOf(rampEdge);
     const reach = Math.min(MARKING.gore.reach, mainLength);
@@ -641,7 +802,7 @@ export function createMotorway(net, { light = false } = {}) {
       rails.push(...keptRuns(of, side, pts, own));
       yield;
     }
-    c.built = { lines, rails, gores: goresOf(c, endRamps) };
+    c.built = { lines, rails, gores: goresOf(c, endRamps), tapers: taperStrips(c) };
     return c.built;
   }
   function build(c) {
@@ -697,12 +858,13 @@ export function createMotorway(net, { light = false } = {}) {
     return out;
   }
 
-  // The lines and gores of one carriageway, cut to `box` (or whole).
+  // The lines, gores and taper strips of one carriageway, cut to `box` (or whole; a gore and a strip go to the box of their middle).
   function paintOf(c, box) {
     const built = build(c);
     return {
       lines: built.lines.flatMap((line) => (box ? clip(line, box) : [line])),
-      gores: built.gores.filter((gore) => !box || inBox(box, ...middle(gore.bars).pts[0]))
+      gores: built.gores.filter((gore) => !box || inBox(box, ...middle(gore.bars).pts[0])),
+      tapers: built.tapers.filter((strip) => !box || inBox(box, ...middle(strip.outer)))
     };
   }
 
@@ -739,11 +901,13 @@ export function createMotorway(net, { light = false } = {}) {
     light,
     plan: () => collect(carriageways, null),
     inBox: (box) => collect(carriageways.filter((c) => meets(c, box)), box),
-    /** For a build in steps: the carriageways meeting `box`, `buildSteps(c)` (a generator: one's plan, made once), one's `{ lines, gores }` in the box, and the box's rails. */
+    /** For a build in steps: the carriageways meeting `box`, `buildSteps(c)` (a generator: one's plan, made once), one's `{ lines, gores, tapers }` in the box, and the box's rails. */
     meeting: (box) => carriageways.filter((c) => meets(c, box)),
     buildSteps,
     pieces: paintOf,
     rails: (box) => railsOfAll(carriageways.filter((c) => meets(c, box)), box),
+    /** The strips of asphalt under the tapers (`{ level, edge, inner, outer }`), of the whole frame or of one tile. */
+    tapers: (box = null) => carriageways.filter((c) => !box || meets(c, box)).flatMap((c) => paintOf(c, box).tapers),
     laneAt,
     foreignLaneAt
   };

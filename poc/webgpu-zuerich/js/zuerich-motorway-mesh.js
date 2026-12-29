@@ -17,6 +17,8 @@ const ROAD_LIFT = 0.06;            // ROAD_LIFT in zuerich-roads.js: how high th
 const TUBE_LIFT = 0.02;            // TUBE.lift in zuerich-tunnel-mesh.js: the tunnel floor's ribbon over the floor
 export const ASPHALT_LIFT = 0.015; // m the dark asphalt lies over the road ribbon it covers
 export const LINE_LIFT = 0.04;     // m the lines lie over the ribbon (MARK_LIFT of the other markings)
+const TAPER_DROP = 0.004;          // m under the asphalt: a taper's strip reaches under the drawn road and must not fight it
+const TAPER_ROW = 2;               // m: a strip has a row of vertices at least this often across (it follows the ground)
 const CELL = 4;                    // m: the grid the asphalt's triangles are sorted into
 const JOINT = 1.2;                 // m: ribbons this little over one another are one road at a joint, not a deck over a road
 const ON_GROUND = 1.5;             // m: a ribbon triangle this near the road's ground is the ground road, not a deck over it
@@ -129,6 +131,39 @@ export function carriagewayHeight(asphalt, roadGroundAt, view) {
     if (heights.length === 0) return ground;
     return groundRibbon(heights, ground);
   };
+}
+
+/**
+ * The strips of asphalt under the tapers (zuerich-motorway.js `tapers`) as one surface (`{ positions, indices }`): each strip
+ * in rows from its `inner` line (under the drawn road) to its `outer` one (the asphalt's edge), every vertex on `heightAt`,
+ * a little under the asphalt that covers the road ribbon.
+ */
+export function taperSurface(strips, heightAt) {
+  const out = { positions: [], indices: [], uvs: null };
+  for (const { inner, outer, level } of strips) {
+    const widest = inner.reduce((most, p, i) => Math.max(most, Math.hypot(outer[i][0] - p[0], outer[i][1] - p[1])), 0);
+    const rows = Math.max(1, Math.ceil(widest / TAPER_ROW));
+    const base = out.positions.length / 3;
+    for (let i = 0; i < inner.length; i++) {
+      for (let k = 0; k <= rows; k++) {
+        const x = inner[i][0] + (outer[i][0] - inner[i][0]) * k / rows;
+        const z = inner[i][1] + (outer[i][1] - inner[i][1]) * k / rows;
+        out.positions.push(x, heightAt(x, z, level) + ASPHALT_LIFT - TAPER_DROP, z);
+      }
+    }
+    // facing up whichever side of the road the strip lies on
+    const [a, b, c] = [inner[0], inner[1], outer[0]];
+    const flip = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0;
+    for (let i = 0; i < inner.length - 1; i++) {
+      for (let k = 0; k < rows; k++) {
+        const p = base + i * (rows + 1) + k;
+        const q = p + rows + 1;
+        if (flip) out.indices.push(p, p + 1, q, p + 1, q + 1, q);
+        else out.indices.push(p, q, p + 1, p + 1, q, q + 1);
+      }
+    }
+  }
+  return out;
 }
 
 // The unit vector to the right of the travel direction at point i of `pts` (the mean of the two segments' at a bend).
@@ -257,7 +292,8 @@ const meshOf = (name, geometry, material, lib) => {
 /**
  * One tile's motorway: `{ group, props, info }` or null where the tile has none. `tile` the TileRecord, `view` the WorldView
  * with `view.motorway` (createMotorway of the frame's lanes; `view.motorway.light` the light profile), `ribbon` the roads
- * stage's surface, `roadGroundAt` its ground. The group `motorway` holds `motorway-asphalt` (the dark carriageway),
+ * stage's surface, `roadGroundAt` its ground. The group `motorway` holds `motorway-asphalt` (the dark carriageway and the strips
+ * that widen it under a taper),
  * `motorway-lines` (every line and gore bar) and `motorway-rails` (beams and posts): three draw calls at most. `props` are the
  * rails for the car's obstacle index, `info` = { lines, rails (m), gores, vertices }. A generator that yields between bounded
  * steps (a carriageway's plan, the heights looked up, the geometries).
@@ -267,18 +303,24 @@ export function* motorwayTileSteps({ tile, view, materials, lib = threeLib, ribb
   const motorway = view.motorway;
   const asphalt = motorwayAsphalt(tile.data.roads ?? [], ribbon);
   if (spend('vertex', asphalt.positions.length / 3)) yield;
-  const plan = { lines: [], rails: [], gores: [] };
+  const plan = { lines: [], rails: [], gores: [], tapers: [] };
   for (const carriageway of motorway.meeting(tile.box)) {
     yield* motorway.buildSteps(carriageway);   // made on first use (its rails are tested point by point), in steps of its own
     const pieces = motorway.pieces(carriageway, tile.box);
-    for (const key of ['lines', 'gores']) plan[key].push(...pieces[key]);
+    for (const key of ['lines', 'gores', 'tapers']) plan[key].push(...pieces[key]);
     yield;
   }
   plan.rails = motorway.rails(tile.box);
   yield;
-  if (asphalt.indices.length === 0 && plan.lines.length === 0 && plan.rails.length === 0) return null;
+  if (asphalt.indices.length === 0 && plan.lines.length === 0 && plan.rails.length === 0 && plan.tapers.length === 0) return null;
 
   const heightAt = carriagewayHeight(asphalt, roadGroundAt, view);
+  // the asphalt under the tapers joins the road's own: one mesh, the heights read from the road's ribbon before it is added
+  const widened = taperSurface(plan.tapers, heightAt);
+  const offset = asphalt.positions.length / 3;
+  asphalt.positions.push(...widened.positions);
+  for (const index of widened.indices) asphalt.indices.push(index + offset);
+  if (spend('sample', widened.positions.length / 3)) yield;
   const lines = [...plan.lines, ...plan.gores.flatMap((gore) => gore.bars.map((bar) => ({ ...bar, level: gore.level })))];
   const painted = lineSurface(lines, heightAt);
   if (spend('sample', painted.positions.length / 6)) yield;
@@ -302,7 +344,7 @@ export function* motorwayTileSteps({ tile, view, materials, lib = threeLib, ribb
   }
   const metres = (pieces) => pieces.reduce((sum, piece) => sum + piece.pts.slice(1).reduce((run, p, i) => run + Math.hypot(p[0] - piece.pts[i][0], p[1] - piece.pts[i][1]), 0), 0);
   const info = {
-    lines: plan.lines.length, lineMetres: Math.round(metres(plan.lines)), railMetres: Math.round(metres(plan.rails)), gores: plan.gores.length,
+    lines: plan.lines.length, lineMetres: Math.round(metres(plan.lines)), railMetres: Math.round(metres(plan.rails)), gores: plan.gores.length, tapers: plan.tapers.length,
     vertices: (asphalt.positions.length + painted.positions.length + rails.positions.length) / 3, draws: group.children.length
   };
   return { group, props, info };
