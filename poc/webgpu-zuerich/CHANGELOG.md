@@ -21,6 +21,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-29 14:42` Die **Patrouille** startet nicht mehr auf einem abgeschnittenen Platz: Liegt die Mitte eines Gebiets auf einem Weg ohne Anschluss an die Strassen, etwa am **Haldenbachplatz**, fährt das Auto von der nächsten richtigen Strasse los, statt gar nicht.
+  - en: The **patrol** no longer starts on a cut-off square: when an area's centre lies on a way joined to no street, such as the **Haldenbachplatz**, the car sets off from the nearest real street instead of not at all.
 - `2026-12-29 07:29` Am **Bahnhofplatz** und an weiteren Stellen steht keine graue **Tunnelwand** mehr quer auf der Strasse: Wo ein Bahntunnel tief unter dem Boden endet, wird dort nichts mehr gezeichnet. Echte Tunnelmünder der Bahn behalten ihre Wand.
   - en: No more grey **tunnel wall** standing across the street at the Bahnhofplatz and a few other places: where a railway tunnel ends deep under the ground, nothing is drawn there any more. Real railway tunnel mouths keep their wall.
 - `2026-12-28 20:48` Mehrere **kaputte Strassen** am Milchbuck, am Irchel und an den **Tunnelmündern** sind geflickt: Die Winterthurerstrasse fällt nicht mehr ins Tunnelportal, auf der Autobahn beim Irchel liegt kein Berg mehr quer, und in den Hirschwiesentunnel fährst Du eben hinein statt über einen Buckel. Die Chapfstrasse hat ihren Absatz verloren.
