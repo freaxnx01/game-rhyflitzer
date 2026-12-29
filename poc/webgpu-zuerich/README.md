@@ -641,13 +641,11 @@ and nothing is computed. The page tests, the patrol and the `__poc` scripted dri
   are boxes along the car's own path (probed every 1.5 m up to 42 m, same level only): the car brakes in front of them and drives
   on when they are gone. A last safety net (`carsOnPath`) makes a car wait for any car of another lane whose box lies on its path
   (lanes of dual carriageways that cross in junction clusters); after 5 s the car with the higher id goes on, after 15 s any car.
-- `js/zuerich-car-kinds.js`, `zuerich-car-shape.js`: six European kinds (city car, hatchback, saloon, estate, SUV, van; sizes
-  3.7 to 5.3 m, the player's car is 5.05 m), twelve muted body colours (whites, greys, blacks and some dark blue, red, green and
-  brown). No US taxis, no police cars, no brand marks. The outlines are extruded from pure functions (`lowerOutline`, `cabinOutline`).
-- `js/zuerich-car-mesh.js`: instanced drawing: one body mesh and one glass mesh per kind, shared instanced wheels (they turn with
-  the speed), lamps (brake lights from braking, indicators from the planned turn, white headlights at night, emissive only, no
-  light sources) and a soft contact shadow. Poses are interpolated between steps; the pitch comes from the ground under both axles.
-  Beyond 90 m only body and glass are drawn, beyond 320 m nothing.
+- `js/zuerich-car-kinds.js`: six European kinds (city car, hatchback, saloon, estate, SUV, van; 3.7 to 5.3 m, the player's
+  car is 5.05 m) with the sizes the simulation uses (`len`, `wid`, `wheelBase`), and twelve muted body colours. No US taxis, no
+  police cars, no brand marks.
+- `js/zuerich-car-shape.js`, `zuerich-car-loft.js`, `zuerich-car-paint.js`, `zuerich-car-mesh.js`: the models and their
+  drawing, see **Car models** below. Poses are interpolated between steps; the pitch comes from the ground under both axles.
 - `js/zuerich-car-traffic.js`: the manager. Cars are put on lanes 45 to 280 m from the player, never in view within 120 m
   (`visible` is the camera frustum), never within 30 m. They are removed beyond 330 m (beyond 530 m even when seen), a car
   that stood for 150 s out of sight is removed, one in sight never vanishes. A beam or a flight over 150 m clears the cars, the next
@@ -662,6 +660,46 @@ level, lane, speed per car), `.sim()`, `.net()`.
 
 **Cost** (GPU browser, WebGPU, 1280 x 720, frames over 8 s, three rounds, traffic off against on): see the table in the PR; the
 simulation costs 0.3 to 1.5 ms of a frame and the drawing about 0.2 ms of JavaScript for 60 cars.
+
+### Car models
+
+The cars are lofted bodies, not boxes: rounded in plan and in section, with wheel arches and visible wheels, a glasshouse with
+pillars, lamps front and rear, a grille, body-coloured bumpers, door seams, handles, mirrors and a plate without anything to read.
+They are the New York demo's cars (`poc/webgpu/js/cars.js`, MIT, Mr.doob), copied and adapted; the demo's files are unchanged.
+
+| File | What it holds |
+|---|---|
+| `js/zuerich-car-shape.js` | Pure numbers (node-tested): the demo's design tables for a saloon, an SUV and a van, refitted to the six kinds. `SPECS[id]`, `extents(spec)`, `wheelCentres(spec)`, `glassOutlines(spec)`, the loft's sections. |
+| `js/zuerich-car-loft.js` | The meshes: `buildCarGeometry` (near), `buildCarProxyGeometry` (far), `buildWheelGeometry`. Every piece carries a `partId`. |
+| `js/zuerich-car-paint.js` | One TSL material per kind paints glass, seals, pillars, lamps, grille, seams and the plate from the object-space position, and lights the brake lights, the indicators and, at night, the headlamps and tail lamps (emissive only, no light sources). A second material draws the wheels. |
+| `js/zuerich-car-mesh.js` | The instancing behind `createCarMesh({ scene, capacity })`: `begin`, `draw`, `end`, `stats`, `dispose`. |
+
+**Kinds.** The hatchback, the city car, the estate and the SUV are the demo's SUV (a two-box body with a hatch), lowered, each
+with its own glasshouse, lamps and doors; the saloon is the demo's saloon; the delivery van is the demo's high-roof van with a
+2 m roof and a window in each rear door. A kind's length, width, axle distance and wheel radius are taken from
+`zuerich-car-kinds.js`, so the drawn body fills the box the simulation steers (the tests check it); the mirrors stand out of
+the box as on a real car. A shape's own origin is the middle between the axles, `spec.centre` is the middle of the length.
+
+**Frame.** The shape, loft and paint modules keep the demo's frame (+z forward, +x the left-hand side); `zuerich-car-mesh.js`
+turns it into the page's (a car heading `th` drives along `(cos th, sin th)`).
+
+**Levels of detail and draw calls.** Up to 60 m (`NEAR_METRES`) a car is the near model (2,160 to 2,370 triangles) and four
+wheels that turn (279 triangles each); up to 320 m (`DRAW_METRES`) a proxy of 450 to 490 triangles with the same painted windows
+and lamps; beyond that nothing. A soft contact shadow lies under every car up to 160 m; the near models also cast and take the
+sun's shadow. The draw calls are fixed: one near mesh and one proxy per kind, one mesh for all wheels, one for all contact
+shadows, 14 at most, and a mesh without a car this frame is skipped. Nothing is allocated per frame.
+
+**Colours and trim.** `PALETTE` gives each colour its weight, whether the paint is metallic and its trim (chrome or black window
+surrounds, a black roof); the rim pattern (four of them) follows the car's id, so a car keeps its look while it lives.
+
+**Cost of the models** (GPU browser, WebGPU, 1280 x 720, Bellevue, 60 cars, 7 to 11 of them near): 49,000 to 61,000
+triangles in 10 to 14 draw calls (the extruded outlines before were about 150 triangles a car in up to 14 calls).
+The frame time could not be told apart from the old models': the shared GPU browser draws this page at about 20 frames a second
+and in steps of a display frame (16.7 ms), so three rounds of 300 frames each gave a median of +16.7, 0 and 0 ms over
+traffic off for the old and for the new models alike. A difference of 1.5 ms needs a faster machine to be seen.
+
+**Measuring.** `carMeshStats()` (exported by `zuerich-car-mesh.js`) returns what the last frame drew: cars, near models, draw
+calls, triangles and the count per mesh.
 
 **Known limits:** `lane-sim` names the places where the data itself puts two lanes of different ways closer than a car is wide
 (`dataFaultPairs`: carriageways OSM maps on top of each other, e.g. the A1H crossings at (-5217,-3007), (-4954,-2794), (-5010,-2833),
@@ -1620,7 +1658,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 - Facade photos: Mapillary contributors, CC BY-SA 4.0, one entry per crop in `facades/LICENSE.md`. The crops stay
   under CC BY-SA 4.0 and are not covered by the game's licence.
 - Car: `assets/bulldog.glb`, see `CREDITS.md`.
-- Traffic cars (#2787): drawn from the code's own outlines, no third-party model; the follow model and the instancing idea are adapted from the demo (`poc/webgpu/js/traffic.js`, MIT, Mr.doob); the lanes are © OpenStreetMap contributors, ODbL.
+- Traffic cars (#2787): the car models (bodies, wheels, paint) are adapted from the demo's (`poc/webgpu/js/cars.js`, `vehicles.js`, MIT, Mr.doob), without its taxi and police cars and without any brand mark; no third-party model file; the follow model and the instancing idea are adapted from the demo as well (`poc/webgpu/js/traffic.js`); the lanes are © OpenStreetMap contributors, ODbL.
 
 ## Tests
 

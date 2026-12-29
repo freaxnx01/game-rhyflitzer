@@ -16,11 +16,16 @@ export const KINDS = Object.freeze([
   Object.freeze({ id: 'van', len: 5.3, wid: 1.95, hgt: 2.0, wheelBase: 3.3, wheel: 0.34, cabin: 0.82, cabinAt: 0.04, nose: 0.12, weight: 8, accel: 1.5, vmax: 0.95 })
 ]);
 
-/** Body colours (0xRRGGBB), muted: whites, greys and blacks dominate as on the street; no signal colours. */
+/**
+ * Body colours (0xRRGGBB), muted: greys, black, silver and white lead as on the street, with some dark blue, red and green; no
+ * signal colours. `metallic` gives the paint a flop, `trim` the window surrounds and door handles (1 chrome, 2 black, 3 black
+ * with a black roof).
+ */
 export const PALETTE = Object.freeze([
-  { rgb: 0xe9e9e6, weight: 14 }, { rgb: 0xcfd2d4, weight: 10 }, { rgb: 0x9a9fa5, weight: 13 }, { rgb: 0x5b6067, weight: 12 },
-  { rgb: 0x2a2d31, weight: 14 }, { rgb: 0x1d2a3f, weight: 8 }, { rgb: 0x3e5470, weight: 6 }, { rgb: 0x6f2a2e, weight: 5 },
-  { rgb: 0x4a5a48, weight: 4 }, { rgb: 0xb9a98e, weight: 4 }, { rgb: 0x7a6b58, weight: 3 }, { rgb: 0x8e9aa6, weight: 5 }
+  { rgb: 0xe9e9e6, weight: 13 }, { rgb: 0xcfd2d4, weight: 10, metallic: true, trim: 1 }, { rgb: 0x9a9fa5, weight: 13, metallic: true },
+  { rgb: 0x5b6067, weight: 12, metallic: true, trim: 2 }, { rgb: 0x2a2d31, weight: 14, metallic: true, trim: 1 }, { rgb: 0x1d2a3f, weight: 9, metallic: true },
+  { rgb: 0x3e5470, weight: 6, metallic: true, trim: 1 }, { rgb: 0x6f2a2e, weight: 6, metallic: true }, { rgb: 0x4a5a48, weight: 5, metallic: true },
+  { rgb: 0xb9a98e, weight: 3, metallic: true }, { rgb: 0x7a6b58, weight: 2, metallic: true, trim: 2 }, { rgb: 0x8e9aa6, weight: 5, metallic: true, trim: 3 }
 ]);
 
 const total = (rows) => rows.reduce((sum, row) => sum + row.weight, 0);
