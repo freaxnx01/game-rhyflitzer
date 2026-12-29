@@ -97,5 +97,12 @@ def test_f3_panel_sets_the_report_service_and_token_without_a_reload(server):
             status_is(page, "off")
             assert page.evaluate("() => localStorage.getItem('anomaly-service')") is None
             assert page.evaluate("() => window.__mm.anomaly().on") is False
+
+            # 2026-12-29: the grey placeholder looks filled in -- a token with an empty address takes the default service
+            page.fill("#debugreptoken", "secret-token")
+            page.click("#debugrepsave")
+            assert page.evaluate("() => localStorage.getItem('anomaly-service')") == "https://anomaly.home.freaxnx01.ch"
+            assert page.evaluate("() => localStorage.getItem('anomaly-token')") == "secret-token"
+            assert page.evaluate("() => document.querySelector('#debugrepurl').value") == "https://anomaly.home.freaxnx01.ch"
         finally:
             b.close()
