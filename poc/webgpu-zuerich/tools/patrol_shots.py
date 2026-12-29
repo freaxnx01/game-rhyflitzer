@@ -361,7 +361,9 @@ def open_page(browser, url, args):
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    # #2794: warnings too (a failed shader compile or a GL error is only a warning in the page's console), prefixed, at most 40
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error"
+            else errors.append("warning: " + m.text[:300]) if m.type == "warning" and len(errors) < 40 else None)
     problem = None
     if args.game == "hochrhein":
         problem = poc_backends.software_gl_problem(poc_backends.gl_renderer(page), os.environ)   # the blank page: before minutes of loading
