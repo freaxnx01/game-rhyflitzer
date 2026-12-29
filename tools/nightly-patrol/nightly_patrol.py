@@ -15,6 +15,7 @@ repo, written only for areas that really finished, so a failed night is repeated
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -44,6 +45,10 @@ NIGHTLY_BUDGET = "28"    # minutes per job, workflow maximum 30
 MIN_SHARE = 0.8          # an area counts as patrolled when the car drove this share of the route (or all of it)
 LIMIT_S = 4.5 * 3600     # the guard waits up to 150 min for the full test run, then 45 min per game
 POLL_S = 60
+NO_ROUTE_EXIT = 4        # patrol_shots.py: the page found no route from the centre (#2794)
+BLACK_EXIT = 5           # patrol_shots.py: the session rendered black pictures (#2794)
+NO_ROUTE_KEY = "_no_route"   # in the state file: {game: {"list": digest of the area list, "areas": {"x,z": day}}}
+BLACK_SHARE = 0.5        # a mode whose shots are black above this share is a black session (as patrol_shots.py)
 
 
 def gh(*args):
@@ -304,10 +309,18 @@ def load_areas(game, ref):
         return None
 
 
+def valid_dates(done):
+    return isinstance(done, dict) and all(isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) for day in done.values())
+
+
+def valid_no_route(memory):
+    return isinstance(memory, dict) and all(
+        isinstance(entry, dict) and isinstance(entry.get("list"), str) and valid_dates(entry.get("areas")) for entry in memory.values())
+
+
 def valid_state(state):
     return isinstance(state, dict) and all(
-        isinstance(done, dict) and all(isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) for day in done.values())
-        for done in state.values())
+        valid_no_route(done) if name == NO_ROUTE_KEY else valid_dates(done) for name, done in state.items())
 
 
 def load_state(path):
@@ -342,15 +355,42 @@ def save_state(path, state):
         raise
 
 
-def pick(keys, done, count):
-    """Tonight's areas: never patrolled first, then the longest ago; equal dates keep the file order (deterministic)."""
-    order = sorted(range(len(keys)), key=lambda index: (done.get(keys[index], ""), index))
+def list_digest(keys):
+    """A short fingerprint of an area list: it changes with every added, removed or moved area."""
+    return hashlib.sha1("\n".join(keys).encode("utf-8")).hexdigest()[:12]
+
+
+def no_route_keys(state, game, keys):
+    """The areas of `keys` the page found no route for, as long as the area list is the one that was tried (#2794)."""
+    entry = (state.get(NO_ROUTE_KEY) or {}).get(game)
+    if not entry or entry["list"] != list_digest(keys):
+        return set()
+    return set(entry["areas"]) & set(keys)
+
+
+def mark_no_route(state, game, results, keys, day):
+    """Remember the areas of `results` without a route for this list; a different list than the remembered one starts the memory over."""
+    found = [result["centre"] for result in results if result.get("status") == "noroute" and result["centre"] in keys]
+    if not found:
+        return
+    memory = state.setdefault(NO_ROUTE_KEY, {})
+    entry = memory.get(game)
+    if not entry or entry["list"] != list_digest(keys):
+        entry = memory[game] = {"list": list_digest(keys), "areas": {}}
+    for centre in found:
+        entry["areas"][centre] = day.isoformat()
+
+
+def pick(keys, done, count, skip=()):
+    """Tonight's areas: never patrolled first, then the longest ago; equal dates keep the file order (deterministic).
+    `skip` are areas without a route (#2794): they are never picked."""
+    order = sorted((index for index in range(len(keys)) if keys[index] not in skip), key=lambda index: (done.get(keys[index], ""), index))
     return [keys[index] for index in order[:count]]
 
 
-def coverage(keys, done):
-    """(areas of the list patrolled at least once, areas in the list)."""
-    return sum(1 for key in keys if key in done), len(keys)
+def coverage(keys, done, skip=()):
+    """(areas of the list patrolled at least once, areas in the list that can be patrolled: those without a route are left out)."""
+    return sum(1 for key in keys if key in done and key not in skip), sum(1 for key in keys if key not in skip)
 
 
 def mode_of(day):
@@ -365,13 +405,36 @@ def dispatch_fields(plan, day):
     return {**fields, "modes": mode_of(day), "budget": NIGHTLY_BUDGET}
 
 
+def black_counts(summary):
+    """(black shots, shots) over every mode of an area's summary.json; (0, 0) from an older patrol_shots.py that did not count."""
+    records = (summary or {}).values()
+    return sum(record.get("black_shots") or 0 for record in records), sum(record.get("shots") or 0 for record in records)
+
+
+def black_session(summary):
+    """True when a mode of the area rendered mostly black pictures (patrol_shots.py counts them, #2794)."""
+    return any((record.get("shots") or 0) and (record.get("black_shots") or 0) / record["shots"] >= BLACK_SHARE for record in (summary or {}).values())
+
+
 def area_ok(code, summary):
-    """An area counts as patrolled when its process ended well and the car drove the route (or most of it)."""
-    if code != 0 or not summary:
+    """An area counts as patrolled when its process ended well, the pictures are not black and the car drove the route (or most of it)."""
+    if code != 0 or not summary or black_session(summary):
         return False
     # a route of 0 m is no patrol (the page found no road), even though its run "completed" at once
     return all(record.get("route_m") and (record.get("completed") or (record.get("reached_m") or 0) >= MIN_SHARE * record["route_m"])
                for record in summary.values())
+
+
+def area_status(code, summary):
+    """ok, noroute (the page found no road to drive from the centre), black (the pictures say nothing), incomplete (the budget ended
+    before most of the route) or failed (#2794)."""
+    if code == NO_ROUTE_EXIT:
+        return "noroute"
+    if code == BLACK_EXIT or (code == 0 and black_session(summary)):
+        return "black"
+    if code != 0 or not summary:
+        return "failed"
+    return "ok" if area_ok(code, summary) else "incomplete"   # incomplete: the car did not drive enough of the route; repeated, not a fault
 
 
 def mark_done(state, game, results, keys, day):
@@ -423,15 +486,40 @@ def job_results(run_id, game, shard):
         for entry in json.loads(listing.read_text(encoding="utf-8")):
             found = (listing.parent / entry["dir"] / "summary.json")
             summary = json.loads(found.read_text(encoding="utf-8")) if found.is_file() else {}
-            results.append({"centre": entry["centre"] or None, "ok": area_ok(entry["exit"], summary), "summary": summary})
+            results.append({"centre": entry["centre"] or None, "ok": area_ok(entry["exit"], summary), "code": entry["exit"],
+                            "status": area_status(entry["exit"], summary), "summary": summary})
         return results
+
+
+EXIT_WHY = {3: "Seite nicht bereit oder Software-Renderer"}
+
+
+def status_of(result):
+    """A result's status; one without (an older caller) is ok or failed by its `ok`."""
+    return result.get("status") or ("ok" if result.get("ok") else "incomplete")
+
+
+def area_notes(results):
+    """One line for every area that did not end well, saying which area and why (#2794): no route, black pictures, a failure."""
+    notes = []
+    for result in results:
+        status, centre = status_of(result), result.get("centre") or "Standardstart"
+        if status == "noroute":
+            notes.append(f"Gebiet {centre}: keine Strecke, wird übersprungen bis sich die Liste ändert")
+        elif status == "black":
+            black, shots = black_counts(result.get("summary"))
+            notes.append(f"Gebiet {centre}: Bilder schwarz ({black} von {shots}), gilt als nicht geprüft")
+        elif status == "failed":
+            code = result.get("code")
+            notes.append(f"Gebiet {centre}: fehlgeschlagen (Exit {code}{': ' + EXIT_WHY[code] if code in EXIT_WHY else ''})")
+    return notes
 
 
 def game_line(game, conclusion, results, before, after, progress):
     """One line of the push for one game, and whether the game is fine. `progress` is coverage()'s answer or None."""
     name = GAMES[game]
     summaries = [result["summary"] for result in results if result["summary"]]
-    if conclusion != "success" or not summaries:
+    if conclusion != "success" or (not summaries and not any(status_of(result) == "noroute" for result in results)):
         return f"{name}: fehlgeschlagen ({conclusion or 'kein Ergebnis'})", False
     # Zürich drives the same route once per facade mode: the fullest mode counts per area, not the sum of the modes
     total = sum(max(sum((record.get("counts") or {}).values()) for record in summary.values()) for summary in summaries)
@@ -442,24 +530,40 @@ def game_line(game, conclusion, results, before, after, progress):
         before is not None and after is not None
 
 
+def game_problem(jobs, game, results_of):
+    """The conclusion that makes the game a failure, or "success". A failed job whose areas explain it (no route, black pictures,
+    a failed area: area_notes says which) is not a failure of its own; one that left nothing behind is. `results_of` maps a shard to its results."""
+    for job in jobs:
+        ident = job_ident(job["name"])
+        if not ident or ident[0] != game or job["conclusion"] == "success":
+            continue
+        if not any(status_of(result) in ("noroute", "black", "failed") for result in results_of[ident[1]]):
+            return job["conclusion"]
+    return "success"
+
+
 def report(run_id, jobs, before, games, areas, state, day):
-    """The push (title, text, priority, tags). Marks the night's good areas in `state` (the caller saves it)."""
+    """The push (title, text, priority, tags). Marks the night's good areas in `state` (the caller saves it).
+    New findings are named even when an area failed: the title then says "Problem" as well (#2794)."""
     lines, fine, new = [], True, 0
     for game in games:
-        results = [result for job in jobs if (ident := job_ident(job["name"])) and ident[0] == game
-                   for result in job_results(run_id, game, ident[1])]
+        results_of = {ident[1]: job_results(run_id, game, ident[1]) for job in jobs if (ident := job_ident(job["name"])) and ident[0] == game}
+        results = [result for shard in sorted(results_of) for result in results_of[shard]]
         keys = areas.get(game)
         if keys:
             mark_done(state, game, results, keys, day)
+            mark_no_route(state, game, results, keys, day)
         after = fingerprints(game)
-        line, ok = game_line(game, game_conclusion(jobs, game), results, before[game], after,
-                             coverage(keys, state.get(game, {})) if keys else None)
-        lines.append(line)
-        fine = fine and ok
-        new += len(after - before[game]) if ok else 0
+        skipped = no_route_keys(state, game, keys) if keys else set()
+        conclusion = game_problem(jobs, game, results_of) if game_conclusion(jobs, game) else None
+        line, ok = game_line(game, conclusion, results, before[game], after, coverage(keys, state.get(game, {}), skipped) if keys else None)
+        notes = area_notes(results)
+        lines.append("\n".join([line, *notes]))
+        fine = fine and ok and not any(status_of(result) in ("black", "failed") for result in results)
+        new += len(after - before[game]) if after is not None and before[game] is not None else 0
     text = "\n".join(lines)
     if not fine:
-        return "Patrouille: Problem", text, 4, ["warning"]
+        return (f"Patrouille: {new} neue Funde, Problem" if new else "Patrouille: Problem"), text, 4, ["warning"]
     return (f"Patrouille: {new} neue Funde", text, 3, ["mag"]) if new else ("Patrouille: nichts Neues", text, 2, ["white_check_mark"])
 
 
@@ -483,7 +587,8 @@ def main(argv):
     day = date.today()
     state = load_state(args.state)
     areas = {name: load_areas(name, args.ref) for name in games}
-    plan = {name: pick(keys, state.get(name, {}), getattr(args, f"{name}_areas")) if keys else None for name, keys in areas.items()}
+    plan = {name: pick(keys, state.get(name, {}), getattr(args, f"{name}_areas"), no_route_keys(state, name, keys)) if keys else None
+            for name, keys in areas.items()}
     before = {name: fingerprints(name) for name in games}
     print(f"Starting the patrol for {', '.join(games)}: " + "; ".join(f"{name} {';'.join(keys or ['fixed centre'])}" for name, keys in plan.items()))
     send = (lambda title, text, priority, tags, link=None, image=None: print(f"[no push] {title}\n{text}\n{link or ''} picture: {len(image or b'')} bytes")) if args.no_push else push
@@ -501,7 +606,8 @@ def main(argv):
     pushed = report(run_id, jobs, before, games, areas, state, day)
     save_state(args.state, state)   # before the push: a failed push must not repeat tonight's areas
     title, text, priority, tags = pushed
-    image = night_sheet(before, {name: fingerprints(name) for name in games}, args.state.parent / "sheets", day) if title.endswith("neue Funde") else None
+    # the sheet of the new findings goes out whatever else the night had, a failed area included (#2794); with nothing new it is None
+    image = night_sheet(before, {name: fingerprints(name) for name in games}, args.state.parent / "sheets", day)
     send(args.title_prefix + title, text, priority, tags, link, **({"image": image} if image else {}))
     return 0
 
