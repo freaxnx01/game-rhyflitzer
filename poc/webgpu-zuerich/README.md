@@ -658,8 +658,12 @@ and nothing is computed. The page tests, the patrol and the `__poc` scripted dri
 **Debug hooks:** `__poc.traffic.set(on)`, `.on`, `.stats()` (cars, drawn, simMs, renderMs, ...), `.snapshot()` (position, heading, size,
 level, lane, speed per car), `.sim()`, `.net()`.
 
-**Cost** (GPU browser, WebGPU, 1280 x 720, frames over 8 s, three rounds, traffic off against on): see the table in the PR; the
-simulation costs 0.3 to 1.5 ms of a frame and the drawing about 0.2 ms of JavaScript for 60 cars.
+**Cost** (GPU browser, WebGPU, 1280 x 720, 60 cars, near model within 47 m; vsync cannot hide it: `__poc.traffic.renderBench(n)` renders one
+frozen frame `n` times and waits for the queue, traffic on against off, five alternating rounds of 3 x 40 renders, median (min to max)
+ms per render; the CPU column is the median of simMs + renderMs + manageMs of 40 samples): Bellevue on 3.3 (2.1 to 5.1) against off 3.1
+(1.6 to 4.0), CPU 0.8 ms; with the near model within 57 m it was 6.2 against 4.2 (+2.0 ms, too much, hence 47 m; at 37 m: 3.6 against 3.7).
+Bahnhofquai (57 m) 4.5 against 3.8, CPU 1.6 ms; motorway 2.1 against 2.3, CPU 0.3 ms. The shared GPU browser makes single rounds noisy by
+a millisecond or two; the cost is about 1 ms of a 16.7 ms frame (6 %).
 
 ### Car models
 
