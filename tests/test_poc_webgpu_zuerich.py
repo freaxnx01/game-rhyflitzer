@@ -1332,6 +1332,86 @@ def test_anomaly_key_401_asks_token_once(poc_page):
     assert [e for e in errors if "401 (Unauthorized)" not in e] == [], errors   # the asking 401 is the premise
 
 
+@fresh_page
+def test_debug_window_sets_report_service_and_token(poc_page):
+    """The debug window's Meldedienst block: URL + token saved there (no ?reportservice=, no prompt), the status line checks
+    /health and the token, X then posts with the bearer token at once, and typing in the inputs drives nothing."""
+    errors = watch_console_errors(poc_page)
+    cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type"}
+    seen = {"health": 0, "check": [], "posted": []}
+
+    def answer(route):
+        request = route.request
+        if request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        path = request.url.removeprefix(ANOMALY_SERVICE)
+        if path == "/health":
+            seen["health"] += 1
+            return route.fulfill(status=200, headers=cors, content_type="application/json", body='{"ok": true}')
+        if path.startswith("/reports/check"):
+            seen["check"].append(request.headers.get("authorization"))
+            ok = request.headers.get("authorization") == "Bearer secret"
+            return route.fulfill(status=404 if ok else 401, headers=cors, content_type="application/json", body="{}")
+        seen["posted"].append(request)
+        return route.fulfill(status=201, headers=cors, content_type="application/json", body="{}")
+
+    poc_page.route(f"{ANOMALY_SERVICE}/**", answer)
+    poc_page.on("dialog", lambda dialog: dialog.dismiss())   # the prompt fallback must not be needed
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("F3")
+    poc_page.wait_for_selector("#debug-report-url", state="visible")
+    assert poc_page.text_content("#debug-report-status") == "aus"
+    # typing is not driving: W held, X F P typed in the URL field move nothing and file nothing
+    before = poc_page.evaluate("window.__poc.state().position")
+    poc_page.click("#debug-report-url")
+    poc_page.keyboard.down("KeyW")
+    poc_page.keyboard.type("xfp§")
+    poc_page.wait_for_timeout(1500)
+    poc_page.keyboard.up("KeyW")
+    after = poc_page.evaluate("window.__poc.state().position")
+    assert (before["x"], before["z"]) == (after["x"], after["z"]), (before, after)
+    assert seen["posted"] == [] and poc_page.evaluate("window.__poc.state().recording") is False
+    # a foreign address is refused and nothing is stored
+    poc_page.fill("#debug-report-url", "https://evil.example")
+    poc_page.fill("#debug-report-token", "secret")
+    poc_page.click("#debug-report-save")
+    assert poc_page.text_content("#debug-report-status") == "Adresse nicht erlaubt"
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-service')") is None
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-token')") is None
+    # a wrong token: the service is reached, the token is not
+    poc_page.fill("#debug-report-url", ANOMALY_SERVICE)
+    poc_page.fill("#debug-report-token", "wrong")
+    poc_page.click("#debug-report-save")
+    poc_page.wait_for_function("() => document.getElementById('debug-report-status').textContent === 'Token falsch'", timeout=15000)
+    # the right one
+    poc_page.fill("#debug-report-token", "secret")
+    poc_page.click("#debug-report-save")
+    poc_page.wait_for_function("() => document.getElementById('debug-report-status').textContent === 'verbunden'", timeout=15000)
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-service')") == ANOMALY_SERVICE
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-token')") == "secret"
+    assert seen["check"][-1] == "Bearer secret" and seen["health"] >= 2
+    # reopened: the token is never shown, the placeholder says one is stored; an empty token keeps it
+    poc_page.keyboard.press("F3")
+    poc_page.keyboard.press("F3")
+    assert poc_page.input_value("#debug-report-token") == ""
+    assert "gespeichert" in poc_page.get_attribute("#debug-report-token", "placeholder")
+    assert poc_page.input_value("#debug-report-url") == ANOMALY_SERVICE
+    poc_page.click("#debug-report-save")
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-token')") == "secret"
+    # X files with the saved token, without a reload and without a prompt
+    poc_page.evaluate("document.activeElement.blur()")
+    poc_page.keyboard.press("KeyX")
+    poc_page.wait_for_function(f"() => ({ANOMALY_LABEL}).includes('Anomalie gemeldet')", timeout=60000)
+    assert len(seen["posted"]) == 1 and seen["posted"][0].headers["authorization"] == "Bearer secret"
+    # an empty URL switches the service off again
+    poc_page.fill("#debug-report-url", "")
+    poc_page.click("#debug-report-save")
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-service')") is None
+    assert poc_page.text_content("#debug-report-status") == "aus"
+    # the token probe's 401 / 404 are the premise (the browser logs every non-2xx fetch)
+    assert [e for e in errors if "(Unauthorized)" not in e and "(Not Found)" not in e] == [], errors
+
+
 def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
     # #1547: WebGPU binds at most 8 vertex buffers unless asked for more; the derived walls needed 9, so WebGPU drew none of them
     # and their roofs floated. The WebGL2 path drew them, which is why no test saw it: the geometry is checked here instead.

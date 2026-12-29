@@ -182,6 +182,15 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 }
 /* #2418: the metre grid's switch row -- the panel copies on click, the switch must not */
 .debug-grid { display: block; margin-top: 6px; cursor: default; }
+/* Meldedienst block of the debug window: the panel copies on click, the form must not */
+.debug-report { margin-top: 8px; cursor: default; }
+.debug-report-title { color: var(--accent); }
+.debug-report input {
+  display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 2px 6px;
+  border: 1px solid var(--edge); border-radius: 4px; background: rgba(0, 0, 0, 0.35);
+  color: inherit; font: inherit;
+}
+.debug-report-status { margin-left: 4px; }
 /* #1511: the label over the building the debug window describes; it never takes clicks */
 .debug-mark-label {
   position: fixed;

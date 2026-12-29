@@ -45,7 +45,7 @@ Since #1551 the page covers **Zürich from the city boundary at Schlieren to the
   once and keeps it in `localStorage` — never in the repo, the URL or the page source. Outside the LAN (network error,
   timeout, 5xx, a second 401) the same press downloads the pair `<stem>.png` and `<stem>.json` instead, and the label says
   `Meldedienst nicht erreichbar, als Download gespeichert`. The receiver (dev only, never exposed past the LAN) lives in
-  `tools/anomaly-receiver/`. Every report carries a repro link, `?at=<x>,<z>,<th>&time=<id>&wet=1` (or `&rain=1`, #2769, which implies wet roads) appended to any Zürich
+  `tools/anomaly-receiver/`. The service URL and token can also be set in the debug window (F3, block "Meldedienst": URL, token, Speichern; a status line checks `/health` and the token; effective at once, also for the patrol, #2419 follow-up). Every report carries a repro link, `?at=<x>,<z>,<th>&time=<id>&wet=1` (or `&rain=1`, #2769, which implies wet roads) appended to any Zürich
   page URL: it puts the car at that pose with that look (broken values are ignored).
 - `1` / `2` / `3` / `4` put the car at the comparison spots: Limmatquai, Niederdorfstrasse, Bahnhofstrasse, Zürich HB
   (the road pieces named Bahnhofplatz). The key bar names them and the spot's name fades in for two seconds. One table,
