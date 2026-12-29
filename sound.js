@@ -61,7 +61,9 @@ export function engineStep(s, input, sound, dt, rng = Math.random) {
 // #1130: the wind rushing past -- nothing below WIND.from, then roughly with speed^2 until it is at full at WIND.full.
 // The reference is a road speed, not engine.topKmh: that is the top gear's shift speed (330 km/h for the compact), so
 // measuring against it would leave every speed anyone actually drives at the very bottom of the curve, barely audible.
-export const WIND = { from: 40, full: 200, gain: 0.2 };
+export const WIND = { from: 40, full: 200, gain: 0.18, band: 900, q: 0.4, gusts: [[0.11, 0.2], [0.29, 0.12]] };   // gusts: [Hz, depth], slow swells so the wind does not hiss evenly
+// the tyre roll: a dull rumble that grows with the speed until it is at full at ROLL.full km/h
+export const ROLL = { gain: 0.14, full: 100, band: 170, q: 0.5 };
 function windLevel(kmh, engine) {
   if (kmh <= WIND.from) return 0;
   const floor = WIND.from * WIND.from;
@@ -81,7 +83,7 @@ export function engineMix(s, input, engine) {
   const level = (G.idle + G.rev * n + G.load * load) * (s.shift > 0 ? 1 - engine.shiftDip : 1) * (1 + drift * 2);
   const silent = input.fly || input.dead || input.off;   // #475 off: the driver got out and switched the engine off
   return { f0: s.rpm / 60 * engine.cylinders / 2 * (1 + drift), cutoff, q: F.q * (0.6 + 0.4 * load), gain: silent ? 0 : level, load,
-    road: input.fly || input.air || input.off ? 0 : Math.min(0.25, input.kmh / 400) * (1 + drift * 4), hiss: input.nitro && !silent ? engine.nitroHiss : 0,
+    road: input.fly || input.air || input.off ? 0 : ROLL.gain * Math.min(1, input.kmh / ROLL.full) * (1 + drift * 4), hiss: input.nitro && !silent ? engine.nitroHiss : 0,
     wind: silent ? 0 : windLevel(input.kmh, engine),
     rough: silent ? 0 : (engine.rough ?? ROUGH.mix) * clamp(ROUGH.base + ROUGH.perLoad * load + ROUGH.perRev * n, 0, 1) };
 }
@@ -172,14 +174,16 @@ export function buildEngine(ac, dest, engine) {
   const band = (from, type, freq, q, to) => { const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ac.createGain(); g.gain.value = 0; from.connect(f); f.connect(g); g.connect(to); return { f, g }; };
   const low = source(), high = source();
   // #1130: the wind and the rasp hang off the two noise sources the tyre roll and the hiss already run, so a livelier engine
-  // costs four nodes, not six. Their bands do not overlap the band they share a source with, so the shared noise is inaudible as such.
-  const road = band(low, 'bandpass', 300, 0.6, dest).g, wind = band(low, 'highpass', 1200, 0.7, dest).g;
+  // costs four nodes, not six (the wind's gusts add five more). Their bands barely overlap the band they share a source with, so the shared noise is inaudible as such.
+  const gust = ac.createGain(); gust.gain.value = 1; gust.connect(dest);
+  for (const [hz, depth] of WIND.gusts) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = hz; g.gain.value = depth; o.connect(g); g.connect(gust.gain); o.start(); sources.push(o); }
+  const road = band(low, 'bandpass', ROLL.band, ROLL.q, dest).g, wind = band(low, 'bandpass', WIND.band, WIND.q, gust).g;
   const hiss = band(high, 'bandpass', 2600, 0.9, dest).g, rough = band(high, 'bandpass', 400, 1.2, filter);
-  return { oscs, filter, out, sources, road, hiss, wind, rough: rough.g, roughBand: rough.f };
+  return { oscs, filter, out, sources, road, hiss, wind, gust, rough: rough.g, roughBand: rough.f };
 }
 
 // a vehicle swap with another preset: silence and drop the old voices
-export function stopEngine(n) { for (const s of n.sources) s.stop(); n.out.disconnect(); n.road.disconnect(); n.hiss.disconnect(); n.wind.disconnect(); n.rough.disconnect(); }
+export function stopEngine(n) { for (const s of n.sources) s.stop(); n.out.disconnect(); n.road.disconnect(); n.hiss.disconnect(); n.wind.disconnect(); n.gust.disconnect(); n.rough.disconnect(); }
 
 export function applyEngine(n, mix, t) {
   for (const { o, mul } of n.oscs) o.frequency.setTargetAtTime(mix.f0 * mul, t, 0.03);

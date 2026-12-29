@@ -12,6 +12,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-29 16:33` Im Debug-Fenster (<kbd>F3</kbd>) gibt es einen Block **Meldedienst**: Adresse und **Token** des Meldedienstes lassen sich dort eintragen, ohne Konsole, also auch am Tablet. Eine Statuszeile zeigt, ob der Dienst **verbunden** ist, und gemeldet wird sofort, ohne Neuladen.
+  - en: The debug panel (<kbd>F3</kbd>) has a new **Report service** block: enter the service address and **token** there, no console needed, so it works on a tablet too. A status line shows whether the service is **connected**, and reporting starts at once, without a reload.
 - `2026-12-28 10:14` Videos gibt es jetzt auch **mit allen Anzeigen**: <kbd>Ctrl</kbd>+<kbd>§</kbd> nimmt das Bild so auf, wie Du es siehst, mit **Tacho**, Windanzeige, G-Anzeige und **Head-up-Display**. Der Browser fragt zuerst, ob er diesen Tab freigeben darf. <kbd>§</kbd> allein filmt weiterhin nur die Welt.
   - en: Videos now also come **with all displays**: <kbd>Ctrl</kbd>+<kbd>§</kbd> records the picture just as you see it, with **speedometer**, wind, G reading and **head-up display**. The browser first asks whether it may share this tab. <kbd>§</kbd> alone still films only the world.
 - `2026-12-27 16:29` Die **Infotafel** von SisselnOS kann jetzt mehr als Text: 16 **Emojis** als LED-Pixelbilder (Herz, Auto, Zug, Fisch …), ein **Pixelbild-Editor** mit ASCII-Import und eigener Seite in der Rotation, und mit der **Laufschrift** läuft der Text einmal quer über beide Tafeln. Alles in der gewählten LED-Farbe, und Tafel zurücksetzen räumt auf.
@@ -77,6 +79,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 - `2026-12-29 13:58` **SisselnOS**: Die neue LED-Farbe **Zufällig pro Buchstabe** (das Regenbogenfeld) malt jeden Buchstaben und jeden Punkt des Pixelbilds in einer eigenen Farbe. Im ASCII-Feld steht jetzt gleich ein **Herz**, das **← Übernehmen** ins Pixelbild holt.
   - en: **SisselnOS**: the new LED colour **Random per letter** (the rainbow swatch) paints every letter and every pixel-art dot its own colour. The ASCII field now starts with a **heart**, which **← Apply** copies into the pixel picture.
+- `2026-12-29 13:56` Neben dem Motor rauscht es beim Fahren weniger: **Reifen** und **Fahrtwind** sind leiser, die Reifen brummen dumpfer, und der Wind kommt in leichten **Böen** statt als gleichmässiges Zischen.
+  - en: Less hiss beside the engine while driving: **tyres** and **wind** are quieter, the tyres rumble lower, and the wind comes in light **gusts** instead of an even hiss.
 - `2026-12-28 09:36` **SisselnOS** öffnet sich jetzt **oben rechts** und dunkelt das Bild nicht mehr ab: Die Infotafel bleibt beim Schreiben im Blick, auch die **Laufschrift**. Im ASCII-Feld zeigt ein grau vorgezeichnetes Herz, wie es geht.
   - en: **SisselnOS** now opens in the **top right** corner and no longer dims the picture: the info board stays in view while writing, the **Laufschrift** too. A grey heart in the ASCII field shows how it works.
 - `2026-12-24 09:58` **Flüssiger fahren** auf schwachen Tablets: Tacho, Distanz und **Rennuhr** aktualisieren ihre Ziffern jetzt, ohne dass der Browser das ganze **HUD** neu berechnen muss (rund 1,5 ms weniger pro Bild, gedrosselt etwa 5 ms).
