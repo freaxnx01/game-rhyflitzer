@@ -13,6 +13,9 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-29 15:52` Die **Autobahn** sieht aus wie eine Autobahn: dunkler **Asphalt** statt der hellen Luftbildfarbe, weisse Leitlinien zwischen den Spuren, durchgezogene Randlinien, die breite kurz gestrichelte Linie an Ein- und Ausfahrten und eine schraffierte Sperrfläche an der Nase. Am Rand stehen verzinkte **Leitplanken**, im Mittelstreifen je eine pro Fahrbahn; das Auto prallt an ihnen ab. Wo die beiden Fahrbahnen in den Daten noch übereinander liegen, steht keine Planke dazwischen.
+  - en: The **motorway** looks like a motorway: dark **asphalt** instead of the pale aerial colour, white dashed lines between the lanes, solid edge lines, the broad short-dashed line at entries and exits and a hatched gore at the nose. Galvanised **guard rails** stand along the edge and one per carriageway in the median; the car bounces off them. Where the two carriageways still lie on top of each other in the data, no rail stands between them.
+
 - `2026-12-29 12:10` Die **Patrouille** meldet weniger falsche Funde der ersten Nacht: eine Strasse auf dem **Hügel über einem Tunnel** ist keine Strasse im Tunnel, das Band einer **Unterführung** unter dem stehen gebliebenen Boden ist gewollt, das Auto auf einer **Rampe** steckt nicht im angehobenen Gelände, und ein **Sprung** des Autopiloten zählt nicht als Sturz. Im ganzen Rahmen gehen die Funde «Strasse im Tunnel sichtbar» von 151 auf 34 zurück.
   - en: The **patrol** raises fewer wrong alarms from the first night: a road on the **hill over a tunnel** is not a road in the tunnel, an **underpass** ribbon under the ground that stays over it is by design, the car on a **ramp** is not in the raised terrain, and an autopilot **snap** is not a fall. Frame-wide, the "road visible in a tunnel" findings drop from 151 to 34.
 
