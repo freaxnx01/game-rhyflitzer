@@ -126,12 +126,18 @@ function shellLengths(tube) {
 // The part of a tube's axis the hill covers: the arc lengths the shell is drawn at, and the points, floors and ceiling heights
 // there -- `tops` is where the lining's ceiling and its side walls reach, which under a street is less than the full ceiling.
 // #2821: only the samples whose segments can meet the tile's `box` ask the ground.
-function shellRun(tube, box, heightAt) {
+function* shellRunSteps(tube, box, heightAt) {
   const ss = shellLengths(tube);
   const pts = ss.map((s) => { const place = placeAlong(tube, s); return [place.x, place.z]; });
   const ys = ss.map((s) => floorAlong(tube, s));
   const near = ([x, z]) => meets(box, tube.hw + TUBE.sample, x, z, x, z);
-  return { ss, pts, ys, tops: ys.map((y, k) => y + (near(pts[k]) ? shellClear(tube, ss[k], heightAt) : tube.ceiling)) };
+  const tops = [];
+  for (let k = 0; k < ys.length; k++) {
+    const asks = near(pts[k]);
+    tops.push(ys[k] + (asks ? shellClear(tube, ss[k], heightAt) : tube.ceiling));
+    if (asks && spend('shell', 1)) yield;
+  }
+  return { ss, pts, ys, tops };
 }
 
 // The clear height of the shell at a sample: clearAlong a sample's step either way, since the ceiling runs straight from one sample to the
@@ -185,7 +191,7 @@ function* ribbonQuads(box, tube, pts, ys, dy) {
  * line: a piece whose middle lies in the footprint of another tube of the same name is left out -- TLM draws a twin tube as two
  * lines, and a wall between them would stand in the other carriageway.
  */
-function addSideWalls(out, box, tube, run, sides, insideTwin) {
+function* addSideWalls(out, box, tube, run, sides, insideTwin) {
   for (const side of sides) {
     for (let i = 1; i < run.pts.length; i++) {
       const chunks = Math.max(1, Math.ceil((run.ss[i] - run.ss[i - 1]) / TUBE.chunk));
@@ -196,7 +202,9 @@ function addSideWalls(out, box, tube, run, sides, insideTwin) {
           top: run.tops[i - 1] + (run.tops[i] - run.tops[i - 1]) * u
         });
         const [a, b, mid] = [along(c / chunks), along((c + 1) / chunks), along((c + 0.5) / chunks)];
-        if (insideTwin(mid.p[0], mid.p[1], tube) || !segmentMeets(box, tube, a.p, b.p)) continue;
+        if (!segmentMeets(box, tube, a.p, b.p)) continue;
+        if (spend('shell', 0.5)) yield;
+        if (insideTwin(mid.p[0], mid.p[1], tube)) continue;
         addLiningQuad(out, [at(a.p, a.y), at(b.p, b.y), at(b.p, b.top), at(a.p, a.top)],
           [depthAlong(tube, a.s), depthAlong(tube, b.s), depthAlong(tube, b.s), depthAlong(tube, a.s)]);
       }
@@ -207,7 +215,7 @@ function addSideWalls(out, box, tube, run, sides, insideTwin) {
 // A light strip every TUBE.light.spacing m of the covered part, hanging under the ceiling and facing down. A strip is flat and as
 // long as the shell's sample step, so the ceiling is asked along its whole length and it hangs under the lowest of those: one that
 // followed only its own middle would stick out of a street that dips over one of its ends.
-function addLights(out, box, tube, heightAt) {
+function* addLights(out, box, tube, heightAt) {
   const { spacing, length, width, drop } = TUBE.light;
   for (let s = tube.shell[0]; s <= tube.shell[1]; s += spacing) {
     const place = placeAlong(tube, s);
@@ -221,6 +229,7 @@ function addLights(out, box, tube, heightAt) {
     const quad = [at(corner(-length / 2, -width / 2), y), at(corner(-length / 2, width / 2), y),
       at(corner(length / 2, width / 2), y), at(corner(length / 2, -width / 2), y)];
     addQuad(out, ...downward(quad));
+    if (spend('shell', 3)) yield;
   }
 }
 
@@ -270,11 +279,10 @@ function addForecourt(out, box, tube, end, heightAt) {
 }
 
 // A road tube: the floor ribbon out to its mouths, the lining of the part the hill covers and a wall across every dead end.
-function addTube(parts, box, tube, insideTwin, heightAt) {
+function* addTube(parts, box, tube, shell, insideTwin, heightAt) {
   const run = runPast(tube, (end) => tube.daylight[end]);
   for (const quad of ribbonQuads(box, tube, run.pts, run.ys, TUBE.lift)) addQuad(parts.floor, ...quad);
   for (const end of [0, 1]) if (tube.smeared[end]) addForecourt(parts.apron, box, tube, end, heightAt);
-  const shell = shellRun(tube, box, heightAt);
   const sides = shellSides(tube, shell);
   const [left, right] = sides;
   for (let i = 1; i < shell.pts.length; i++) {
@@ -284,8 +292,8 @@ function addTube(parts, box, tube, insideTwin, heightAt) {
     addLiningQuad(parts.walls, downward([at(left[i - 1], y0), at(right[i - 1], y0), at(right[i], y1), at(left[i], y1)]),
       [d1, d1, d0, d0]);
   }
-  addSideWalls(parts.walls, box, tube, shell, sides, insideTwin);
-  addLights(parts.lights, box, tube, heightAt);
+  yield* addSideWalls(parts.walls, box, tube, shell, sides, insideTwin);
+  yield* addLights(parts.lights, box, tube, heightAt);
   for (const end of [0, 1]) {
     if (isDeadEnd(tube, end) && pointMeets(box, tube, ...placeEnd(tube, end))) addEndWall(parts.walls, tube, end, insideTwin, heightAt);
   }
@@ -316,13 +324,12 @@ function footOnAxis(tube, x, z) {
  * through it (the Ulmbergtunnel, where the twins run 7 m apart from about 22 m in). Walked along `a`'s own shell samples; a
  * sample whose foot on `b` falls outside `b`'s own shell is left alone, since `b` draws no ceiling there either.
  */
-function addTwinCeilingGap(out, box, a, b, heightAt) {
-  const shellA = shellRun(a, box, heightAt);
+function* addTwinCeilingGap(out, box, a, b, shellA, heightAt) {
   let prev = null;
   for (let i = 0; i < shellA.pts.length; i++) {
     const [x, z] = shellA.pts[i];
-    const foot = footOnAxis(b, x, z);
-    const open = foot.dist - a.hw - b.hw > 0 && foot.s >= b.shell[0] && foot.s <= b.shell[1] && pointMeets(box, a, x, z);
+    const foot = pointMeets(box, a, x, z) ? footOnAxis(b, x, z) : null;
+    const open = foot !== null && foot.dist - a.hw - b.hw > 0 && foot.s >= b.shell[0] && foot.s <= b.shell[1];
     if (!open) {
       prev = null;
       continue;
@@ -339,6 +346,7 @@ function addTwinCeilingGap(out, box, a, b, heightAt) {
         [here.depth, here.depth, prev.depth, prev.depth]);
     }
     prev = here;
+    if (spend('shell', 1)) yield;
   }
 }
 
@@ -578,15 +586,17 @@ const NO_GROUND = () => Infinity;
 export function* tunnelGeometrySteps(index, box, heightAt = NO_GROUND) {
   const parts = newParts();
   const roadTubes = [];
+  const shells = new Map();   // a tube's shell run, worked out once for its own lining and the gaps to its twins (#2845)
   for (const tube of index.tubes) {
     if (tube.tunnel.kind !== 'road' || !tubeMeets(box, tube)) continue;
-    addTube(parts, box, tube, index.insideTwin, heightAt);
+    shells.set(tube, yield* shellRunSteps(tube, box, heightAt));
+    yield* addTube(parts, box, tube, shells.get(tube), index.insideTwin, heightAt);
     roadTubes.push(tube);
     if (spend('point', tube.line.length)) yield;
   }
   for (const [a, b] of twinPairs(roadTubes)) {
-    addTwinCeilingGap(parts.walls, box, a, b, heightAt);
-    addTwinCeilingGap(parts.walls, box, b, a, heightAt);
+    yield* addTwinCeilingGap(parts.walls, box, a, b, shells.get(a), heightAt);
+    yield* addTwinCeilingGap(parts.walls, box, b, a, shells.get(b), heightAt);
     if (spend('point', a.line.length)) yield;
   }
   for (const portal of index.portals) {

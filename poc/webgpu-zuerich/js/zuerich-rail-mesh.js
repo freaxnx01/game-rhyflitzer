@@ -238,15 +238,20 @@ export function* railTileSteps(tileRail, view, materials, cell, box = null, lib 
   const origin = view.terrainOrigin ?? (box && { x0: box.x0, z0: box.z0 });
   if (!origin) throw new Error('buildRailTile needs a box or a view.terrainOrigin to lay the bed on');
   startStep();
-  const tracks = tileRail.tracks.filter((track) => !inTunnel(track, view.tunnels));
+  const tracks = [];
+  for (const track of tileRail.tracks) {
+    if (!inTunnel(track, view.tunnels)) tracks.push(track);
+    if (spend('point', 4 * track.pts.length)) yield;
+  }
   const spots = [];
   const slabSurface = { positions: [], indices: [] };
   for (const track of tracks) {
     for (const spot of sleeperSpots(track)) spots.push(spot);
+    if (spend('point', 2 * track.pts.length)) yield;
     const before = slabSurface.positions.length;
     deckSlabs([track], slabSurface);
     // a raised point's slab is eight offset rows, one vertex each
-    if (spend('point', track.pts.length + (slabSurface.positions.length - before) / 3)) yield;
+    if (spend('point', 2 * track.pts.length + (slabSurface.positions.length - before) / 3)) yield;
   }
 
   const group = new lib.THREE.Group();

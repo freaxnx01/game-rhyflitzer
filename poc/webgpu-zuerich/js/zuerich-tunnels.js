@@ -666,10 +666,29 @@ export function createTunnelIndex(given = [], portals = []) {
     return null;
   }
 
+  // #2845: the mouths and approaches whose boxes reach a cell. roadFloorAt runs for every vertex of a tile's roads, sidewalks and
+  // markings, and nearly all of them lie far from any portal: one lookup instead of every portal's box.
+  const portalCells = new Map();
+  const addPortalCells = (box, kind, item) => {
+    for (let i = Math.floor(box[0] / CELL); i <= Math.floor(box[2] / CELL); i++) {
+      for (let j = Math.floor(box[1] / CELL); j <= Math.floor(box[3] / CELL); j++) {
+        const key = i * SHAPE_SPAN + j;
+        if (!portalCells.has(key)) portalCells.set(key, { mouths: [], runs: [], approaches: [] });
+        portalCells.get(key)[kind].push(item);
+      }
+    }
+  };
+  for (const mouth of mouths) {
+    addPortalCells(mouth.box, 'mouths', mouth);
+    addPortalCells(mouth.reach, 'runs', mouth);
+  }
+  for (const approach of approaches) addPortalCells(approach.box, 'approaches', approach);
+  const portalsNear = (x, z) => portalCells.get(Math.floor(x / CELL) * SHAPE_SPAN + Math.floor(z / CELL)) ?? null;
+
   // The floor of the tube a road runs on in past an open mouth (tubeRunInto), as wide as its ribbon may lie there; null anywhere else.
   function runFloorAt(x, z, road) {
     if (!road?.pts) return null;
-    for (const mouth of mouths) {
+    for (const mouth of portalsNear(x, z)?.runs ?? NO_SHAPES) {
       if (x < mouth.reach[0] || x > mouth.reach[2] || z < mouth.reach[1] || z > mouth.reach[3] || toLocal(mouth.portal, x, z).d <= 0) continue;
       const tube = tubeRunInto(mouth, road);
       if (tube && axisGap(tube.line, x, z) <= tube.hw + ROAD_SIDE) return floorBeside(tube, x, z);
@@ -757,8 +776,10 @@ export function createTunnelIndex(given = [], portals = []) {
   // the portal keeps the ground it is on -- the Winterthurerstrasse dropped 15 m to the Milchbuck's floor. In front of an open mouth the
   // road comes down to the tunnel's floor (approachLine) instead of climbing the grid's smeared edge of the hill.
   function roadFloorAt(x, z, terrain, road = null, heightAt = null) {
+    const near = portalsNear(x, z);
+    if (near === null) return terrain;
     // whatever is no road (a track, a sidewalk) keeps the ground there: the hill over the mouth is as near as the street into it
-    for (const mouth of road === null ? NO_SHAPES : mouths) {
+    for (const mouth of road === null ? NO_SHAPES : near.mouths) {
       if (x < mouth.box[0] || x > mouth.box[2] || z < mouth.box[1] || z > mouth.box[3]) continue;
       const { d, lat } = toLocal(mouth.portal, x, z);
       if (d < mouth.front || d > mouth.face || lat < mouth.left || lat > mouth.right) continue;
@@ -779,7 +800,7 @@ export function createTunnelIndex(given = [], portals = []) {
     }
     const run = runFloorAt(x, z, road);
     if (run !== null) return run;
-    for (const approach of approaches) {
+    for (const approach of near.approaches) {
       if (x < approach.box[0] || x > approach.box[2] || z < approach.box[1] || z > approach.box[3]) continue;
       if (runsOver(approach, road, heightAt)) continue;
       const { d, lat } = toLocal(approach.portal, x, z);

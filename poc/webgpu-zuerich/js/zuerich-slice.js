@@ -80,31 +80,38 @@ export function clipPolyline(pts, box) {
   return pieces;
 }
 
-const EDGES = [
-  { keep: (p, box) => p[0] >= box.x0, cut: (a, b, box) => (box.x0 - a[0]) / (b[0] - a[0]) },
-  { keep: (p, box) => p[0] <= box.x1, cut: (a, b, box) => (box.x1 - a[0]) / (b[0] - a[0]) },
-  { keep: (p, box) => p[1] >= box.z0, cut: (a, b, box) => (box.z0 - a[1]) / (b[1] - a[1]) },
-  { keep: (p, box) => p[1] <= box.z1, cut: (a, b, box) => (box.z1 - a[1]) / (b[1] - a[1]) }
-];
-
-// Sutherland-Hodgman against the four box edges: the clip region is convex, so one pass per edge is exact.
-export function clipRing(ring, box) {
-  let output = ring;
-  for (const edge of EDGES) {
-    const input = output;
-    output = [];
-    for (let i = 0; i < input.length; i++) {
-      const current = input[i];
-      const previous = input[(i + input.length - 1) % input.length];
-      const currentIn = edge.keep(current, box);
-      const previousIn = edge.keep(previous, box);
-      if (currentIn !== previousIn) output.push(lerpPoint(previous, current, edge.cut(previous, current, box)));
-      if (currentIn) output.push(current);
-    }
-    if (output.length === 0) return [];
+// One pass of Sutherland-Hodgman: the part of `ring` with `axis` (0 x, 1 z) at least `bound`, or at most it for `side` -1.
+function clipSide(ring, axis, bound, side) {
+  const output = [];
+  if (ring.length === 0) return output;
+  let previous = ring[ring.length - 1];
+  let previousIn = (previous[axis] - bound) * side >= 0;
+  for (let i = 0; i < ring.length; i++) {
+    const current = ring[i];
+    const currentIn = (current[axis] - bound) * side >= 0;
+    if (currentIn !== previousIn) output.push(lerpPoint(previous, current, (bound - previous[axis]) / (current[axis] - previous[axis])));
+    if (currentIn) output.push(current);
+    previous = current;
+    previousIn = currentIn;
   }
+  return output;
+}
+
+/**
+ * clipRing's first two passes: `ring` cut to the box's x range. Whoever cuts one ring into a lattice does this once per column and
+ * clipToRow per cell (#2845: a sidewalk of some hundred corners was cut whole for each of its cells); together they give clipRing's
+ * points, bit for bit.
+ */
+export const clipToColumn = (ring, box) => clipSide(clipSide(ring, 0, box.x0, 1), 0, box.x1, -1);
+
+/** clipRing's last two passes: a column's piece cut to the box's z range; [] where nothing with an area is left. */
+export function clipToRow(piece, box) {
+  const output = clipSide(clipSide(piece, 1, box.z0, 1), 1, box.z1, -1);
   return output.length >= 3 ? output : [];
 }
+
+// Sutherland-Hodgman against the four box edges: the clip region is convex, so one pass per edge is exact.
+export const clipRing = (ring, box) => clipToRow(clipToColumn(ring, box), box);
 
 const list = (value) => (Array.isArray(value) ? value : []);
 

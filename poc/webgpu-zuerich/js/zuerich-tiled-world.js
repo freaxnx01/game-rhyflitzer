@@ -15,8 +15,8 @@ import { createTramIndex } from './zuerich-tram-marks.js';
 import { walkIndex, WALK_TOP } from './zuerich-walks.js';
 import { parseZth } from './zuerich-zth.js';
 import { EMPTY_BUCKET } from './zuerich-traffic.js';
-import { gradeTile } from './zuerich-portal-batter.js';
-import { clearRoads } from './zuerich-road-facade.js';
+import { gradeTile, indexBed } from './zuerich-portal-batter.js';
+import { clearRoadsSteps } from './zuerich-road-facade.js';
 import { greenAreas, mergeGreen } from './zuerich-map-green.js';
 import { parseTileId, tileBox, tileCell, tileId, boxDistance, tileOf } from './zuerich-tile-grid.js';
 
@@ -78,7 +78,7 @@ function* buildTileSteps(id, { json, zth, trees, ground = null }, grid, terrainA
   const heights = parseZth(zth);
   gradeTile(heights, portals, railBed, roadBed);
   yield;
-  data.roads = clearRoads(data.roads, data.buildings);   // #2803: no road runs inside a house the car cannot drive through; a step of its own (a few ms)
+  data.roads = yield* clearRoadsSteps(data.roads, data.buildings);   // #2803: no road runs inside a house the car cannot drive through; in steps of its own
   yield;
   const roadGrid = buildRoadGrid(data.roads);
   const roadCells = cellRange(roadGrid);
@@ -133,6 +133,8 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
   const cuttingIndex = createCuttingIndex(cuttings, { endClear: CUTTING.endClear });
   const crossingIndex = createCrossingIndex(crossings);
   const tramIndex = createTramIndex(tram);
+  indexBed(railBed);
+  indexBed(roadBed);
   const tiles = new Map();
   const listeners = new Set();
   let waiters = [];

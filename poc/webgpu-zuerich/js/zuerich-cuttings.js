@@ -7,6 +7,7 @@
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
 import { BELOW, CEILING, KEEP, UNDERPASS, lineSamples } from './zuerich-tunnels.js';
+import { note } from './zuerich-step-work.js';
 import { isDrivable as carFits } from './zuerich-patrol-route.js';
 
 export const CUTTING = Object.freeze({
@@ -50,6 +51,7 @@ const ON_RAMP = 1.5;        // m off an underpass's ramp line a lane's sample ma
 const RAMP_MOUTH = 6;       // m from the underpass's mouth its street may end (RAMP.meet, zuerich-underpasses.js)
 const SPAN = 1e6;           // a cell (i, j) of a keyed grid as one number: i * SPAN + j
 const NOTHING = Object.freeze([]);
+const LATELY = 8;           // points whose hits hitsAt remembers: a triangle's three corners and the points a cut added to it
 
 const round2 = (value) => Math.round(value * 100) / 100;
 const cellKey = (x, z) => Math.floor(x / CUTTING.cell) * SPAN + Math.floor(z / CUTTING.cell);
@@ -582,25 +584,30 @@ const cuttingSteps = (cuttings) => cuttings.flatMap((cutting) => {
   const steps = cutting.pts.slice(1).map((_, k) => stepOf(cutting, k));
   const whole = steps.reduce((sum, step) => sum + step.length, 0);
   let before = 0;
-  for (const step of steps) {
-    Object.assign(step, { before, rest: whole - before });
+  steps.forEach((step, i) => {
+    Object.assign(step, { before, rest: whole - before, ...spansOf(step), next: steps[i + 1] ?? null });
     before += step.length;
-  }
+  });
   return steps;
 });
+
+// What hitOn needs of a step, worked out once (#2845: it runs some ten million times while the tiles load): the step's direction, its
+// length squared, and the wall's and the far edge's offsets at its start with how much they change along it.
+function spansOf({ cutting, k, ax, az, bx, bz }) {
+  const ex = bx - ax;
+  const ez = bz - az;
+  return { ex, ez, span: ex * ex + ez * ez,
+    foot: cutting.hw + kerbAt(cutting, k), footRise: kerbAt(cutting, k + 1) - kerbAt(cutting, k),
+    far: farAt(cutting, k), farRise: farAt(cutting, k + 1) - farAt(cutting, k) };
+}
 
 // Where (x, z) lies on a step: `lat` (the lateral offset, positive towards the wall) and the floor and top interpolated along
 // it. Null where the point does not project onto the step, so a corridor ends with its last sample.
 function hitOn(step, x, z) {
-  const ex = step.bx - step.ax;
-  const ez = step.bz - step.az;
-  const span = ex * ex + ez * ez;
-  const u = span === 0 ? 0 : ((x - step.ax) * ex + (z - step.az) * ez) / span;
+  const u = step.span === 0 ? 0 : ((x - step.ax) * step.ex + (z - step.az) * step.ez) / step.span;
   if (u < 0 || u > 1) return null;
-  const { cutting, k } = step;
   return {
-    step, u, foot: cutting.hw + kerbAt(cutting, k) + (kerbAt(cutting, k + 1) - kerbAt(cutting, k)) * u,
-    far: farAt(cutting, k) + (farAt(cutting, k + 1) - farAt(cutting, k)) * u, lat: (x - step.ax) * step.nx + (z - step.az) * step.nz,
+    step, u, foot: step.foot + step.footRise * u, far: step.far + step.farRise * u, lat: (x - step.ax) * step.nx + (z - step.az) * step.nz,
     floor: step.floorA + (step.floorB - step.floorA) * u,
     top: step.topA + (step.topB - step.topA) * u
   };
@@ -608,12 +615,15 @@ function hitOn(step, x, z) {
 
 // Where (x, z) lies in the wedge at the joint of a step and the next one -- past the end of the one, before the start of the other,
 // on the outside of the bend -- as a hit at the shared sample; null anywhere else.
-function hitAtJoint(step, next, x, z) {
-  if (!next) return null;
-  const [dx, dz] = [x - step.bx, z - step.bz];
-  if (dx * (step.bx - step.ax) + dz * (step.bz - step.az) <= 0) return null;
-  if (dx * (next.bx - next.ax) + dz * (next.bz - next.az) >= 0) return null;
-  const [one, other] = [dx * step.nx + dz * step.nz, dx * next.nx + dz * next.nz];
+function hitAtJoint(step, x, z) {
+  const { next } = step;
+  if (next === null) return null;
+  const dx = x - step.bx;
+  const dz = z - step.bz;
+  if (dx * step.ex + dz * step.ez <= 0) return null;
+  if (dx * next.ex + dz * next.ez >= 0) return null;
+  const one = dx * step.nx + dz * step.nz;
+  const other = dx * next.nx + dz * next.nz;
   return { step, u: 1, foot: step.cutting.hw + kerbAt(step.cutting, step.k + 1), far: farAt(step.cutting, step.k + 1), lat: Math.abs(one) > Math.abs(other) ? one : other, floor: step.floorB, top: step.topB };
 }
 
@@ -686,16 +696,26 @@ export function createCuttingIndex(cuttings = [], { endClear = 0 } = {}) {
     gridAdd(wallGrid, ...ringBox(ring), ring);
   }
 
-  const nextOf = new Map(steps.map((step, i) => [step, steps[i + 1]?.cutting === step.cutting ? steps[i + 1] : null]));
+  // The hits of the last points asked about (#2845): a sidewalk's kerb and slab, a ribbon's shoulder and the corners of a cut
+  // triangle ask for the same few points again and again. The lists are shared: nobody writes to one.
+  const lately = Array.from({ length: LATELY }, () => ({ x: NaN, z: NaN, hits: NOTHING }));
+  let oldest = 0;
 
   const hitsAt = (x, z) => {
     const here = stepCells.get(cellKey(x, z));
     if (!here) return NOTHING;
+    for (let i = 0; i < LATELY; i++) if (lately[i].x === x && lately[i].z === z) return lately[i].hits;
+    note('cutStep', here.length);
     const out = [];
-    for (const step of here) {
-      const hit = hitOn(step, x, z) ?? hitAtJoint(step, nextOf.get(step), x, z);
-      if (hit) out.push(hit);
+    for (let i = 0; i < here.length; i++) {
+      const hit = hitOn(here[i], x, z) ?? hitAtJoint(here[i], x, z);
+      if (hit !== null) out.push(hit);
     }
+    const slot = lately[oldest];
+    oldest = (oldest + 1) % LATELY;
+    slot.x = x;
+    slot.z = z;
+    slot.hits = out;
     return out;
   };
 
@@ -758,7 +778,10 @@ export function createCuttingIndex(cuttings = [], { endClear = 0 } = {}) {
   // where the wall stands nearer than its edge and where its line runs a step into the mouth, or it climbed the wall.
   // #2762: and the ribbon of a street up on the bench (`road`, its `pts`) lies on the bench where its edge reaches over the wall.
   function roadAt(x, z, heightAt, id, road = null) {
-    for (const step of stepCells.get(cellKey(x, z)) ?? NOTHING) {
+    const here = stepCells.get(cellKey(x, z));
+    if (!here) return null;   // no cutting reaches this cell: neither a floor nor a bench (floorAt, groundAt)
+    note('cutStep', here.length);
+    for (const step of here) {
       const { cutting, k } = step;
       if (!ownsRoad(cutting, id)) continue;
       const along = ((x - step.ax) * (step.bx - step.ax) + (z - step.az) * (step.bz - step.az)) / step.length;

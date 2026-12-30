@@ -1,9 +1,9 @@
 // #1719: the paving surface and kerb band of a tile's squares and pedestrian areas, as one merged mesh (one draw
 // call). three.js is not installed in node: the node tests inject fakes through `triangulate`/`lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
-import { appendPiece, squareColour, latticePieces, kerbBand, drivableNear } from './zuerich-squares.js';
+import { appendPiece, squareColour, latticeColumns, kerbBandSteps, drivableNear } from './zuerich-squares.js';
 import { surfaceGeometrySteps } from './zuerich-surface.js';
-import { spend, startStep } from './zuerich-step-work.js';
+import { spend, spendPair, startStep } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -53,13 +53,16 @@ export function* squareTileSteps(squares, groundAt, roads, materials, cell, lib 
   for (const square of squares) {
     // PR#2675: charged per lattice piece by the ground samples it takes, so a big square is laid over several steps
     const colour = squareColour(square.tone);
-    for (const piece of latticePieces(square)) {
-      if (spend('sample', appendPiece(surface, piece, colour, groundAt, triangulate))) yield;
+    for (const { pieces, edges } of latticeColumns(square)) {
+      if (spend('edge', edges)) yield;
+      for (const piece of pieces) {
+        if (spendPair('sample', appendPiece(surface, piece, colour, groundAt, triangulate), 'paving', 1)) yield;
+      }
     }
-    const kerb = kerbBand(square, groundAt, nearDrivable, box);
+    const kerb = yield* kerbBandSteps(square, groundAt, nearDrivable, box);
     appendColoured(surface, kerb);
     area += squareArea(square);
-    if (spend('sample', kerb.positions.length / 3 + square.ring.length)) yield;
+    if (spend('vertex', kerb.positions.length / 3 + square.ring.length)) yield;
   }
   if (surface.indices.length === 0) return null;
   const material = materials.get('squareSurface', 'detail', () => city.createSquareSurfaceMaterial());

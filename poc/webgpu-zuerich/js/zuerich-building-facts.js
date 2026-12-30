@@ -66,10 +66,19 @@ function pointToSegment(px, pz, a, b) {
   return Math.hypot(px - (a[0] + dx * t), pz - (a[1] + dz * t));
 }
 
+// #2845: a segment whose box lies farther off than the nearest one so far is not measured (most of a tile's streets, for a wall)
+const FARTHER = 1e-6;   // m
 function distanceToStreet(px, pz, streetPieces) {
   let best = Infinity;
   for (const pts of streetPieces) {
-    for (let i = 1; i < pts.length; i++) best = Math.min(best, pointToSegment(px, pz, pts[i - 1], pts[i]));
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const reach = best + FARTHER;
+      if ((a[0] > px + reach && b[0] > px + reach) || (a[0] < px - reach && b[0] < px - reach)
+        || (a[1] > pz + reach && b[1] > pz + reach) || (a[1] < pz - reach && b[1] < pz - reach)) continue;
+      best = Math.min(best, pointToSegment(px, pz, a, b));
+    }
   }
   return best;
 }

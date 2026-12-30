@@ -9,7 +9,9 @@
 //    (A third rule, moving a line that only clips a footprint sideways out of it, was built and measured: on the frame's 48 pieces it never applied,
 //    every deep run is a dead end or crosses the house, so it is not here.)
 // Pure: no three.js, no DOM.
-import { densified, pointInRing } from './zuerich-geom.js';
+import { densified, pointInRing, ringWork } from './zuerich-geom.js';
+import { finish } from './zuerich-surface.js';
+import { spend, spendPair } from './zuerich-step-work.js';
 import { isDrivable } from './zuerich-patrol-route.js';
 import { BULLDOG } from '../../../bulldog.js';
 
@@ -71,7 +73,18 @@ export function runsOnSamples(samples, ring) {
 /** The runs of the polyline `pts` inside `ring` (see runsOnSamples). */
 export const insideRuns = (pts, ring) => runsOnSamples(densified(pts, FACADE.step), ring);
 
-const boxOf = (pts) => pts.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]);
+function boxOf(pts) {
+  let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < pts.length; i++) {
+    const x = pts[i][0];
+    const z = pts[i][1];
+    x0 = Math.min(x0, x);
+    z0 = Math.min(z0, z);
+    x1 = Math.max(x1, x);
+    z1 = Math.max(z1, z);
+  }
+  return [x0, z0, x1, z1];
+}
 const footprintBoxes = new WeakMap();   // the footprints' boxes, kept off the tile data
 const footprintBox = (building) => {
   if (!footprintBoxes.has(building)) footprintBoxes.set(building, boxOf(building.ring));
@@ -180,13 +193,23 @@ export function clearRoad(road, buildings) {
 }
 
 /** The roads of a tile with the stretches inside its buildings taken out (clearRoad); the array itself when nothing needed it. */
-export function clearRoads(roads, buildings) {
+export const clearRoads = (roads, buildings) => finish(clearRoadsSteps(roads, buildings));
+
+/** clearRoads as a generator that yields between roads (#2845: up to 50 ms in one step in the densest tiles). */
+export function* clearRoadsSteps(roads, buildings) {
   let changed = false;
-  const out = roads.flatMap((road) => {
+  const out = [];
+  for (const building of buildings) {
+    footprintBox(building);
+    if (spend('point', building.ring.length)) yield;
+  }
+  for (const road of roads) {
+    const before = ringWork.edges;
     const cleared = clearRoad(road, buildings);
     if (cleared.length !== 1 || cleared[0] !== road) changed = true;
-    return cleared;
-  });
+    out.push(...cleared);
+    if (spendPair('segment', buildings.length, 'edge', 4 * (ringWork.edges - before))) yield;
+  }
   return changed ? out : roads;
 }
 
