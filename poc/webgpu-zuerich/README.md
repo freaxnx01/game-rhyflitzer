@@ -353,19 +353,28 @@ street stands in its line (`kerbs`, per sample), none stands between the two ram
 The 4 m grid smears a ramp's edge into the square, so the grid points beside the ramps and over the mouths are raised to the level behind
 them (the portals' `batter`), and the road bed leaves them alone. Sidewalk slabs are cut along the walls.
 
-An underpass is taken where a street the car drives leads into both mouths, the ground covers its whole length by 3.6 m, and both ramps
-come up to the ground. Of the 44 in the frame that is six: **Bahnhofquai** (both carriageways), **Langstrasse**, **Remisenstrasse**,
-**Stallikonerstrasse** and **Uitikonerstrasse**. The other 38 stand in the file under `left`, each with the reason:
+An underpass is taken where a street the car drives leads into both mouths, the ground covers its whole length by 3.6 m, no house stands
+over it, and both ramps come up to the ground. Of the 44 in the frame that is nine: **Bahnhofquai** and **Tunnelstrasse** (both carriageways
+each), **Bändlistrasse**, **Langstrasse**, **Remisenstrasse**, **Stallikonerstrasse** and **Uitikonerstrasse**. The other 35 stand in the file
+under `left`, each with the reason:
 
-- **Tunnelstrasse** (both carriageways), **Bändlistrasse**, **Leonhardstrasse**: a baked street cutting starts at the mouth with its floor 0.4 to
-  1.4 m over the underpass's (the smeared grid again). `cuttings.json` would have to be baked with the underpasses known.
+- **Leonhardstrasse**: houses of the ETH stand on it from the mouth on. A house's collision ring knows no height, so the car would stand still
+  in the mouth.
 - **Winterthurerstrasse** (both carriageways) and the two service lanes beside it, at (261, -2876): four mouths side by side on two levels,
   about 5 m apart. (The two places of #2762 on the Winterthurerstrasse lie 200 m farther north and are no underpasses.)
 - **Altenhofstrasse**: only 3.54 m of ground over the floor.
 - **Bändliweg** and the unnamed one at (-1470, 1794): a ramp does not come up to the ground on the street's line.
 - 27 more: no street the car drives leads into both mouths (foot and cycle ways, service tunnels).
 
-**Order of the bakes:** portals, cuttings, underpasses, rail bed, road bed. `tests/poc-zuerich-underpasses-data.test.mjs` rebuilds the file,
+**A cutting on a ramp knows the underpass** (#2834, `underpassRamps`). The Tunnelstrasse's and the Bändlistrasse's street cuttings start right at
+the mouth, and read off the smeared grid their floor lay 0.5 to 1.4 m over the tube's: the underpass was left out and the ramps ended blind, a
+pit before a wall. Where an underpass is left out for its ramps alone, the cuttings are baked once more with its ramps: 14 m of straight fall
+from the ground to TLM's floor, and a wall that ends at the portal, as high as the ground over the tube. A ramp whose underpass still does not
+stand is taken out again.
+
+**Order of the bakes:** portals, cuttings, underpasses, rail bed, road bed, and the **cuttings once more** (#2834): their walls' ends rise out of
+the ground the beds leave. That changes tops only. Neither bed reads them, and a cutting an underpass's ramp runs on (`continues`) keeps to the raw
+ground, so nothing has to be baked a third time. `tests/poc-zuerich-underpasses-data.test.mjs` rebuilds the file,
 turns red when it is stale, and drives the car through every underpass both ways.
 
 ## Street cuttings
@@ -397,6 +406,8 @@ Stufe** 20 to 3, **Mauerende springt** 33 to 0):
   free: a quarter of the length at least), and a dead end against a tunnel's samples, a side street or the road's end tapers the same way instead of
   standing square, 4 m of wall within one sample. A dead end against a **house** keeps its top (the house face carries the wall on, #2707), and a fade
   never takes the plateau of 4 m (`CUTTING.plateau`) a short wall needs against the patrol's "Mauer steht frei". 3 short walls still step.
+  The ground is the **bedded** one, with the rail bed and the road bed written in (#2834): the bed lowers it at a wall's foot, and the Beckenhofstrasse's
+  ends stood in spikes over it. The limit holds from sample to sample, also where the ground at the foot falls away within the fade (`holdSlope`).
 
 **Not solved here** (#2801, #2805): a bank behind a row of **houses** (the wall would stand in the footprints, `CUTTING.houseGap`) leaves the street without
 a cutting: no floor, no corridor, the terrain's 4 m grid slants over the carriageway (Universitätstrasse at (378, 344): 9 m of bank on 48 m,
@@ -425,7 +436,8 @@ in a bend tighter than the corridor is wide keeps its square ends. The grid poin
 ground behind the wall. For the ground across the road they keep their own height (`seatAt`), so the lift does not tilt it.
 
 **`data/cuttings.json` is baked** for the same reason as the portals, from the committed tiles and in seconds:
-`node poc/webgpu-zuerich/tools/cuttings.mjs` after every re-tile (and after re-baking the portals: the bake reads their batter).
+`node poc/webgpu-zuerich/tools/cuttings.mjs` after every re-tile (and after re-baking the portals: the bake reads their batter), and again after the
+road bed (see the order of the bakes above).
 `tests/poc-zuerich-cuttings-data.test.mjs` rebuilds it and turns red when it is stale. Without the file every answer is empty and
 the page behaves as it did before.
 
@@ -483,8 +495,19 @@ the **whole** run is one of its ends, and that lies beyond it, has no floor (#27
 samples reach up to `hold` past the end. At Central and at the Wasserwerkstrasse that made a plateau 0.3 to 0.5 m over the road and a
 crest behind it; 772 of the 1328 run ends in the frame were affected.
 
+Three places a road's bed keeps away from (#2834, #2822):
+
+- the **hill over a tunnel it runs into** (`hillsBehind`): behind the mouth's plane, 53 m deep and to either side, it lowers nothing. Its seat at the
+  mouth is the tunnel's floor, and its strip and fade dug 8 m into the Angererstrasse over the Ulmbergtunnel and 11 m into the hill between the
+  Uetlibergtunnel's tubes;
+- the **bench behind its own wall** (`benchOf`): beside a run of its own cutting it claims nothing behind the wall line. Its open stretch past the
+  run's end reached round the wall and left a pit 6.5 m deep behind the Beckenhofstrasse's;
+- the **level past its own cutting's end**: the run's floor stays where it is, so there a neighbour may move the street's centre line by
+  `liftKeep` (0.4 m) only, not by `lift` (1.2 m), before the street keeps its level as above. The Ottikerweg made a step of 1.3 m beside the
+  Ottikerstrasse's wall end.
+
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
-the portals, the underpasses and the rail bed (the cuttings' bake reads no road bed, so the two stay order-independent).
+the portals, the cuttings, the underpasses and the rail bed. It takes ten minutes or more; bake the cuttings again after it (#2834).
 `tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
 `tests/poc-zuerich-road-bed.test.mjs` over a synthetic slope. Without the file the ground stays as it was.
 
@@ -1410,6 +1433,9 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Strasse klettert im Tunnelmund (`mouthClimb`, proposed) | the ribbon of a street that runs through an open mouth, over TLM's floor at the mouth line | 0.5 m | #2762 (3.2 m at the Hirschwiesentunnel, 2.6 m at the Wasserwerkstrasse) |
   | Böschung auf Fahrbahn (`batterOnStreet`, proposed) | a portal's `batter` point under a drivable street's carriageway in front of the opening, over the raw grid | 1 m | #2762 (up to 6 m on the ramps into portals 74, 57 and 46) |
   | Bett aus dem Portal (`bedFromMouth`, proposed) | a road-bed point on the hill over a road portal whose raw ground stands more than `KEEP.road` over the seat it was given | over 1 m moved | #2834 (Angererstrasse (-812, 592): the Tunnelstrasse's seat, 17.6 m, pulled two grid points of the street above it down from 25.9 m) |
+  | Rampe endet blind (`blindRamp`, proposed) | an axis of `underpass-axes.json` with a drivable street into both mouths that `underpasses.json` lists under `left`, at whose mouth the street lies in a cutting | any | #2834 (the Tunnelstrasse under the Bleicherweg, the Bändlistrasse under the A1H: a pit before a wall) |
+  | Grube hinter der Mauer (`benchDug`, proposed) | the graded ground against the bed-less ground behind a cutting's wall, from the wall foot to 20 m out beside the run | 1 m lower | #2834 (6.5 m behind the Beckenhofstrasse's wall) |
+  | Portal schneidet Strasse (`portalCutsStreet`, proposed) | a drivable street's own ground on the floor of a hill portal's cutting (`ring`) that belongs to a tube no street runs into | over 1 m apart | #2834 (portal 36, a 3 m footpath tube at the Ulmberg: its cutting takes the ground from under the Angererstrasse and paves the Tunnelstrasse 3 m too high) |
   | Strasse auf dem Deckel (`streetOnSlab`, proposed) | a street with OSM `covered=yes` whose ground halfway stands over the ground 8 m outside its two ends | 3 m | #2762 (the Bullingerstrasse climbs 6.8 m onto the park slab it runs under; the only one of 97 covered ways in the frame) |
 
 The proposed rows `floorPastCutting` and `groundThroughRibbon` stay proposed (the cause in the data and the ground over a ribbon's
@@ -1584,6 +1610,9 @@ node poc/webgpu-zuerich/tools/portals.mjs
 node poc/webgpu-zuerich/tools/cuttings.mjs
 python pipeline/tunnels_tlm.py --meta poc/webgpu-zuerich/data/meta.json --underpasses --out poc/webgpu-zuerich/data/underpass-axes.json
 node poc/webgpu-zuerich/tools/underpasses.mjs
+node poc/webgpu-zuerich/tools/rail-bed.mjs
+node poc/webgpu-zuerich/tools/road-bed.mjs
+node poc/webgpu-zuerich/tools/cuttings.mjs   # again: the walls' ends rise out of the bedded ground
 python pipeline/crossings_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/crossings.json
 python pipeline/traffic_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/traffic.json \
   --tiles poc/webgpu-zuerich/data --crossings poc/webgpu-zuerich/data/crossings.json --no-discs

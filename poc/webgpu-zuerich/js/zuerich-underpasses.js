@@ -4,7 +4,8 @@
 // already draws -- a road tube under the ground that stays (`tunnel.underpass`, zuerich-tunnels.js), an open portal at each mouth
 // and the ramps as street cuttings (zuerich-cuttings.js) whose floor falls to the mouth. An underpass is taken where
 //   - a street the car drives ends at both of its mouths and leads on out of them,
-//   - the ground covers its whole length by UNDERPASS.keep, and
+//   - the ground covers its whole length by UNDERPASS.keep,
+//   - no house stands over it (#2834: a house's collision ring knows no height, so the car stood still at the mouth), and
 //   - the ramps come up to the ground.
 // Every other one is named with its reason (`left`). The 4 m height grid smears a ramp's edge into the square beside it, so the
 // grid points around the ramps and over the mouths are raised to the level behind them (the nearest portal's `batter`).
@@ -224,13 +225,13 @@ const clearOfCorners = (rows) => rows.map((row, k) => {
 
 // Where the ramp ends: the first sample past RAMP.near at which a side has no bank left (the street has come up, or runs on along a
 // slope), or neither side has a wall of the ramp's own any more; before RAMP.near only a baked street cutting that carries on ends
-// it. -1 where it never does.
+// it, and not beside a twin (#2834): the strip between the two ramps is paved that far, or the grid's smeared ground stands between them. -1 where it never does.
 function endOf(sides) {
   const near = RAMP.near / RAMP.sample;
   const level = (row, k) => k > near && !row.baked && !row.twin && row.wall !== null && row.top - row.floor < RAMP.level;
   const open = (row) => row.baked || row.twin || row.wall === null;
   return sides[0].findIndex((_, k) => sides.some((rows) => level(rows[k], k))
-    || (sides.every((rows) => open(rows[k])) && (k > near || sides.some((rows) => rows[k].baked))));
+    || (sides.every((rows) => open(rows[k])) && (k > near || (sides.some((rows) => rows[k].baked) && !sides.some((rows) => rows[k].twin)))));
 }
 
 // The end of a wall that has come up to the street, run down over RAMP.runOut samples until its coping lies on the street.
@@ -367,6 +368,7 @@ const NO_STREET = 'no street the car drives leads into both mouths';
 const NO_COVER = 'the ground does not cover it';
 const TOO_CLOSE = 'another street\'s underpass on another level has its mouth right beside it';
 const NO_FALL = 'the street cutting baked at its mouth has its floor over the underpass\'s';
+const HOUSE_OVER = 'a house stands over it, and the car stops at a house\'s wall at any height';
 const NO_RAMP = 'a ramp does not come up to the ground';
 
 /** #2834: whether a reason of `left` lies in the street cutting at the mouth, which can be baked with the ramp in it (underpassRamps). */
@@ -395,6 +397,7 @@ function takeUp(axis, id, context, raisedBy) {
   if (besideAnother(axis, context.driven)) return { left: TOO_CLOSE };
   const tunnel = { ...axis, id, underpass: true, w: round2(Math.max(...ways.map((way) => 2 * halfWidth(way.road)))), pts: ontoStreets(axis, ways) };
   const tube = prepareTube(tunnel);
+  if (lineSamples(tunnel.pts, 1).some(({ x, z }) => context.inHouse(x, z))) return { left: HOUSE_OVER };
   const { heightAt, points } = raisedBy((put) => lidPoints(tube, context.heightAt, context.lattice, put));
   const cover = coverOf(tube, heightAt);
   if (!(cover >= UNDERPASS.keep)) return { left: `${NO_COVER} (${round2(cover)} m)` };

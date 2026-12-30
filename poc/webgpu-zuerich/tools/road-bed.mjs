@@ -2,13 +2,13 @@
 // PoC Zürich (#1877): bakes data/road-bed.json (format RDB1) -- the grid points moved so the drawn ground lies level across
 // every street's carriageway (see js/zuerich-road-bed.js for the rule and why it is baked). Reads data/index.json,
 // data/tiles/*, data/global.json (the water), data/tunnels.json, data/portals.json, data/cuttings.json,
-// data/underpasses.json (#2773) and data/rail-bed.json only; it runs in about a minute on any machine and regenerates no tiles. The cuttings' own bake (tools/cuttings.mjs) does not read this file, so the two stay
-// order-independent.
+// data/underpasses.json (#2773) and data/rail-bed.json only; it takes ten minutes or more and regenerates no tiles.
+// Of the cuttings it reads the runs and floors, not the tops: those are baked again on this file's ground (#2834).
 //
 //     node poc/webgpu-zuerich/tools/road-bed.mjs
 //
 // Run it after a re-tile, after tools/portals.mjs, tools/underpasses.mjs and tools/rail-bed.mjs: tests/poc-zuerich-road-bed-data.test.mjs
-// turns red when the file is stale.
+// turns red when the file is stale. Then run tools/cuttings.mjs once more.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -2,11 +2,12 @@
 // PoC Zürich (#1989): bakes data/cuttings.json (format CUT1) -- the street cuttings, the runs of a road side that lie well below
 // the ground beside them, found over the committed 4 m tile heights (see js/zuerich-cuttings.js for the rule and why the runs are
 // baked rather than found at runtime). Reads data/index.json, data/tiles/*.json, data/tiles/*.zth, data/tunnels.json and
-// data/portals.json only; it runs in seconds on any machine and regenerates no tiles.
+// data/portals.json, data/underpass-axes.json for the ramps, and for the ground at the walls' ends data/underpasses.json, data/rail-bed.json
+// and data/road-bed.json (#2834); it runs in a minute on any machine and regenerates no tiles.
 //
 //     node poc/webgpu-zuerich/tools/cuttings.mjs
 //
-// Run it after a re-tile: tests/poc-zuerich-cuttings-data.test.mjs rebuilds the file and turns red when it is stale.
+// Run it after a re-tile, and again after tools/road-bed.mjs: tests/poc-zuerich-cuttings-data.test.mjs rebuilds the file and turns red when it is stale.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
