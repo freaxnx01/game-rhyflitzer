@@ -8,6 +8,9 @@ The map is cut into square cells (Zürich 600 m for a patrol radius of 400, Hoch
 it holds at least MIN_METRES of drivable road. The area's centre is the point of a drivable road closest to the cell's middle
 (a bridge, a tunnel or a motorway only when the cell has nothing else), because the game puts the car there. The list is
 sorted by distance from the game's usual start, so the first nights patrol where the game is played most. Stdlib only.
+
+Each run also writes roads-<game>.json next to this script: the drivable roads as flat [x0, z0, x1, z1, ...] lists in whole
+metres. The nightly job fetches it (it has no checkout) to count the km of road a patrol has driven.
 """
 import json
 import math
@@ -78,6 +81,22 @@ def build_areas(roads, config):
     return areas
 
 
+def flatten(pts):
+    """The points as [x0, z0, x1, z1, ...] in whole metres, without points that repeat the one before."""
+    rounded = [(round(x), round(z)) for x, z, *_ in pts]
+    return [value for i, point in enumerate(rounded) if i == 0 or point != rounded[i - 1] for value in point]
+
+
+def road_document(game, roads, config):
+    lines = (flatten(road["pts"]) for road in roads if drivable(road, config))
+    return {"game": game, "roads": [line for line in lines if len(line) >= 4]}
+
+
+def write_roads(game, roads, config):
+    text = json.dumps(road_document(game, roads, config), separators=(",", ":"))
+    (Path(__file__).parent / f"roads-{game}.json").write_text(text + "\n", encoding="utf-8")
+
+
 def document(game, roads):
     config = ZUERICH if game == "zuerich" else HOCHRHEIN
     return {"game": game, "cell_m": config["cell"], "radius_m": config["radius"], "areas": build_areas(roads, config)}
@@ -97,6 +116,7 @@ def main(argv):
     roads = zuerich_roads() if argv[1] == "zuerich" else hochrhein_roads()
     result = document(argv[1], roads)
     print(render(result))
+    write_roads(argv[1], roads, ZUERICH if argv[1] == "zuerich" else HOCHRHEIN)
     print(f"{argv[1]}: {len(result['areas'])} areas, {sum(a['metres'] for a in result['areas']) / 1000:.0f} km of road", file=sys.stderr)
     return 0
 

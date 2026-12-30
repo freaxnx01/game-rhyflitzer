@@ -3,6 +3,9 @@ browser, no GPU. The envelope of one finding, the fingerprint (identical to the 
 service's list, the flags (--report-service never carries the token, --loops) and the summary line. The Playwright
 flow itself runs on the GPU browser (PW_CDP_ENDPOINT), as ever."""
 import importlib.util
+import json
+import shutil
+import subprocess
 import threading
 from pathlib import Path
 
@@ -193,9 +196,6 @@ def test_service_calls_dropedConnection_answerNoneNotException():
 
 # --- #2660: resolve the PoC version from the release tag and serve it in version.js --
 
-import subprocess
-
-
 def _git_runner(listings):
     """A fake subprocess.run: answers `git tag --list` from `listings` in order, records every call."""
     calls = []
@@ -335,6 +335,86 @@ def test_patrol_mode_noRoute_raisesNoRoute_andClosesThePage(tmp_path, monkeypatc
     with pytest.raises(patrol_shots.NoRoute) as raised:
         patrol_shots.patrol_mode(None, "http://x", tmp_path / "photo", args, "photo")
     assert "no route from (314.0, -891.0)" in str(raised.value) and context.closed
+
+
+class FinishedPage:
+    """A page whose patrol has already ended; `trace` is what the trace expression answers, or raises."""
+
+    def __init__(self, trace):
+        self.trace = trace
+
+    def evaluate(self, script, *args):
+        if "__trace" in script:
+            if isinstance(self.trace, Exception):
+                raise self.trace
+            return self.trace
+        if "patrol" in script and "findings" in script:
+            return {"running": False, "paused": False, "findings": [], "counts": {},
+                    "progress": {"s": 0, "total": 100, "centre": [0, 0]}, "car": {"x": 0, "z": 0, "heading": 0}}
+        return None
+
+
+@pytest.mark.parametrize("game", ["zuerich", "hochrhein"])
+def test_patrol_record_holds_the_trace(tmp_path, game):
+    args = patrol_shots.parse_args(["--out", str(tmp_path), "--game", game])
+    record = patrol_shots.patrol(FinishedPage([[[0, 0], [10, 0]]]), tmp_path, args)
+    assert record["trace"] == [[[0, 0], [10, 0]]]
+
+
+def test_patrol_record_traceFails_isEmpty_andTheRunReturns(tmp_path):
+    args = patrol_shots.parse_args(["--out", str(tmp_path)])
+    record = patrol_shots.patrol(FinishedPage(RuntimeError("page gone")), tmp_path, args)
+    assert record["trace"] == [] and record["completed"] is True
+
+
+def test_zuerich_position_readsTheCarPose_andIsNullWhilePaused():
+    """The every-frame getter uses the light carPose(), never state(), which builds the whole fingerprint."""
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    script = """let paused = false;
+      const window = { __poc: { patrol: { get paused() { return paused; } }, carPose: () => ({ x: 1, y: 2, z: 3, tile: null }),
+                                state: () => { throw new Error('state() is too heavy for every frame'); } } };
+      const position = %s;
+      const driving = position(); paused = true;
+      console.log(JSON.stringify([driving.x, driving.z, position()]));""" % patrol_shots.GAMES["zuerich"]["position"]
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [1, 3, None]
+
+
+class UntraceablePage:
+    """A page that refuses the injected script (a CSP, a missing file)."""
+
+    def add_script_tag(self, path):
+        raise RuntimeError("script blocked")
+
+
+def test_start_trace_scriptRefused_logsAndReturns(capsys):
+    patrol_shots.start_trace(UntraceablePage(), patrol_shots.GAMES["zuerich"])
+    assert "trace not started: RuntimeError" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("broken", ["position", "running"])
+def test_trace_loop_throwingGetter_cutsAndKeepsRunning(broken):
+    """The in-page loop in node: the getter throws on the first tick and once later; the loop goes on and cuts there."""
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    getters = {"position": "() => ({ x: at, z: 0 })", "running": "() => true"}
+    getters[broken] = "() => { if (at === 0 || at === 30) throw new Error('not ready'); return %s; }" % (
+        "{ x: at, z: 0 }" if broken == "position" else "true")
+    loop = patrol_shots.TRACE_LOOP % (getters["position"], getters["running"])
+    script = """const window = globalThis; let at = 0, next = null;
+      globalThis.requestAnimationFrame = (tick) => { next = tick; };
+      %s
+      const create = window.patrolTrace.create;
+      window.patrolTrace = { create: () => create({ jump: 40 }) };   // this test moves 10 m a tick: the loop is under test, not the jump
+      (%s)();
+      for (at = 10; at <= 50; at += 10) { const tick = next; next = null; tick(); }
+      console.log(JSON.stringify(window.__trace.segments()));""" % (
+        patrol_shots.TRACE_SCRIPT.read_text(encoding="utf-8"), loop)
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [[[10, 0], [20, 0]], [[40, 0], [50, 0]]]
 
 
 def fake_main(monkeypatch, tmp_path, outcome):
