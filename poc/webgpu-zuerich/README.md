@@ -519,7 +519,7 @@ crest behind it; 772 of the 1328 run ends in the frame were affected.
 
 Beside its **own** cutting's run a road claims the grid points with the run's floor, and its seat runs into that floor (#2837). The strip of the
 last sample before the run reached past the run's end with the raw ground's seat, a step of 0.4 m across the Tunnelstrasse. And a street on the bench
-claims no point on the lower carriageway in front of the wall (`underTheWall`): its strip stood as a ridge between the two carriageways.
+claims no point on the lower carriageway 2 m or more past its own (`underTheWall`): its strip stood as a ridge between the two carriageways.
 
 Three places a road's bed keeps away from (#2834, #2822):
 

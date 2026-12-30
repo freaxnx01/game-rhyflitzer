@@ -429,7 +429,7 @@ function roadClaims(road, context) {
       const found = mine.get(key);
       if ((found && found.distance <= distance) || wet.has(key) || behindWall.has(key)) return;
       if (distance > hold && floors.has(key)) return;   // #2654: a road's own strip yes, its fade over a cutting floor no
-      if (underTheWall(floors.get(key), seat, distance)) return;
+      if (underTheWall(floors.get(key), seat, distance, half)) return;
       const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
       if (railOwned.has(`${x},${z}`)) return;
       const ground = heightAt(x, z);
@@ -494,7 +494,7 @@ function levelClaims(road, flags, context, level) {
       const key = `${i},${j}`;
       const seat = ownSeat(context.floors, key, road, sample);
       if (!Number.isFinite(seat) || pastTheRun(line, flags, k, x, z)) return;
-      if (underTheWall(context.floors.get(key), seat, distance)) return;
+      if (underTheWall(context.floors.get(key), seat, distance, half)) return;
       const found = level.get(key);
       if (found && !isNearer({ distance, half }, found)) return;
       const ground = heightAt(x, z);
@@ -514,9 +514,12 @@ function ownSeat(floors, key, road, seat) {
 }
 
 // #2837: whether a point is the lower street's, not the one's up on the bench beside it with the seat `seat`: it lies on the carriageway of a run
-// more than CUTTING.keep under that seat, nearer to its line than to the upper one's (`distance`). The upper street's strip reaches 4 m past its edge, over the wall, and stood 3 m of ridge between the
-// Tunnelstrasse's two carriageways.
-const underTheWall = (floor, seat, distance) => floor !== undefined && seat - floor.y > CUTTING.keep && floor.distance <= Math.min(floor.hw, distance);
+// more than CUTTING.keep under that seat, and at least half a grid step past the upper carriageway (`distance` from its line, `half` wide), whose
+// edge keeps its level. The upper street's strip reaches 4 m past that edge, over the wall, and stood 3 m of ridge between the Tunnelstrasse's two
+// carriageways.
+const PAST_EDGE = 2;   // m
+const underTheWall = (floor, seat, distance, half) => floor !== undefined && seat - floor.y > CUTTING.keep
+  && floor.distance <= floor.hw && distance - half >= PAST_EDGE;
 
 // #2654: a cutting run's floor where no road's own strip lies (the only claims left on these points). A floor is a
 // carriageway of its own (half Infinity), so no keep claim pulls it.
