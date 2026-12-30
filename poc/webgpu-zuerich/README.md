@@ -363,7 +363,7 @@ street stands in its line (`kerbs`, per sample), none stands between the two ram
 that wall's own end (#2837): a joint at the next sample left up to 2 m between the two walls cut open, a pit behind the ramp's at the Bändlistrasse.
 Where a wall stands inside the carriageway's edge at the mouth the portal opens between the walls only (`betweenItsWalls`): the rest of the opening
 stood as a dark triangle over the bank behind the wall.
-The ramp's floor reaches 0.5 m into the mouth: a ramp rarely leaves the tube quite square, and in the wedge between them there was no floor, so a car
+For a car the ramp's floor reaches 0.5 m into the mouth (`mouthFloorAt`): a ramp rarely leaves the tube quite square, and in the wedge between them there was no floor, so a car
 coming through it could stand up on the square, 5 m higher.
 The strip between twin ramps has no wall and so no bench: it lifts no ground beside it.
 The 4 m grid smears a ramp's edge into the square, so the grid points beside the ramps and over the mouths are raised to the level behind

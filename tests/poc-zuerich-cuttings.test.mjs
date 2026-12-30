@@ -319,12 +319,14 @@ test('createCuttingIndex_roadAt_wallInsideTheCarriageway_itsRibbonStaysOnTheFloo
   assert.equal(index.roadAt(2, 3, () => 9, 2), 9, 'the street on the bench');
 });
 
-test('createCuttingIndex_floorAt_rightBehindAnUnderpassesMouth_isTheRampsFloor', () => {
+test('createCuttingIndex_mouthFloorAt_rightBehindAnUnderpassesMouth_isTheRampsFloor', () => {
   const ramp = { id: 'u1:0:0', road: 1, roads: [1], hw: 3, side: 1, mouth: true, pts: [[0, 0, 5, 9], [2, 0, 5.2, 9], [4, 0, 5.4, 9]] };
   const index = createCuttingIndex([ramp]);
-  for (const x of [0, -0.01, -0.3]) assert.equal(index.floorAt(x, 2), 5, `at ${x}`);
-  assert.equal(index.floorAt(-1, 2), null, 'the tube\'s from there on');
-  assert.equal(createCuttingIndex([{ ...ramp, mouth: false }]).floorAt(-0.01, 2), null);
+  for (const x of [0, -0.01, -0.3]) assert.equal(index.mouthFloorAt(x, 2, 5.1), 5, `at ${x}`);
+  assert.equal(index.mouthFloorAt(-0.3, 2, 9), null, 'a car up on the square');
+  assert.equal(index.floorAt(-0.3, 2), null, 'and a sidewalk up there stays there');
+  assert.equal(index.mouthFloorAt(-1, 2, 5.1), null, 'the tube\'s from there on');
+  assert.equal(createCuttingIndex([{ ...ramp, mouth: false }]).mouthFloorAt(-0.01, 2, 5.1), null);
 });
 
 test('createCuttingIndex_pavedStripToATwin_hasNoBench', () => {

@@ -6,7 +6,7 @@
 // Pure: no three.js, no DOM, so node --test can load it.
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
-import { CEILING, KEEP, lineSamples } from './zuerich-tunnels.js';
+import { BELOW, CEILING, KEEP, UNDERPASS, lineSamples } from './zuerich-tunnels.js';
 import { isDrivable as carFits } from './zuerich-patrol-route.js';
 
 export const CUTTING = Object.freeze({
@@ -662,6 +662,7 @@ function stepBox(step) {
  * - `seatAt(x, z, corners, grounds)` the heights the triangle's `corners` (`[x, y, z]`, y as the grid holds it) count with for the
  *   ground at (x, z) -- `grounds` their unlifted heights; null where (x, z) is not beside a corridor
  * - `groundAt(x, z, heightAt)` what a car stands on: the floor in the corridor, the top on the bench behind the wall, else null
+ * - `mouthFloorAt(x, z, y)` the floor for a car at `y` in the first half metre of an underpass's mouth, else null (#2837)
  * - `behindOwnWall(x, z, id)` whether the ribbon of the road `id` runs under the bench behind its own cutting's wall there (#2837)
  * - `roadAt(x, z, heightAt, id, road)` what the ribbon of the road `id` lies on: `groundAt`, but the floor all over its own ramp (#2773)
  *   and its own level where it runs on the bench over another road's floor (#2762)
@@ -705,17 +706,18 @@ export function createCuttingIndex(cuttings = [], { endClear = 0 } = {}) {
       if (hit.lat < -hit.far || hit.lat > hit.foot) continue;
       if (best === null || Math.abs(hit.lat) < Math.abs(best.lat)) best = hit;
     }
-    return best === null ? mouthFloorAt(x, z) : best.floor;
+    return best === null ? null : best.floor;
   }
 
-  // #2837: the floor in the mouth of an underpass, up to OVERHANG m past the ramp's first sample. A ramp rarely leaves the tube quite square, and
+  // #2837: the floor a car at the height `y` stands on in the mouth of an underpass, up to OVERHANG m past the ramp's first sample. A ramp rarely leaves the tube quite square, and
   // in the wedge between the two, a few centimetres wide, there was no floor: a car that came through it stood up on the square, 5 m higher.
-  function mouthFloorAt(x, z) {
+  function mouthFloorAt(x, z, y) {
     for (const step of stepCells.get(cellKey(x, z)) ?? NOTHING) {
       if (!step.cutting.mouth || step.k !== 0) continue;
       const along = ((x - step.ax) * (step.bx - step.ax) + (z - step.az) * (step.bz - step.az)) / step.length;
       const lat = (x - step.ax) * step.nx + (z - step.az) * step.nz;
-      if (along <= 0 && along >= -OVERHANG && lat >= -farAt(step.cutting, 0) && lat <= step.cutting.hw + kerbAt(step.cutting, 0)) return step.floorA;
+      if (along <= 0 && along >= -OVERHANG && lat >= -farAt(step.cutting, 0) && lat <= step.cutting.hw + kerbAt(step.cutting, 0)
+        && y >= step.floorA - BELOW && y < step.floorA + UNDERPASS.keep) return step.floorA;
     }
     return null;
   }
@@ -870,6 +872,7 @@ export function createCuttingIndex(cuttings = [], { endClear = 0 } = {}) {
     liftAt,
     seatAt,
     groundAt,
+    mouthFloorAt,
     behindOwnWall,
     roadAt,
     shoulderAt,
