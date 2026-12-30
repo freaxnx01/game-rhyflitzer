@@ -71,7 +71,9 @@ export const THRESHOLDS = {
   fall: 1.0,         // m the car drops between leaving the ground and landing
   sunk: 1.0,         // m the drawn ground stands over the car
   roof: 0.3,         // m the roof's lowest point stands over the walls' lowest top
-  sinking: 0.25,     // m the drawn ground stands over a corner of the car's body
+  sinking: 0.25,     // m the drawn ground stands over a corner of the car's body, down on the wheels' plane
+  sinkingBody: 0.05, // m of that corner's drawn bodywork in the ground (it hangs CAR_DRAWN.clearance over the wheels' plane, #2834) ...
+  sinkingWheel: 0.2, // m ... or of a wheel (0.63 m tall): one of the two has to be in the ground as well, or nothing shows
   pierTilt: 0.3,     // m a pier's top ring may stand sideways of its bottom ring (#1791 / PR#1916, #1941)
   pierSide: 2.5,     // m the widest side a plan square column may have (a wider one is a slab, #1791 / PR#1916, #1941)
   waterOverRail: 0.05, // m the water level may stand over a ground track's seat (#1589 / PR#1886, #1941)
@@ -99,10 +101,14 @@ const MODE_LABELS = { photo: 'Foto', derived: 'Abgeleitet', procedural: 'Prozedu
 // the bulldog's capsule (bulldog.js): its body ends hl + r ahead and behind the centre and r to each side
 const CAR_REACH = BULLDOG.collision.hl + BULLDOG.collision.r;
 const CAR_HALF_WIDTH = BULLDOG.collision.r;
+// #2834: the car as it is drawn, in m on the wheels' ground: assets/bulldog.glb scaled to TAXI_LENGTH_M (poc-car.js; the test reads the
+// model). The bodywork's lowest point hangs CLEARANCE over the ground the wheels stand on, the wheels touch it at WHEEL_ALONG and WHEEL_ACROSS.
+export const CAR_DRAWN = Object.freeze({ clearance: 0.278, wheelAlong: 1.342, wheelAcross: 0.816 });
 
 const ROAD_LIFT = 0.06;          // zuerich-roads.js
 const FOOT_STEP = 1;             // m between the samples along a footprint
 const RIBBON_STEP = 2;           // m between the samples along a road ribbon edge
+const SHARD_STEP = 1;            // m at most between the samples along and across a carriageway the terrain is looked for on: a shard of 1.5 m must not fall between them (#2834)
 const WATER_SPACING = 6;         // m between the water samples
 const CELL = 24;                 // m: water samples and car events in one cell are one finding
 const JOINT_GAP = 0.5;           // m: two deck ends this close meet (zuerich-bridges.js)
@@ -643,8 +649,9 @@ export function checkWallMissing(road, { ground, cuttings, tunnels = null }) {
 
 /**
  * #2621: drawn terrain standing up through a ground road's carriageway: the drawn surface (`drawnAt`, surfaceHeightAt
- * of the tile's cut terrain, zuerich-terrain.js) over the road's own ground (`ribbonAt`, the road ground chain) at
- * samples across the carriageway (lat -hw, -hw/2, 0, hw/2, hw every RIBBON_STEP m), over THRESHOLDS.terrainOverRoad.
+ * of the tile's cut terrain, zuerich-terrain.js) over the road AT THE SAME POINT (#2834: `ribbonAt(x, z)`, the drawn ribbon, else the
+ * road ground chain), at samples across the carriageway (from edge to edge, SHARD_STEP m apart along and across), over
+ * THRESHOLDS.terrainOverRoad. Against the centre line's height a street across a slope read as buried: its ribbon climbs with the ground.
  * A corridor cut short at a dead end leaves its lifted corners standing over the road (#2621 cause B). A point the
  * surface does not cover -- a tube, a corridor -- is skipped, and so is a sample whose ribbon lies inside a road tube (`inTube(x, z, y)`,
  * #2795: an underpass keeps 3.6 m of ground over its floor, which the ribbon under it is not covered by). One finding per road, at the worst sample.
@@ -653,14 +660,18 @@ export function checkTerrainOverRoad(road, { drawnAt, ribbonAt, inTube = () => f
   if (road.bridge || (road.pts?.length ?? 0) < 2) return null;
   const hw = Math.max(road.w || 4, 2.5) / 2;
   let worst = null;
-  for (const { x, z, ux, uz } of lineSamples(road.pts, RIBBON_STEP)) {
-    const ribbon = ribbonAt(x, z);
-    if (!Number.isFinite(ribbon)) continue;
-    if (inTube(x, z, ribbon)) continue;   // #2795: the ribbon lies on a road tube's floor: the ground that stays over the tube is meant
-    for (const lat of [-hw, -hw / 2, 0, hw / 2, hw]) {
-      const value = drawnAt(x - uz * lat, z + ux * lat) - ribbon;
+  const rows = Math.max(2, Math.ceil(hw / SHARD_STEP));
+  for (const { x, z, ux, uz } of lineSamples(road.pts, SHARD_STEP)) {
+    const centre = ribbonAt(x, z);
+    if (!Number.isFinite(centre)) continue;
+    if (inTube(x, z, centre)) continue;   // #2795: the ribbon lies on a road tube's floor: the ground that stays over the tube is meant
+    for (let row = -rows; row <= rows; row++) {
+      const lat = (hw * row) / rows;
+      const [px, pz] = [x - uz * lat, z + ux * lat];
+      const drawn = drawnAt(px, pz);
+      const value = drawn === null ? NaN : drawn - ribbonAt(px, pz);   // null: the ground is cut open there
       if (!Number.isFinite(value)) continue;
-      if (value > THRESHOLDS.terrainOverRoad && (!worst || value > worst.value)) worst = { value, x: x - uz * lat, z: z + ux * lat };
+      if (value > THRESHOLDS.terrainOverRoad && (!worst || value > worst.value)) worst = { value, x: px, z: pz };
     }
   }
   if (!worst) return null;
@@ -671,8 +682,8 @@ export function checkTerrainOverRoad(road, { drawnAt, ribbonAt, inTube = () => f
 }
 
 /**
- * #1877: a ground road the drawn ground banks across -- the height difference between its two carriageway edges over the
- * road's width, every RIBBON_STEP m along the centre line, the edges at half the drawn ribbon's width out on the sample's
+ * #1877: a ground road that banks across -- the height difference between its two carriageway edges (`ground(x, z)`: #2834, the drawn
+ * ribbon where there is one, as the patrol passes it, else the ground the road lies on) over the road's width, every RIBBON_STEP m along the centre line, the edges at half the drawn ribbon's width out on the sample's
  * normal. A finding when a run of consecutive samples over THRESHOLDS.crossfall spans CROSSFALL_RUN m or more: on such a
  * street the terrain clips the body's corners (the ten cells of the issue, before the road bed levelled them). `value`
  * is the crossfall at the run's worst sample; one finding per road. Bridges, areas and ways the car does not drive
@@ -738,13 +749,13 @@ export function checkRoadUneven({ road, tag }, field, view) {
 const UNEVEN_REACH = 16;   // m of the neighbouring tiles' ribbons the measures see past a tile's box: the 7 m a ribbon reaches over its edge, and more
 
 /**
- * #2746: `(road) => findings` for the roads of `tile`, measured on the ribbons its record keeps (tile.ribbon: the roads stage's
- * drawn heights), none where the record has none (a tile built without its roads stage, or not built yet when the car comes by --
- * the patrol visits a road when the car is near, and the tile is drawn by then). The field of drawn ribbons -- the tile's own
- * and the loaded neighbours' that reach UNEVEN_REACH m into its box -- is made at the first road asked, so a neighbour that
- * loaded since the tile was indexed is in it.
+ * #2746: the drawn ribbons round `tile` as its record keeps them (tile.ribbon: the roads stage's drawn heights): `(road) => { field,
+ * ground, tag }` for a road of the tile that is drawn as a ribbon, null for any other and where the record has none (a tile built
+ * without its roads stage, or not built yet when the car comes by -- the patrol visits a road when the car is near, and the tile is
+ * drawn by then). The field -- the tile's own ribbons and the loaded neighbours' that reach UNEVEN_REACH m into its box -- is made at
+ * the first road asked, so a neighbour that loaded since the tile was indexed is in it.
  */
-function unevenChecker(tile, view) {
+function drawnRibbons(tile, view) {
   const tags = new Map();
   let drawn = null;
   const tagsOf = (record) => {
@@ -768,10 +779,26 @@ function unevenChecker(tile, view) {
     return { field, ground: edgeViewOf(view) };
   };
   return (road) => {
-    if (!tile.ribbon?.parts?.length) return [];
+    if (!tile.ribbon?.parts?.length) return null;
     const part = tile.ribbon.parts.find((candidate) => candidate.id === road.id);
     const tag = part && tags.get(part) !== null ? (drawn ??= build()) && tags.get(part) : null;
-    return tag ? checkRoadUneven({ road, tag }, drawn.field, drawn.ground) : [];
+    return tag ? { ...drawn, tag } : null;
+  };
+}
+
+/**
+ * #2834: the heights the page draws a road at, `ribbon` being drawnRibbons' answer for it and `chain(x, z)` the ground its ribbon is
+ * laid on, which answers where no ribbon is drawn:
+ *  - `top(x, z)` the top of whatever ribbon is drawn there (ground under the crossing street's ribbon is out of sight);
+ *  - `across(x, z)` the road's own ribbon alone: a ribbon on the terrace beside it is not this road's edge.
+ */
+function roadHeights(ribbon, chain) {
+  if (!ribbon) return { top: chain, across: chain };
+  const { field, tag } = ribbon;
+  const or = (y, x, z) => (Number.isFinite(y) ? y : chain(x, z) + ROAD_LIFT);   // a sample on the ribbon's very edge
+  return {
+    top: (x, z) => or(field.topAt(x, z), x, z),
+    across: (x, z) => or(field.topAt(x, z, tag), x, z)
   };
 }
 
@@ -976,22 +1003,30 @@ export function checkHouseInTube(house, ground, tunnels) {
 /**
  * #1547: the car's body partly in the ground. Its four corners (the capsule's ends and sides, bulldog.js), turned by the body's
  * pitch (nose up positive) and roll (right side down positive) as zuerich-car.js tilts it, against the drawn ground: a finding
- * when one is more than THRESHOLDS.sinking under it. `car` is { x, z, y, th, pitch, roll }, where `y` is the height the body is
+ * when one is more than THRESHOLDS.sinking under it and the drawn car is in the ground there (#2834): the corners lie on the wheels'
+ * plane, but the bumpers hang CAR_DRAWN.clearance over it, so where a street dips a corner 0.3 m "under" the ground is a bumper just
+ * clear of it. The bodywork or a wheel has to be in as well (sinkingBody, sinkingWheel). `car` is { x, z, y, th, pitch, roll }, where `y` is the height the body is
  * drawn at -- #1864: the wheels' contact plus the ride height (zuerich-body.js RIDE_HEIGHT), as the caller passes it.
  */
 export function checkCarBody({ x, z, y, th, pitch = 0, roll = 0 }, mesh) {
   const fx = Math.cos(th);
   const fz = Math.sin(th);
-  let worst = { depth: -Infinity };
-  for (const along of [-CAR_REACH, CAR_REACH]) {
-    for (const across of [-CAR_HALF_WIDTH, CAR_HALF_WIDTH]) {
-      const cx = x + fx * along - fz * across;   // the right-hand side is (-sin th, cos th)
-      const cz = z + fz * along + fx * across;
-      const depth = mesh(cx, cz) - (y + along * Math.tan(pitch) - across * Math.tan(roll));
-      if (depth > worst.depth) worst = { depth, x: cx, z: cz, front: along > 0, right: across > 0 };
+  const deepest = (reach, half) => {
+    let worst = { depth: -Infinity };
+    for (const along of [-reach, reach]) {
+      for (const across of [-half, half]) {
+        const cx = x + fx * along - fz * across;   // the right-hand side is (-sin th, cos th)
+        const cz = z + fz * along + fx * across;
+        const depth = mesh(cx, cz) - (y + along * Math.tan(pitch) - across * Math.tan(roll));
+        if (depth > worst.depth) worst = { depth, front: along > 0, right: across > 0 };
+      }
     }
-  }
+    return worst;
+  };
+  const worst = deepest(CAR_REACH, CAR_HALF_WIDTH);
   if (worst.depth <= THRESHOLDS.sinking) return null;
+  const bodyIn = worst.depth - CAR_DRAWN.clearance > THRESHOLDS.sinkingBody;
+  if (!bodyIn && deepest(CAR_DRAWN.wheelAlong, CAR_DRAWN.wheelAcross).depth <= THRESHOLDS.sinkingWheel) return null;
   const corner = `${worst.front ? 'vorne' : 'hinten'} ${worst.right ? 'rechts' : 'links'}`;
   return { kind: 'sinking', id: cellId(x, z), x, z, value: worst.depth, text: `Auto ${corner} ${m1(worst.depth)} m im Gelände` };
 }
@@ -1210,24 +1245,24 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   // roadGroundOf lays them on.
   const drawnAt = tile.surface ? (x, z) => surfaceHeightAt(tile.surface, x, z) : null;
   // #2762: asked for the road itself, for a street on the hill over a portal or on the bench over a cutting keeps its own level.
-  const ribbonOf = (road) => (x, z) => view.tunnels?.roadFloorAt(x, z,
+  const ribbonOf = (road) => (x, z) => view.tunnels?.roadFloorAt?.(x, z,
     view.cuttings?.roadAt(x, z, view.heightAt, road.id, road) ?? view.heightAt(x, z), road, view.heightAt) ?? view.heightAt(x, z);
-  // #2773: an underpass's own street lies on its ramp's floor, not on the grid that mixes the bench beside it into the carriageway
-  const rampRoads = new Set((view.cuttings?.cuttings ?? []).flatMap((cutting) => cutting.roads ?? []));
-  const rampGround = (road) => (rampRoads.has(road.id) ? (x, z) => view.cuttings.roadAt(x, z, ground, road.id, road) ?? ground(x, z) : ground);
   const checkedRoads = new Set();
-  const uneven = unevenChecker(tile, view);
+  const ribbons = drawnRibbons(tile, view);
   for (const road of data.roads) {
     const check = () => {
       if (checkedRoads.has(road)) return [];
       checkedRoads.add(road);
+      const ribbon = ribbons(road);
+      const drawn = roadHeights(ribbon, ribbonOf(road));
       // #2621: the wall the generator dropped beside a banked road (Stützmauer fehlt), and the drawn terrain
       // standing up through the carriageway (Gelände über Fahrbahn); #1877: the ground banking across it
       // (Strasse hängt quer)
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
-      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt: ribbonOf(road), inTube: (x, z, y) => view.tunnels?.inTube(x, z, y) ?? false }));
+      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt: drawn.top, inTube: (x, z, y) => view.tunnels?.inTube(x, z, y) ?? false }));
       return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths, ground),
-        checkRoadCrossfall(road, rampGround(road)), ...walls, ...uneven(road)];
+        checkRoadCrossfall(road, drawn.across), ...walls,
+        ...(ribbon ? checkRoadUneven({ road, tag: ribbon.tag }, ribbon.field, ribbon.ground) : [])];
     };
     for (const [x, z] of road.pts) entries.push({ x, z, check });
     if (count()) yield flush('roads');
