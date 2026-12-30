@@ -63,9 +63,12 @@ def open_gpu_page(browser, query="", backend="webgl"):
     The main thread can stay busy after `ready`, so the fps and build checks start only after waitTiles() and the settle.
     #1708: backend "webgpu" opens it on the routed https origin, after the adapter guard.
     #2685: trams are off unless the query asks for them: they follow the wall clock and drive through the shots.
+    #2787: traffic too: a GPU browser is no webdriver, so the page would turn it on, and the autopilot stops behind a waiting car.
     """
     if "trams=" not in query:
         query = "&".join(part for part in (query, "trams=0") if part)
+    if "traffic=" not in query:
+        query = "&".join(part for part in (query, "traffic=0") if part)
     if backend == "webgpu":
         skip_webgpu_without_gpu_browser()
     context = browser.new_context(viewport={"width": 1920, "height": 1080})
