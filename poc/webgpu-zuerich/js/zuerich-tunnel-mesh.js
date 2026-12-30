@@ -10,7 +10,7 @@
 // through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
-import { runPast, floorAlong, placeAlong, isDeadEnd, ceilingAt } from './zuerich-tunnels.js';
+import { runPast, floorAlong, placeAlong, isDeadEnd, ceilingAt, clearAlong, forecourtAt, mouthOf, MOUTH, SMEAR } from './zuerich-tunnels.js';
 import { PORTAL, toWorld, toLocal } from './zuerich-portals.js';
 import { surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
@@ -125,11 +125,24 @@ function shellLengths(tube) {
 
 // The part of a tube's axis the hill covers: the arc lengths the shell is drawn at, and the points, floors and ceiling heights
 // there -- `tops` is where the lining's ceiling and its side walls reach, which under a street is less than the full ceiling.
-function shellRun(tube, heightAt) {
+// #2821: only the samples whose segments can meet the tile's `box` ask the ground.
+function shellRun(tube, box, heightAt) {
   const ss = shellLengths(tube);
   const pts = ss.map((s) => { const place = placeAlong(tube, s); return [place.x, place.z]; });
   const ys = ss.map((s) => floorAlong(tube, s));
-  return { ss, pts, ys, tops: ys.map((y, k) => y + ceilingAt(tube, y, heightAt(pts[k][0], pts[k][1]))) };
+  const near = ([x, z]) => meets(box, tube.hw + TUBE.sample, x, z, x, z);
+  return { ss, pts, ys, tops: ys.map((y, k) => y + (near(pts[k]) ? shellClear(tube, ss[k], heightAt) : tube.ceiling)) };
+}
+
+// The clear height of the shell at a sample: clearAlong a sample's step either way, since the ceiling runs straight from one sample to the
+// next and the ground between them may dip (#2821). The shell's ends ask over the axis only, or the sky shows between a portal's arch and the ceiling.
+function shellClear(tube, s, heightAt) {
+  const [from, to] = tube.shell;
+  if (s <= from || s >= to) {
+    const [floor, { x, z }] = [floorAlong(tube, s), placeAlong(tube, s)];
+    return tube.smeared[s <= from ? 0 : 1] ? tube.ceiling : ceilingAt(tube, floor, heightAt(x, z));
+  }
+  return clearAlong(tube, [-1, -0.5, 0, 0.5, 1].map((share) => Math.max(from, Math.min(to, s + share * TUBE.sample))), heightAt);
 }
 
 const SKEW_REACH = 0.9;   // the share of the shell's end segment a side may be shortened by to meet the face plane
@@ -201,7 +214,9 @@ function addLights(out, box, tube, heightAt) {
     if (!pointMeets(box, tube, place.x, place.z)) continue;
     const corner = (along, lateral) => [place.x + place.ux * along - place.uz * lateral, place.z + place.uz * along + place.ux * lateral];
     const floor = floorAlong(tube, s);
-    const clear = Math.min(...[-length / 2, 0, length / 2].map((along) => ceilingAt(tube, floor, heightAt(...corner(along, 0)))));
+    const within = (at) => Math.max(tube.shell[0], Math.min(tube.shell[1], at));
+    const clear = Math.min(...[-TUBE.sample, 0, TUBE.sample].map((along) => (
+      floorAlong(tube, within(s + along)) + shellClear(tube, within(s + along), heightAt)))) - floor;
     const y = floor + clear - drop;
     const quad = [at(corner(-length / 2, -width / 2), y), at(corner(-length / 2, width / 2), y),
       at(corner(length / 2, width / 2), y), at(corner(length / 2, -width / 2), y)];
@@ -228,15 +243,38 @@ function addEndWall(out, tube, end, insideTwin, heightAt) {
   const side = (lateral) => [place.x - place.uz * lateral, place.z + place.ux * lateral];
   const [from, to] = [side(endWallReach(tube, place, -1, insideTwin)), side(endWallReach(tube, place, 1, insideTwin))];
   const depth = depthAlong(tube, s);
-  const top = floor + ceilingAt(tube, floor, heightAt(place.x, place.z));
+  const top = floor + shellClear(tube, s, heightAt);
   addLiningQuad(out, [at(from, floor), at(to, floor), at(to, top), at(from, top)], [depth, depth, depth, depth]);
+}
+
+/**
+ * #2821: the ground before an open road portal from MOUTH to SMEAR m out, as wide as the tube: the ground the road
+ * comes down on there (forecourtAt). The terrain, which holds the hill's smeared edge, is cut away (tubeShapes).
+ */
+function addForecourt(out, box, tube, end, heightAt) {
+  const mouth = mouthOf(tube, end);
+  const { x, z, ux, uz } = mouth;
+  if (!pointMeets(box, tube, x, z)) return;
+  const [rows, columns] = [Math.ceil((SMEAR - MOUTH) / TUBE.step), Math.ceil((2 * tube.hw) / TUBE.step)];
+  const corner = (row, column) => {
+    const reach = MOUTH + ((SMEAR - MOUTH) * row) / rows;
+    const lateral = -tube.hw + (2 * tube.hw * column) / columns;
+    const [px, pz] = [x + ux * reach - uz * lateral, z + uz * reach + ux * lateral];
+    return at([px, pz], forecourtAt(mouth, reach, px, pz, heightAt) - TUBE.lift);
+  };
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      addQuad(out, corner(row, column), corner(row, column + 1), corner(row + 1, column + 1), corner(row + 1, column));
+    }
+  }
 }
 
 // A road tube: the floor ribbon out to its mouths, the lining of the part the hill covers and a wall across every dead end.
 function addTube(parts, box, tube, insideTwin, heightAt) {
   const run = runPast(tube, (end) => tube.daylight[end]);
   for (const quad of ribbonQuads(box, tube, run.pts, run.ys, TUBE.lift)) addQuad(parts.floor, ...quad);
-  const shell = shellRun(tube, heightAt);
+  for (const end of [0, 1]) if (tube.smeared[end]) addForecourt(parts.apron, box, tube, end, heightAt);
+  const shell = shellRun(tube, box, heightAt);
   const sides = shellSides(tube, shell);
   const [left, right] = sides;
   for (let i = 1; i < shell.pts.length; i++) {
@@ -279,7 +317,7 @@ function footOnAxis(tube, x, z) {
  * sample whose foot on `b` falls outside `b`'s own shell is left alone, since `b` draws no ceiling there either.
  */
 function addTwinCeilingGap(out, box, a, b, heightAt) {
-  const shellA = shellRun(a, heightAt);
+  const shellA = shellRun(a, box, heightAt);
   let prev = null;
   for (let i = 0; i < shellA.pts.length; i++) {
     const [x, z] = shellA.pts[i];
@@ -294,7 +332,7 @@ function addTwinCeilingGap(out, box, a, b, heightAt) {
     const edgeA = [x - nx * a.hw, z - nz * a.hw];
     const edgeB = [foot.x + nx * b.hw, foot.z + nz * b.hw];
     const floorB = floorAlong(b, foot.s);
-    const here = { edgeA, edgeB, topA: shellA.tops[i], topB: floorB + ceilingAt(b, floorB, heightAt(foot.x, foot.z)),
+    const here = { edgeA, edgeB, topA: shellA.tops[i], topB: floorB + shellClear(b, foot.s, heightAt),
       depth: depthAlong(a, shellA.ss[i]) };
     if (prev) {
       addLiningQuad(out, downward([at(prev.edgeA, prev.topA), at(prev.edgeB, prev.topB), at(here.edgeB, here.topB), at(here.edgeA, here.topA)]),

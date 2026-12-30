@@ -271,6 +271,13 @@ function heldByOwnRuns(line, runs) {
   }));
 }
 
+// #2821: per segment (i - 1, i), whether the road runs in a tunnel's tube there, on past TLM's mouth: the ground over it is the hill's, and
+// the road neither claims it nor holds a level on it.
+const inTubeRun = (line, road, tunnels) => {
+  const inside = line.map(([x, z]) => (tunnels?.runFloorAt?.(x, z, road) ?? null) !== null);
+  return line.map((_, k) => k > 0 && inside[k - 1] && inside[k]);
+};
+
 // Whether flag i lies in a run of at least `least` consecutive set flags.
 function inRun(flags, i, least) {
   if (!flags[i]) return false;
@@ -363,7 +370,8 @@ function roadClaims(road, context) {
   const { line, seats } = seatsOf(road, heightAt, tunnels);
   // #2684: the road's own cutting runs hold their stretch -- the claims stop where the run's walls and floor begin
   const held = heldByOwnRuns(line, runsOf.get(road.id) ?? []);
-  const treated = treatedSegments(line, heightAt, road).map((treated, k) => treated && !held[k]);
+  const inTube = inTubeRun(line, road, tunnels);
+  const treated = treatedSegments(line, heightAt, road).map((treated, k) => treated && !held[k] && !inTube[k]);
   const half = halfWidth(road);
   const hold = half + ROAD_BED.hold;
   const mine = new Map();
@@ -592,7 +600,8 @@ function liftedRoads(roads, gradedAt, { heightAt, tunnels, runsOf }) {
     // #2808: a motorway keeps its level wherever a neighbour moves it. No wall is smeared across a carriageway, a hump in its ground is the
     // bridge over it; and where two of its own cutting runs end 4 m apart, both hold the gap (cutHold) and neither has a floor there.
     if (entry.road.cls === 'motorway') {
-      const flags = bedLiftedSegments(entry.line, entry.ownAt, gradedAt, crowdedOn(entry), true);
+      const inTube = inTubeRun(entry.line, entry.road, tunnels);
+      const flags = bedLiftedSegments(entry.line, entry.ownAt, gradedAt, crowdedOn(entry), true).map((flag, k) => flag && !inTube[k]);
       if (flags.some(Boolean)) lifted.set(entry.road, flags);
       continue;
     }

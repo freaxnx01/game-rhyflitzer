@@ -283,7 +283,7 @@ east portal one of 23.1 m over four ends. There are three classes:
 The ground is cut **exactly along** the tube footprints and the cuttings (`js/zuerich-clip.js`, `terrainSurfaceSteps`): a 4 m
 terrain triangle that a shape crosses is split along it and the pieces inside are dropped, instead of dropping the whole triangle
 by its centroid, which left a saw-tooth edge. A tube's footprint drops the ground where less than 1.5 m of it would stand over
-the ceiling, and reaches 3 m out of a mouth that stands in the open; a cutting always drops. Only the 33 tiles with a tunnel
+the ceiling, and reaches 3 m out of a mouth that stands in the open (8 m at an open road portal, #2821, below); a cutting always drops. Only the 33 tiles with a tunnel
 change, by a few hundred vertices each.
 
 **The hill is a surface, not a solid.** The terrain is drawn one-sided, so wherever a look gets past the concrete and the lining
@@ -318,6 +318,20 @@ In the bake of the portals (#2762):
 - a **wing** opens less where a street runs along the hill beside it (portals 46, 57, 74), or the cutting takes its carriageway;
 - the **batter** leaves out the grid points on a street in line with the opening before the cutting where it would stand over 1 m on it (it
   buried the ramps into portals 46, 57 and 74 by up to 6 m), and those in another portal's open mouth (the Wasserwerkstrasse's, by portal 40).
+
+**Around an open mouth the drawn ground is no real ground** (#2821). Within 8 m of it (`SMEAR`) the grid holds the hill's edge, not the road:
+its slope stands on the road in front and hangs into the opening behind.
+
+- In front of an open road portal the terrain is cut away as wide as the tube. The road, the car and the **forecourt** (`addForecourt`) take
+  `forecourtAt` instead: straight from the ground 8 m out down to the tunnel's floor.
+- Behind it the ground stays only from the full ceiling up; the lining is the roof there.
+- A road tube's cut runs along the height limit itself (`clear`, `clearPart`) instead of keeping or dropping a piece by its middle, and the
+  ceiling is lowered under the lowest ground over the tube's **whole width** (`clearAlong`), not only over its axis.
+- A road mouth is **buried** only if the hill also stands over it 8 m in front. The Schöneichtunnel's entry lies 4 m behind the hill's edge and
+  was walled up.
+- **OSM's open way may run on into TLM's tube** (37 m at the Schöneichtunnel). A road that leads into an open mouth and ends inside its tube
+  lies on the tube's floor all the way (`runFloorAt`); its ribbon used to climb onto the hill 6 m in, a wall of road across the tube. The road
+  bed claims no ground on such a stretch. A street that leaves the tube's footprint again runs over the hill as before.
 
 **`data/portals.json` is baked, not computed at runtime**: a tile would sample a neighbour that is not loaded yet, and only its
 20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
@@ -1361,6 +1375,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Flachtunnel unter Strasse (`shallowTubeUnderRoad`, proposed) | a road ribbon whose ground track lies over a rail tube with less than `KEEP.rail` of ground over the floor and the drawn terrain cut open over the tube | ground over floor under 8.5 m | #2795 (roads 1053555711 and 4730409 at (-828, 54) to (-854, 142): the ribbon hangs 5.5-7.1 m over the open cut) |
   | Stützmauer fehlt | drawn ground at the kerb line over the road ribbon, no cutting wall within 2 m, three or more samples in a row | 3 m over 6 m | #2621 (Weinbergstrasse over the Hirschengrabentunnel) |
   | Portalwand im Boden (`buriedPortalWall`, proposed) | a portal's closing or head wall in the drawn scene (any class that gets a wall) whose crown lies more than 1 m under the drawn ground across its whole opening, sampled every 2 m | wall top over the ground, crown + 1 m under it | #2777 (rail portal 16: a 15 m wall stood 0.5 m out of the Bahnhofplatz over 7 m of ground) |
+  | Boden in der Tunnelröhre (`groundInTube`, proposed) | per open or hill road portal, from 8 m before the mouth to 45 m in, every 0.5 m along and across the tube: the drawn ground or a road ribbon between the tunnel's floor and the drawn ceiling (`clearAlong`) | over 0.1 m inside the clear section | #2821 (Schöneichtunnel, south mouths: a wall of road across the tube, ground hanging from the opening; 1284 such samples of terrain at 24 of the 39 road portals, 0 after) |
   | Unterführung fehlt (`missingUnderpass`, proposed) | the end of a drivable street where OSM has a `tunnel=yes` way (or TLM an `Unterführung`) going on, no road tube starting within 6 m, and the drawn ground climbing along that way's line | 2 m within 12 m | #2773 (the Bahnhofquai's ramps climbed back up to the square) |
   | Gelände über Fahrbahn | drawn (cut and re-seated) terrain over the ribbon inside the carriageway | 0.5 m | #2621 |
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long; and a both-ends-free wall whose peak is over 0.4 of its length (the trapezoid the quarter fade left, #2635) | peak 6 m | #2621 (Seilergraben), #2635 |

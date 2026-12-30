@@ -207,7 +207,8 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
       ...tunnelIndex.wallsNear(x, z, r, y), ...cuttingIndex.wallsNear(x, z, r)],
     // #1634: a sidewalk is raised WALK_TOP over whatever ground the road has there -- terrain, a street cutting's floor
     // or a portal's apron -- as the tile's walks stage draws its slab on the road's ground
-    groundAt: (x, z, y) => tunnelIndex.floorAt(x, z, y) ?? onWalk(x, z, tunnelIndex.cuttingFloorAt(x, z)) ?? surfaceAt(x, z, y)
+    // #2821: before an open portal it is the forecourt, not the edge of the hill the grid smears over the road
+    groundAt: (x, z, y) => tunnelIndex.forecourtFloorAt(x, z, y, field.heightAt) ?? tunnelIndex.floorAt(x, z, y) ?? onWalk(x, z, tunnelIndex.cuttingFloorAt(x, z)) ?? surfaceAt(x, z, y)
       ?? onWalk(x, z, cuttingIndex.groundAt(x, z, field.heightAt) ?? field.heightAt(x, z)),
     pieceFor: firstOf('pieceFor'),
     areaFor: firstOf('areaFor'),

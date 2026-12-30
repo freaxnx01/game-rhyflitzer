@@ -3,7 +3,7 @@
 // into triangles the way heightAt (zuerich-geom.js) interpolates them. The ground on screen is then exactly the ground the
 // buildings, roads and the car are placed on. Pure: no three.js, no DOM.
 import { heightAt } from './zuerich-geom.js';
-import { splitTriangle, loopsOverlap } from './zuerich-clip.js';
+import { splitTriangle, loopsOverlap, clearPart } from './zuerich-clip.js';
 import { spend, spendPair } from './zuerich-step-work.js';
 
 // The data lines inside (lo, hi), with lo and hi themselves at the ends.
@@ -44,7 +44,7 @@ export function terrainSurface(terrain, box, cut = null) {
  * #1590/#1940: `cut` is `{ shapesAt(x, z) }` (zuerich-tunnels.js), each shape a convex `ring` and a `drops(x, z, y)`. A triangle
  * with a shape near its centroid is split along every one of them and the pieces `drops` accepts are left out -- that is the hole
  * the ground has over a tunnel tube, in front of its mouth and in a portal's cutting, cut exactly along those shapes rather than
- * by dropping whole 4 m triangles. New vertices are appended after the grid's, so the skirt (withSkirts) and heightAt are untouched.
+ * by dropping whole 4 m triangles. #2821: a shape with a `clear(x, z, y)` keeps the part of a piece where that is not negative. New vertices are appended after the grid's, so the skirt (withSkirts) and heightAt are untouched.
  * #1989: `cut.liftAt(x, z, y)` (optional) raises a grid vertex before the triangles are built, so the ground behind a street
  * cutting's retaining wall lies level at the top of the wall instead of sagging into the cutting.
  * #2391: `cut.seatAt(x, z, corners, grounds)` (optional) then moves every point the split adds onto the ground of its own side of
@@ -239,6 +239,10 @@ function keptPieces(triangle, shapes) {
     const next = [];
     for (const piece of pieces) {
       const { inside, outside } = splitTriangle(piece, shape.ring);
+      if (shape.clear) {
+        next.push(...outside, ...inside.flatMap((part) => clearPart(part, shape.clear)));
+        continue;
+      }
       next.push(...outside, ...inside.filter((part) => {
         const [x, y, z] = centroidOf(part);
         return !shape.drops(x, z, y);
