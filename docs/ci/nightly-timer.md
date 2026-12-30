@@ -30,10 +30,12 @@ or after the timer's run). Only a dispatch with `nightly=true` counts as the nig
   games, waits for the end and sends one push to the ntfy topic `pipeline-alerts`: new findings per game (against the anomaly
   service's state before the run), "nichts Neues", or a warning when a run failed, hung or did not start. It uses the direnv
   GitHub PAT and the Passbolt login of the ntfy user `pipeline`, both read at runtime.
-  Install: `install -m 755 tools/nightly-patrol/nightly_patrol.py tools/nightly-patrol/anomaly_automation.py ~/bin/` (two files: the script imports
-  the automation from its own folder), copy the two units to `~/.config/systemd/user/`,
+  Install: `install -m 755 tools/nightly-patrol/nightly_patrol.py tools/nightly-patrol/anomaly_automation.py tools/nightly-patrol/patrol_coverage.py tools/nightly-patrol/patrol_explain.py tools/nightly-patrol/patrol_page.py tools/nightly-patrol/roads-zuerich.json tools/nightly-patrol/roads-hochrhein.json ~/bin/`
+  (the script imports its modules and reads the road files from its own folder; reinstall when one of them changes, after the
+  road data changed too), copy the two units to `~/.config/systemd/user/`,
   `systemctl --user daemon-reload && systemctl --user enable --now rhyflitzer-patrol.timer`.
-  Log: `journalctl --user -u rhyflitzer-patrol`. If agent-dev is down, no patrol and no push happens.
+  Log: `journalctl --user -u rhyflitzer-patrol`. If agent-dev is down, no patrol and no push happens. The page preview needs
+  Pillow for `/usr/bin/python3`, the explanations the `claude` CLI logged in on the subscription.
 - **Pool:** the Windows desktop (`gpu-windows`) by default; `pool=linux|any` per dispatch. The runner must reach
   `https://anomaly.home.freaxnx01.ch`; `tests.yml` and `tools/windows-runner/README.md` say the Linux homelab runners
   cannot reach the LAN and the Windows runners may have a firewall rule that blocks it. Open the service's address only
@@ -79,14 +81,25 @@ One fixed centre would drive the same streets every night. The nightly patrol th
   `nightly_patrol.py`'s own before/after count of the anomaly service per game. The job summaries of parallel Zürich jobs do not
   count new fingerprints themselves (they would overlap), they say so.
 - **Failed areas never hide the night:** the push names the new findings (title `Patrouille: N neue Funde, Problem`, priority 4) and
-  carries the sheet even when an area failed; a line per area says which and why (no route, black pictures, exit code).
-- **Picture:** with new findings the push carries one contact sheet of them (all games, game / kind / short place as caption, at most 12
-  tiles, "+N weitere" for the rest) as ntfy attachment (PUT, JPEG under 1 MB). The screenshots come from the anomaly service
-  (`GET /reports/<fingerprint>/png`); findings without one are only counted. Pillow of `/usr/bin/python3` draws it, else ffmpeg tiles it
-  without captions. A failed sheet or attachment never stops the text push. A copy stays in `~/.local/state/rhyflitzer-patrol/sheets/<date>.jpg`
-  for 30 days (ntfy drops the attachment after about 3 h).
-- **Trial of a branch:** `python3 tools/nightly-patrol/nightly_patrol.py --ref <branch> --state /tmp/areas.json --title-prefix 'Probelauf · ' --zuerich-areas 2 --hochrhein-areas 1 -f nightly=false -f budget=5`
-  (reads the lists and the workflow from that branch, own state file, title prefixed; `--no-push` prints instead of pushing).
+  still links the overview; a line per area says which and why (no route, black pictures, exit code).
+- **Overview (spec `docs/superpowers/specs/2026-12-30-patrol-overview-design.md`):** after the run the script adds the driven trace
+  (`findings.json` of the artifacts) to the drive history, has the findings explained (at most 30 groups a night), and writes the
+  night's page. Each game's line in the push ends with its progress (km driven, areas). Tapping the push opens
+  `https://anomaly.home.freaxnx01.ch/overview/<day>/index.html` (LAN only); with new findings it carries `preview.jpg` of them as
+  ntfy attachment, loaded from the same place. The anomaly receiver must be deployed with its `/overview/` route.
+  A failed step never stops the text push: the last line says `Übersicht fehlt: <reason>` (the push then links the GitHub run) or
+  `In der Übersicht fehlt: ...`.
+- **What lands where:**
+  - `~/anomaly-reports/overview/`: `<day>/index.html`, screenshots and `preview.jpg`, `latest.html`, `nights.js`; nights older than
+    30 days are removed.
+  - `~/.local/state/rhyflitzer-patrol/drives/<game>/<day>.json`: the drive history, kept for good.
+  - `~/.local/state/rhyflitzer-patrol/explanations.json`: the explanations, so a finding is explained once.
+- **Trial of a branch:** `python3 tools/nightly-patrol/nightly_patrol.py --ref <branch> --state <scratch>/areas.json --title-prefix 'Probelauf · ' --zuerich-areas 2 --hochrhein-areas 1 -f nightly=false -f budget=5`
+  reads the lists and the workflow from that branch. With its own `--state` (in a folder of its own) the history and explanations
+  go beside that file and the page to `<scratch>/overview`, which is not served: the push then links the GitHub run and names the
+  local folder. To see page and preview on the phone add `--overview ~/anomaly-reports/overview`; this overwrites that day's real
+  night page. `--no-push` prints instead of pushing and never writes the real history, explanations or overview folder (without an
+  own `--state` it writes no overview at all). The explanations of a trial still call the model.
 
 ### Anomaly automation, stage A (no AI)
 
