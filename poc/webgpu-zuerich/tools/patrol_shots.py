@@ -123,7 +123,7 @@ GAMES = {
         "ready": _zuerich_ready,
         "state": STATE,
         "start": START,
-        "position": "() => { if (window.__poc.patrol.paused) return null; return window.__poc.state().position; }",
+        "position": "() => { if (window.__poc.patrol.paused) return null; return window.__poc.carPose(); }",
         "running": "() => window.__poc.patrol.running",
         "beam": True,
     },

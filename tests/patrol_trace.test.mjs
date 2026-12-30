@@ -15,15 +15,24 @@ function create(options) {
   return { add: trace.add, cut: trace.cut, segments: () => JSON.parse(JSON.stringify(trace.segments())) };
 }
 
+// add() is called once per frame: a car moves at most about 4 m between two calls
+const drive = (t, ...xs) => xs.forEach((x) => t.add(x, 0));
+
 test('points closer than step are dropped', () => {
   const t = create();
-  t.add(0, 0); t.add(3, 0); t.add(9, 0);
+  drive(t, 0, 3, 6, 9);
   assert.deepEqual(t.segments(), [[[0, 0], [9, 0]]]);
 });
 
-test('a jump starts a new segment', () => {
+test('a move no car makes in one frame cuts, though the last stored point is near', () => {
   const t = create();
-  t.add(0, 0); t.add(10, 0); t.add(500, 0); t.add(510, 0);
+  drive(t, 0, 4, 8, 12, 22, 26, 30);   // 12 -> 22: a 10 m autopilot snap
+  assert.deepEqual(t.segments(), [[[0, 0], [8, 0]], [[22, 0], [30, 0]]]);
+});
+
+test('jump sets the longest move between two frames', () => {
+  const t = create({ jump: 40 });
+  drive(t, 0, 10, 500, 510);
   assert.deepEqual(t.segments(), [[[0, 0], [10, 0]], [[500, 0], [510, 0]]]);
 });
 
@@ -34,7 +43,7 @@ test('cut starts a new segment, single points are left out', () => {
 });
 
 test('coordinates are kept with one decimal', () => {
-  const t = create();
+  const t = create({ jump: 40 });
   t.add(1.04, -2.26); t.add(11.96, -2.26);
   assert.deepEqual(t.segments(), [[[1, -2.3], [12, -2.3]]]);
 });

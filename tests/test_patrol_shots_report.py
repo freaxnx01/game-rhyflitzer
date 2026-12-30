@@ -367,6 +367,21 @@ def test_patrol_record_traceFails_isEmpty_andTheRunReturns(tmp_path):
     assert record["trace"] == [] and record["completed"] is True
 
 
+def test_zuerich_position_readsTheCarPose_andIsNullWhilePaused():
+    """The every-frame getter uses the light carPose(), never state(), which builds the whole fingerprint."""
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    script = """let paused = false;
+      const window = { __poc: { patrol: { get paused() { return paused; } }, carPose: () => ({ x: 1, y: 2, z: 3, tile: null }),
+                                state: () => { throw new Error('state() is too heavy for every frame'); } } };
+      const position = %s;
+      const driving = position(); paused = true;
+      console.log(JSON.stringify([driving.x, driving.z, position()]));""" % patrol_shots.GAMES["zuerich"]["position"]
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [1, 3, None]
+
+
 class UntraceablePage:
     """A page that refuses the injected script (a CSP, a missing file)."""
 
@@ -391,6 +406,8 @@ def test_trace_loop_throwingGetter_cutsAndKeepsRunning(broken):
     script = """const window = globalThis; let at = 0, next = null;
       globalThis.requestAnimationFrame = (tick) => { next = tick; };
       %s
+      const create = window.patrolTrace.create;
+      window.patrolTrace = { create: () => create({ jump: 40 }) };   // this test moves 10 m a tick: the loop is under test, not the jump
       (%s)();
       for (at = 10; at <= 50; at += 10) { const tick = next; next = null; tick(); }
       console.log(JSON.stringify(window.__trace.segments()));""" % (
