@@ -60,7 +60,9 @@ Kontaktbogen, dessen ntfy-Anhang nach rund 3 Stunden abläuft.
 1. **Seite ohne Token** lesbar (nur `GET`, nur die Übersicht und ihre Bilder), damit Antippen am Handy oder Chromebook
    reicht. Schutz ist allein das Heimnetz. Die übrige Schnittstelle bleibt beim Token.
 2. **Manuelle X-Meldungen** erscheinen nicht auf der Seite, nur Patrouillen-Funde.
-3. Auf Karte und Liste stehen die **neuen Funde der Nacht**; offene ältere lassen sich dazuschalten.
+3. Auf Karte und Liste stehen die **neuen Funde der Nacht**; offene ältere lassen sich dazuschalten. Ein behobener Fund,
+   der wieder auftaucht (`regressed`), steht bei den neuen mit der Marke «wieder da», kommt ins Vorschaubild und wird
+   neu erklärt.
 4. Vorschaubild: höchstens 6 Bilder pro Spiel.
 5. Nacht-Seiten bleiben **30 Tage**, die Fahrgeschichte dauerhaft. Nach einem Link auf die neuste Seite lässt sich
    zwischen den Nächten blättern.
