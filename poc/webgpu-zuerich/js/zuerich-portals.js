@@ -6,7 +6,7 @@
 // yet (and only its 20 m coarse heights), so the wall would differ between loads. Pure: no three.js, no DOM.
 // zuerich-tunnels.js reads the frame math (toWorld, toLocal) back from here, which is why the two modules import each other;
 // both only ever call across at call time, so the cycle resolves.
-import { APPROACH, CEILING, KEEP, ON_THE_HILL, UNDERPASS, prepareTube, mouthOf, lineSamples } from './zuerich-tunnels.js';
+import { APPROACH, CEILING, KEEP, ON_THE_HILL, SMEAR, UNDERPASS, prepareTube, mouthOf, lineSamples } from './zuerich-tunnels.js';
 import { BATTER, batterOf, batterOfMouth, gradedHeightAt } from './zuerich-portal-batter.js';
 
 export const PORTAL = Object.freeze({
@@ -290,6 +290,13 @@ function opensKeptGround(frame, group, lats, face, heightAt) {
 // its crown plus COVER, so there its own crown is still what decides.
 const buriedFrom = (kind, floor, crown) => (kind === 'rail' ? crown + PORTAL.buried : floor + KEEP.road);
 
+/**
+ * Whether the hill has closed over the mouths of a group. #2821: over a road mouth it has to stand SMEAR m in front as well. The grid can carry
+ * the hill's edge that far out over the road: the Schöneichtunnel's entry lies 4 m behind that edge, was taken for buried and walled up.
+ */
+const isBuried = (frame, kind, lats, lanes, crown, heightAt) => (kind === 'rail' ? [0] : [0, -SMEAR])
+  .every((d) => lats.every((lat) => heightAt(...toWorld(frame, d, lat)) >= buriedFrom(kind, laneFloor(lanes, lat), crown)));
+
 // A rail portal is never a hill portal (its tube is not drawn at all): it is buried where the ground has closed over its crown at the
 // mouth across the whole opening (#2777: a closing wall there stood 0.5 m out of the Bahnhofplatz over 7 m of ground), else it stands
 // in the open. A road portal whose crown the ground has closed over at the mouth is buried, one whose cover starts within faceReach
@@ -340,7 +347,7 @@ function portalOf(id, group, heightAt, lattice, streets) {
   const top = Math.max(...floors);
   const crown = underpass ? underpassCrown(frame, top, lats, heightAt) : top + ceilingOf(kind);
   const lanes = group.map((mouth, k) => ({ lat: lateral[k], floor: mouth.floor }));
-  const buried = !underpass && lats.every((lat) => heightAt(...toWorld(frame, 0, lat)) >= buriedFrom(kind, laneFloor(lanes, lat), crown));
+  const buried = !underpass && isBuried(frame, kind, lats, lanes, crown, heightAt);
   const found = kind === 'rail' || underpass || buried ? null : faceAt(frame, group, lats, crown, heightAt);
   const face = found !== null && opensKeptGround(frame, group, lats, found, heightAt) ? null : found;
   const cls = classOf(kind, buried, face);

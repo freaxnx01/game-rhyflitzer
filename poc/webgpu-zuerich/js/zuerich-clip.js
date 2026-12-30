@@ -72,6 +72,26 @@ function apartAlong(edges, here, there) {
 }
 
 /**
+ * #2821: the part of `triangle` where `clear(x, z, y)` is not negative, as triangles. `clear` runs straight over the triangle, so the cut is the
+ * line between its corners' values, taken in one order like `crossing` does, so two triangles sharing an edge agree on it.
+ */
+export function clearPart(triangle, clear) {
+  const values = triangle.map(([x, y, z]) => clear(x, z, y));
+  if (values.every((value) => value >= 0)) return [triangle];
+  const kept = [];
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3;
+    if (values[i] >= 0) kept.push(triangle[i]);
+    if ((values[i] >= 0) === (values[j] >= 0)) continue;
+    const [p, q] = [triangle[i], triangle[j]];
+    const [from, to] = p[0] < q[0] || (p[0] === q[0] && p[2] <= q[2]) ? [i, j] : [j, i];
+    const u = values[from] / (values[from] - values[to]);
+    kept.push(triangle[from].map((value, axis) => value + (triangle[to][axis] - value) * u));
+  }
+  return fan(kept);
+}
+
+/**
  * Whether the two convex loops ([[x, z], ...]) overlap at all; touching along an edge or a corner does not count. The terrain asks
  * it before splitting: a shape that only shares a cell with a triangle would otherwise cut it along the whole line its edge lies
  * on, for no change to the surface -- which, over a tunnel running diagonally through a tile, is thousands of vertices.

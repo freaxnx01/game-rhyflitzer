@@ -30,6 +30,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-30 01:48` Der **Schöneichtunnel** ist von Süden her wieder offen, in beiden Richtungen: In der Röhre stadtauswärts stand die Fahrbahn wenige Meter hinter dem Portal als **Wand**, und die Röhre daneben war zugemauert. Die Strasse läuft jetzt eben hinein. Auch an den anderen offenen **Tunnelportalen** hängt kein Gelände mehr in die Öffnung und liegt keines mehr auf der Fahrbahn davor.
+  - en: The **Schöneichtunnel** is open again from the south, both ways: in the tube out of the city the carriageway stood up as a **wall** a few metres behind the portal, and the tube beside it was walled up. The road now runs in level. At the other open **tunnel portals** no ground hangs into the opening or lies on the road before it any more either.
 - `2026-12-29 15:00` Auf der **Autobahn** liegen die beiden Richtungen nicht mehr übereinander: jede **Fahrbahn** ist so breit wie ihre Spuren und der Pannenstreifen, dazwischen bleibt der Mittelstreifen frei. Bei der A1H zwischen Grünau und Hardturm fahren die Autos stadtauswärts und stadteinwärts wieder nebeneinander statt kreuz und quer. Auch die beiden Röhren des **Schöneichtunnels** stehen jetzt nebeneinander.
   - en: On the **motorway** the two directions no longer lie on top of each other: each **carriageway** is as wide as its lanes and hard shoulder, with the median free between them. On the A1H between Grünau and Hardturm, cars leaving and entering the city drive side by side again instead of criss-cross. The two tubes of the **Schöneichtunnel** stand side by side now too.
 

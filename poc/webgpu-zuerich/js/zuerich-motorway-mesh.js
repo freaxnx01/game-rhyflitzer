@@ -111,7 +111,7 @@ function groundRibbon(heights, ground) {
 /**
  * The height of the drawn carriageway at a point of a lane on `level`, as `(x, z, level) => y`: the asphalt's own triangle
  * there (the deck for a bridge lane, the one on the road's ground for a ground lane), a road tube's floor for a tunnel
- * lane, else the road's ground. `asphalt` is motorwayAsphalt's surface, `roadGroundAt` the ground the roads stage laid its
+ * lane, at an open tunnel mouth the road into it (#2821), else the road's ground. `asphalt` is motorwayAsphalt's surface, `roadGroundAt` the ground the roads stage laid its
  * ribbon on, `view` the WorldView (its tunnels and decks).
  */
 export function carriagewayHeight(asphalt, roadGroundAt, view) {
@@ -121,6 +121,8 @@ export function carriagewayHeight(asphalt, roadGroundAt, view) {
     if (level >= LEVEL.TUNNEL) {
       const tube = view.tunnels?.at(x, z);
       if (tube && tube.tunnel.kind === 'road') return tube.floor + TUBE_LIFT;
+      const floor = tube ? view.tunnels.roadTubeFloorAt?.(x, z) ?? null : null;   // #2821: a rail tube's axis may lie nearer
+      if (floor !== null) return floor + TUBE_LIFT;
     }
     const heights = triangles.heightsAt(x, z).map((y) => y - ASPHALT_LIFT);
     if (level === LEVEL.BRIDGE) {
@@ -128,7 +130,10 @@ export function carriagewayHeight(asphalt, roadGroundAt, view) {
       const deck = view.bridges?.surfaceAt(x, z, Infinity) ?? null;
       return deck === null ? ground : deck + ROAD_LIFT;
     }
-    if (heights.length === 0) return ground;
+    if (heights.length === 0) {
+      const mouth = view.tunnels?.mouthFloorAt?.(x, z, view.heightAt) ?? null;   // #2821: a lane runs on a little past its road's end into a tube
+      return mouth === null ? ground : mouth + ROAD_LIFT;
+    }
     return groundRibbon(heights, ground);
   };
 }
