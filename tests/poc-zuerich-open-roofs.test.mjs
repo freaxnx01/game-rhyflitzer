@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  KIND, LOOK, DEFAULT_HEIGHT, MIN_AREA, ROAD_CLEAR, CAR_CLEAR, TRAM_CLEAR, RAIL_CLEAR, ringArea, ringCentroid, samplesIn, boundingRect, insetRing,
+  KIND, LOOK, MAX_AREA, DEFAULT_HEIGHT, MIN_AREA, ROAD_CLEAR, CAR_CLEAR, TRAM_CLEAR, RAIL_CLEAR, ringArea, ringCentroid, samplesIn, boundingRect, insetRing,
   roofHeight, postSpots, placeRoofs, roofsByTile, compactRoof, lampsClearOfRoofs
 } from '../poc/webgpu-zuerich/js/zuerich-open-roofs.js';
 
@@ -121,6 +121,11 @@ test('placeRoofs_keepsAFreeStandingRoofWithHeightAndPosts', () => {
   assert.equal(roofs[0].id, 'w1');
   assert.ok(roofs[0].posts.length >= 2);
   assert.deepEqual(dropped, {});
+});
+
+test('placeRoofs_dropsAStationHallsRoof_tooBigToBeOneSlab', () => {
+  const side = Math.sqrt(MAX_AREA) + 1;
+  assert.deepEqual(placeRoofs([raw('w1', rect(0, 0, side, side), { h: 6 })], emptyWorld()).dropped, { hall: 1 });
 });
 
 test('placeRoofs_dropsATinyRoof', () => {

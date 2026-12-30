@@ -19,11 +19,11 @@ const style = (thickness, post, top, edge, under, glow) =>
  * underside, and how much the underside glows at night (0..1: the lamps under a shelter, the bright ceiling of a petrol station).
  */
 export const ROOF_STYLE = Object.freeze({
-  [KIND.plain]: style(0.16, 0.06, 0x8d9094, 0x74787d, 0xb4b7ba, 0),
+  [KIND.plain]: style(0.16, 0.06, 0x6a6d70, 0x74787d, 0xb4b7ba, 0),
   [KIND.stop]: style(0.14, 0.07, 0x626a70, 0x4f565c, 0xc9cdd0, 0.35),
-  [KIND.fuel]: style(0.7, 0.22, 0xa9adb0, 0xe9eaea, 0xdfe1e2, 0.9),
-  [KIND.platform]: style(0.3, 0.12, 0x868b90, 0x6c7176, 0xc0c3c6, 0.3),
-  [KIND.bike]: style(0.08, 0.04, 0x98a1a6, 0x7b8388, 0xb1b6b9, 0)
+  [KIND.fuel]: style(0.7, 0.22, 0x8a8e91, 0xe9eaea, 0xdfe1e2, 0.9),
+  [KIND.platform]: style(0.3, 0.12, 0x6b7074, 0x6c7176, 0xc0c3c6, 0.3),
+  [KIND.bike]: style(0.08, 0.04, 0x70777b, 0x7b8388, 0xb1b6b9, 0)
 });
 
 /**

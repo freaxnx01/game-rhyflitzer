@@ -21,6 +21,7 @@ const MIN_HEIGHT = 2;                                   // m: lower than this is
 const MAX_HEIGHT = Object.freeze([12, 7, 9, 12, 4.5]);  // m, by kind: higher is a tree crown or a neighbour's wall
 
 export const MIN_AREA = 8;        // m2: smaller is a door canopy
+export const MAX_AREA = 10000;   // m2: bigger is a station hall's roof over a whole track field, no slab on posts
 export const ROAD_CLEAR = 4.6;    // m: a roof over a street's carriageway is at least this high
 export const CAR_CLEAR = 2.6;     // m: over a service road or a pedestrian zone a car still passes
 export const TRAM_CLEAR = 5.6;    // m: over a tram way the roof clears the pantograph
@@ -270,6 +271,7 @@ function leansOnBuilding(ring, buildings) {
 // Why one raw roof is left out (a key of `dropped`), or the roof as it is drawn.
 function placeOne(raw, world, kept) {
   if (ringArea(raw.ring) < MIN_AREA) return 'small';
+  if (ringArea(raw.ring) > MAX_AREA) return 'hall';
   if ((raw.layer ?? 0) >= 2) return 'upperLevel';
   const [cx, cz] = ringCentroid(raw.ring);
   const reach = reachOf(raw.ring);

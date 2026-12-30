@@ -1299,7 +1299,7 @@ the roof's inner ring stands in a hole of the slab.
   underside is lit warm at night, as the indirect light from the column heads does there. The outlines are OSM's, the
   rotunda's height (4.4 m) and the east hall's (3.8 m) are measured; the other two roofs take 4 m. Rim, depth, column
   size and column positions are **estimated from photos**.
-- **Left out** (`placeRoofs`): a roof under 8 m² (a door canopy), one that buildings cover by 40 % or more (a station
+- **Left out** (`placeRoofs`): a roof under 8 m² (a door canopy), one over 10 000 m² (the Hauptbahnhof's platform roof, way 107635528: 44 208 m² over the whole track field are a hall beside the landmark's, no slab on posts), one that buildings cover by 40 % or more (a station
   hall, a glazed courtyard — a landmark's outline counts, its buildings stay in the tile data), one whose area lies by
   20 % or more in a bridge's corridor (on or under the deck) or in a street cutting, one on an upper level
   (`layer` >= 2), one that lies by 60 % or more inside a bigger kept roof, and one nothing would hold up (no post
@@ -1317,7 +1317,7 @@ the roof's inner ring stands in a hole of the slab.
 The data is **its own file**, `data/open-roofs.json` (format `ORF1`: `{ counts, tiles: { "i_j": [{ id, k, h, s?, r, o?,
 p? }] } }` — `id` the OSM way `w…` or relation `r…`, `k` the kind 0..4 plain/stop/fuel/platform/bike, `h` the top's
 height, `s` 1 for the Herter look, `r` the outline, `o` the holes and `p` the posts as flat x/z lists in world metres at
-0.1 m). Of the 2510 `building=roof` areas of the frame (3326 in the extract) **2178 are drawn** in 218 tiles (1962 plain, 35 stop, 44 fuel, 32 platform, 105 bike; 121 in the fullest tile, 6 in a median one) on 11 688 posts; 332 are left out (286 small, 18 without support, 17 on an upper level, 5 covered by buildings, 4 at a bridge, 1 in a cutting, 1 duplicate). 6 heights are OSM's, 1101 measured, 1071 defaults. The file has 479 KB (156 KB gzip). The page loads it once with `js/zuerich-open-roof-data.js`; without the file the page draws no roofs.
+0.1 m). Of the 2510 `building=roof` areas of the frame (3326 in the extract) **2177 are drawn** in 218 tiles (1962 plain, 35 stop, 44 fuel, 31 platform, 105 bike; 121 in the fullest tile, 6 in a median one) on 11 326 posts; 333 are left out (286 small, 1 hall, 18 without support, 17 on an upper level, 5 covered by buildings, 4 at a bridge, 1 in a cutting, 1 duplicate). 5 heights are OSM's, 1101 measured, 1071 defaults. The file has 473 KB (154 KB gzip). The page loads it once with `js/zuerich-open-roof-data.js`; without the file the page draws no roofs.
 The tiles are not touched. Two steps: the first needs the OSM extract and the surface rasters (on `agent-jobs`), the
 second places the raw roofs against the committed tiles (buildings, roads, bridges, railway tracks), `cuttings.json`,
 `underpasses.json` and `tram.json`, and must be **run again after a `tile-world.mjs` run** or a change to those files:
@@ -1329,11 +1329,11 @@ node poc/webgpu-zuerich/tools/open-roofs.mjs --roofs build/open-roofs-osm.json -
 ```
 
 **Street lamps under a roof** (`lampsClearOfRoofs`): the city's light points under a shelter are ceiling lights, so the
-roads stage leaves out a lamp row whose point lies under one of its tile's roofs — 58 lamps in the frame (54 posts, 4
+roads stage leaves out a lamp row whose point lies under one of its tile's roofs — 50 lamps in the frame (46 posts, 4
 hanging), one of them under the Bellevue rotunda's roof; a 7 m post would stand through the slab.
 
-Not done: pitched or curved roofs (every slab is flat), glass, the posts' real places, the huge platform roof of the
-Hauptbahnhof as anything but one slab (way 107635528, 44 208 m² at OSM's 6 m, west of the landmark's hall), and a tree
+Not done: pitched or curved roofs (every slab is flat), glass, the posts' real places, the platform roof of the
+Hauptbahnhof (left out, see above), a camera that stays out of a slab (it passes through), and a tree
 whose point lies under a roof still stands through it (88 trees in the frame).
 
 ## Landmarks
