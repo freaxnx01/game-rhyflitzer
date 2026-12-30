@@ -9,7 +9,7 @@ import { buildRoadGrid, nearestRoad, REACH as ROAD_REACH, CELL as ROAD_CELL, FAR
 import { bridgesFromPieces } from './zuerich-bridges.js';
 import { createTerrainField } from './zuerich-terrain-field.js';
 import { createTunnelIndex } from './zuerich-tunnels.js';
-import { createCuttingIndex } from './zuerich-cuttings.js';
+import { CUTTING, createCuttingIndex } from './zuerich-cuttings.js';
 import { createCrossingIndex } from './zuerich-crossing-marks.js';
 import { createTramIndex } from './zuerich-tram-marks.js';
 import { walkIndex, WALK_TOP } from './zuerich-walks.js';
@@ -127,7 +127,7 @@ function finish(steps) {
 export function createTiledWorld({ index, coarse, global, grid = index.tile, tunnels = [], portals = [], cuttings = [], crossings = [], tram = [], railBed = [], roadBed = [], traffic = new Map() }) {
   const field = createTerrainField(parseZth(coarse), grid);
   const tunnelIndex = createTunnelIndex(tunnels, portals);
-  const cuttingIndex = createCuttingIndex(cuttings);
+  const cuttingIndex = createCuttingIndex(cuttings, { endClear: CUTTING.endClear });
   const crossingIndex = createCrossingIndex(crossings);
   const tramIndex = createTramIndex(tram);
   const tiles = new Map();

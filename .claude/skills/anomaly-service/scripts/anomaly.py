@@ -2,7 +2,7 @@
 """The anomaly service from the command line: stats, list, show, png, resolve, health, stale, aftershot.
 
 The token is read from ~/services/anomaly-receiver/.env (or $ANOMALY_TOKEN) into memory only and never printed.
-Pure parts (area_of, stats, stale, public_repro) are tested in tests/test_anomaly_skill.py.
+Pure parts (area_of, stats, stale, list_line, public_repro) are tested in tests/test_anomaly_skill.py.
 """
 import argparse
 import json
@@ -63,6 +63,12 @@ def stale(records, areas_by_game, state):
         if patrolled and patrolled > item["last_seen"][:10]:
             found.append({**item, "area": area, "patrolled": patrolled})
     return found
+
+
+def list_line(item):
+    """One record as `list` prints it. A finding may come without a text (null)."""
+    return (f"{item['fingerprint']}\t{item['status']}\tseen {item['seen']}\tlast {item['last_seen'][:16]}"
+            f"\t{(item['text'] or '')[:80]}")
 
 
 def public_repro(item):
@@ -127,7 +133,7 @@ def cmd_stats(args):
 
 def cmd_list(args):
     for item in records(args.game, args.status)[: args.limit]:
-        print(f"{item['fingerprint']}\t{item['status']}\tseen {item['seen']}\tlast {item['last_seen'][:16]}\t{item['text'][:80]}")
+        print(list_line(item))
 
 
 def cmd_show(args):
