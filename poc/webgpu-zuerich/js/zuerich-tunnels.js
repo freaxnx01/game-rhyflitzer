@@ -536,6 +536,7 @@ export function lineSamples(pts, step) {
  *   and at an open mouth (#2762), else `terrain`; a road that runs over the portal on the hill keeps `terrain`
  * - `runFloorAt(x, z, road)` the floor of the tube a road's line runs on in past an open mouth (#2821), else null
  * - `hillsBehind(road, heightAt, reach)` per mouth the road runs into, how much of a point lies on the hill behind it, 0 to 1 (#2834)
+ * - `hillsUnder(road, heightAt, reach)` the same per mouth the road passes over on the hill (#2834)
  * - `undergroundShare(pts, kind)` the share of the polyline's samples running along a tube of that kind
  * - `inTube(x, z, y)` whether the car is inside a road tube
  * - `tubes` the prepared tubes with their `shell`, `daylight` and `faces`, `portals` the baked portals
@@ -674,14 +675,23 @@ export function createTunnelIndex(given = [], portals = []) {
    * front of its cutting), where the ground is the hill over the tunnel whatever height the road before it has, falling to 0 over HILL_LEAD m
    * in front of it, so that a street up on the hill's edge beside the approach finds no step at the plane.
    */
+  const hillAt = (portal, from, reach) => (x, z) => {
+    const { d, lat } = toLocal(portal, x, z);
+    return d - from > reach || Math.abs(lat) > reach ? 0 : Math.max(0, Math.min(1, 1 + (d - from) / HILL_LEAD));
+  };
+
   function hillsBehind(road, heightAt, reach) {
     if (!road?.pts) return [];
-    const behind = (portal, from) => (x, z) => {
-      const { d, lat } = toLocal(portal, x, z);
-      return d - from > reach || Math.abs(lat) > reach ? 0 : Math.max(0, Math.min(1, 1 + (d - from) / HILL_LEAD));
-    };
+    const behind = (portal, from) => hillAt(portal, from, reach);
     return [...mouths.filter((mouth) => leadsInto(mouth, road) && !runsOver(mouth, road, heightAt)).map(({ portal }) => behind(portal, 0)),
       ...approaches.filter((approach) => runsThrough(approach, road, heightAt)).map(({ portal, front }) => behind(portal, front))];
+  }
+
+  /** #2834: the same for the mouths a road passes over on the hill (runsOver). */
+  function hillsUnder(road, heightAt, reach) {
+    if (!road?.pts) return [];
+    return [...mouths.filter((mouth) => runsOver(mouth, road, heightAt)).map(({ portal }) => hillAt(portal, 0, reach)),
+      ...approaches.filter((approach) => runsOver(approach, road, heightAt)).map(({ portal, front }) => hillAt(portal, front, reach))];
   }
 
   // The lane a point of a cutting belongs to: the end whose lateral offset is nearest, which is the floor the apron lies at there.
@@ -812,6 +822,7 @@ export function createTunnelIndex(given = [], portals = []) {
     roadFloorAt,
     runFloorAt,
     hillsBehind,
+    hillsUnder,
     undergroundShare(pts, kind) {
       const points = lineSamples(pts, SHARE_STEP);
       if (points.length === 0) return 0;

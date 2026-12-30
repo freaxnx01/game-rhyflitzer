@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { assertBakeEqual } from './helpers/bake-equal.mjs';
 import { readFileSync } from 'node:fs';
 import { rebuildCuttings, bakeHeightAt, FORMAT } from '../poc/webgpu-zuerich/tools/cuttings.mjs';
+import { gradedHeightAt } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { CUTTING, createCuttingIndex, wallPoint, standsFree } from '../poc/webgpu-zuerich/js/zuerich-cuttings.js';
 import { checkCuttingEnd, checkWallEndJump } from '../poc/webgpu-zuerich/js/zuerich-patrol-checks.js';
@@ -22,6 +23,11 @@ const frame = readJson('index.json');
 // tiles file them; 28675037 is the one the issue's screenshots were taken on.
 const TUNNELSTRASSE = [24150702, 188708015, 24043178, 4708285, 24150727, 24701204, 28675037, 609220454, 1163566968];
 const AT_THE_PORTAL = 28675037;
+
+const under = readJson('underpasses.json');
+// #2834: the ground as the page draws it and the patrol measures the walls' ends on: the underpasses' batter and both beds written in
+const beddedAt = gradedHeightAt(bakeHeightAt(), { x0: frame.tile.x0, z0: frame.tile.z0, step: frame.step },
+  [...under.portals.flatMap((portal) => portal.batter), ...readJson('rail-bed.json').points, ...readJson('road-bed.json').points]);
 
 // The distance from (x, z) to the ring's outline.
 function ringGap(ring, x, z) {
@@ -135,22 +141,25 @@ test('cuttingsJson_neighbourTiles_liftTheSharedEdgeAlike', () => {
 // ground chain (the decks left out: no deck stands over this point) -- the car's ground a metre inside the wall is the cutting
 // floor, and three metres behind the wall line the bench stands level at the top of the wall.
 test('cuttings_atTheDeepestTunnelstrasseCutting_giveTheCarTheFloorAndTheBench', () => {
-  const index = createCuttingIndex(committed.cuttings);
-  const tunnels = createTunnelIndex(readJson('tunnels.json').tunnels, readJson('portals.json').portals);
+  // #2834: some of them end at the Tunnelstrasse's underpass now: the page draws its ramps with them, whose wall takes over at the end
+  // sample, so the deepest sample is looked for between the ends, and read at the line the wall stands on there
+  const index = createCuttingIndex([...committed.cuttings, ...under.cuttings]);
+  const tunnels = createTunnelIndex([...readJson('tunnels.json').tunnels, ...under.tunnels], [...readJson('portals.json').portals, ...under.portals]);
   const terrainAt = bakeHeightAt();
   const ground = (x, z) => tunnels.floorAt(x, z, Infinity) ?? tunnels.cuttingFloorAt(x, z)
     ?? index.groundAt(x, z, terrainAt) ?? terrainAt(x, z);
   const found = committed.cuttings.filter((cutting) => TUNNELSTRASSE.includes(cutting.road));
-  const cutting = found.reduce((best, one) => (highestWall(one) > highestWall(best) ? one : best));
-  let k = 0;
-  cutting.pts.forEach(([, , floor, top], i) => { if (top - floor > cutting.pts[k][3] - cutting.pts[k][2]) k = i; });
+  const inner = (one) => ({ ...one, pts: one.pts.slice(1, -1) });
+  const cutting = found.reduce((best, one) => (highestWall(inner(one)) > highestWall(inner(best)) ? one : best));
+  let k = 1;
+  cutting.pts.slice(1, -1).forEach(([, , floor, top], i) => { if (top - floor > cutting.pts[k][3] - cutting.pts[k][2]) k = i + 1; });
   const [x, z, floor] = cutting.pts[k];
   const before = cutting.pts[Math.max(0, k - 1)];
   const after = cutting.pts[Math.min(cutting.pts.length - 1, k + 1)];
   const length = Math.hypot(after[0] - before[0], after[1] - before[1]) || 1;
   const [nx, nz] = [(-(after[1] - before[1]) / length) * cutting.side, ((after[0] - before[0]) / length) * cutting.side];
   const at = (lat) => [x + nx * lat, z + nz * lat];
-  const wall = cutting.hw + CUTTING.kerb;
+  const wall = cutting.hw + (cutting.kerbs?.[k] ?? CUTTING.kerb);
   assert.ok(Math.abs(ground(...at(wall - 1)) - floor) <= 0.15, `a metre inside the wall the ground is ${ground(...at(wall - 1))}, the floor ${floor}`);
   assert.ok(ground(...at(wall + 3)) >= floor + 4, `3 m behind the wall the ground is ${ground(...at(wall + 3))}, the floor ${floor}`);
 });
@@ -183,7 +192,7 @@ test('cuttingsData_seilergrabenArch_isGone', () => {
 // over the quarter fade; #2635: the Seilergraben arch and its two ends are gone; #2808: motorway 34625049 is 9.75 m wide instead of
 // 14 and no longer cuts into the bank, so its wall and both its steps are gone.)
 test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortPlateauBoundWalls', () => {
-  const ground = bakeHeightAt();
+  const ground = beddedAt;
   const findings = [];
   for (const cutting of committed.cuttings) {
     for (const end of [0, 1]) {
@@ -200,7 +209,7 @@ test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortPlateauBoundWalls
 // #2801: no cutting ends in a jump the patrol reads (wallEndJump, 33 of them before: dead ends against a tunnel's samples, a
 // side street or the end of the road stood square, 4 m of wall within 2 m) -- except against a house, whose face carries the wall.
 test('cuttingsData_everyDeadEnd_givesNoWallEndJump', () => {
-  const ground = bakeHeightAt();
+  const ground = beddedAt;
   const jumps = [];
   for (const cutting of committed.cuttings) {
     for (const end of [0, 1]) if (checkWallEndJump(cutting, end, ground)) jumps.push(`${cutting.id}/${end}`);
@@ -250,7 +259,8 @@ test('cuttingsData_twoDeadEndedCuttings_differFromAPlainBuildOnlyAtTheirEnds', (
   for (const cutting of dead) {
     const base = plain.find((p) => p.id === cutting.id);
     const n = cutting.pts.length;
-    const reach = Math.max(...base.pts.map((pt) => pt[3] - pt[2])) / CUTTING.endSlope + CUTTING.sample;
+    // #2834: the wall's height over the bedded ground at its foot, which the taper starts from
+    const reach = Math.max(...base.pts.map((pt, i) => pt[3] - Math.min(pt[2], beddedAt(...wallPoint(cutting, i))))) / CUTTING.endSlope + CUTTING.sample;
     cutting.pts.forEach(([x, z, floor, top], i) => {
       assert.deepEqual([x, z, floor], base.pts[i].slice(0, 3), `${cutting.id}/${i} line and floor`);
       assert.ok(top <= base.pts[i][3] + 1e-9, `${cutting.id}/${i} is higher than the plain top`);

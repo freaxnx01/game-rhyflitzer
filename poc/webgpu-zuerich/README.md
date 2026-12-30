@@ -368,7 +368,7 @@ under `left`, each with the reason:
 
 **A cutting on a ramp knows the underpass** (#2834, `underpassRamps`). The Tunnelstrasse's and the Bändlistrasse's street cuttings start right at
 the mouth, and read off the smeared grid their floor lay 0.5 to 1.4 m over the tube's: the underpass was left out and the ramps ended blind, a
-pit before a wall. Where an underpass is left out for its ramps alone, the cuttings are baked once more with its ramps: 14 m of straight fall
+pit before a wall. Where an underpass is left out for the cutting's floor at its mouth alone, the cuttings are baked once more with its ramps: 14 m of straight fall
 from the ground to TLM's floor, and a wall that ends at the portal, as high as the ground over the tube. A ramp whose underpass still does not
 stand is taken out again.
 
@@ -505,7 +505,7 @@ Three places a road's bed keeps away from (#2834, #2822):
   run's end reached round the wall and left a pit 6.5 m deep behind the Beckenhofstrasse's;
 - the **level past its own cutting's end**: the run's floor stays where it is, so there a neighbour may move the street's centre line by
   `liftKeep` (0.4 m) only, not by `lift` (1.2 m), before the street keeps its level as above. The Ottikerweg made a step of 1.3 m beside the
-  Ottikerstrasse's wall end.
+  Ottikerstrasse's wall end. A street on the hill over a tunnel's mouth keeps its level altogether (`hillsUnder`).
 
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
 the portals, the cuttings, the underpasses and the rail bed. It takes ten minutes or more; bake the cuttings again after it (#2834).

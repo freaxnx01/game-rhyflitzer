@@ -50,6 +50,14 @@ test('hillsBehind_roadOverTheHillOrPastTheMouth_hasNone', () => {
   assert.deepEqual(index.hillsBehind(street(3, [[-60, 30], [60, 30]]), hill, 45), []);
 });
 
+test('hillsUnder_streetOnTheHillOverTheMouth_namesIt', () => {
+  const index = createTunnelIndex([TUBE], [OPEN]);
+  const [under, ...more] = index.hillsUnder(street(2, [[4, -60], [4, 60]]), hill, 45);
+  assert.equal(more.length, 0);
+  assert.deepEqual([under(4, 20), under(-12, 20), under(4, 60)], [1, 0.5, 0]);
+  assert.deepEqual(index.hillsUnder(street(1, [[-60, 0], [0, 0]]), hill, 45), [], 'the road into the tunnel');
+});
+
 test('hillsBehind_roadPastAHillPortalToAnotherMouth_hasNone', () => {
   const portal = { ...OPEN, cls: 'hill', face: 4, front: -12, ring: [[4, -6], [4, 6], [-12, 14], [-12, -14]], wings: [] };
   const index = createTunnelIndex([TUBE], [portal]);
@@ -72,10 +80,10 @@ test('bedLiftedSegments_neighbourLiftsTheStreetAtTheEndOfItsRun_keepsItsLevelThe
   const line = Array.from({ length: 31 }, (_, k) => [k * 2, 0]);
   const graded = (x) => (x >= 10 && x <= 26 ? 1 : 0);   // under ROAD_BED.lift
   assert.ok(!bedLiftedSegments(line, () => 0, graded).some(Boolean));
-  const kept = bedLiftedSegments(line, () => 0, graded, undefined, false, (i) => i * 2 >= 8 && i * 2 <= 12);
+  const kept = bedLiftedSegments(line, () => 0, graded, undefined, false, (i) => (i * 2 >= 8 && i * 2 <= 12 ? ROAD_BED.liftKeep : ROAD_BED.lift));
   assert.ok(kept[6] && kept[13], 'the whole lifted stretch');
   assert.ok(!kept[20], 'not the street beyond it');
-  assert.ok(!bedLiftedSegments(line, () => 0, (x) => graded(x) * ROAD_BED.liftKeep * 0.9, undefined, false, () => true).some(Boolean));
+  assert.ok(!bedLiftedSegments(line, () => 0, (x) => graded(x) * ROAD_BED.liftKeep * 0.9, undefined, false, () => ROAD_BED.liftKeep).some(Boolean));
 });
 
 // a street in a 5 m deep trench on its +z side between x = 20 and x = 80, the bank running out along x

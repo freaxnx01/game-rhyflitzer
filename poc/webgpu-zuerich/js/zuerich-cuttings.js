@@ -335,7 +335,7 @@ function fadeIn(cutting, runInCuttings, runInSkip, onRaw) {
   cutting.pts = cutting.pts.map(([x, z, floor, top], i) => {
     const ground = grounds[i];
     const f = Math.min(1, ...fades.map((on, e) => (on ? Math.abs(i - (e === 0 ? 0 : n - 1)) * CUTTING.sample / D[e] : Infinity)));
-    return [x, z, floor, round2(Math.max(floor, ground + (top - ground) * f))];
+    return [x, z, floor, round2(Math.max(floor, Math.min(top, ground + (top - ground) * f)))];   // a fade never raises a wall, also where the bed stands over it
   });
   fades.forEach((on, e) => { if (on) holdSlope(cutting.pts, grounds, e, D[e]); });
 }
@@ -345,13 +345,13 @@ function fadeIn(cutting, runInCuttings, runInSkip, onRaw) {
 function holdSlope(pts, grounds, e, reach) {
   const n = pts.length;
   const at = (i) => (e === 0 ? i : n - 1 - i);
-  let rise = Math.max(0, pts[at(0)][3] - grounds[at(0)]);
+  let rise = pts[at(0)][3] - grounds[at(0)];
   for (let i = 1; i < n; i++) {
     const [x, z, floor, top] = pts[at(i)];
     const most = grounds[at(i)] + rise + CUTTING.endSlope * CUTTING.sample;
     if (top <= most && i * CUTTING.sample > reach) return;
     if (top > most) pts[at(i)] = [x, z, floor, round2(Math.max(floor, most))];
-    rise = Math.max(0, pts[at(i)][3] - grounds[at(i)]);
+    rise = pts[at(i)][3] - grounds[at(i)];
   }
 }
 

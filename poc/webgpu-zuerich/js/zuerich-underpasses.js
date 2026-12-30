@@ -371,8 +371,8 @@ const NO_FALL = 'the street cutting baked at its mouth has its floor over the un
 const HOUSE_OVER = 'a house stands over it, and the car stops at a house\'s wall at any height';
 const NO_RAMP = 'a ramp does not come up to the ground';
 
-/** #2834: whether a reason of `left` lies in the street cutting at the mouth, which can be baked with the ramp in it (underpassRamps). */
-export const isRampReason = (reason) => reason.startsWith(NO_FALL) || reason === NO_RAMP;
+/** #2834: whether a reason of `left` lies in the floor of the street cutting at the mouth, which can be baked with the ramp in it (underpassRamps). */
+export const isRampReason = (reason) => reason.startsWith(NO_FALL);
 
 // The street that leads out of each mouth of an axis, or null.
 function waysOf(axis, streets) {

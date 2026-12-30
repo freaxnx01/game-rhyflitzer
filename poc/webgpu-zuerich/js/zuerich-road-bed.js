@@ -329,14 +329,13 @@ export function bedBankedSegments(road, line, rawAt, gradedAt) {
  * ROAD_BED.guardPad of a stretch the first pass's points moved by more than ROAD_BED.lift, carried on while they move it by more than
  * ROAD_BED.liftKeep, not within it of a sample where the raw ground jumps by more than ROAD_BED.jump (a wall the grid smears across a
  * lane is no level to keep; `overJumps` keeps it all the same), and on no stretch with a sample `crowded(i)` names (liftedRoads).
- * #2834: at a sample `fixed(i)` names, one just past the end of the road's own cutting run, a move over ROAD_BED.liftKeep starts such a
- * stretch: the run's floor stays where it is, so what a neighbour adds to the ground beside it is a step across the street.
+ * #2834: `limitAt(i)` is the move from which such a stretch starts at a sample, where ROAD_BED.lift is too much (liftedRoads).
  */
-export function bedLiftedSegments(line, rawAt, gradedAt, crowded = () => false, overJumps = false, fixed = () => false) {
+export function bedLiftedSegments(line, rawAt, gradedAt, crowded = () => false, overJumps = false, limitAt = () => ROAD_BED.lift) {
   const arcs = arcsOf(line);
   const raw = line.map(([x, z]) => rawAt(x, z));
   const moved = line.map(([x, z], i) => Math.abs(gradedAt(x, z) - raw[i]));
-  const lifted = moved.map((by, i) => by > (fixed(i) ? ROAD_BED.liftKeep : ROAD_BED.lift));
+  const lifted = moved.map((by, i) => by > limitAt(i));
   if (!lifted.some(Boolean)) return line.map(() => false);
   for (let i = 1; i < moved.length; i++) lifted[i] ||= lifted[i - 1] && moved[i] > ROAD_BED.liftKeep;
   for (let i = moved.length - 2; i >= 0; i--) lifted[i] ||= lifted[i + 1] && moved[i] > ROAD_BED.liftKeep;
@@ -644,10 +643,14 @@ function liftedRoads(roads, gradedAt, { heightAt, tunnels, runsOf }) {
     const held = heldByOwnRuns(entry.line, runsOf.get(entry.road.id) ?? []);
     const arcs = arcsOf(entry.line);
     const open = segmentsNear(arcs, arcs.filter((_, i) => i > 0 && !held[i]), ROAD_BED.guardPad);
+    // #2834: just past the end of the road's own cutting run a neighbour may move its line by ROAD_BED.liftKeep only: the run's floor stays
+    // where it is, so what is added to the ground beside it is a step across the street. And a street on the hill over a tunnel's mouth keeps
+    // its level altogether, for that hill is the tunnel's roof and nothing before the mouth pulls it down any more.
     const pastRun = ([x, z]) => (runsOf.get(entry.road.id) ?? []).some(({ pts }) => [pts[0], pts[pts.length - 1]]
       .some((end) => Math.hypot(end[0] - x, end[1] - z) <= ROAD_BED.cutHold + ROAD_BED.hold));
-    const fixed = entry.line.map(pastRun);
-    const flags = bedLiftedSegments(entry.line, entry.ownAt, gradedAt, crowdedOn(entry), false, (i) => fixed[i]).map((flag, i) => flag && open[i]);
+    const under = tunnels?.hillsUnder?.(entry.road, heightAt, ROAD_BED.reach) ?? [];
+    const limits = entry.line.map((point) => (hillShare(under, ...point) >= 0.5 ? ROAD_BED.least : pastRun(point) ? ROAD_BED.liftKeep : ROAD_BED.lift));
+    const flags = bedLiftedSegments(entry.line, entry.ownAt, gradedAt, crowdedOn(entry), false, (i) => limits[i]).map((flag, i) => flag && open[i]);
     if (flags.some(Boolean)) lifted.set(entry.road, flags);
   }
   return lifted;
