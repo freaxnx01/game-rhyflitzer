@@ -12,9 +12,9 @@
 // Baked into data/underpasses.json (tools/underpasses.mjs) for the same reason as the portals. Pure: no three.js, no DOM.
 import { pointInRing } from './zuerich-geom.js';
 import { UNDERPASS, prepareTube, floorAlong, placeAlong, mouthOf, lineSamples } from './zuerich-tunnels.js';
-import { PORTAL, buildPortals } from './zuerich-portals.js';
+import { PORTAL, buildPortals, toLocal } from './zuerich-portals.js';
 import { gradedHeightAt } from './zuerich-portal-batter.js';
-import { CUTTING, createCuttingIndex, kerbAt } from './zuerich-cuttings.js';
+import { CUTTING, createCuttingIndex, kerbAt, wallPoint } from './zuerich-cuttings.js';
 import { isDrivable } from './zuerich-patrol-route.js';
 import { makeGrid, gridAdd, gridQuery } from '../../../world.js';
 
@@ -442,6 +442,23 @@ export function underpassRamps({ axes, roads, buildings = [], heightAt }) {
 }
 
 /**
+ * #2837: an underpass's portal with its openings no wider than the ramp between its walls. A wall that stands inside the carriageway's edge
+ * (RAMP.inner) left the rest of the opening beside it, a dark triangle over the falling bank behind the wall. `outer` keeps the span the
+ * closing wall had, so it reaches as far as before.
+ */
+function betweenItsWalls(portal, walls) {
+  const lats = walls.filter(({ mouth, pts: [[x, z, floor, top]] }) => mouth && top - floor >= CUTTING.minWall && gapOf([x, z], portal.origin) < 2 * RAMP.near)
+    .map((wall) => toLocal(portal, ...wallPoint(wall, 0))).filter(({ d }) => Math.abs(d) < RAMP.meet).map(({ lat }) => lat);
+  const within = ([lo, hi], [from, to]) => {
+    const cut = lats.filter((lat) => lat > from && lat < to);
+    return [Math.max(lo, ...cut.filter((lat) => lat < (from + to) / 2)), Math.min(hi, ...cut.filter((lat) => lat > (from + to) / 2))].map(round2);
+  };
+  const openings = portal.openings.map((opening) => within(opening, opening));
+  const outer = [portal.openings[0][0], portal.openings[portal.openings.length - 1][1]];
+  return openings.flat().every((lat, k) => lat === portal.openings.flat()[k]) ? portal : { ...portal, openings, outer };
+}
+
+/**
  * The street underpasses of the frame: `{ tunnels, portals, cuttings, continues, left }`. `axes` are data/underpass-axes.json's rows,
  * `roads` the tiles' roads as whole ways, `buildings` their footprints, `heightAt` the ground as it is (the portals' batter
  * included) on `lattice` ({ x0, z0, step }), `cuttings` the baked street cuttings (their walls and floors are kept), `firstTunnel` and
@@ -484,5 +501,5 @@ export function buildUnderpasses({ axes, roads, buildings = [], heightAt, lattic
   for (const point of ground) {
     portals.reduce((best, portal) => (gapOf(portal.origin, point) < gapOf(best.origin, point) ? portal : best)).batter.push(point);
   }
-  return { tunnels, portals, cuttings: walls, continues: [...continues], left };
+  return { tunnels, portals: portals.map((portal) => betweenItsWalls(portal, walls)), cuttings: walls, continues: [...continues], left };
 }

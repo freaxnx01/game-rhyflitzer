@@ -226,21 +226,20 @@ function rampAt(ramps, lane, [x, z]) {
   return null;
 }
 
-// The runs of samples whose bank starts at `rise`, at none of the `dropped` ones, and carries on while `carries` says so.
+// The runs of samples whose bank starts at `rise` and carries on down to `keep`, a dropped sample ending the run it is in; one that is long enough
+// for a wall by that alone runs on while `carries` says so (#2837).
 function runsOf(bank, dropped, carries) {
   const runs = [];
-  let start = -1;
-  for (let k = 0; k < bank.length; k++) {
-    if (start < 0) {
-      if (!dropped[k] && bank[k] >= CUTTING.rise) start = k;
-      continue;
-    }
-    if (carries[k]) continue;
-    runs.push([start, k - 1]);
-    start = -1;
+  for (let start = 0; start < bank.length; start++) {
+    if (dropped[start] || !(bank[start] >= CUTTING.rise)) continue;
+    let end = start;
+    while (end + 1 < bank.length && !dropped[end + 1] && bank[end + 1] >= CUTTING.keep) end++;
+    const isWall = (end - start) * CUTTING.sample >= CUTTING.minLength;
+    while (isWall && end + 1 < bank.length && carries[end + 1]) end++;
+    if (isWall) runs.push([start, end]);
+    start = end + 1;
   }
-  if (start >= 0) runs.push([start, bank.length - 1]);
-  return runs.filter(([from, to]) => (to - from) * CUTTING.sample >= CUTTING.minLength);
+  return runs;
 }
 
 /**
@@ -762,6 +761,7 @@ export function createCuttingIndex(cuttings = [], { endClear = 0 } = {}) {
       if (!ownsRoad(cutting, id)) continue;
       const along = ((x - step.ax) * (step.bx - step.ax) + (z - step.az) * (step.bz - step.az)) / step.length;
       const lat = (x - step.ax) * step.nx + (z - step.az) * step.nz;
+      if (!cutting.roads && lat < 0) continue;   // past a street cutting's far edge the ribbon meets the ground beside it
       if (Math.abs(lat) > cutting.hw + OVERHANG || along > step.length || along < (cutting.mouth && k === 0 ? -OVERRUN : 0)) continue;
       return step.floorA + (step.floorB - step.floorA) * Math.max(0, along / step.length);
     }

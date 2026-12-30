@@ -169,3 +169,18 @@ test('buildUnderpasses_bakedWallThatBeginsBetweenTwoSamples_isMetAtItsOwnEnd', (
     assert.ok(Math.hypot(foot[0] - other[0], foot[1] - other[1]) < 0.02, `${foot} and ${other}`);
   }
 });
+
+// #2837: a house 0.4 m past the carriageway's edge pushes the ramp's wall inside it, and the portal opens between the walls only
+test('buildUnderpasses_wallInsideTheCarriagewaysEdge_theOpeningEndsAtIt', () => {
+  const plain = build().portals;
+  assert.deepEqual(plain.map(({ openings, outer }) => [openings, outer]), [[[[-3.5, 3.5]], undefined], [[[-3.5, 3.5]], undefined]]);
+  const house = { id: 5, ring: [[19, 3.3], [40, 3.3], [40, 12], [19, 12]] };
+  const { portals, cuttings, left } = build({ buildings: [house] });
+  assert.deepEqual(left, []);
+  const wall = cuttings.find((cutting) => cutting.road === 2 && wallPoint(cutting, 1)[1] > 0);
+  const portal = portals.find(({ origin }) => origin[0] > 0);
+  const width = portal.openings[0][1] - portal.openings[0][0];
+  assert.ok(wallPoint(wall, 0)[1] < 3.5, 'the wall stands inside the edge');
+  assert.ok(Math.abs(width - 3.5 - wallPoint(wall, 0)[1]) < 0.05, `${width} m wide`);
+  assert.deepEqual(portal.outer, [-3.5, 3.5]);
+});

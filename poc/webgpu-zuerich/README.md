@@ -361,6 +361,8 @@ stays from 3.6 m over the floor, the ceiling is 3.2 m or more) with an open port
 floor falls to TLM's floor at the mouth. The axis is moved sideways onto the OSM streets. A ramp's wall stands nearer where a house or a
 street stands in its line (`kerbs`, per sample), none stands between the two ramps of a twin, and it runs down to the street at its end. Where a street cutting's wall carries it on, it ends on
 that wall's own end (#2837): a joint at the next sample left up to 2 m between the two walls cut open, a pit behind the ramp's at the Bändlistrasse.
+Where a wall stands inside the carriageway's edge at the mouth the portal opens between the walls only (`betweenItsWalls`): the rest of the opening
+stood as a dark triangle over the bank behind the wall.
 The ramp's floor reaches 0.5 m into the mouth: a ramp rarely leaves the tube quite square, and in the wedge between them there was no floor, so a car
 coming through it could stand up on the square, 5 m higher.
 The strip between twin ramps has no wall and so no bench: it lifts no ground beside it.
@@ -445,8 +447,8 @@ floor (#2837): it used to climb the wall as a sand-coloured bank.
 
 A wall that has started **carries on beside a street that comes down to it** (#2837) as long as that street lies more than `keep` (1.5 m) over the
 floor, whatever the hill does behind it. It used to stop where the street came under `rise` (3 m), and without a wall the 4 m grid holds one slope
-across both streets: bumps of 0.6 m in the Tunnelstrasse, either side of its underpass. 39 road sides have more wall by it, about 0.8 km. No wall
-starts at such a street. Beside a street on the bench a wall is no higher than that street: read 8 m behind the wall, its top was the hill's.
+across both streets: bumps of 0.6 m in the Tunnelstrasse, either side of its underpass. 31 road sides have more wall by it, about 0.6 km. No wall
+starts at such a street, and a run too short for a wall without it stays one. Beside a street on the bench a wall is no higher than that street: read 8 m behind the wall, its top was the hill's.
 
 Near a cutting a ribbon's edge falls at most 0.25 m per metre off its own centre line and lies over the ground's creases between two of its
 rows (`shoulderAt`, #2762), for the grid slants down into the trench under the street beside it.
@@ -517,7 +519,7 @@ crest behind it; 772 of the 1328 run ends in the frame were affected.
 
 Beside its **own** cutting's run a road claims the grid points with the run's floor, and its seat runs into that floor (#2837). The strip of the
 last sample before the run reached past the run's end with the raw ground's seat, a step of 0.4 m across the Tunnelstrasse. And a street on the bench
-claims no point in front of the wall that is nearer the lower carriageway (`underTheWall`): its strip stood as a ridge between the two carriageways.
+claims no point on the lower carriageway in front of the wall (`underTheWall`): its strip stood as a ridge between the two carriageways.
 
 Three places a road's bed keeps away from (#2834, #2822):
 
