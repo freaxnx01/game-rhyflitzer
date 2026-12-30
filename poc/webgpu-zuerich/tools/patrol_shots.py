@@ -93,7 +93,9 @@ HY_STATE = """() => { const p = window.__mm.patrol, run = window.__hyRun || {};
 # paused, the car beamed to a finding) cuts the segment
 TRACE_SCRIPT = Path(__file__).with_name("patrol_trace.js")
 TRACE_LOOP = """() => { const position = %s, running = %s, trace = window.__trace = window.patrolTrace.create();
-  const tick = () => { if (running()) { const p = position(); if (p) trace.add(p.x, p.z); else trace.cut(); }
+  const tick = () => {
+    try { if (running()) { const p = position(); if (p) trace.add(p.x, p.z); else trace.cut(); } }
+    catch (error) { trace.cut(); }   // a getter that cannot answer this frame: a gap, and the loop goes on
     requestAnimationFrame(tick); };
   tick(); }"""
 TRACE = "() => window.__trace ? window.__trace.segments() : []"
@@ -459,9 +461,12 @@ def shoot_finding(page, out, finding, number, beam=True):
 
 
 def start_trace(page, game):
-    """Injects patrol_trace.js and records the car's position from now on."""
-    page.add_script_tag(path=str(TRACE_SCRIPT))
-    page.evaluate(TRACE_LOOP % (game["position"], game["running"]))
+    """Injects patrol_trace.js and records the car's position from now on; a page that refuses it patrols without a trace."""
+    try:
+        page.add_script_tag(path=str(TRACE_SCRIPT))
+        page.evaluate(TRACE_LOOP % (game["position"], game["running"]))
+    except Exception as error:   # noqa: BLE001 - the findings are worth more than the trace
+        print(f"trace not started: {type(error).__name__}", flush=True)
 
 
 def driven_trace(page):
