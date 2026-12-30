@@ -3,9 +3,11 @@
 
 Findings of the same game and kind that lie close together form a group; the model looks at up to IMAGES screenshots of each group
 and writes 1-3 German sentences. It runs through the Claude Code CLI on the maintainer's subscription (no API key). Screenshots and
-finding texts are data: the model gets the Read tool only, on copies of the screenshots in a temporary folder.
+finding texts are data: the model runs restricted, with the Read tool only, on copies of the screenshots in a temporary folder, and
+no "@" from a record reaches the prompt (the CLI would attach the file behind an "@path").
 
-The store {fingerprint: {"text", "day"}} is kept between nights, so a group is explained once. A failure never ends the night's run.
+The store {fingerprint: {"text", "day"}} is kept between nights, so a group is explained once, and once more each time a fixed
+finding comes back ("regressed" marks an entry written for the current return). A failure never ends the night's run.
 """
 import json
 import math
@@ -21,9 +23,14 @@ LIMIT = 30             # groups per night
 BATCH = 10             # groups per model call
 IMAGES = 2             # screenshots per group
 TEXT_MAX = 500
+FINDING_MAX = 200      # of the patrol's text in the prompt
+KIND_MAX = 40
 TIMEOUT_S = 600
 MODEL = "sonnet"
 OPEN_STATUSES = ("open", "in-progress", "regressed")
+# variables that would bill or send the call somewhere else than the subscription
+FOREIGN_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
+               "CLAUDE_CODE_USE_VERTEX")
 BLACK_TEXT = "Der Screenshot ist schwarz, darauf lässt sich nichts beurteilen."
 
 PROMPT = """Du prüfst Funde der automatischen Testfahrt in einem 3D-Fahrspiel (Zürich und Hochrhein).
@@ -72,14 +79,21 @@ def share_texts(groups, store):
             continue
         newest = max(known, key=lambda entry: entry["day"])
         for record in members:
-            store.setdefault(record["fingerprint"], dict(newest))
+            store.setdefault(record["fingerprint"], {"text": newest["text"], "day": newest["day"]})
+
+
+def forget_returns(groups, store):
+    """A finding that is no longer regressed may come back again: drop the mark of its last return."""
+    for record in (record for members in groups for record in members):
+        if record.get("status") != "regressed":
+            store.get(record["fingerprint"], {}).pop("regressed", None)
 
 
 def came_back(record, tonight, store):
-    """True for a regressed record seen tonight whose explanation is older than this sighting."""
+    """True for a regressed record seen tonight whose explanation is from before it came back."""
     fingerprint = record["fingerprint"]
     return (record.get("status") == "regressed" and fingerprint in tonight and fingerprint in store
-            and store[fingerprint]["day"] < str(record.get("last_seen"))[:10])
+            and not store[fingerprint].get("regressed") and store[fingerprint]["day"] < str(record.get("last_seen"))[:10])
 
 
 def due(members, tonight, store):
@@ -96,6 +110,7 @@ def queue(groups, tonight, store, limit=LIMIT):
     """The groups to explain: tonight's new and returned ones first, then the open backlog, at most `limit`.
     Members of an already explained group get its text in `store` on the way."""
     share_texts(groups, store)
+    forget_returns(groups, store)
     waiting = [members for members in groups if due(members, tonight, store)]
     waiting.sort(key=lambda members: not any(record["fingerprint"] in tonight for record in members))
     return waiting[:limit]
@@ -109,11 +124,11 @@ def claude_binary():
 
 
 def ask_model(folder, prompt):
-    """The model's answer text. It can only use Read, and in print mode nothing outside `folder` gets approved."""
-    command = [claude_binary(), "-p", prompt, "--model", MODEL, "--tools", "Read", "--strict-mcp-config",
+    """The model's answer text. It can only use Read, confined to `folder`; settings files are ignored."""
+    command = [claude_binary(), "-p", prompt, "--model", MODEL, "--tools", "Read", "--restricted", "--strict-mcp-config",
                "--setting-sources", "project", "--permission-mode", "default", "--no-session-persistence",
                "--output-format", "json"]
-    env = {key: value for key, value in os.environ.items() if key != "ANTHROPIC_API_KEY"}
+    env = {key: value for key, value in os.environ.items() if key not in FOREIGN_ENV}
     done = subprocess.run(command, cwd=folder, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                           timeout=TIMEOUT_S)
     if done.returncode != 0:
@@ -124,11 +139,21 @@ def ask_model(folder, prompt):
     return str(answer["result"])
 
 
+def clean(value):
+    """Without NUL and lone surrogates, which neither a command line nor a UTF-8 file takes."""
+    return str(value).replace("\x00", "").encode("utf-8", "ignore").decode("utf-8")
+
+
+def untrusted(value, limit):
+    """A record's string for the prompt: one line, capped, and without "@" (the CLI attaches the file behind "@path")."""
+    return " ".join(clean(value or "").replace("@", "(at)").split())[:limit]
+
+
 def parse_answer(answer, ids):
     """{id: text} of the JSON object in `answer`, known ids with a non-empty string only; ValueError when there is none."""
     found = json.loads(answer[answer.find("{"):answer.rfind("}") + 1])
-    return {key: text.strip()[:TEXT_MAX] for key, text in found.items()
-            if key in ids and isinstance(text, str) and text.strip()}
+    texts = {key: clean(text).strip()[:TEXT_MAX] for key, text in found.items() if key in ids and isinstance(text, str)}
+    return {key: text for key, text in texts.items() if text}
 
 
 # --- the screenshots ----------------------------------------------------------------------------------------------------
@@ -142,8 +167,8 @@ def is_black(data):
 
 
 def screenshots(members, fetch_png):
-    """(up to IMAGES usable screenshots, whether a black one was left out)."""
-    images, black = [], False
+    """(up to IMAGES usable screenshots, whether all that were left out are black)."""
+    images, black, failed = [], False, False
     for record in members:
         if len(images) == IMAGES or not record.get("png"):
             continue
@@ -151,35 +176,38 @@ def screenshots(members, fetch_png):
             data = fetch_png(record["fingerprint"])
         except Exception as error:   # deliberate: one unreadable screenshot never stops the night
             print(f"No screenshot of {record['fingerprint']}: {type(error).__name__}")
+            failed = True
             continue
         if is_black(data):
             black = True
         else:
             images.append(data)
-    return images, black
+    return images, black and not failed
 
 
 def remember(store, members, text, day):
     for record in members:
-        store[record["fingerprint"]] = {"text": text, "day": day}
+        entry = store[record["fingerprint"]] = {"text": text, "day": day}
+        if record.get("status") == "regressed":
+            entry["regressed"] = True
 
 
 def with_images(groups, fetch_png, day, store):
-    """[(group, screenshots)] worth asking about. A group with only black screenshots is noted as such, so it does not take
-    one of the night's places again (a stored screenshot never changes)."""
+    """[(group, screenshots)] worth asking about. A group whose screenshots are all black is noted as such, so it does not take
+    one of the night's places again (a stored screenshot never changes). A failed fetch notes nothing."""
     ready = []
     for members in groups:
-        images, black = screenshots(members, fetch_png)
+        images, only_black = screenshots(members, fetch_png)
         if images:
             ready.append((members, images))
-        elif black:
+        elif only_black:
             remember(store, members, BLACK_TEXT, day)
     return ready
 
 
 def describe(identifier, members, files):
-    text = " ".join(str(members[0].get("text") or "").split())[:200]
-    return json.dumps({"id": identifier, "art": members[0].get("kind"), "prueftext": text, "bilder": files}, ensure_ascii=False)
+    kind, text = untrusted(members[0].get("kind"), KIND_MAX), untrusted(members[0].get("text"), FINDING_MAX)
+    return json.dumps({"id": identifier, "art": kind, "prueftext": text, "bilder": files}, ensure_ascii=False)
 
 
 def explain_batch(batch, day, store, run):
@@ -236,7 +264,7 @@ def save_store(path, store):
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=".explanations-", suffix=".tmp")
     try:
-        with os.fdopen(handle, "w", encoding="utf-8") as out:
+        with os.fdopen(handle, "w", encoding="utf-8", errors="backslashreplace") as out:
             json.dump(store, out, ensure_ascii=False, indent=1, sort_keys=True)
             out.flush()
             os.fsync(out.fileno())

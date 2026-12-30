@@ -216,3 +216,80 @@ def test_loadStore_badEntry_dropped(tmp_path):
     path = tmp_path / "explanations.json"
     path.write_text(json.dumps({"a": "nur Text", "b": {"text": "ok", "day": DAY}}), encoding="utf-8")
     assert pe.load_store(path) == {"b": {"text": "ok", "day": DAY}}
+
+
+def test_askModel_command_restricted(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(pe.subprocess, "run",
+                        lambda command, **options: seen.update(command=command) or completed('{"result": "{}"}'))
+    pe.ask_model(tmp_path, "Frage")
+    assert "--restricted" in seen["command"]
+
+
+@pytest.mark.parametrize("name", ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+                                  "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"])
+def test_askModel_env_noOtherAccountOrEndpoint(monkeypatch, tmp_path, name):
+    seen = {}
+    monkeypatch.setenv(name, "x")
+    monkeypatch.setattr(pe.subprocess, "run",
+                        lambda command, **options: seen.update(options) or completed('{"result": "{}"}'))
+    pe.ask_model(tmp_path, "Frage")
+    assert name not in seen["env"]
+
+
+@pytest.mark.parametrize("field", ["text", "kind"])
+def test_explain_fileMentionInRecord_neverReachesThePrompt(field):
+    model = Model()
+    pe.explain([[record("a", **{field: "siehe @/etc/hostname"})]], bright, DAY, {}, run=model)
+    prompt = model.calls[0][1]
+    assert "@" not in prompt and "/etc/hostname" in prompt
+
+
+def test_explain_nulSurrogateAndLongKind_cleanedInPromptAndAnswer():
+    model = Model(text="Lo\x00ch\udcff.")
+    store = pe.explain([[record("a", kind="k\x00\ud800" + "x" * 200, text="Au\x00to\udcff")]], bright, DAY, {}, run=model)
+    prompt = model.calls[0][1]
+    prompt.encode("utf-8")
+    assert "\x00" not in prompt and "\\u0000" not in prompt and '"Auto"' in prompt
+    assert '"k' + "x" * 39 + '"' in prompt
+    assert store["a"]["text"] == "Loch."
+
+
+def test_saveStore_surrogateInFingerprint_stillWritten(tmp_path):
+    path = tmp_path / "explanations.json"
+    pe.save_store(path, {"a\udcff": {"text": "t", "day": DAY}})
+    assert pe.load_store(path) == {"a\udcff": {"text": "t", "day": DAY}}
+
+
+def night(day, status, store, model):
+    """One night in which the finding is seen: queue, then explain."""
+    records = [record("a", status=status, last_seen=day)]
+    pe.explain(pe.queue(pe.group(records), {"a"}, store), bright, day, store, run=model)
+    return len(model.calls)
+
+
+def test_nights_regressed_explainedOncePerReturn():
+    store, model = {}, Model()
+    assert night("2026-12-20", "open", store, model) == 1
+    assert night("2026-12-21", "regressed", store, model) == 2
+    assert night("2026-12-22", "regressed", store, model) == 2
+    assert night("2026-12-23", "fixed", store, model) == 2
+    assert night("2026-12-24", "regressed", store, model) == 3
+    assert night("2026-12-25", "regressed", store, model) == 3
+
+
+def test_nights_newMemberOfReturnedGroup_noRepeat():
+    store = {"a": {"text": "Loch.", "day": "2026-12-20", "regressed": True}}
+    records = [record("a", status="regressed"), record("b")]
+    assert pe.queue([records], {"a", "b"}, store) == []
+
+
+def test_explain_blackAndFailedFetch_nothingStored():
+    def fetch(fingerprint):
+        if fingerprint == "b":
+            raise OSError("timeout")
+        return picture(0)
+
+    model = Model()
+    assert pe.explain([[record("a"), record("b")]], fetch, DAY, {}, run=model) == {}
+    assert model.calls == []
