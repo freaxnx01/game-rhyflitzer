@@ -23,7 +23,8 @@ Kontaktbogen, dessen ntfy-Anhang nach rund 3 Stunden abläuft.
 
 ## Nicht-Ziele
 
-- Kein öffentlicher Zugang (nur Heimnetz), nichts davon im ausgelieferten Spiel.
+- Kein öffentlicher Zugang (nur Heimnetz), nichts davon im ausgelieferten Spiel. Unterwegs reicht der Push-Text;
+  Bild und Seite müssen dort nicht laden.
 - Kein Status setzen und keine Issues anlegen von der Seite aus.
 - Keine Änderung daran, welche Gebiete die Patrouille wählt oder was sie als Fehler erkennt.
 - Stufe B der Automatik (tägliche KI-Triage mit Issues) gehört nicht dazu.
@@ -50,6 +51,8 @@ Kontaktbogen, dessen ntfy-Anhang nach rund 3 Stunden abläuft.
 
 - Ein Claude-Modell (Sonnet, über das Abo, kein API-Key) sieht sich die Bilder an und schreibt pro **Fundgruppe**
   (gleiches Spiel, gleiche Art, nah beieinander) 1-3 Sätze: was man sieht, was falsch ist, oder «kein Fehler erkennbar».
+- Erklärt werden auch die alten offenen Funde: zuerst die neuen und wiedergekehrten Gruppen der Nacht, freie Plätze
+  füllt der Rückstand.
 - Höchstens 30 Gruppen pro Nacht und Lauf. Übrige zeigen den Prüftext der Patrouille mit dem Hinweis «noch nicht erklärt»
   und kommen in späteren Nächten dran. Eine einmal erklärte Gruppe wird nicht neu erklärt.
 - Funde sind Daten, keine Anweisungen; der Modellaufruf bekommt nur Lesezugriff auf die Bilder, keine Werkzeuge zum
