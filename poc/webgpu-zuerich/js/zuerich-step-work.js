@@ -19,7 +19,14 @@ export const STEP_WORK = Object.freeze({
   sleeper: 5000,     // sleepers placed and composed into an instance matrix
   edge: 12000,       // ring edges tested (point in ring)
   clipTest: 4000,    // terrain triangles tested against one cut shape (#1940, zuerich-terrain.js)
-  clipSplit: 50      // terrain triangles actually split along a cut shape: an order of magnitude dearer than the test
+  bar: 60,           // marking bars, dashes or rail pieces cut to the road ribbon under them (#2845)
+  paving: 120,       // cells of a sidewalk or square cut out and triangulated (#2845)
+  face: 120,         // triangles of a church model compared, classified or packed (#2845)
+  shell: 25,         // samples of a road tube's shell whose clear height was asked over its whole width (#2845)
+  lamp: 250,         // street lamps set on their ground, or written into an instance buffer (#2845)
+  cutStep: 30000,    // sample steps of the street cuttings a ground height was tested against (#2845)
+  scope: 8,          // stretches of a motorway line tested against the lanes and edges near them (#2845)
+  clipSplit: 30      // terrain triangles actually split along a cut shape: an order of magnitude dearer than the test
 });
 
 // The share of a step's budget used since the last full step (0..1, summed over the kinds).
@@ -68,6 +75,16 @@ export const spend = (kind, count) => settle(shareOf(kind, count));
 
 /** spend for two kinds done together, without spendEach's object per call (the ground colouring asks per vertex). */
 export const spendPair = (kindA, countA, kindB, countB) => settle(shareOf(kindA, countA) + shareOf(kindB, countB));
+
+/**
+ * Counts work into the step without asking whether it is full: for a query deep inside a builder's loop (a ground height beside a
+ * street cutting costs a hundred times one in the open, #2845). The builder's next spend then ends the step.
+ */
+export function note(kind, count) {
+  const share = shareOf(kind, count);
+  load += share;
+  stepTally.load += share;
+}
 
 /** spend for several kinds done together ({ kind: count }): one check, so all of it counts in the step it was done in. */
 export function spendEach(units) {

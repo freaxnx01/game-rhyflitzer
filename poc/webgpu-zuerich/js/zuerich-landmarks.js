@@ -10,7 +10,8 @@ import { noise2D } from './zuerich-materials.js';
 import { createLandmarkFacadeMaterial } from './zuerich-facades.js';
 import { interleaveBuffers, vertexBufferSize } from './zuerich-mesh.js';
 import { WALL_BUFFERS } from './zuerich-building-plan.js';
-import { landmarkGeometry } from './zuerich-landmark-plan.js';
+import { landmarkGeometrySteps } from './zuerich-landmark-plan.js';
+import { finish } from './zuerich-surface.js';
 
 export const LANDMARKS_URL = './assets/landmarks/';
 
@@ -55,7 +56,9 @@ export function createGlbLoader(urlPrefix) {
 }
 
 /** One model as a group of two meshes: its walls with their openings (the facade material) and its roofs. `override` as landmarkGeometry's. */
-function landmarkGroup(id, gltf, materials, groundAt, yOffset, override = null) {
+const landmarkGroup = (...args) => finish(landmarkGroupSteps(...args));
+
+function* landmarkGroupSteps(id, gltf, materials, groundAt, yOffset, override = null) {
   const parts = [];
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((node) => {
@@ -67,7 +70,9 @@ function landmarkGroup(id, gltf, materials, groundAt, yOffset, override = null) 
   parts.reduce((offset, part) => (raw.set(part, offset), offset + part.length), 0);
   if (yOffset !== 0) for (let k = 1; k < raw.length; k += 3) raw[k] += yOffset;
 
-  const built = landmarkGeometry(raw, id, groundAt, override);
+  yield;
+  const built = yield* landmarkGeometrySteps(raw, id, groundAt, override);
+  yield;
   const group = new THREE.Group();
   group.name = id;
   const walls = meshOf(`${id} walls`, built.walls, materials[built.ground], WALL_BUFFERS.landmark);
@@ -76,9 +81,12 @@ function landmarkGroup(id, gltf, materials, groundAt, yOffset, override = null) 
   return group;
 }
 
-/** #1717: a church model (or any model built outside createLandmarks), sharing the same materials as the hand landmarks. */
-export function buildLandmarkGroup(id, gltf, groundAt, yOffset, override = null) {
-  return landmarkGroup(id, gltf, landmarkMaterials(), groundAt, yOffset, override);
+/**
+ * #1717: a church model (or any model built outside createLandmarks), sharing the same materials as the hand landmarks. A generator
+ * that yields between bounded steps (#2845: it is part of its tile's build).
+ */
+export function* buildLandmarkGroupSteps(id, gltf, groundAt, yOffset, override = null) {
+  return yield* landmarkGroupSteps(id, gltf, landmarkMaterials(), groundAt, yOffset, override);
 }
 
 /**

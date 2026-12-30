@@ -69,12 +69,20 @@ function triangleAt(vertices, at, x, z) {
   return best;
 }
 
+// Whether the triangle lies wholly more than SEARCH to one side of `value` along `axis` (0 x, 2 z): nothing of it is near enough then.
+function farFrom(vertices, at, axis, value) {
+  const [a, b, c] = [vertices[at + axis], vertices[at + axis + 3], vertices[at + axis + 6]];
+  const reach = SEARCH + 1e-6;
+  return (a > value + reach && b > value + reach && c > value + reach) || (a < value - reach && b < value - reach && c < value - reach);
+}
+
 /** The surface height over (x, z) from decoded mesh vertices: the triangle that contains the point, or the nearest one
  * within SEARCH (ties within 1e-3 by the highest); null when the mesh stands farther away than that. */
 function surfaceHeightAt(vertices, x, z) {
   let nearest = Infinity;
   let height = null;
   for (let at = 0; at < vertices.length; at += 9) {
+    if (farFrom(vertices, at, 0, x) || farFrom(vertices, at, 2, z)) continue;
     const found = triangleAt(vertices, at, x, z);
     if (found[0] > SEARCH) continue;
     if (height === null || found[0] < nearest - 1e-3) { nearest = found[0]; height = found[1]; }

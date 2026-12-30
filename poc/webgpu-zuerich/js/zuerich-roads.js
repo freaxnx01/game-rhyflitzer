@@ -29,7 +29,7 @@ const LAMP_LIGHT_DISTANCE = 42;
 const LAMP_REFRESH_SECONDS = 0.5;
 
 // #2741: ribbon vertices lifted between two reports to the step budget -- a wide road's rows make one road more work than a step.
-const LIFT_CHUNK = 500;
+const LIFT_CHUNK = 32;
 
 // The ribbon of a bridge follows its deck profile (the uv's v is the arc length along it); any other road lies on the ground.
 // #2741: a generator -- the lift works in chunks, so a long wide road cannot fill a step in one report.
@@ -99,7 +99,7 @@ function* roadMeshSteps(surface, material, cell, lib) {
 }
 
 /** #1903: `rows` ([x, z, kind, a, half], tools/street-lamps.mjs) as plain lamp spots -- no ground/y yet, set once
- * placed against the tile's own ground (buildLamps). `kind` 1 hangs on a span wire, 0 stands as a post. */
+ * placed against the tile's own ground (lampSteps). `kind` 1 hangs on a span wire, 0 stands as a post. */
 export function realLampSpots(rows) {
   return rows.map(([x, z, kind, a, half, off = 0, e0, h0, e1, h1]) => {
     const spot = { x, z, kind, a, half, off };
@@ -169,7 +169,7 @@ function buildInstancedMesh(name, geometry, material, spots, matrixOf, lib) {
 /**
  * #2780: the solid props of lamp `spots` (their `ground` set): a post (kind 0) from its foot up to its head, and every mast that holds
  * a hanging lamp's wire from its own ground (`mast.ground`, set here from `groundAt`) up to the wire -- the posts and masts
- * buildLamps draws, nothing else (a hanging lamp has no post, a wire and a head are over the car).
+ * lampSteps draws, nothing else (a hanging lamp has no post, a wire and a head are over the car).
  */
 export function lampProps(spots, groundAt) {
   const posts = spots.filter((spot) => spot.kind !== 1)
@@ -188,12 +188,13 @@ export function lampProps(spots, groundAt) {
  * road, `-a`) and, if any spot hangs, one instanced span wire (kind 1, rotated `-(a + pi/2)`, from its wire end e0 to e1). A
  * mesh with no spots of its kind is left out; null without any spot at all.
  */
-function buildLamps(spots, groundAt, materials, cell, lib) {
+function* lampSteps(spots, groundAt, materials, cell, lib) {
   if (spots.length === 0) return null;
   const { THREE } = lib;
   for (const spot of spots) {
     spot.ground = groundAt(spot.x, spot.z);
     spot.y = spot.ground + (spot.kind === 1 ? HANG_HEIGHT : LAMP_HEIGHT);
+    if (spend('lamp', 1)) yield;
   }
   const posts = spots.filter((spot) => spot.kind !== 1);
   const hanging = spots.filter((spot) => spot.kind === 1);
@@ -202,7 +203,10 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
 
   // #2845: the masts are the same post, stretched: one mesh for both
   const masts = mastSpots(hanging);
-  for (const mast of masts) mast.ground = groundAt(mast.x, mast.z);
+  for (const mast of masts) {
+    mast.ground = groundAt(mast.x, mast.z);
+    if (spend('lamp', 1)) yield;
+  }
   if (posts.length + masts.length > 0) {
     const postGeometry = new THREE.CylinderGeometry(0.09, LAMP_POST_RADIUS, LAMP_HEIGHT, 6).translate(0, LAMP_HEIGHT / 2, 0);
     if (cell !== null) addTileCell(postGeometry, cell, lib);
@@ -212,6 +216,7 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
     );
     postMesh.castShadow = true;
     group.add(postMesh);
+    if (spend('lamp', posts.length + masts.length)) yield;
   }
 
   const headGeometry = new THREE.BoxGeometry(0.58, 0.18, 0.3);
@@ -220,6 +225,7 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
     'lamp-heads', headGeometry, materials.get('lamp/globe', 'detail', () => city.createLampGlobeMaterial()),
     spots, (spot) => instanceRow(spot.x, spot.y, spot.z, -spot.a), lib
   ));
+  if (spend('lamp', spots.length)) yield;
 
   if (hanging.length > 0) {
     const wireGeometry = new THREE.BoxGeometry(1, 0.03, 0.03);
@@ -228,6 +234,7 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
       'lamp-wires', wireGeometry, materials.get('lamp/wire', 'detail', () => city.createStructureMaterial(0x2b2d30, 0.6)),
       hanging, (spot) => { const w = wireSpan(spot); return instanceRow(w.x, spot.y + WIRE_LIFT, w.z, -(spot.a + Math.PI / 2), w.length); }, lib
     ));
+    if (spend('lamp', hanging.length)) yield;
   }
 
   group.userData = { props: lampProps(spots, groundAt) };   // #2780: the car obstacles, from the ground just used
@@ -264,7 +271,7 @@ export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = 
   }
   const info = { real: Boolean(realLamps), posts: spots.filter((spot) => spot.kind !== 1).length, hanging: spots.filter((spot) => spot.kind === 1).length };
   const lampGround = (x, z) => bridges.surfaceAt(x, z) ?? groundAt(x, z);
-  const lamps = buildLamps(spots, lampGround, materials, cell, lib);
+  const lamps = yield* lampSteps(spots, lampGround, materials, cell, lib);
   return { surface, lamps, spots, ribbon, info };
 }
 

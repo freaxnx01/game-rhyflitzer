@@ -8,7 +8,7 @@ import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { TRAM, tramRailStrips } from './zuerich-tram-marks.js';
 import { ribbonCellSteps, addBarOnRibbon, ribbonHasTriangleAt, CELL, ROAD_LIFT } from './zuerich-crossing-mesh.js';
 import { emptySurface, surfaceGeometrySteps } from './zuerich-surface.js';
-import { startStep, spend } from './zuerich-step-work.js';
+import { startStep, spend, spendPair } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -16,7 +16,7 @@ const city = await import('./zuerich-materials.js').catch(nullInNode);
 const centreOf = (quad) => [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2];
 
 // The grid cells the quads' boxes reach -- all the triangles a rail can be cut to.
-function railCells(quads) {
+function* railCells(quads) {
   const cells = new Set();
   for (const quad of quads) {
     const xs = quad.map(([x]) => x);
@@ -24,6 +24,7 @@ function railCells(quads) {
     for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++) {
       for (let j = Math.floor(Math.min(...zs) / CELL); j <= Math.floor(Math.max(...zs) / CELL); j++) cells.add(`${i},${j}`);
     }
+    if (spend('cell', 2)) yield;
   }
   return cells;
 }
@@ -98,19 +99,19 @@ export function* tramTileSteps(pieces, groundAt, materials, cell, lib = threeLib
   const perPiece = [];
   for (const pts of pieces || []) {
     const rails = tramRailStrips(pts).flatMap(cutQuad);
-    if (spend('point', (pts ?? []).length)) yield;   // the rails: the way's points offset along their normals, twice
+    // the rails: the way's points offset along their normals, twice, and cut into pieces
+    if (spendPair('point', (pts ?? []).length, 'cell', rails.length)) yield;
     if (rails.length > 0) perPiece.push(rails);
   }
   if (perPiece.length === 0) return null;
-  const cells = ribbon ? yield* ribbonCellSteps(ribbon, railCells(perPiece.flat())) : null;
+  const cells = ribbon ? yield* ribbonCellSteps(ribbon, yield* railCells(perPiece.flat())) : null;
   const surface = emptySurface();
   const onGround = (x, z) => groundAt(x, z) + ROAD_LIFT;
   for (const rails of perPiece) {
-    let added = 0;
-    for (const quad of rails) {
-      added += ribbon ? layOnRibbon(surface, quad, ribbon, cells, groundAt) : addRail(surface, quad, groundAt);
+    for (const quad of rails) {   // #2845: charged per quad, a tram way of a tile is some thousand of them
+      const added = ribbon ? layOnRibbon(surface, quad, ribbon, cells, groundAt) : addRail(surface, quad, groundAt);
+      if (spendPair('vertex', added, 'bar', 1)) yield;
     }
-    if (spend('vertex', added)) yield;
   }
   const geometry = yield* surfaceGeometrySteps(surface, cell, lib);
   if (!geometry) return null;   // every rail was clipped away

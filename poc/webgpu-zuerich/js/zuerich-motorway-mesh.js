@@ -3,7 +3,7 @@
 // gores and rails from the lane network); this module lays it on what the tile drew: the road ribbon of the roads stage, a
 // bridge's deck, a tunnel's floor. three.js is not installed in node: the node tests inject fakes through `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
-import { emptySurface, surfaceGeometrySteps } from './zuerich-surface.js';
+import { emptySurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
 import { LEVEL } from './zuerich-lanes.js';
 import { MARKING, RAIL } from './zuerich-motorway.js';
@@ -184,7 +184,10 @@ function rightAt(pts, i) {
  * point, half the painted width to each side, LINE_LIFT over `heightAt`; `across` is [unit x, unit z (towards the vertex's
  * side), half width] and `dash` [arc length, stroke, period] per vertex, for the line material.
  */
-export function lineSurface(lines, heightAt) {
+export const lineSurface = (...args) => finish(lineSurfaceSteps(...args));
+
+/** lineSurface as a generator that yields between lines (#2845). */
+export function* lineSurfaceSteps(lines, heightAt) {
   const out = { positions: [], indices: [], uvs: null, across: [], dash: [] };
   for (const line of lines) {
     const { dash: stroke, gap } = MARKING[line.type];
@@ -205,6 +208,7 @@ export function lineSurface(lines, heightAt) {
         const k = base + (i - 1) * 2;
         out.indices.push(k, k + 1, k + 3, k, k + 3, k + 2);
       }
+      if (spend('sample', 5)) yield;   // the asphalt's triangles, the tubes and the decks there are asked as well as the ground
     }
   }
   return out;
@@ -226,7 +230,10 @@ function railFeet(rail, heightAt) {
   });
 }
 
-export function railSurface(rails, heightAt, light = false) {
+export const railSurface = (...args) => finish(railSurfaceSteps(...args));
+
+/** railSurface as a generator that yields between rails (#2845). */
+export function* railSurfaceSteps(rails, heightAt, light = false) {
   const out = { positions: [], indices: [], uvs: null };
   const section = beamSection(light);
   const postEvery = Math.max(1, Math.round((light ? 2 * RAIL.post : RAIL.post) / RAIL.step));
@@ -246,6 +253,7 @@ export function railSurface(rails, heightAt, light = false) {
       }
     }
     for (let i = 0; i < rail.pts.length; i += postEvery) addPost(out, rail.pts[i], rightAt(rail.pts, i), inward, feet[i]);
+    if (spend('sample', 5 * rail.pts.length)) yield;
   }
   return out;
 }
@@ -327,10 +335,8 @@ export function* motorwayTileSteps({ tile, view, materials, lib = threeLib, ribb
   for (const index of widened.indices) asphalt.indices.push(index + offset);
   if (spend('sample', widened.positions.length / 3)) yield;
   const lines = [...plan.lines, ...plan.gores.flatMap((gore) => gore.bars.map((bar) => ({ ...bar, level: gore.level })))];
-  const painted = lineSurface(lines, heightAt);
-  if (spend('sample', painted.positions.length / 6)) yield;
-  const rails = railSurface(plan.rails, heightAt, Boolean(motorway.light));
-  if (spend('sample', plan.rails.reduce((sum, rail) => sum + rail.pts.length, 0))) yield;
+  const painted = yield* lineSurfaceSteps(lines, heightAt);
+  const rails = yield* railSurfaceSteps(plan.rails, heightAt, Boolean(motorway.light));
   const props = railProps(plan.rails, heightAt);
   if (spend('sample', props.length)) yield;
 

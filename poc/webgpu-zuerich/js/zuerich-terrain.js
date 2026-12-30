@@ -124,7 +124,7 @@ function addTriangle(mesh, terrain, cut, a, b, c) {
   const corners = near.length === 0 ? null : [cornerOf(mesh, a), cornerOf(mesh, b), cornerOf(mesh, c)];
   const plan = corners === null ? null : corners.map(([cx, , cz]) => [cx, cz]);
   const shapes = plan === null ? NO_SHAPES
-    : near.filter((shape) => mayDrop(shape, corners) && loopsOverlap(shape.ring, plan));
+    : near.filter((shape) => loopsOverlap(shape.ring, plan) && mayDrop(shape, corners));
   mesh.tests += near.length;
   mesh.splits += shapes.length;
   if (shapes.length === 0) {
@@ -297,7 +297,7 @@ export function frameEdgeSkirts(box, frame, depth) {
 export function withSkirts(surface, columns, rows, depth, edgeDepth = null) {
   const sides = perimeterSides(columns, rows);
   const n = surface.positions.length / 3;
-  const pieces = sides.map((side) => drawnEdgesOn(surface, side));
+  const pieces = drawnEdges(surface, sides);
   const split = pieces.reduce((sum, side) => sum + side.filter((piece) => piece.k < 0).length, 0);
   const added = 2 * (columns + rows) + 2 * split;
   const positions = new Float32Array((n + added) * 3);
@@ -328,27 +328,44 @@ export function withSkirts(surface, columns, rows, depth, edgeDepth = null) {
   return { positions, indices };
 }
 
-// The surface's triangle edges on the line of one perimeter side, each walked as the side is ({ a, b } in walk order) and sorted
-// along it; `k` is the grid segment (side[k - 1], side[k]) the edge is, or -1 for a piece of one a cut split.
-function drawnEdgesOn(surface, side) {
+// The surface's triangle edges on the line of each perimeter side, each walked as the side is ({ a, b } in walk order) and sorted
+// along it; `k` is the grid segment (side[k - 1], side[k]) the edge is, or -1 for a piece of one a cut split. #2845: one pass over the
+// triangles for all four sides, by a mark per vertex; one pass per side and an array per edge took up to 30 ms in one step.
+function drawnEdges(surface, sides) {
   const { positions, indices } = surface;
+  const lines = sides.map((side) => sideLine(positions, side));
+  const marks = new Uint8Array(positions.length / 3);
+  for (let v = 0; v < marks.length; v++) {
+    for (let s = 0; s < lines.length; s++) {
+      if (Math.abs(positions[v * 3 + lines[s].axis] - lines[s].at) < 1e-4) marks[v] |= 1 << s;
+    }
+  }
+  for (let t = 0; t < indices.length; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const u = indices[t + e];
+      const v = indices[t + (e + 1) % 3];
+      const shared = marks[u] & marks[v];
+      if (shared === 0) continue;
+      for (let s = 0; s < lines.length; s++) if (shared & (1 << s)) addDrawnEdge(lines[s], u, v);
+    }
+  }
+  return lines.map(({ edges }) => edges.sort((p, q) => p.from - q.from));
+}
+
+// A perimeter side as drawnEdges reads it: `axis` the coordinate its line holds fixed (0 x, 2 z) and `at` its value, `walk(v)` how far
+// along the side a vertex lies, `gridAt` the grid vertices' places on it, `edges` the edges found.
+function sideLine(positions, side) {
   const first = side[0];
   const last = side[side.length - 1];
   const along = [positions[last * 3] - positions[first * 3], positions[last * 3 + 2] - positions[first * 3 + 2]];
-  const axis = Math.abs(along[0]) > Math.abs(along[1]) ? 2 : 0;   // the coordinate the side's line holds fixed
-  const line = positions[first * 3 + axis];
-  const onLine = (v) => Math.abs(positions[v * 3 + axis] - line) < 1e-4;
+  const axis = Math.abs(along[0]) > Math.abs(along[1]) ? 2 : 0;
   const walk = (v) => (positions[v * 3] - positions[first * 3]) * along[0] + (positions[v * 3 + 2] - positions[first * 3 + 2]) * along[1];
-  const gridAt = new Map(side.map((v, k) => [v, k]));
-  const edges = [];
-  for (let t = 0; t < indices.length; t += 3) {
-    for (let e = 0; e < 3; e++) {
-      const [u, v] = [indices[t + e], indices[t + (e + 1) % 3]];
-      if (!onLine(u) || !onLine(v) || Math.abs(walk(u) - walk(v)) < 1e-9) continue;
-      const [a, b] = walk(u) < walk(v) ? [u, v] : [v, u];
-      const k = gridAt.get(b);
-      edges.push({ a, b, k: k > 0 && gridAt.get(a) === k - 1 ? k : -1, from: walk(a) });
-    }
-  }
-  return edges.sort((p, q) => p.from - q.from);
+  return { axis, at: positions[first * 3 + axis], walk, gridAt: new Map(side.map((v, k) => [v, k])), edges: [] };
+}
+
+function addDrawnEdge({ walk, gridAt, edges }, u, v) {
+  if (Math.abs(walk(u) - walk(v)) < 1e-9) return;
+  const [a, b] = walk(u) < walk(v) ? [u, v] : [v, u];
+  const k = gridAt.get(b);
+  edges.push({ a, b, k: k > 0 && gridAt.get(a) === k - 1 ? k : -1, from: walk(a) });
 }

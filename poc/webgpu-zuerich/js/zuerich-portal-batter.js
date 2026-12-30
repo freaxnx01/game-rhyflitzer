@@ -198,6 +198,43 @@ export function gradedHeightAt(heightAt, lattice, batter) {
   };
 }
 
+// #2845: the points of a baked bed ([x, z, y]) by BED_CELL squares, each square's in the file's order. The road bed holds 617 000
+// points for the whole frame, and every tile walked all of them for its own few thousand (about 50 ms in one step).
+const BED_CELL = 500;
+const BED_SPAN = 1e6;
+const bedCells = new WeakMap();
+function cellsOfBed(points) {
+  let cells = bedCells.get(points);
+  if (cells) return cells;
+  cells = new Map();
+  for (const point of points) {
+    const key = Math.floor(point[0] / BED_CELL) * BED_SPAN + Math.floor(point[1] / BED_CELL);
+    const here = cells.get(key);
+    if (here) here.push(point);
+    else cells.set(key, [point]);
+  }
+  bedCells.set(points, cells);
+  return cells;
+}
+
+/** Sorts a baked bed's points by place ahead of the first tile (createTiledWorld does it while the page loads). */
+export function indexBed(points) {
+  cellsOfBed(points);
+}
+
+// writePoints for a frame-wide bed: only the squares the tile's heights reach. A grid point lies in one square, so where the file
+// names it twice the later one still wins.
+function writeBed(heights, points) {
+  const { x0, z0, step, w, h } = heights.hdr;
+  const cells = cellsOfBed(points);
+  for (let i = Math.floor(x0 / BED_CELL); i <= Math.floor((x0 + (w - 1) * step) / BED_CELL); i++) {
+    for (let j = Math.floor(z0 / BED_CELL); j <= Math.floor((z0 + (h - 1) * step) / BED_CELL); j++) {
+      const here = cells.get(i * BED_SPAN + j);
+      if (here) writePoints(heights, here);
+    }
+  }
+}
+
 // Writes the grid points `points` ([x, z, y]) into a tile's parsed heights ({ hdr, data }, zuerich-zth.js) where they fall into it.
 // `raiseOnly` (a batter, #1775): a point never pulls down ground that is already higher there -- another portal's batter raised it.
 function writePoints({ hdr, data }, points, raiseOnly = false) {
@@ -218,6 +255,6 @@ function writePoints({ hdr, data }, points, raiseOnly = false) {
  */
 export function gradeTile(heights, portals, railBed = [], roadBed = []) {
   for (const portal of portals) writePoints(heights, portal.batter ?? [], true);
-  writePoints(heights, railBed);
-  writePoints(heights, roadBed);
+  writeBed(heights, railBed);
+  writeBed(heights, roadBed);
 }

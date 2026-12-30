@@ -102,18 +102,32 @@ function piecesInBox(pts, box) {
   return pieces;
 }
 
+function wayBox(pts) {
+  const box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  for (const [x, z] of pts) {
+    box.x0 = Math.min(box.x0, x);
+    box.x1 = Math.max(box.x1, x);
+    box.z0 = Math.min(box.z0, z);
+    box.z1 = Math.max(box.z1, z);
+  }
+  return box;
+}
+
 /**
  * The baked tram ways (`[[[x, z], ...], ...]`, data/tram.json TRM1) as an index. `inBox(box)` answers every way's
  * pieces inside the half-open box `[x0, x1) x [z0, z1)` (like tileOf): a tile draws only its own part of a way. An
  * empty index answers nothing.
  */
 export function createTramIndex(ways = []) {
+  const boxes = ways.map((pts) => wayBox(pts ?? []));   // #2845: every tile clipped every segment of the frame's ways
   return {
     ways,
     inBox(box) {
       const out = [];
-      for (const pts of ways) {
-        if ((pts ?? []).length < 2) continue;
+      for (let i = 0; i < ways.length; i++) {
+        const pts = ways[i];
+        const way = boxes[i];
+        if ((pts ?? []).length < 2 || way.x1 < box.x0 || way.x0 > box.x1 || way.z1 < box.z0 || way.z0 > box.z1) continue;
         out.push(...piecesInBox(pts, box));
       }
       return out;

@@ -18,6 +18,7 @@
 //   15002's figures 6.3 and 6.4; their 30 cm, 3 m / 3 m and the bars' size are assumed.
 // - Guard rail: profile A, top edge 750 mm, posts 2.00 m or 4.00 m apart (ASTRA 11005 as quoted by the Tiefbauamt Thurgau's
 //   sheets 281.211 and its checklist).
+import { spend } from './zuerich-step-work.js';
 import { LEVEL, CLASS } from './zuerich-lanes.js';
 import { laneWidth, laneOffset, offsetPolyline, trimPolyline, nearestOnPolyline, withTable, pointAtLength, wrap } from './zuerich-lane-geom.js';
 import { SMOOTH, rounded, offsetVarying, connector, uniform, spread, smoothstep, startHeading, endHeading } from './zuerich-smooth-line.js';
@@ -394,12 +395,14 @@ export function createMotorway(net, { light = false } = {}) {
     return { lanes: near.lanes.filter(meetsScope), edges: near.edges.filter(meetsScope), curves: movementsIn(box, c.level, SCOPE_REACH) };
   }
   // `test(scope, point, index)` for every point of `pts`, the scope renewed every SCOPE points.
-  function mapScoped(c, pts, test) {
+  function* mapScoped(c, pts, test) {
     const out = [];
     for (let start = 0; start < pts.length; start += SCOPE) {
       const chunk = pts.slice(start, start + SCOPE);
       const scope = scopeOf(c, chunk);
+      if (spend('scope', 4)) yield;
       for (let i = 0; i < chunk.length; i++) out.push(test(scope, chunk[i], start + i));
+      if (spend('scope', 1)) yield;
     }
     return out;
   }
@@ -596,7 +599,7 @@ export function createMotorway(net, { light = false } = {}) {
     return ranges;
   }
 
-  function linesOf(c, endRamps) {
+  function* linesOf(c, endRamps) {
     const lines = [];
     const ranges = rampLaneRanges(c, endRamps);
     const [start, end] = spanOf(c);
@@ -614,6 +617,7 @@ export function createMotorway(net, { light = false } = {}) {
         at = Math.max(at, to);
       }
       if (end > at + 1e-6) lines.push(lineOf(c, type, piece(at, end), at));
+      if (spend('scope', 3)) yield;
     }
     if (c.through) {
       const d = c.through;
@@ -622,6 +626,7 @@ export function createMotorway(net, { light = false } = {}) {
         const crossed = side !== null && endRamps.some((entry) => entry.side === side);
         const type = side === null ? LINE.LANE : crossed ? LINE.RAMP : LINE.EDGE;
         lines.push(lineOf(c, type, linkOf(strand(c, k).pts, strand(d, kd).pts), end));
+        if (spend('scope', 1)) yield;
       }
     }
     // a ramp's outer edge runs on into the edge of the carriageway it leaves or joins
@@ -709,9 +714,9 @@ export function createMotorway(net, { light = false } = {}) {
   }
 
   // The stretches of a rail line that stand free: off every lane and junction movement, off other carriageways' pavement.
-  function keptRuns(c, side, pts, own) {
+  function* keptRuns(c, side, pts, own) {
     const samples = uniform(pts, RAIL.step);   // even pieces: a post stands at every other point
-    const free = mapScoped(c, samples, (scope, [x, z], i) => {
+    const free = yield* mapScoped(c, samples, (scope, [x, z], i) => {
       const [nx, nz] = samples[Math.min(i + 1, samples.length - 1)];
       const [px, pz] = samples[Math.max(i - 1, 0)];
       return laneIn(scope, x, z) === null && !onOtherPavement(scope, x, z, Math.atan2(nz - pz, nx - px), side, own);
@@ -735,7 +740,7 @@ export function createMotorway(net, { light = false } = {}) {
   }
 
   // An edge line stops where it would run through a lane of another road (carriageways lying on top of each other).
-  function cutEdgeLine(line, c) {
+  function* cutEdgeLine(line, c) {
     const samples = resample(line.pts, MARKING.step, line.s0);
     if (line.type !== LINE.EDGE) return [{ ...line, pts: samples.map(([x, z]) => [x, z]) }];
     const pieces = [];
@@ -744,7 +749,7 @@ export function createMotorway(net, { light = false } = {}) {
       if (run.length >= 2) pieces.push({ ...line, s0: run[0][2], pts: run.map(([x, z]) => [x, z]) });
       run = [];
     };
-    const inLane = mapScoped(c, samples, (scope, [x, z]) => foreignLaneIn(scope, c, x, z) !== null);
+    const inLane = yield* mapScoped(c, samples, (scope, [x, z]) => foreignLaneIn(scope, c, x, z) !== null);
     samples.forEach((sample, i) => {
       if (inLane[i]) close();
       else run.push(sample);
@@ -793,13 +798,13 @@ export function createMotorway(net, { light = false } = {}) {
     if (c.built) return c.built;
     const endRamps = rampsAtEnd(c);
     const lines = [];
-    for (const line of linesOf(c, endRamps)) {
-      lines.push(...cutEdgeLine(line, c));
+    for (const line of yield* linesOf(c, endRamps)) {
+      lines.push(...(yield* cutEdgeLine(line, c)));
       if (line.type === LINE.EDGE && line.pts.length > 2) yield;
     }
     const rails = [];
     for (const [of, side, pts, own] of railJobs(c, endRamps)) {
-      rails.push(...keptRuns(of, side, pts, own));
+      rails.push(...(yield* keptRuns(of, side, pts, own)));
       yield;
     }
     c.built = { lines, rails, gores: goresOf(c, endRamps), tapers: taperStrips(c) };

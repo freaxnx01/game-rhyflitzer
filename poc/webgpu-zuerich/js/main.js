@@ -12,7 +12,7 @@ import { buildGlobalWater } from './zuerich-ground.js';
 import { createLampLights } from './zuerich-roads.js';
 import { waterLevelAt } from './zuerich-water.js';
 import { buildTileBuildings, buildingTotals } from './zuerich-buildings.js';
-import { createLandmarks, LANDMARKS_URL, buildLandmarkGroup, createGlbLoader } from './zuerich-landmarks.js';
+import { createLandmarks, LANDMARKS_URL, buildLandmarkGroupSteps, createGlbLoader } from './zuerich-landmarks.js';
 import { landmarksInBox } from './zuerich-landmark-plan.js';
 import { churchLook, churchStyle } from './zuerich-church-look.js';
 import { churchesOfTile, churchTileFetch, homeTile, settleChurchTile, failChurchTile } from './zuerich-church-plan.js';
@@ -270,7 +270,7 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, culling, c
         const groundY = view.heightAt(centreX, centreZ) + churches.yOffset;
         const top = entry.bounds.max[1] + churches.yOffset;
         const override = { look: churchLook(entry, top, groundY), style: churchStyle(entry, top - groundY) };
-        const churchGroup = buildLandmarkGroup(id, gltf, view.heightAt, churches.yOffset, override);
+        const churchGroup = yield* buildLandmarkGroupSteps(id, gltf, view.heightAt, churches.yOffset, override);
         group.add(churchGroup);
         churches.triangles.set(id, churchGroup.userData.triangles);
       }

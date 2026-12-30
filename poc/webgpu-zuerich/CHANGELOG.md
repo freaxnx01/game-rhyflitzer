@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-30 19:13` Zürich **ruckelt** beim Laden kaum noch: Während neue Kacheln gebaut werden, bleibt das Bild nicht mehr für ein Zehntel oder ein Fünftel einer Sekunde stehen, und alle Kacheln sind **früher fertig**. Am Aussehen ändert sich nichts.
+  - en: Zürich hardly **stutters** while it loads: the picture no longer stands still for a tenth or a fifth of a second while new tiles are built, and all tiles are **ready sooner**. Nothing looks different.
 - `2026-12-30 15:26` Zürich läuft **flüssiger**: Sind alle Kacheln geladen, braucht ein Bild **ein Viertel bis ein Drittel weniger Zeit**. Die Wände einer Kachel, die ferne Stadt und der ferne Boden werden in viel weniger Stücken gezeichnet, und Kacheln ausser Sicht kosten fast nichts mehr. Am Aussehen ändert sich nichts.
   - en: Zürich runs **more smoothly**: once all tiles are loaded, a frame takes **a quarter to a third less time**. A tile's walls, the far city and the far ground are drawn in far fewer pieces, and tiles out of sight cost next to nothing. Nothing looks different.
 - `2026-12-30 13:15` Die **Tunnelstrasse** fährt sich nördlich der neuen Unterführung ohne **Stufe**: Bisher sprang die Fahrbahn dort um bis zu 3 m hoch, und quer darüber stand eine Mauer. Die **Angererstrasse** hat wieder Boden unter sich. Zwischen zwei Strassen, die sich auf ungleicher Höhe entlanglaufen, reicht die **Stützmauer** jetzt weiter, statt in einer Böschung quer über die Fahrbahn zu enden. An der **Bändlistrasse** ist das Loch hinter der Rampenmauer zu.

@@ -104,6 +104,23 @@ function thinnedPilePosts(posts) {
   return Array.from({ length: PILE_MAX_POSTS }, (_, i) => posts[Math.floor((i * posts.length) / PILE_MAX_POSTS)]);
 }
 
+const waterBoxes = new WeakMap();   // a water ring's box, by the ring (#2845: the lake has thousands of points, a house asks every ring)
+function boxOfWater(ring) {
+  let box = waterBoxes.get(ring);
+  if (!box) {
+    box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+    for (const [x, z] of ring) {
+      box.x0 = Math.min(box.x0, x);
+      box.x1 = Math.max(box.x1, x);
+      box.z0 = Math.min(box.z0, z);
+      box.z1 = Math.max(box.z1, z);
+    }
+    waterBoxes.set(ring, box);
+  }
+  return box;
+}
+const inBox = (box, x, z) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1;
+
 /**
  * The level of the water body `building` stands in on piles, or null when it does not: every vertex of its ring and the ring's
  * centre must lie in the same water ring (`waterRings`, as `data/global.json` or zuerich-water.js: [{ level, rings }]), and the
@@ -115,7 +132,7 @@ export function pileFootprint(building, waterRings) {
   const [cx, cz] = ringCentre(ring);
   for (const body of waterRings) {
     for (const waterRing of body.rings) {
-      if (pointInRing(cx, cz, waterRing) && ring.every(([x, z]) => pointInRing(x, z, waterRing))) return { level: body.level };
+      if (inBox(boxOfWater(waterRing), cx, cz) && pointInRing(cx, cz, waterRing) && ring.every(([x, z]) => pointInRing(x, z, waterRing))) return { level: body.level };
     }
   }
   return null;
