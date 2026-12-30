@@ -76,6 +76,26 @@ test('roadBedPoints_benchBehindTheRoadsOwnWall_isNotDugAway', () => {
   assert.deepEqual(moved.filter(({ x, z }) => x > 0 && z > 4), []);
 });
 
+// #2837: the strip before the street's own cutting reached past the run's end with the seat of the raw ground there
+test('roadBedPoints_pointBesideTheStreetsOwnRun_takesItsFloor', () => {
+  const banked = (x, z) => (x < 0 ? 10 : 9.4) + 0.3 * z;   // the cutting's floor lies 0.6 m under the street before it
+  const run = { id: '1:1:0', road: 1, hw: 3, side: 1, pts: Array.from({ length: 21 }, (_, k) => [k * 2, 0, 9.4, 14]) };
+  const points = roadBedPoints([street(1, [[-60, 0], [40, 0]])], banked, LATTICE, { cuttings: [run], cuttingRoads: new Set([1]) });
+  const at = (x, z) => points.find(([px, pz]) => px === x && pz === z)?.[2] ?? banked(x, z);
+  for (const x of [4, 8]) for (const z of [-4, 0]) assert.ok(Math.abs(at(x, z) - 9.4) < 0.11, `${at(x, z)} at (${x}, ${z})`);
+});
+
+// a street 5 m up, 9 m beside the lower one's cutting: its strip (3 m and 4 m more) reaches onto the lower carriageway
+test('roadBedPoints_stripOfTheStreetOnTheBench_leavesTheLowerCarriagewayAlone', () => {
+  const bank = (x, z) => (z > 3 ? 14 + 0.3 * (z - 9) : 9);
+  const run = { id: '1:1:0', road: 1, hw: 3, side: 1, pts: Array.from({ length: 41 }, (_, k) => [k * 2 - 40, 0, 9, 14]) };
+  for (const [upper, at, want] of [[8, 0, 9], [8, 4, 13.7]]) {
+    const points = roadBedPoints([street(1, [[-40, 0], [40, 0]]), street(2, [[-40, upper], [40, upper]])], bank, LATTICE, { cuttings: [run], cuttingRoads: new Set([1]) });
+    const y = points.find(([x, z]) => x === 0 && z === at)?.[2] ?? bank(0, at);
+    assert.ok(Math.abs(y - want) < 0.35, `${y} at z ${at}`);
+  }
+});
+
 test('bedLiftedSegments_neighbourLiftsTheStreetAtTheEndOfItsRun_keepsItsLevelThere', () => {
   const line = Array.from({ length: 31 }, (_, k) => [k * 2, 0]);
   const graded = (x) => (x >= 10 && x <= 26 ? 1 : 0);   // under ROAD_BED.lift

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { bakePortals, FORMAT } from '../poc/webgpu-zuerich/tools/portals.mjs';
-import { createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { FOOTPATH, createTunnelIndex, floorAlong, placeAlong } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { PORTAL, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { terrainSurface } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
@@ -65,22 +65,43 @@ test('portalsJson_theEndUnderTheSihlquai_isBuriedToo', () => {
 // run into the main tube now, its south end 90/0 is a mouth of its own (buried), the twin mouth of the Entlisbergtunnel is two open
 // ones with the median between them, and the gallery's north end 54/1 lies in the bank it is built into (hill)
 // #2821: 15 / 6 / 18 before the Schöneichtunnel's entry 90/0, 4 m behind the hill's edge, was a mouth in the open instead of a buried one
-test('portalsJson_hasFifteenHillFiveBuriedAndNineteenOpenRoadPortals', () => {
+// #2837: 15 / 5 / 19 before the footpath tube's end 55/1 was closed: its cutting took the streets beside it
+test('portalsJson_hasFourteenHillSixBuriedAndNineteenOpenRoadPortals', () => {
   const counts = {};
   for (const portal of committed.portals.filter((p) => p.kind === 'road')) counts[portal.cls] = (counts[portal.cls] ?? 0) + 1;
-  assert.deepEqual(counts, { hill: 15, buried: 5, open: 19 });
+  assert.deepEqual(counts, { hill: 14, buried: 6, open: 19 });
 });
 
-// #2043: both mouths of the footpath tube 55 beside the Ulmberg portals (35 west, 36 east) sit in the hill; the ends that are open
+// #2043: both mouths of the footpath tube 55 beside the Ulmberg portals (35 west, 36 east) sat in the hill, or its lining stood free as a
+// black box. #2837: the hill covers it only 40 m in, and the cutting before the east face took the Tunnelstrasse and the Angererstrasse. Now the
+// streets keep their ground: 55/1 is closed and the tube starts where the hill covers it, 55/0 opens its wings less; the ends that are open
 // on purpose stay open -- the rail portal 7 (9/0 + 10/0), 50 (68/0, Wasserwerkstrasse) and the other road ends whose cover never
 // starts within faceReach.
-test('portalsJson_footpathTubeEnds_areHillAndTheLevelEndsStayOpen', () => {
-  for (const end of [[55, 0], [55, 1]]) assert.equal(holding(end).cls, 'hill', `footpath end ${end} is ${holding(end).cls}`);
+test('portalsJson_footpathTubeEnds_areHillOrClosedAndTheLevelEndsStayOpen', () => {
+  assert.equal(holding([55, 0]).cls, 'hill');
+  const closed = holding([55, 1]);
+  assert.equal(closed.cls, 'buried');
+  assert.ok(closed.ends[0].s > 35 && closed.ends[0].s < PORTAL.faceReach, `${closed.ends[0].s} m to the hill`);
   const open = [[[9, 0], [10, 0]], [[68, 0]], [[53, 0]], [[53, 1]], [[54, 0]], [[56, 0]], [[57, 0]], [[58, 1]],
     [[68, 1], [69, 0]]];
   for (const ends of open) assert.equal(holding(...ends).cls, 'open', `${JSON.stringify(ends)} is ${holding(...ends).cls}`);
   assert.equal(holding([9, 0], [10, 0]).id, 7);
   assert.equal(holding([68, 0]).id, 50);   // the number moved with the Entlisbergtunnel's second mouth (#2808)
+});
+
+// #2043's own point, whatever the class: no lining stands free of the slope.
+test('portalsJson_footpathTubeBesideTheUlmberg_liesUnderTheHillAllAlong', () => {
+  const tunnels = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/tunnels.json', import.meta.url), 'utf8')).tunnels;
+  const tube = createTunnelIndex(tunnels, committed.portals).tubes.find((one) => one.tunnel.id === 55);
+  const length = tube.lengths[tube.lengths.length - 1];
+  assert.ok(length > 295 && length < 300, `${length} m of the 339 m are left`);
+  for (let s = Math.ceil(tube.shell[0]); s <= tube.shell[1]; s += 1) {
+    const { x, z, ux, uz } = placeAlong(tube, s);
+    for (const lateral of [-tube.hw, 0, tube.hw]) {
+      const over = groundAt(x - uz * lateral, z + ux * lateral) - floorAlong(tube, s);
+      assert.ok(over >= FOOTPATH.clear, `${over.toFixed(2)} m of ground over the floor ${s} m in, ${lateral} m aside`);
+    }
+  }
 });
 
 // Whether the ground over `portal`'s openings covers its crown (faceCover) and holds for faceHold, starting at some depth no

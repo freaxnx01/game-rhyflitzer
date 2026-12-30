@@ -98,6 +98,7 @@ export const THRESHOLDS = {
 
 const WALL_PLATEAU = 4;            // m: the part of a wall within WALL_PLATEAU_SHARE of its peak, before it is a spike
 const WALL_PLATEAU_SHARE = 0.9;     // of the peak (#2621)
+const WALLS_MEET = Object.freeze({ foot: 0.4, top: 0.1 });   // m: two walls whose ends stand this close carry each other on; a coping reaches 0.4 m back (#2837)
 const WALL_GAP_WALL = 3;           // m: both walls this tall one sample in from their near ends before it is a hole
 
 const MODE_LABELS = { photo: 'Foto', derived: 'Abgeleitet', procedural: 'Prozedural' };   // main.js FACADE_LABELS
@@ -592,11 +593,20 @@ export function checkWallFree(cutting) {
   };
 }
 
+const lastOf = (cutting, end) => (end === 0 ? 0 : cutting.pts.length - 1);
+
+// Whether two walls meet in one point at the ends `endA` and `endB`, both still standing and equally high there.
+function wallsRunOn(a, endA, b, endB) {
+  const [[fx, fz], [gx, gz]] = [wallPoint(a, lastOf(a, endA)), wallPoint(b, lastOf(b, endB))];
+  const [one, other] = [a.pts[lastOf(a, endA)], b.pts[lastOf(b, endB)]];
+  return Math.hypot(fx - gx, fz - gz) < WALLS_MEET.foot && Math.abs(one[3] - other[3]) < WALLS_MEET.top && one[3] - one[2] >= WALL_GAP_WALL;
+}
+
 /**
  * #2621: two drawn cuttings whose wall feet at `endA` of `a` and `endB` of `b` lie within THRESHOLDS.wallGap of each
  * other, each carrying WALL_GAP_WALL m of wall one sample in from that end: the wall falls to the ground between them
  * and opens a notch (the 0.36 m V hole at the Weinbergstrasse OSM way change). One finding per pair, between the feet;
- * `value` is the gap.
+ * `value` is the gap. #2837: two walls that meet in one point and are as high there carry each other on: no hole.
  */
 export function checkWallGap(a, endA, b, endB) {
   const footOf = (cutting, end) => wallPoint(cutting, end === 0 ? 0 : cutting.pts.length - 1);
@@ -604,6 +614,8 @@ export function checkWallGap(a, endA, b, endB) {
   const [gx, gz] = footOf(b, endB);
   const gap = Math.hypot(fx - gx, fz - gz);
   if (gap >= THRESHOLDS.wallGap) return null;
+  // a wall half a metre long between two others has both its ends near theirs: joined at either, there is no gap between the two
+  if (wallsRunOn(a, endA, b, endB) || wallsRunOn(a, 1 - endA, b, endB) || wallsRunOn(a, endA, b, 1 - endB)) return null;
   const wallIn = (cutting, end) => {
     const k = end === 0 ? 1 : cutting.pts.length - 2;
     return cutting.pts[k][3] - cutting.pts[k][2];
@@ -677,7 +689,7 @@ export function checkWallMissing(road, { ground, cuttings, tunnels = null }) {
  * surface does not cover -- a tube, a corridor -- is skipped, and so is a sample whose ribbon lies inside a road tube (`inTube(x, z, y)`,
  * #2795: an underpass keeps 3.6 m of ground over its floor, which the ribbon under it is not covered by). One finding per road, at the worst sample.
  */
-export function checkTerrainOverRoad(road, { drawnAt, ribbonAt, inTube = () => false }) {
+export function checkTerrainOverRoad(road, { drawnAt, ribbonAt, inTube = () => false, hidden = () => false }) {
   if (road.bridge || (road.pts?.length ?? 0) < 2) return null;
   const hw = Math.max(road.w || 4, 2.5) / 2;
   let worst = null;
@@ -689,7 +701,7 @@ export function checkTerrainOverRoad(road, { drawnAt, ribbonAt, inTube = () => f
     for (let row = -rows; row <= rows; row++) {
       const lat = (hw * row) / rows;
       const [px, pz] = [x - uz * lat, z + ux * lat];
-      const drawn = drawnAt(px, pz);
+      const drawn = hidden(px, pz) ? null : drawnAt(px, pz);
       const value = drawn === null ? NaN : drawn - ribbonAt(px, pz);   // null: the ground is cut open there
       if (!Number.isFinite(value)) continue;
       if (value > THRESHOLDS.terrainOverRoad && (!worst || value > worst.value)) worst = { value, x: px, z: pz };
@@ -817,10 +829,9 @@ function roadHeights(ribbon, chain) {
   if (!ribbon) return { top: chain, across: chain };
   const { field, tag } = ribbon;
   const or = (y, x, z) => (Number.isFinite(y) ? y : chain(x, z) + ROAD_LIFT);   // a sample on the ribbon's very edge
-  return {
-    top: (x, z) => or(field.topAt(x, z), x, z),
-    across: (x, z) => or(field.topAt(x, z, tag), x, z)
-  };
+  const across = (x, z) => or(field.topAt(x, z, tag), x, z);
+  // #2837: never under the road's own ribbon: a sample on its very edge missed it and found the street below the wall there
+  return { across, top: (x, z) => Math.max(across(x, z), or(field.topAt(x, z), x, z)) };
 }
 
 /** #1590: the mouths of the tunnels -- the end of every tube with a real portal. An "edge" end (the frame box cut the tunnel
@@ -1280,7 +1291,8 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
       // standing up through the carriageway (Gelände über Fahrbahn); #1877: the ground banking across it
       // (Strasse hängt quer)
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
-      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt: drawn.top, inTube: (x, z, y) => view.tunnels?.inTube(x, z, y) ?? false }));
+      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt: drawn.top, inTube: (x, z, y) => view.tunnels?.inTube(x, z, y) ?? false,
+        hidden: (x, z) => view.cuttings?.behindOwnWall?.(x, z, road.id) ?? false }));   // #2837: its edge under the bench behind its own wall
       return [checkRoad(road, { ground, mesh: ground }), checkRoadThroughBuilding(road, data.buildings), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths, ground),
         checkRoadCrossfall(road, drawn.across), ...walls,
         ...(ribbon ? checkRoadUneven({ road, tag: ribbon.tag }, ribbon.field, ribbon.ground) : [])];

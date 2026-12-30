@@ -17,7 +17,7 @@
 // the deck proper no claim rises to within ROAD_BED.deckClear of the deck. Pure: no three.js, no DOM.
 import { densified, pointInRing } from './zuerich-geom.js';
 import { isDrivable } from './zuerich-patrol-route.js';
-import { DRIVABLE, kerbAt, tubeOwnsGround } from './zuerich-cuttings.js';
+import { CUTTING, DRIVABLE, kerbAt, tubeOwnsGround } from './zuerich-cuttings.js';
 import { eachPointNear } from './zuerich-rail-bed.js';
 import { arcLengths, profileAlong } from './zuerich-bridges.js';
 import { gradedHeightAt } from './zuerich-portal-batter.js';
@@ -80,6 +80,7 @@ export const ROAD_BED = Object.freeze({
 /** The road ids the last roadBedPoints call left alone because a point would have moved more than ROAD_BED.maxMove. */
 export const roadBedSkipped = new Set();
 
+const ON_RUN = 0.5; // m off a run's line a sample of its road may lie: both follow the street's centre line (#2837)
 const BUMP = 3;   // samples either side the chord of a jump is drawn over: 6 m, as the patrol's roadBump
 
 const round2 = (value) => Math.round(value * 100) / 100 + 0;
@@ -133,7 +134,7 @@ function cuttingFloors(cuttings, lattice) {
         if (cutting.side * lateralOf(pts[k - 1], pts[k], x, z) > cutting.hw + kerbAt(cutting, k) || pastTheEnds(pts, x, z)) return;
         const key = `${i},${j}`;
         const found = floors.get(key);
-        if (!found || distance < found.distance) floors.set(key, { distance, y: floor, hw: cutting.hw });
+        if (!found || distance < found.distance) floors.set(key, { distance, y: floor, hw: cutting.hw, roads: cutting.roads ?? [cutting.road] });
       });
     }
   }
@@ -219,12 +220,27 @@ function lateralOf([ax, az], [bx, bz], x, z) {
   return ((x - ax) * -(bz - az) + (z - az) * (bx - ax)) / length;
 }
 
+// The floor of the road's own cutting `runs` at a point of its line, null past their ends.
+function runFloorAt(runs, x, z) {
+  for (const { pts = [] } of runs) {
+    for (let k = 1; k < pts.length; k++) {
+      const [[ax, az, from], [bx, bz, to]] = [pts[k - 1], pts[k]];
+      const [dx, dz] = [bx - ax, bz - az];
+      const u = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+      if (u >= 0 && u <= 1 && Math.hypot(x - ax - dx * u, z - az - dz * u) <= ON_RUN) return from + (to - from) * u;
+    }
+  }
+  return null;
+}
+
 // The seat of one road: the ground along its centre line, sampled every ROAD_BED.sample m and averaged over ROAD_BED.smooth
 // samples either side (the ends clipped into the window), so the strip does not follow every grid knuckle. NaN where no sample
 // of the window knows the ground. #2762: at an open tunnel mouth the ground is the tunnel's floor, not the hill the grid smears over it.
-function seatsOf(road, heightAt, tunnels) {
+// #2837: along the road's own cutting (`runs`) it is the cutting's floor: averaged over the raw ground there the seat stood 0.4 m off that floor
+// at the run's end, a step across the street.
+function seatsOf(road, heightAt, tunnels, runs = []) {
   const line = densified(road.pts, ROAD_BED.sample);
-  const raw = line.map(([x, z]) => tunnels?.roadFloorAt?.(x, z, heightAt(x, z), road, heightAt) ?? heightAt(x, z));
+  const raw = line.map(([x, z]) => runFloorAt(runs, x, z) ?? tunnels?.roadFloorAt?.(x, z, heightAt(x, z), road, heightAt) ?? heightAt(x, z));
   const seats = raw.map((_, i) => {
     let sum = 0;
     let count = 0;
@@ -394,7 +410,7 @@ const hillShare = (hills, x, z) => hills.reduce((most, behind) => Math.max(most,
 // carriageway moves (`worst`).
 function roadClaims(road, context) {
   const { heightAt, lattice, wet, floors, railOwned, tunnels, shadow, runsOf } = context;
-  const { line, seats } = seatsOf(road, heightAt, tunnels);
+  const { line, seats } = seatsOf(road, heightAt, tunnels, runsOf.get(road.id));
   // #2684: the road's own cutting runs hold their stretch -- the claims stop where the run's walls and floor begin
   const held = heldByOwnRuns(line, runsOf.get(road.id) ?? []);
   const inTube = inTubeRun(line, road, tunnels);
@@ -407,11 +423,13 @@ function roadClaims(road, context) {
   let worst = 0;
   for (let k = 1; k < line.length; k++) {
     if (!treated[k]) continue;
-    eachPointNear({ pts: line, ys: seats }, k, ROAD_BED.reach, lattice, (i, j, distance, seat) => {
+    eachPointNear({ pts: line, ys: seats }, k, ROAD_BED.reach, lattice, (i, j, distance, sample) => {
       const key = `${i},${j}`;
+      const seat = ownSeat(floors, key, road, sample);
       const found = mine.get(key);
       if ((found && found.distance <= distance) || wet.has(key) || behindWall.has(key)) return;
       if (distance > hold && floors.has(key)) return;   // #2654: a road's own strip yes, its fade over a cutting floor no
+      if (underTheWall(floors.get(key), seat, distance, half)) return;
       const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
       if (railOwned.has(`${x},${z}`)) return;
       const ground = heightAt(x, z);
@@ -464,17 +482,19 @@ function keepClaims(road, flags, lattice, keep) {
 // ground banks across it (a road left alone for its maxMove included), else the ground as it is, per lattice point within the same reach. Of two such roads the one whose carriageway is nearer has the point.
 function levelClaims(road, flags, context, level) {
   const { heightAt, lattice, shadow, tunnels } = context;
-  const { line, seats } = seatsOf(road, heightAt, tunnels);
+  const { line, seats } = seatsOf(road, heightAt, tunnels, context.runsOf.get(road.id));
   const hills = hillsOf(road, context);
   const banked = treatedSegments(line, heightAt, road);
   const half = halfWidth(road);
   const reach = half + ROAD_BED.guard + ROAD_BED.keepFade;
   for (let k = 1; k < line.length; k++) {
     if (!flags[k]) continue;
-    eachPointNear({ pts: line, ys: seats }, k, reach, lattice, (i, j, distance, seat) => {
+    eachPointNear({ pts: line, ys: seats }, k, reach, lattice, (i, j, distance, sample) => {
       const [x, z] = [lattice.x0 + i * lattice.step, lattice.z0 + j * lattice.step];
-      if (!Number.isFinite(seat) || pastTheRun(line, flags, k, x, z)) return;
       const key = `${i},${j}`;
+      const seat = ownSeat(context.floors, key, road, sample);
+      if (!Number.isFinite(seat) || pastTheRun(line, flags, k, x, z)) return;
+      if (underTheWall(context.floors.get(key), seat, distance, half)) return;
       const found = level.get(key);
       if (found && !isNearer({ distance, half }, found)) return;
       const ground = heightAt(x, z);
@@ -485,6 +505,21 @@ function levelClaims(road, flags, context, level) {
     });
   }
 }
+
+// #2837: the seat a road claims a point with: the floor of its own cutting where the point lies beside that run. The strip of its last sample
+// before the run reached past the run's end with that sample's seat, up to 0.4 m over the floor the ribbon lies on from there.
+function ownSeat(floors, key, road, seat) {
+  const floor = floors.get(key);
+  return floor?.roads.includes(road.id) ? floor.y : seat;
+}
+
+// #2837: whether a point is the lower street's, not the one's up on the bench beside it with the seat `seat`: it lies on the carriageway of a run
+// more than CUTTING.keep under that seat, and at least half a grid step past the upper carriageway (`distance` from its line, `half` wide), whose
+// edge keeps its level. The upper street's strip reaches 4 m past that edge, over the wall, and stood 3 m of ridge between the Tunnelstrasse's two
+// carriageways.
+const PAST_EDGE = 2;   // m
+const underTheWall = (floor, seat, distance, half) => floor !== undefined && seat - floor.y > CUTTING.keep
+  && floor.distance <= floor.hw && distance - half >= PAST_EDGE;
 
 // #2654: a cutting run's floor where no road's own strip lies (the only claims left on these points). A floor is a
 // carriageway of its own (half Infinity), so no keep claim pulls it.
