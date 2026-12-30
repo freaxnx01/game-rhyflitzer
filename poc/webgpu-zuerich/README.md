@@ -1270,6 +1270,72 @@ after the church set changes (`tests/poc-zuerich-church-index.test.mjs` checks t
 A church index that fails to load toasts "Kirchen konnten nicht geladen werden" and the fountains carry on alone. Found
 churches persist in `zh-churches` (a JSON array of ids), separate from `zh-fountains`.
 
+## Free-standing roofs (#2853)
+
+The roofs that stand on posts instead of walls: the **Bellevue** rotunda's roof, tram and bus shelters, petrol station
+canopies, platform and bicycle roofs, the canopies beside houses. OSM maps them as `building=roof`, and the world build
+skips that type (`SKIP` in `pipeline/world_buildings.py`), so until now only the kiosk under the Bellevue's roof stood.
+Each roof is a level slab with a top, an underside and an edge of its own thickness, on round posts; a kiosk mapped as
+the roof's inner ring stands in a hole of the slab.
+
+- **Kinds** (`pipeline/roofs_osm.py`, `roof_kind`): **fuel** (`amenity=fuel` on the roof or within 15 m), **platform**
+  (a train platform within 2 m), **stop** (a shelter, or a tram or bus platform within 2 m), **bike** (bicycle parking),
+  else **plain**. The kind sets the slab's thickness, the posts' radius and the colours (`ROOF_STYLE` in
+  `js/zuerich-open-roof-shape.js`): a petrol station has a 0.7 m white fascia on 0.22 m columns, a shelter a 0.14 m dark
+  slab on 0.07 m posts.
+- **Height** of the slab's top over the ground: the OSM `height` tag, else **measured** — the median of the
+  swissSURFACE3D samples on the roof minus swissALTI3D under its centre; no measurement where most samples see the
+  ground (glass, or built after the flight) or spread by more than 2.5 m (a tree crown over it). A roof without one, or
+  with one implausible for its kind, gets the kind's **default**: plain 3 m, stop 3.4 m, fuel 5 m, platform 4.5 m, bike
+  2.3 m — raised to 4.6 m over a street's carriageway, 2.6 m over a service road and 6.5 m over a railway track. Over a
+  tram way every roof is at least 5.6 m high. The slab stands level on the highest ground under its outline.
+- **Posts** are not in OSM; they are **placed by rule** (`postSpots` in `js/zuerich-open-roofs.js`): one row along the
+  middle of a roof under 3.2 m wide, else rows 0.4 m inside the long edges (and every 14 m at most between them), a
+  petrol station's columns a quarter of the width inside. No post stands outside the outline, in the kiosk's hole, in
+  a building (its wall carries the roof), on a carriageway, on a tram way or on a railway track.
+- **The Bellevue** (Hermann Herter, 1938; relations 3082962 and 3082963, and the two waiting halls of 2015, ways
+  503589441 and 503589442) has its own look (`LOOK.herter`, named by id in `tools/open-roofs.mjs`): a cream slab that
+  thins out to a 0.12 m rim and is 0.5 m deep 2.6 m inside it, on round columns that flare out into mushroom heads; the
+  underside is lit warm at night, as the indirect light from the column heads does there. The outlines are OSM's, the
+  rotunda's height (4.4 m) and the east hall's (3.8 m) are measured; the other two roofs take 4 m. Rim, depth, column
+  size and column positions are **estimated from photos**.
+- **Left out** (`placeRoofs`): a roof under 8 m² (a door canopy), one over 10 000 m² (the Hauptbahnhof's platform roof, way 107635528: 44 208 m² over the whole track field are a hall beside the landmark's, no slab on posts), one that buildings cover by 40 % or more (a station
+  hall, a glazed courtyard — a landmark's outline counts, its buildings stay in the tile data), one whose area lies by
+  20 % or more in a bridge's corridor (on or under the deck) or in a street cutting, one on an upper level
+  (`layer` >= 2), one that lies by 60 % or more inside a bigger kept roof, and one nothing would hold up (no post
+  found a place and no wall within 1 m). Roofs underground (`layer`/`level` < 0, `tunnel`, `location=underground`)
+  never leave the extract.
+- **Drawing**: one `open-roofs` mesh per tile with one shared material (`js/zuerich-open-roof-mesh.js`,
+  `js/zuerich-open-roof-material.js`: vertex colour, and a per-vertex `glow` that lights the underside of a shelter, a
+  petrol station and the Bellevue once the time preset turns the interior glow up), whatever the number of roofs: the
+  frame rate hangs on the number of meshes (#2845). A roof belongs to the tile its centre of area lies in; the mesh casts
+  and receives shadow. `buildTile` adds it after the stages (`group.userData.openRoofs` = `{ count, posts, vertices }`).
+- **Collision**: a post is a solid street prop (`kind: 'roofPost'`, #2780), the slab is not — the car and the trams pass
+  below. The camera does not collide either: it passes through a slab.
+- `?roofs=0` leaves the roofs out (the frame-time comparison's baseline).
+
+The data is **its own file**, `data/open-roofs.json` (format `ORF1`: `{ counts, tiles: { "i_j": [{ id, k, h, s?, r, o?,
+p? }] } }` — `id` the OSM way `w…` or relation `r…`, `k` the kind 0..4 plain/stop/fuel/platform/bike, `h` the top's
+height, `s` 1 for the Herter look, `r` the outline, `o` the holes and `p` the posts as flat x/z lists in world metres at
+0.1 m). Of the 2510 `building=roof` areas of the frame (3326 in the extract) **2177 are drawn** in 218 tiles (1962 plain, 35 stop, 44 fuel, 31 platform, 105 bike; 121 in the fullest tile, 6 in a median one) on 11 326 posts; 333 are left out (286 small, 1 hall, 18 without support, 17 on an upper level, 5 covered by buildings, 4 at a bridge, 1 in a cutting, 1 duplicate). 5 heights are OSM's, 1101 measured, 1071 defaults. The file has 473 KB (154 KB gzip). The page loads it once with `js/zuerich-open-roof-data.js`; without the file the page draws no roofs.
+The tiles are not touched. Two steps: the first needs the OSM extract and the surface rasters (on `agent-jobs`), the
+second places the raw roofs against the committed tiles (buildings, roads, bridges, railway tracks), `cuttings.json`,
+`underpasses.json` and `tram.json`, and must be **run again after a `tile-world.mjs` run** or a change to those files:
+
+```bash
+python pipeline/roofs_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --index poc/webgpu-zuerich/data/index.json \
+  --dsm pipeline/cache/swisssurface3d --dtm pipeline/cache/swissalti3d --out build/open-roofs-osm.json
+node poc/webgpu-zuerich/tools/open-roofs.mjs --roofs build/open-roofs-osm.json --data poc/webgpu-zuerich/data
+```
+
+**Street lamps under a roof** (`lampsClearOfRoofs`): the city's light points under a shelter are ceiling lights, so the
+roads stage leaves out a lamp row whose point lies under one of its tile's roofs — 50 lamps in the frame (46 posts, 4
+hanging), one of them under the Bellevue rotunda's roof; a 7 m post would stand through the slab.
+
+Not done: pitched or curved roofs (every slab is flat), glass, the posts' real places, the platform roof of the
+Hauptbahnhof (left out, see above), a camera that stays out of a slab (it passes through), and a tree
+whose point lies under a roof still stands through it (88 trees in the frame).
+
 ## Landmarks
 
 Nineteen landmarks stand as real 3D models (all of them, and the Universität, Sihlcity and the Masoala Regenwald, are in the J directory: 22 Wahrzeichen, #1782; `tests/poc-zuerich-jump.test.mjs` checks the model landmarks against `data/jump.json`) instead of an extruded outline: **Hauptbahnhof**, **Landesmuseum**, **Grossmünster**,
@@ -1700,7 +1766,13 @@ node poc/webgpu-zuerich/tools/street-lamps.mjs apply --lamps poc/webgpu-zuerich/
 node poc/webgpu-zuerich/tools/fountains.mjs fetch --meta poc/webgpu-zuerich/data/meta.json --out poc/webgpu-zuerich/data/fountains.json
 node poc/webgpu-zuerich/tools/fountains.mjs apply --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data
 node poc/webgpu-zuerich/tools/fountains.mjs index --fountains poc/webgpu-zuerich/data/fountains.json --data poc/webgpu-zuerich/data --out poc/webgpu-zuerich/data/fountain-index.json
+python pipeline/roofs_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --index poc/webgpu-zuerich/data/index.json \
+  --dsm pipeline/cache/swisssurface3d --dtm pipeline/cache/swissalti3d --out build/open-roofs-osm.json
+node poc/webgpu-zuerich/tools/open-roofs.mjs --roofs build/open-roofs-osm.json --data poc/webgpu-zuerich/data
 ```
+
+`open-roofs.mjs` (#2853, the free-standing roofs) writes its own `data/open-roofs.json` and leaves the tiles alone; run it
+again after a `tile-world.mjs` run, since it places the roofs against the tiles' buildings, roads and bridges.
 
 Run both squares commands after every `tile-world.mjs` run (it does not carry `squares`/`squareRoads`, #1719): a tile the
 world build touched loses those keys until `tile-squares.mjs` patches it again. The same goes for `fountains.mjs apply`
@@ -2040,6 +2112,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 - Street trees: Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0.
 - Sidewalks and traffic islands: Amtliche Vermessung, Bodenbedeckung © Kanton Zürich, via geodienste.ch, Freie Nutzung (OGD).
 - Street lamps: Öffentliche Beleuchtung der Stadt Zürich (`ewz_brennstelle_p`), Stadt Zürich Open Data, CC0.
+- Free-standing roofs (`data/open-roofs.json`, #2853): outlines © OpenStreetMap contributors, ODbL; heights from swissSURFACE3D and swissALTI3D © swisstopo.
 - Facade photos: Mapillary contributors, CC BY-SA 4.0, one entry per crop in `facades/LICENSE.md`. The crops stay
   under CC BY-SA 4.0 and are not covered by the game's licence.
 - Car: `assets/bulldog.glb`, see `CREDITS.md`.
@@ -2049,6 +2122,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the roof colours (one style per id, the mix on the slice, the OSM roof colour first), the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553), and the street trees (the sidecar fetch with the tile, the record data, the shape, the budget, the park dedupe, the instanced meshes; #1900), the Uetliberg road inside the frame, the ZHR1 format round-trip and sampling, the horizon's geometry, haze, depth window and colours, the rim against `coarse.zth` (once `horizon.zhr` is built) and the frame-boundary skirts (#1657), and the street lamps (the frame transform, the post/hanging classification against roads and buildings, the per-tile cut across a tile edge, the posts/heads/wires meshes and the procedural fallback; #1903).
+- Free-standing roofs (#2853): `tests/poc-zuerich-open-roofs.test.mjs` (area, samples, the bounding rectangle, the inset ring, the height rule, the posts' places, what is left out and why, the tile of a roof, the lamps under a roof), `tests/poc-zuerich-open-roof-shape.test.mjs` (top, underside and edge, the winding, the hole, the posts as obstacles, the Herter look), `tests/poc-zuerich-open-roof-mesh.test.mjs` (one mesh and one material per tile, built in steps), `tests/poc-zuerich-open-roofs-data.test.mjs` (the committed file: the four Bellevue roofs, every roof in its tile, no post in a hole) and `pipeline/tests/test_roofs_osm.py` (kind, underground, the measured height, the raw row).
 - Landmarks: `tests/poc-zuerich-landmarks.test.mjs` (which buildings a model replaces, wall, roof and helmet faces, duplicate triangles, wall panels, the openings per style, arcades, notched walls, the curtain wall flag, which models lie in the slice, the rest of an outline, the shared origin, the checked-in `replaces.json` against `world.json`) and two tests in `tests/test_poc_webgpu_zuerich.py` (the nineteen models load inside their `index.json` bounds, reach under the ground, their OSM buildings are not drawn; a model that fails to load leaves its building standing).
 - `pipeline/tests/test_gwr_ch.py`: the canton download and the footprint join.
 - `pipeline/tests/test_horizon_ring.py` (#1657): the two bands' layout over the frame, the 25 km disc, the rim against a synthetic coarse grid, water flattened per component, the land-use rasterisation order, the ridge layers' horizon and secondary rules, the ZHR1 encoder byte-identical to the JS one (`tests/fixtures/poc-zuerich/horizon-small.zhr`), the size budget and the Copernicus fallback.

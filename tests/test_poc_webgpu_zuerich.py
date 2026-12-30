@@ -352,6 +352,13 @@ def test_real_street_lamps_per_tile(poc_page):
             assert info["real"] is False, (t, info)
             continue
         assert info["real"] is True, (t, info)
+        # #2853: a light point under a free-standing roof is a ceiling light, not a post through the slab
+        rows = poc_page.evaluate("""async ([id, rows]) => {
+            const from = (name) => import(new URL(`js/${name}`, location.href).href);
+            const { lampsClearOfRoofs } = await from('zuerich-open-roofs.js');
+            const { openRoofsOfTile } = await from('zuerich-open-roof-data.js');
+            return lampsClearOfRoofs(rows, openRoofsOfTile(id));
+        }""", [t, rows])
         assert info["posts"] + info["hanging"] == len(rows), (t, info)
         assert info["hanging"] == sum(1 for r in rows if r[2] == 1), (t, info)
     if not real:
