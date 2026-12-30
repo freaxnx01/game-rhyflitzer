@@ -27,6 +27,8 @@ import { fountainTileSteps } from './zuerich-fountain-mesh.js';
 import { makeGroundTexture } from './zuerich-ground-texture.js';
 import { coarseWeight } from './zuerich-ground-map.js';
 import { motorwayTileSteps } from './zuerich-motorway-mesh.js';
+import { openRoofTileSteps } from './zuerich-open-roof-mesh.js';
+import { openRoofsOfTile } from './zuerich-open-roof-data.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -221,6 +223,18 @@ function* motorwaySteps(context) {
   return built;
 }
 
+// #2853: the tile's free-standing roofs (data/open-roofs.json) on the ground a fountain stands on -- a deck, a sidewalk or
+// square slab, else the terrain. Returns the mesh's info, or null for a tile without roofs.
+function* openRoofSteps(context) {
+  const { tile, view, materials, lib, group } = context;
+  const groundAt = (x, z) => view.bridges.groundAt(x, z, view.heightAt(x, z));
+  const built = yield* openRoofTileSteps(openRoofsOfTile(tile.id), groundAt, materials, tile.cell, lib);
+  if (!built) return null;
+  group.add(built.mesh);
+  context.props.push(...built.props);
+  return built.info;
+}
+
 /**
  * #2809: the motorway of a tile that was built before the lane network arrived, added to its `group` (buildTile's): the same
  * meshes and obstacles a later build makes itself. A generator that yields between bounded steps; true when it added one.
@@ -271,7 +285,7 @@ function assignGroundColour(group, ground, materials) {
  * { real, posts, hanging } of the roads stage's lamp spots, or null if it did not run), rail (the rail tile's
  * update, sleepersNear, stats …, or null), squares (#1719: { count, area } of the tile's squares mesh, or null without
  * one), fountains (#1720: { count, byKind, water } of the tile's fountains, or null without one), signals (#1578: the signals
- * group's userData { heads, lampBase, lamps, stopLines, discs } for zuerich-signals.js, or null without any), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
+ * group's userData { heads, lampBase, lamps, stopLines, discs } for zuerich-signals.js, or null without any), openRoofs (#2853: { count, posts, vertices } of the tile's free-standing roofs, or null without any), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
  * or null), groundBitmap (its bitmap, closed with the tile) }.
  */
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
@@ -287,13 +301,15 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   // #2809: after the stages, on the ribbon the roads stage left on the record; a tile built without its roads has none
   const motorway = stages.includes('roads') ? yield* motorwaySteps(context) : null;
   if (motorway) context.props.push(...motorway.props);
+  // #2853: the free-standing roofs homed on the tile, one mesh; their posts join the car's obstacles
+  const roofs = stages.includes('fountains') ? yield* openRoofSteps(context) : null;
   // #2445: the tile's ground colour map becomes one texture, assigned to its ground meshes at the end (a stage that
   // threw must not leave a texture behind -- the streamer closes the bitmap on the failed build's path).
   const groundTexture = tile.ground ? makeGroundTexture(tile.ground, lib) : null;
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, props: context.props, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
-    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
+    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
 
