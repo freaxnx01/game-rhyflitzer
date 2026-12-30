@@ -7,6 +7,7 @@ import { TILE } from './zuerich-tile-grid.js';
 import { MAP_PX, EDGE_FADE_M, ASPHALT_DARK, ASPHALT_LIGHT, ROAD_WARMTH } from './zuerich-ground-map.js';
 import { groundPlaceholder } from './zuerich-ground-texture.js';
 import { SHELTER } from './zuerich-weather.js';
+import { LINING } from './zuerich-tunnel-look.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn,
@@ -383,11 +384,40 @@ function createSquareSurfaceMaterial() {
   return mat;
 }
 
+// #2858: the lamps of a road tube are no lights: what they light glows by itself at the level they would bring it to.
+const TUNNEL_LAMP_COLOUR = color(0xffe9c8);
+const TUNNEL_LAMP = Object.freeze({ mouth: 0.55, full: 10, entryGain: 0.9, skyReach: 30, skyLeft: 0.06 });
+const TUNNEL_FLOOR_COLOUR = 0x565451;   // asphalt under the lamps: a neutral grey, the warm light already taken in
+const TUNNEL_FLOOR_SHARE = 0.5;
+
+/**
+ * How bright a tube's lamps are `depth` m behind its nearest daylight end: on from the mouth, full a few metres in, and by day
+ * brighter still over the first LINING.entry m -- the entry lighting a real tunnel has so that its mouth is no black hole to an
+ * eye coming out of the sun. 0 outside (the floor ribbon reaches out of the mouth). `entryShare` is how much of that entry
+ * lighting a surface gets: 0 in an underpass, which is a lamp row under a street and no tunnel.
+ */
+function tunnelLamp(depth, entryShare = 1) {
+  const day = float(1.0).sub(smoothstep(0.6, 1.2, cityUniforms.uInteriorGlow));
+  const entry = float(1.0).sub(smoothstep(0.0, LINING.entry, depth)).mul(day).mul(TUNNEL_LAMP.entryGain).mul(entryShare);
+  return mix(float(TUNNEL_LAMP.mouth), float(1.0), smoothstep(0.0, TUNNEL_LAMP.full, depth)).add(entry).mul(step(0.001, depth));
+}
+
+/** The share of the sky's ambient light that still reaches `depth` m behind a tube's nearest daylight end (an occlusion factor). */
+function tunnelSky(depth) {
+  return mix(float(1.0), float(TUNNEL_LAMP.skyLeft), smoothstep(0.0, TUNNEL_LAMP.skyReach, depth));
+}
+
 /** #1983: the floor of a road tube, sheltered from the rain -- the road surface with its wetness fixed at 0, so a tunnel never
  *  shows the mirror puddles or damp stains that make a road look rained on. #2445: no aerial colour either, the photo there
  *  shows the ground above the tube. */
 function createTunnelFloorMaterial() {
-  return createRoadSurfaceMaterial(float(0), false);
+  const mat = createRoadSurfaceMaterial(float(0), false);
+  // #2858: lit by the tube's lamps, as its lining is, and out of the sky's ambient light behind the mouth
+  const depth = attribute('depth', 'float');
+  const lamps = color(TUNNEL_FLOOR_COLOUR).mul(tunnelLamp(depth)).mul(TUNNEL_FLOOR_SHARE);
+  mat.emissiveNode = mat.emissiveNode.add(lamps);
+  mat.aoNode = tunnelSky(depth);
+  return mat;
 }
 
 // A painted marking: matte, pushed towards the eye by the polygon offset so the flat paint never z-fights with the ribbon
@@ -793,21 +823,6 @@ function createTramDisplayMaterial(atlas, grid) {
   return mat;
 }
 
-/**
- * #1940: the lining of a tube -- ceiling and side walls, double-sided (a tube is seen from inside, and from above where the
- * ground is open over it). It darkens over the first 20 m inside, so a mouth seen from the road reads as a dark opening rather
- * than a lit box. `depth` is the metres from the nearest end that is open to daylight (99 where the tube has none).
- */
-function createTunnelLiningMaterial() {
-  const base = 0x55534e;
-  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0.0, color: base, side: THREE.DoubleSide });
-  mat.colorNode = Fn(() => {
-    const inside = smoothstep(0.0, 20.0, attribute('depth', 'float'));
-    return color(base).mul(mix(float(0.4), float(0.08), inside));
-  })();
-  return mat;
-}
-
 export {
   cityUniforms,
   hash2D,
@@ -836,7 +851,9 @@ export {
   createStructureMaterial,
   createPilesMaterial,
   createPortalConcreteMaterial,
-  createTunnelLiningMaterial,
+  tunnelLamp,
+  tunnelSky,
+  TUNNEL_LAMP_COLOUR,
   createFountainStoneMaterial,
   createFountainWaterMaterial,
   createTramBodyMaterial,

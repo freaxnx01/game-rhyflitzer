@@ -182,13 +182,15 @@ function rightAt(pts, i) {
 /**
  * The lines (and the gores' bars) as one surface of strips: `{ positions, indices, across, dash }` -- two vertices per line
  * point, half the painted width to each side, LINE_LIFT over `heightAt`; `across` is [unit x, unit z (towards the vertex's
- * side), half width] and `dash` [arc length, stroke, period] per vertex, for the line material.
+ * side), half width] and `dash` [arc length, stroke, period] per vertex, for the line material. #2858: `depth` per vertex is how
+ * deep in a road tube a tunnel lane's line lies (`depthAt(x, z)`, the tunnel index's), 0 on every other lane: the tube's lamps
+ * light the paint there as they light its floor.
  */
 export const lineSurface = (...args) => finish(lineSurfaceSteps(...args));
 
 /** lineSurface as a generator that yields between lines (#2845). */
-export function* lineSurfaceSteps(lines, heightAt) {
-  const out = { positions: [], indices: [], uvs: null, across: [], dash: [] };
+export function* lineSurfaceSteps(lines, heightAt, depthAt = () => 0) {
+  const out = { positions: [], indices: [], uvs: null, across: [], dash: [], depth: [] };
   for (const line of lines) {
     const { dash: stroke, gap } = MARKING[line.type];
     const period = stroke > 0 ? stroke + gap : 0;
@@ -204,6 +206,8 @@ export function* lineSurfaceSteps(lines, heightAt) {
       out.positions.push(x - rx * half, y, z - rz * half, x + rx * half, y, z + rz * half);
       out.across.push(-rx, -rz, half, rx, rz, half);
       out.dash.push(s, stroke, period, s, stroke, period);
+      const depth = line.level >= LEVEL.TUNNEL ? depthAt(x, z) : 0;
+      out.depth.push(depth, depth);
       if (i > 0) {
         const k = base + (i - 1) * 2;
         out.indices.push(k, k + 1, k + 3, k, k + 3, k + 2);
@@ -335,7 +339,7 @@ export function* motorwayTileSteps({ tile, view, materials, lib = threeLib, ribb
   for (const index of widened.indices) asphalt.indices.push(index + offset);
   if (spend('sample', widened.positions.length / 3)) yield;
   const lines = [...plan.lines, ...plan.gores.flatMap((gore) => gore.bars.map((bar) => ({ ...bar, level: gore.level })))];
-  const painted = yield* lineSurfaceSteps(lines, heightAt);
+  const painted = yield* lineSurfaceSteps(lines, heightAt, (x, z) => view.tunnels?.depthAt?.(x, z) ?? 0);
   const rails = yield* railSurfaceSteps(plan.rails, heightAt, Boolean(motorway.light));
   const props = railProps(plan.rails, heightAt);
   if (spend('sample', props.length)) yield;
@@ -345,7 +349,7 @@ export function* motorwayTileSteps({ tile, view, materials, lib = threeLib, ribb
   const asphaltGeometry = yield* surfaceGeometrySteps(asphalt, tile.cell, lib);
   if (asphaltGeometry) group.add(meshOf('motorway-asphalt', asphaltGeometry, materials.get('motorwayAsphalt', 'detail', () => look.createMotorwayAsphaltMaterial()), lib));
   const lineGeometry = yield* surfaceGeometrySteps(painted, tile.cell, lib,
-    { mwAcross: [Float32Array.from(painted.across), 3], mwDash: [Float32Array.from(painted.dash), 3] });
+    { mwAcross: [Float32Array.from(painted.across), 3], mwDash: [Float32Array.from(painted.dash), 3], depth: [Float32Array.from(painted.depth), 1] });
   if (lineGeometry) group.add(meshOf('motorway-lines', lineGeometry, materials.get('motorwayLine', 'detail', () => look.createMotorwayLineMaterial()), lib));
   const railGeometry = yield* surfaceGeometrySteps(rails, tile.cell, lib);
   if (railGeometry) {
