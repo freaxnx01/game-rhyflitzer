@@ -497,7 +497,8 @@ crest behind it; 772 of the 1328 run ends in the frame were affected.
 
 Three places a road's bed keeps away from (#2834, #2822):
 
-- the **hill over a tunnel it runs into** (`hillsBehind`): behind the mouth's plane, 53 m deep and to either side, it lowers nothing. Its seat at the
+- the **hill over a tunnel it runs into** (`hillsBehind`): behind the mouth's plane, 53 m deep and to either side, it lowers nothing, and
+  its fade grows from nothing to full over the 24 m before it. Its seat at the
   mouth is the tunnel's floor, and its strip and fade dug 8 m into the Angererstrasse over the Ulmbergtunnel and 11 m into the hill between the
   Uetlibergtunnel's tubes;
 - the **bench behind its own wall** (`benchOf`): beside a run of its own cutting it claims nothing behind the wall line. Its open stretch past the

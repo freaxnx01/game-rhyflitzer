@@ -37,6 +37,7 @@ export const ON_THE_HILL = 3;
 // of it, and an OSM way runs up to `over` m past TLM's mouth. There the road lies on the tunnel's floor, and within `lead` m in front of
 // it no higher than `rise` per m over it, which is steeper than any street in the frame that dives into a tunnel.
 export const APPROACH = Object.freeze({ lead: 14, over: 6, rise: 0.2, beside: 0.7 });
+const HILL_LEAD = 24;      // m before a mouth over which the hill beside the road fades out of hillsBehind (#2834): a 3 m bank falls at 1:8
 const KERB = 1;            // m past a mouth's opening a road's edge still belongs to its forecourt (#2821)
 const LEVEL_FALL = 0.03;   // m per m a road's edge may stand over its centre line there
 export const ROAD_LEAD = 8;      // m before a cutting a road's edge beside the cutting's width is kept down the same way
@@ -534,7 +535,7 @@ export function lineSamples(pts, step) {
  * - `roadFloorAt(x, z, terrain, road, heightAt)` the ground the ribbon of `road` lies on there: the lane floor in and beside a cutting
  *   and at an open mouth (#2762), else `terrain`; a road that runs over the portal on the hill keeps `terrain`
  * - `runFloorAt(x, z, road)` the floor of the tube a road's line runs on in past an open mouth (#2821), else null
- * - `hillsBehind(road, heightAt, reach)` per mouth the road runs into, whether a point lies on the hill behind it (#2834)
+ * - `hillsBehind(road, heightAt, reach)` per mouth the road runs into, how much of a point lies on the hill behind it, 0 to 1 (#2834)
  * - `undergroundShare(pts, kind)` the share of the polyline's samples running along a tube of that kind
  * - `inTube(x, z, y)` whether the car is inside a road tube
  * - `tubes` the prepared tubes with their `shell`, `daylight` and `faces`, `portals` the baked portals
@@ -651,31 +652,33 @@ export function createTunnelIndex(given = [], portals = []) {
     return null;
   }
 
-  // #2834: whether a road runs through a hill portal's cutting: its line passes between the cutting's sides, and not on the hill over it.
+  // #2834: whether a road runs through a hill portal's cutting into its opening: its line comes to the mouth between the tubes' walls, not on
+  // the hill over it and not past it (the Wasserwerkstrasse beside the Milchbucktunnel's portal, to its own mouth).
   const through = new WeakMap();
   function runsThrough(approach, road, heightAt) {
     const known = through.get(road) ?? new Map();
     through.set(road, known);
     if (!known.has(approach)) {
+      const { portal } = approach;
+      const [left, right] = [portal.openings[0][0], portal.openings[portal.openings.length - 1][1]];
       known.set(approach, !runsOver(approach, road, heightAt) && lineSamples(road.pts, 1).some(({ x, z }) => {
-        const { d, lat } = toLocal(approach.portal, x, z);
-        if (d < approach.front - ROAD_LEAD || d > approach.face) return false;
-        const [left, right] = approach.sidesAt(Math.max(d, approach.front));
-        return lat >= left && lat <= right;
+        const { d, lat } = toLocal(portal, x, z);
+        return d >= -ROAD_SIDE && d <= approach.face && lat >= left && lat <= right;
       }));
     }
     return known.get(approach);
   }
 
   /**
-   * #2834: the mouths a road runs into, each as `(x, z) => boolean`: whether the point lies behind the mouth's plane (a hill portal's: the
-   * front of its cutting) within `reach` m of it. The ground there is the hill over the tunnel, whatever height the road before it has.
+   * #2834: the mouths a road runs into, each as `(x, z) => share` within `reach` m of it: 1 behind the mouth's plane (a hill portal's: the
+   * front of its cutting), where the ground is the hill over the tunnel whatever height the road before it has, falling to 0 over HILL_LEAD m
+   * in front of it, so that a street up on the hill's edge beside the approach finds no step at the plane.
    */
   function hillsBehind(road, heightAt, reach) {
     if (!road?.pts) return [];
     const behind = (portal, from) => (x, z) => {
       const { d, lat } = toLocal(portal, x, z);
-      return d >= from && d - from <= reach && Math.abs(lat) <= reach;
+      return d - from > reach || Math.abs(lat) > reach ? 0 : Math.max(0, Math.min(1, 1 + (d - from) / HILL_LEAD));
     };
     return [...mouths.filter((mouth) => leadsInto(mouth, road) && !runsOver(mouth, road, heightAt)).map(({ portal }) => behind(portal, 0)),
       ...approaches.filter((approach) => runsThrough(approach, road, heightAt)).map(({ portal, front }) => behind(portal, front))];

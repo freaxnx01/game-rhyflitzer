@@ -31,13 +31,30 @@ test('roadBedPoints_hillOverTheTunnelTheRoadRunsInto_isNotDugAway', () => {
   assert.deepEqual(moved.filter(({ x, by }) => x >= 0 && by < 0), []);
 });
 
+test('roadBedPoints_hillsEdgeBesideTheApproach_hasNoStepAtTheMouthsPlane', () => {
+  // a street up on the bank, 14 m beside the road that runs into the tunnel
+  const bank = (x, z) => (x >= 0 || z > 10 ? 14 : 10 + 0.2 * Math.min(z, 4));
+  const points = roadBedPoints([street(1, [[-60, 0], [0, 0]])], bank, LATTICE, { tunnels: createTunnelIndex([TUBE], [OPEN]) });
+  const bedded = gradedHeightAt(bank, LATTICE, points);
+  const along = Array.from({ length: 16 }, (_, k) => bedded(-40 + k * 4, 16));
+  assert.ok(along[0] < 13, 'far from the mouth the fade is as before');
+  for (let k = 1; k < along.length; k++) assert.ok(Math.abs(along[k] - along[k - 1]) < 0.8, along.map((y) => y.toFixed(1)).join(' '));
+});
+
 test('hillsBehind_roadOverTheHillOrPastTheMouth_hasNone', () => {
   const index = createTunnelIndex([TUBE], [OPEN]);
   const [behind, ...more] = index.hillsBehind(street(1, [[-60, 0], [0, 0]]), hill, 45);
   assert.equal(more.length, 0);
-  assert.deepEqual([behind(4, 20), behind(-4, 20), behind(60, 0), behind(4, 60)], [true, false, false, false]);
+  assert.deepEqual([behind(4, 20), behind(-12, 20), behind(-24, 20), behind(60, 0), behind(4, 60)], [1, 0.5, 0, 0, 0]);
   assert.deepEqual(index.hillsBehind(street(2, [[20, -60], [20, 60]]), hill, 45), []);
   assert.deepEqual(index.hillsBehind(street(3, [[-60, 30], [60, 30]]), hill, 45), []);
+});
+
+test('hillsBehind_roadPastAHillPortalToAnotherMouth_hasNone', () => {
+  const portal = { ...OPEN, cls: 'hill', face: 4, front: -12, ring: [[4, -6], [4, 6], [-12, 14], [-12, -14]], wings: [] };
+  const index = createTunnelIndex([TUBE], [portal]);
+  assert.equal(index.hillsBehind(street(1, [[-60, 0], [0, 0]]), hill, 45).length, 1);
+  assert.equal(index.hillsBehind(street(2, [[-60, 0], [-10, 8], [0, 9]]), hill, 45).length, 0);
 });
 
 // a street along x with a wall on its +z side from x = 0 on; before it the ground banks across the street
@@ -76,6 +93,14 @@ test('buildCuttings_groundLoweredAtTheWallsFoot_theEndRisesOutOfTheLoweredGround
   assert.equal(bedded.pts[15][3], plain.pts[15][3], 'the wall itself stands as high as before');
   const [kept] = buildCuttings({ roads, heightAt: trench, footAt: lowered, onRaw: [plain.id] });
   assert.deepEqual(kept.pts, plain.pts, 'a cutting an underpass\'s ramp runs on');
+});
+
+test('buildCuttings_bedUpToTheWallsTop_everyTopIsStillAHeight', () => {
+  // the street ends at x = 100 with the bank still beside it: a dead end
+  const bank = (x, z) => (z > 4 && x > 16 ? 5 : 0);
+  const cuttings = buildCuttings({ roads: [street(1, [[30, 0], [100, 0]])], heightAt: bank, footAt: () => 6 });
+  assert.equal(cuttings.length, 1);
+  for (const point of cuttings[0].pts) assert.ok(point.every(Number.isFinite), `${point}`);
 });
 
 test('buildCuttings_groundFallsAwayWithinTheFade_theEndStillRisesNoSteeperThanTheLimit', () => {

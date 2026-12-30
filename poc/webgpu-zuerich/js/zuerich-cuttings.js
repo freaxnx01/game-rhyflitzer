@@ -331,7 +331,7 @@ function fadeIn(cutting, runInCuttings, runInSkip, onRaw) {
   const base = (e) => (free[e] || listed ? Math.min(CUTTING.runIn, length / (free[0] && free[1] ? 4 : 1)) : 0);
   const fading = fades[0] && fades[1] ? 1.8 : 0.9;   // a fade to 90 % of the peak takes 0.9 D per fading end
   const steady = Math.max(0, (length - CUTTING.plateau) / fading);   // the longest D that still leaves a plateau
-  const D = [0, 1].map((e) => Math.min(room, Math.max(base(e), Math.min(rise / CUTTING.endSlope, steady))));
+  const D = [0, 1].map((e) => Math.max(CUTTING.sample, Math.min(room, Math.max(base(e), Math.min(rise / CUTTING.endSlope, steady)))));   // the bed may stand over the wall's top
   cutting.pts = cutting.pts.map(([x, z, floor, top], i) => {
     const ground = grounds[i];
     const f = Math.min(1, ...fades.map((on, e) => (on ? Math.abs(i - (e === 0 ? 0 : n - 1)) * CUTTING.sample / D[e] : Infinity)));

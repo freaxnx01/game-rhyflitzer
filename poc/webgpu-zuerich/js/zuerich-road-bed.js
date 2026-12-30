@@ -389,6 +389,8 @@ function putClaim(claim, key, point) {
 // between the Uetlibergtunnel's tubes by 11 m).
 const hillsOf = (road, { heightAt, tunnels }) => tunnels?.hillsBehind?.(road, heightAt, ROAD_BED.reach + SMEAR) ?? [];
 
+const hillShare = (hills, x, z) => hills.reduce((most, behind) => Math.max(most, behind(x, z)), 0);
+
 // One road's claims on its treated stretches: its nearest point per lattice point (`mine`), and the most a point under its
 // carriageway moves (`worst`).
 function roadClaims(road, context) {
@@ -415,11 +417,14 @@ function roadClaims(road, context) {
       if (railOwned.has(`${x},${z}`)) return;
       const ground = heightAt(x, z);
       if (!Number.isFinite(ground) || !Number.isFinite(seat)) return;
-      if (tubeOwnsGround(tunnels, x, z, seat) || (seat < ground && hills.some((behind) => behind(x, z)))) return;
+      if (tubeOwnsGround(tunnels, x, z, seat) ) return;
+      const onHill = seat < ground ? hillShare(hills, x, z) : 0;
+      if (onHill >= 1) return;
       const shade = shadow.get(key);   // #2656: a deck's end zone is not moved at all, and under the deck proper no
       if (shade?.end) return;           // claim rises above the deck less deckClear
-      const y = shade ? Math.min(terraceAt(seat, ground, distance, hold), Math.max(ground, shade.cap))
-        : terraceAt(seat, ground, distance, hold);
+      const terrace = terraceAt(seat, ground, distance, hold);
+      const own = distance > hold ? terrace + (ground - terrace) * onHill : terrace;   // its strip before the mouth is the road's all the same
+      const y = shade ? Math.min(own, Math.max(ground, shade.cap)) : own;
       const move = Math.abs(y - ground);
       mine.set(key, { distance, x, z, y, move, id: road.id, half });
       if (distance <= half) worst = Math.max(worst, move);
@@ -474,7 +479,7 @@ function levelClaims(road, flags, context, level) {
       const found = level.get(key);
       if (found && !isNearer({ distance, half }, found)) return;
       const ground = heightAt(x, z);
-      if (seat < ground && hills.some((behind) => behind(x, z))) return;
+      if (seat < ground && hillShare(hills, x, z) >= 1) return;
       const shade = shadow.get(key);
       const terrace = banked[k] ? terraceAt(seat, ground, distance, half + ROAD_BED.hold) : ground;
       level.set(key, { distance, half, id: road.id, overFloors: road.cls === 'motorway', y: shade ? Math.min(terrace, Math.max(ground, shade.cap)) : terrace });
