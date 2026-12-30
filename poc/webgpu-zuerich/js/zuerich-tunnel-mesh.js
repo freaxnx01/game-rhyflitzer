@@ -738,7 +738,8 @@ export const PARTS = Object.freeze([
   { name: 'tunnel-floor', part: 'floor', material: tunnelFloor },
   { name: 'tunnel-shell', part: 'walls', casts: true, material: liningMaterial },
   { name: 'tunnel-portals', part: 'portals', material: portalConcrete, casts: true },
-  { name: 'tunnel-trim', part: 'trim', casts: true, material: liningMaterial },
+  // inside the shell, or (a portal's frame) in a cutting the head wall already shades: no shadow of its own, which spares a draw a tile
+  { name: 'tunnel-trim', part: 'trim', material: liningMaterial },
   { name: 'tunnel-lights', part: 'lights', material: (materials) => materials.get('tunnel/light', 'detail', () => lining.createTunnelLightMaterial()) },
   { name: 'tunnel-voids', part: 'voids', material: (materials, lib) => materials.get('tunnel/void', 'detail', () => createVoidMaterial(lib)) }
 ]);
