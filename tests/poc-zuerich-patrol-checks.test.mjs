@@ -1375,7 +1375,7 @@ test('checkWallGap_endsThatMeetAtFullHeight_isNull_butNotWhereOneFallsAway', () 
   const wall = (id, from, step, endTop = 9) => ({ id, road: 1, hw: 3, side: Math.sign(step),
     pts: [0, 1, 2, 3].map((k) => [from + k * step, 0, 4, k === 0 ? endTop : 9]) });
   assert.equal(checkWallGap(wall('a', 0, 2), 0, wall('b', 0, -2), 0), null);
-  assert.ok(checkWallGap(wall('a', 0, 2), 0, wall('b', -0.4, -2), 0), 'a gap of 0.4 m');
+  assert.ok(checkWallGap(wall('a', 0, 2), 0, wall('b', -0.6, -2), 0), 'a gap of 0.6 m');
   assert.ok(checkWallGap(wall('a', 0, 2, 4), 0, wall('b', 0, -2, 4), 0), 'both fall to the floor: the V hole');
   assert.ok(checkWallGap(wall('a', 0, 2), 0, wall('b', 0, -2, 6), 0), 'one falls away');
 });

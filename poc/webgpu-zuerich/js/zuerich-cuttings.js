@@ -271,6 +271,13 @@ function cuttingsOnSide(lane, side, context) {
   const ends = closed.map((shut, k) => shut || beside[k].some((level) => Math.abs(level) <= CUTTING.keep));
   const carries = ends.map((end, k) => !end && (bank[k] >= CUTTING.keep || beside[k].some((level) => level > CUTTING.keep && level <= CUTTING.rise)));
 
+  // #2837: where a street lies on the bench the wall ends at that street, not at the hill behind it 8 m past the wall, where `tops` is read: it
+  // stood up to 1.6 m over the street, and the ground lifted to its top hung over the carriageway up there
+  const crests = smoothed(tops.map((top, k) => {
+    const benched = beside[k].filter((level) => level > CUTTING.keep);
+    return benched.length === 0 ? top : Math.min(top, floors[k] + Math.max(...benched));
+  })).map((crest, k) => (beside[k].some((level) => level > CUTTING.keep) ? Math.min(crest, tops[k]) : tops[k]));
+
   // the sample before and after a run joins it where the run ended on a low bank, so the wall falls to the ground there instead
   // of ending as a block; where it ended on a dropped sample there is nothing to fall onto and the wall stops dead -- unless a
   // house carries it on (#2707): a dead end against a house keeps its own top, the house face continuing the wall.
@@ -291,7 +298,7 @@ function cuttingsOnSide(lane, side, context) {
     for (let i = from; i <= to; i++) {
       const edge = (i === from || i === to) && !houseEnd(i);
       grounds.push(groundAtWall(i));
-      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i], mouthEnd(i) ? onRamp[i].top : -Infinity))]);
+      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : crests[i], mouthEnd(i) ? onRamp[i].top : -Infinity))]);
     }
     const kerbs = pts.slice(from, to + 1).map((sample, i) => kerbBeside(context, lane, sample, wall[from + i], floors[from + i]));
     // where the wall stands nearer (`kerbs`), its foot does too
@@ -656,6 +663,7 @@ function stepBox(step) {
  * - `seatAt(x, z, corners, grounds)` the heights the triangle's `corners` (`[x, y, z]`, y as the grid holds it) count with for the
  *   ground at (x, z) -- `grounds` their unlifted heights; null where (x, z) is not beside a corridor
  * - `groundAt(x, z, heightAt)` what a car stands on: the floor in the corridor, the top on the bench behind the wall, else null
+ * - `behindOwnWall(x, z, id)` whether the ribbon of the road `id` runs under the bench behind its own cutting's wall there (#2837)
  * - `roadAt(x, z, heightAt, id, road)` what the ribbon of the road `id` lies on: `groundAt`, but the floor all over its own ramp (#2773)
  *   and its own level where it runs on the bench over another road's floor (#2762)
  * - `shoulderAt(x, z, y, road, groundAlong)` the ribbon height `y`, held to CUTTING.shoulder off the road's centre line (#2762)
@@ -763,6 +771,11 @@ export function createCuttingIndex(cuttings = [], { endClear = 0 } = {}) {
     return groundAt(x, z, heightAt);
   }
 
+  // #2837: whether (x, z) lies on the strip of the road `id` behind the wall of its own cutting, where that stands inside the carriageway's edge
+  // (`kerbs`): the ribbon runs on under the bench there, out of sight.
+  const behindOwnWall = (x, z, id) => hitsAt(x, z)
+    .some((hit) => ownsRoad(hit.step.cutting, id) && hit.lat > hit.foot && hit.lat <= hit.step.cutting.hw + OVERHANG);
+
   // #2762: the height `y` of a ribbon's point, held to CUTTING.shoulder off its own centre line's (`groundAlong(x, z)`) near a cutting: the
   // 4 m grid slants down into the trench under the edge of the street beside it, and the edge folded with it (2 m at the Bucheggstrasse).
   function shoulderAt(x, z, y, road, groundAlong) {
@@ -857,6 +870,7 @@ export function createCuttingIndex(cuttings = [], { endClear = 0 } = {}) {
     liftAt,
     seatAt,
     groundAt,
+    behindOwnWall,
     roadAt,
     shoulderAt,
     inBox,
