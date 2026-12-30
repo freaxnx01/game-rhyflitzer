@@ -7,7 +7,7 @@
 /** The kinds whose defect lies on the road the car drives (or is the car itself): the chase view already shows them. */
 export const CHASE_KINDS = new Set([
   'road', 'terrainOverRoad', 'tunnelRoad', 'lamp',
-  'fall', 'sunk', 'sinking', 'stuck',
+  'fall', 'sunk', 'sinking', 'stuck', 'roadThroughBuilding',
   'waterOverRail', 'terrainOverRail', 'wallMissing', 'roadCrossfall', 'roadEdge', 'roadBump'
 ]);
 

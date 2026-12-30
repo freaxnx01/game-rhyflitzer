@@ -24,6 +24,7 @@ export const CLASS = Object.freeze({ MOTORWAY: 0, PRIMARY: 1, SECONDARY: 2, TERT
 const CELL = 64;           // m: the edge grid of lanesNear
 const NEIGHBOUR_REACH = 45;  // m: junctions whose centres are this close list conflicts between their movements (the bake lists them inside one junction)
 const NEIGHBOUR_DIST = 2.0;  // m: two movements of neighbouring junctions whose curves end this close merge (pipeline/lanes_net.py CONFLICT_DIST)
+const JUNCTION_REACH = 60;   // m: a junction's movements all start and end within this of its centre (#2803, closures of curves)
 const REACH_PAD = 9;       // m: a lane's centre line may lie this far from its edge's, plus the radius asked for
 
 const FORMAT = 'LAN1';
@@ -35,6 +36,7 @@ export const EMPTY_LANES = Object.freeze(makeNet(null));
  * The network of a LAN1 document; anything else gives the empty network (`laneCount` 0). `closures` (data/lane-closures.json) are
  * `{ x, z, r, level }` circles: the lanes of that level whose middle lies inside are closed to traffic (`lane.closed`), their movements
  * are gone, and a lane left without a way on becomes an exit (a car leaves the world at its end instead of standing at a dead end).
+ * #2803: a circle with `movements: true` closes the junction curves (movements) whose middle lies inside instead; the lanes stay open.
  */
 export function parseLanes(doc, closures = []) {
   const started = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -123,10 +125,14 @@ function makeNet(doc, closures = []) {
     rails[id] = line;
     return line;
   };
-  applyClosures();
   function applyClosures() {
     const closed = new Set();
-    for (const { x, z, r, level } of closures) {
+    const closedMovements = new Set();
+    for (const { x, z, r, level, movements: curves } of closures) {
+      if (curves) {
+        for (const movement of movementsNear(x, z, r)) if (level === undefined || lanes[movement.from].level === level) closedMovements.add(movement.id);
+        continue;
+      }
       for (const edge of nearEdges(grid, edges, x, z, r + REACH_PAD)) {
         if (level !== undefined && edge.level !== level) continue;
         for (const entry of edge.lanes) {
@@ -135,13 +141,26 @@ function makeNet(doc, closures = []) {
         }
       }
     }
-    if (closed.size === 0) return;
+    if (closed.size === 0 && closedMovements.size === 0) return;
     for (const id of closed) lanes[id].closed = true;
     for (let id = 0; id < laneNext.length; id++) {
       if (laneNext[id].length === 0) continue;
-      laneNext[id] = laneNext[id].filter((movementId) => !closed.has(movements.list[movementId].from) && !closed.has(movements.list[movementId].to));
+      laneNext[id] = laneNext[id].filter((movementId) => !closedMovements.has(movementId) && !closed.has(movements.list[movementId].from) && !closed.has(movements.list[movementId].to));
       if (laneNext[id].length === 0) lanes[id].exit = true;
     }
+  }
+  // #2803: the movements whose curve's middle lies within `r` of (x, z) (a closure with `movements: true` closes junction curves, not lanes)
+  function movementsNear(x, z, r) {
+    const found = [];
+    for (const junction of movements.junctions) {
+      if (Math.hypot(junction.x - x, junction.z - z) > r + JUNCTION_REACH) continue;
+      for (const id of junction.ids) {
+        const curve = curveOf(id);
+        const middle = pointAtLength(curve, curve.length / 2);
+        if (Math.hypot(middle.x - x, middle.z - z) <= r) found.push(movements.list[id]);
+      }
+    }
+    return found;
   }
   const curveOf = (id) => {
     if (curves[id]) return curves[id];
@@ -155,6 +174,7 @@ function makeNet(doc, closures = []) {
     curves[id] = line;
     return line;
   };
+  applyClosures();   // after railOf and curveOf: the closures read both
   const controlOf = (id) => {
     const lane = lanes[id];
     const edge = edges[lane.edge];

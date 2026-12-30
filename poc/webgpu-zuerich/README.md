@@ -512,6 +512,39 @@ the portals, the cuttings, the underpasses and the rail bed. It takes ten minute
 `tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
 `tests/poc-zuerich-road-bed.test.mjs` over a synthetic slope. Without the file the ground stays as it was.
 
+## Roads and houses (#2803)
+
+OSM draws some ways through a house: a passage, a garage hall, a courtyard path, or a footprint that is a few metres off its street. The page draws
+the house solid and the car's capsule (`BULLDOG.collision.r`, 1.0 m) cannot follow a line that runs deeper than that inside it: the car reaches the
+facade and stands, the autopilot reports `stuck` (7 of the first night's 8 stuck findings). Measured on the frame's 345 tiles (`tests/poc-zuerich-road-facade.test.mjs`):
+98 drivable ground roads run 3 m or more inside a footprint (the issue's 108 counts road pieces per tile: 56 pedestrian, 39 service, 3 residential), but
+53 of them (52 pedestrian) lie less than 1 m inside -- the pedestrian zones' outlines are laid on the walls and the car slides along them (its push-out
+gives it room), nothing to fix. The other 45 (50 with the shorter runs) are the class that stops the car: 34 dead ends and halls (`covered=yes` service
+ways inside big buildings among them), 4 lines through a house deeper than 3 m (real passages, or a footprint over the street) and 12 that cross a footprint
+less than 3 m deep (thin houses, sheds). None of the 91 `tunnel=building_passage` ways of the OSM extract reaches the tiles (the tiler drops tunnels), so the tile data carries no
+passage mark at all.
+
+`zuerich-road-facade.js` `clearRoad` applies two general rules to every drivable ground road (not a bridge, layer 0, not a TLM underpass) of a tile when it
+loads (`tiled-world.js`, before the road grid, the route graph and the ribbons are built; the tile files and the baked road bed are not touched):
+
+- a run less than `FACADE.car` (1 m) deep is left alone;
+- a deeper run is cut out and the road ends at the facade (a piece under 3 m is dropped). Of the frame's 48 road pieces: 30 are gone altogether (the halls and stubs
+  that lie wholly in a house), 10 got a facade end, 8 are cut in two (the lines through a house). The passage itself is the follow-up of #2803: a way to drive
+  through (the building's collision opened along the passage, a rectangular opening with dark walls and a ceiling at least 3.2 m clear, only under a tall
+  enough house); until then a passage is a street that ends at each facade.
+
+A third rule, moving a line that only clips a footprint sideways out of it (up to 4.3 m, fading out over 4 m), was built and measured against the frame: it applied
+to none of the 48 pieces (every deep run is a dead end or crosses the house), so it is not there.
+
+Traffic: the baked lane network has no footprints. `tools/lane-facade-closures.mjs` finds the ground lanes and junction curves whose line runs 1 m or more
+inside a footprint (6 lanes, 4 curves at one junction in the south-east corner of the frame) and writes them to `data/lane-facade-closures.json`, which the page
+loads with `data/lane-closures.json` (`{ x, z, r, level, reason }`; `movements: true` closes the junction curves whose middle lies inside instead of the
+lanes). A closed lane loses its traffic and a lane left without a way on becomes an exit; the three streets of the issue lose their lane that way
+until the lane bake (`pipeline/lanes_osm.py`) knows the footprints. A test fails when the file is not what the tool finds.
+
+Patrol: `roadThroughBuilding` measures the road as the page keeps it (so a finding is a stretch the rule missed: a footprint homed in the neighbour tile, 2 roads
+of the frame); 48 road pieces before, 0 after.
+
 ## Zebra crossings (#1902)
 
 The OSM crossings with stripes — `highway=crossing` nodes tagged `crossing=zebra` or `marked`, or `crossing:markings=zebra|yes`
@@ -1380,6 +1413,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Auto im Gelände | the drawn ground over the car | 1 m |
   | Auto versinkt | the drawn ground over a corner of the car's body (capsule ends and sides, 2.75 m ahead/behind, 1 m aside), the body pitched and rolled as it is drawn -- the roll to the ground's cross slope of the driving car included -- and at its drawn height (ride height 0.06 m, #1547, #1864); inside a cutting's or underpass ramp's corridor the car drives on the corridor floor, so that is what it is measured against, not the raised grid over the open hole (`carGroundOf`, #2795). The corners lie on the wheels' plane, the drawn bumpers hang 0.28 m over it (`CAR_DRAWN`, read off `bulldog.glb`), so the bodywork or a wheel has to be in the ground as well (#2834) | 0.25 m at the corner, and 0.05 m of bodywork or 0.2 m of a wheel |
   | Auto steckt fest | no 1.5 m of progress in 3 s while the autopilot drives | 3 s |
+  | Strasse durch Haus (`roadThroughBuilding`, #2803) | per drivable ground road (not a bridge, layer 0, width 3 m or more, no TLM underpass), its line every 1 m inside every footprint of its tile: the deepest run's distance from the wall; the page clears such stretches when a tile loads (`zuerich-road-facade.js`, below), so a finding is one that rule missed (a footprint in the neighbour tile) | 1.0 m (the car's collision radius) |
   | Einschnitt endet mit Stufe | a cutting's FREE end (#2404): the steepest rise of its baked bench top over the ground at the wall foot, per m, over the first 12 m in from the end | 1 m per m |
   | Stützmauer fehlt | per drivable road side, every 2 m: the bank as the bake reads it (the ground 8 m past the carriageway edge over the road's own ground, less the slope that carries on), where no wall stands within 2 m and no tube owns the ground (#2621) | 3 m over a run of 12 m |
   | Fahrstreifen breiter als Strasse (`laneOverRoad`, proposed) | a baked lane (`data/lanes.json`) whose rail leaves the drawn carriageway; the drawn road width is class-default and ignores OSM `lanes` | any lane | #2783 (340 lanes had to be capped to the drawn width) |
@@ -1394,7 +1428,6 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
 
   | Kind (panel) | Measured | Threshold | Found in |
   |---|---|---|---|
-  | Strasse durch Haus (`roadThroughBuilding`, proposed) | a drivable ground road (not bridge, layer 0, width 3 m or more) whose line runs 3 m or more inside one building's footprint (a passage the data has no opening for); the autopilot's `stuck` finding then names the building | run of 3 m | #2795 (Bärengasse (-355, 196), Nüschelerstrasse (-429, 37), Sternwartstrasse (663, -633): the car stands against a facade across the street; 108 such roads in the frame, mostly pedestrian ways and service lanes) |
   | Flussufer ohne Mauer (`bankWithoutWall`, proposed) | per drivable road within 6 m of a water body's outline: the drawn ground's drop from the carriageway edge to the water surface over 6 m, with no wall or quay in the scene | drop over 3 m within 6 m | #2795 (service road 543888837 at (-683, -87): the Limmat bank falls 8 m, smeared over 4 m of grid, the car drives off it) |
   | Flachtunnel unter Strasse (`shallowTubeUnderRoad`, proposed) | a road ribbon whose ground track lies over a rail tube with less than `KEEP.rail` of ground over the floor and the drawn terrain cut open over the tube | ground over floor under 8.5 m | #2795 (roads 1053555711 and 4730409 at (-828, 54) to (-854, 142): the ribbon hangs 5.5-7.1 m over the open cut) |
   | Stützmauer fehlt | drawn ground at the kerb line over the road ribbon, no cutting wall within 2 m, three or more samples in a row | 3 m over 6 m | #2621 (Weinbergstrasse over the Hirschengrabentunnel) |

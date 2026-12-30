@@ -205,7 +205,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     return i >= 0 ? args[i + 1] : fallback;
   };
   const file = args.find((arg) => !arg.startsWith('--') && args[args.indexOf(arg) - 1]?.startsWith('--') !== true);
-  const net = parseLanes(JSON.parse(readFileSync(file, 'utf8')), args.includes('--no-closures') ? [] : readJson(file, 'lane-closures.json').closures);
+  const net = parseLanes(JSON.parse(readFileSync(file, 'utf8')), args.includes('--no-closures') ? [] : [...readJson(file, 'lane-closures.json').closures, ...readJson(file, 'lane-facade-closures.json').closures]);
   const around = option('around', null);
   const holds = args.includes('--no-holds') ? null : stopHolds(net, parseTraffic(readJson(file, 'traffic.json')).stopLines, readJson(file, 'crossings.json').crossings);
   const result = simulate(net, {
