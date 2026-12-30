@@ -491,7 +491,15 @@ def test_world_is_built(poc_page):
     loaded = poc_page.evaluate(f"{TILES}.loaded")
     assert state["buildings"] == sum(index["tiles"][t]["buildings"] for t in loaded), state["buildings"]
     assert state["buildings"] >= 1000, state
-    assert state["roads"] == sum(index["tiles"][t]["roads"] for t in loaded), state["roads"]
+    # #2803: the page ends a road at the facade it runs into, so a tile holds what clearRoads leaves of its file's roads
+    in_files, left = poc_page.evaluate("""async (loaded) => {
+        const { clearRoads } = await import(new URL('js/zuerich-road-facade.js', location.href).href);
+        const tiles = await Promise.all(loaded.map((id) => fetch(`data/tiles/${id}.json`).then((answer) => answer.json())));
+        const sum = (count) => tiles.reduce((total, tile) => total + count(tile), 0);
+        return [sum((tile) => tile.roads.length), sum((tile) => clearRoads(tile.roads, tile.buildings).length)];
+    }""", loaded)
+    assert in_files == sum(index["tiles"][t]["roads"] for t in loaded), in_files
+    assert state["roads"] == left, (state["roads"], left)
     assert state["roads"] >= 300, state
     assert state["car"] == "bulldog", state
     assert isinstance(state["gwrMatchRate"], (int, float)) and 0 <= state["gwrMatchRate"] <= 1, state

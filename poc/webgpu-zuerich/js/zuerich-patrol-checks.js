@@ -3,7 +3,7 @@
 // level, the deck ends (zuerich-bridges.js), the road ribbons (zuerich-roads.js) and the car's own simulation -- and gives a
 // finding { kind, id, x, z, value, text } where it is off by more than its threshold. Pure: no three.js, no DOM.
 import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js';
-import { heightAt, pointInRing, roadRibbon, lampSpots, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
+import { heightAt, densified, pointInRing, roadRibbon, lampSpots, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight, streetDatum, streetEdge } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
 import { CEILING, KEEP, UNDERPASS, lineSamples } from './zuerich-tunnels.js';
@@ -22,6 +22,7 @@ import { isDrivable } from './zuerich-patrol-route.js';
 import { createRibbonField, edgeFindings, bumpFindings, overlapFindings, lineHeights } from './zuerich-patrol-uneven.js';
 import { edgeViewOf } from './zuerich-ground-grid.js';
 import { parseTileId, tileId } from './zuerich-tile-grid.js';
+import { FACADE, deepestThrough } from './zuerich-road-facade.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
 export const KIND_LABELS = {
@@ -39,6 +40,7 @@ export const KIND_LABELS = {
   sunk: 'Auto im Gelände',
   sinking: 'Auto versinkt',
   stuck: 'Auto steckt fest',
+  roadThroughBuilding: 'Strasse durch Haus',
   pierTilt: 'Pfeiler schief',
   waterOverRail: 'Wasser über Gleis',
   terrainOverRail: 'Gelände über Gleis',
@@ -68,6 +70,7 @@ export const THRESHOLDS = {
   road: 1.5,         // m between a road ribbon and the drawn ground
   tunnelRoad: 10,    // m from a portal a drawn line may still run in a tube (#1590: the mouth, where the ribbon belongs)
   lamp: LAMP_ON_ROAD,    // m a lamp foot may stand inside a road ribbon (post foot radius 0.13 m, zuerich-roads.js, #1870; #2057: the shared constant)
+  roadThroughBuilding: FACADE.car,  // m a drivable ground road's line may run inside a footprint: the car's collision radius, deeper it cannot follow (#2803)
   fall: 1.0,         // m the car drops between leaving the ground and landing
   sunk: 1.0,         // m the drawn ground stands over the car
   roof: 0.3,         // m the roof's lowest point stands over the walls' lowest top
@@ -449,6 +452,24 @@ export function checkRoad(road, { ground, mesh }) {
   return {
     kind: 'road', id: road.id, x: worst.x, z: worst.z, value: worst.gap,
     text: `${name}Strasse ${m1(worst.gap)} m ${worst.gap > 0 ? 'über' : 'unter'} dem Gelände`
+  };
+}
+
+/**
+ * #2803: a drivable ground road whose line runs inside one of `buildings` (the tile's `{ ring }` footprints) deeper than the car's collision
+ * radius (THRESHOLDS.roadThroughBuilding): the car reaches the wall and stands, the autopilot reports `stuck`. The page clears such stretches when a
+ * tile loads (zuerich-road-facade.js clearRoad), so a finding is a stretch that rule missed (a footprint in the neighbour tile). The deepest run wins.
+ */
+export function checkRoadThroughBuilding(road, buildings) {
+  const worst = deepestThrough(road, buildings);
+  if (!worst || worst.run.depth < THRESHOLDS.roadThroughBuilding) return null;
+  const { building, run } = worst;
+  const samples = densified(road.pts, FACADE.step);
+  const [x, z] = samples[run.deepest];
+  const name = road.n ? `${road.n}: ` : '';
+  return {
+    kind: 'roadThroughBuilding', id: `${road.id}:${building.id}`, x, z, value: run.depth,
+    text: `${name}Strasse läuft ${m1(run.depth)} m tief durch ein Haus (${run.length.toFixed(0)} m lang)`
   };
 }
 
@@ -1270,9 +1291,9 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
       // standing up through the carriageway (Gelände über Fahrbahn); #1877: the ground banking across it
       // (Strasse hängt quer)
       const walls = [checkWallMissing(road, { ground, cuttings: view.cuttings, tunnels: view.tunnels })];
-      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt: drawn.top,  inTube: (x, z, y) => view.tunnels?.inTube(x, z, y) ?? false,
+      if (drawnAt) walls.push(checkTerrainOverRoad(road, { drawnAt, ribbonAt: drawn.top, inTube: (x, z, y) => view.tunnels?.inTube(x, z, y) ?? false,
         hidden: (x, z) => view.cuttings?.behindOwnWall?.(x, z, road.id) ?? false }));   // #2837: its edge under the bench behind its own wall
-      return [checkRoad(road, { ground, mesh: ground }), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths, ground),
+      return [checkRoad(road, { ground, mesh: ground }), checkRoadThroughBuilding(road, data.buildings), road.bridge ? null : checkTunnelRoad(road.pts, view.tunnels, mouths, ground),
         checkRoadCrossfall(road, drawn.across), ...walls,
         ...(ribbon ? checkRoadUneven({ road, tag: ribbon.tag }, ribbon.field, ribbon.ground) : [])];
     };
