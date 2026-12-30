@@ -14,7 +14,7 @@ import { pointInRing } from './zuerich-geom.js';
 import { UNDERPASS, prepareTube, floorAlong, placeAlong, mouthOf, lineSamples } from './zuerich-tunnels.js';
 import { PORTAL, buildPortals } from './zuerich-portals.js';
 import { gradedHeightAt } from './zuerich-portal-batter.js';
-import { CUTTING, createCuttingIndex } from './zuerich-cuttings.js';
+import { CUTTING, createCuttingIndex, kerbAt } from './zuerich-cuttings.js';
 import { isDrivable } from './zuerich-patrol-route.js';
 import { makeGrid, gridAdd, gridQuery } from '../../../world.js';
 
@@ -146,7 +146,7 @@ function bakedAt(baked, { x, z, ux, uz }, side) {
     const lat = Math.abs((x - a[0]) * -ez + (z - a[1]) * ex);
     if (along < 0 || along > 1 || lat > 1.5) continue;
     if ((-ez * cutting.side) * (-uz * side) + (ex * cutting.side) * (ux * side) < 0.7) continue;
-    return { id: cutting.id, floor: a[2] + (b[2] - a[2]) * along, top: a[3] + (b[3] - a[3]) * along };
+    return { id: cutting.id, floor: a[2] + (b[2] - a[2]) * along, top: a[3] + (b[3] - a[3]) * along, cutting };
   }
   return null;
 }
@@ -248,7 +248,6 @@ function runOut(line) {
 // The runs of one side's rows that have a wall of their own, as cuttings of the ramp; where a baked cutting stands next to a run the
 // run takes its end sample over, so wall and floor run on.
 function wallsOf({ rows, side, hw, roads }) {
-  const wanted = hw + CUTTING.kerb;
   const runs = [];
   let run = null;
   rows.forEach((row, k) => {
@@ -257,17 +256,26 @@ function wallsOf({ rows, side, hw, roads }) {
     run.line.push(row);
     run.to = k;
   });
-  const joint = (row) => ({ ...row, floor: row.baked.floor, top: row.baked.top, wall: wanted });
+  // #2837: the joint is the baked wall's own end, on its own line: a joint at the next sample, a kerb's width out, left up to 2 m between the two
+  // walls open, a pit behind the ramp's (the Bändlistrasse)
+  const joint = (row, before) => {
+    const { cutting } = row.baked;
+    const last = cutting.pts.length - 1;
+    const k = gapOf(cutting.pts[0], [before.x, before.z]) < gapOf(cutting.pts[last], [before.x, before.z]) ? 0 : last;
+    const [x, z, floor, top] = cutting.pts[k];
+    return { ...row, x, z, floor, top, wall: cutting.hw + kerbAt(cutting, k) };
+  };
   // the wall keeps its own line up to a hand's breadth before the joint and steps over square there, clear of the house it passes
   const before = (row, end) => {
     const u = 1 - RAMP.clear / (Math.hypot(end.x - row.x, end.z - row.z) || 1);
     const mix = (key) => row[key] + (end[key] - row[key]) * u;
     return { ...row, x: mix('x'), z: mix('z'), floor: mix('floor'), top: mix('top') };
   };
+  const stepOver = (row, end) => (Math.abs(row.wall - end.wall) < 0.05 ? [] : [before(row, end)]);   // a wall that keeps its line needs no step
   const last = (line) => line[line.length - 1];
   for (const { line, from, to } of runs) {
-    if (rows[to + 1]?.baked) { const end = joint(rows[to + 1]); line.push(before(last(line), end), end); }
-    if (rows[from - 1]?.baked) { const end = joint(rows[from - 1]); line.unshift(end, before(line[0], end)); }
+    if (rows[to + 1]?.baked) { const end = joint(rows[to + 1], rows[to]); line.push(...stepOver(last(line), end), end); }
+    if (rows[from - 1]?.baked) { const end = joint(rows[from - 1], rows[from]); line.unshift(end, ...stepOver(line[0], end)); }
   }
   for (const { line, to } of runs) if (!rows[to + 1]?.baked && rows[to].top - rows[to].floor < RAMP.low) runOut(line);
   return runs.filter(({ line }) => line.length >= 2 && line.some((row) => row.twin || row.top - row.floor >= CUTTING.minWall))

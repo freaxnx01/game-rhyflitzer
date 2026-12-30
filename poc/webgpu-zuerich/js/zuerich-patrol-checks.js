@@ -95,6 +95,7 @@ export const THRESHOLDS = {
 
 const WALL_PLATEAU = 4;            // m: the part of a wall within WALL_PLATEAU_SHARE of its peak, before it is a spike
 const WALL_PLATEAU_SHARE = 0.9;     // of the peak (#2621)
+const WALLS_MEET = 0.1;            // m: two wall feet this close stand on one point, and so do two tops (#2837)
 const WALL_GAP_WALL = 3;           // m: both walls this tall one sample in from their near ends before it is a hole
 
 const MODE_LABELS = { photo: 'Foto', derived: 'Abgeleitet', procedural: 'Prozedural' };   // main.js FACADE_LABELS
@@ -571,18 +572,24 @@ export function checkWallFree(cutting) {
   };
 }
 
+// Whether both walls still stand at the ends `endA` and `endB`, and equally high.
+function wallsRunOn(a, endA, b, endB) {
+  const [one, other] = [[a, endA], [b, endB]].map(([cutting, end]) => cutting.pts[end === 0 ? 0 : cutting.pts.length - 1]);
+  return Math.abs(one[3] - other[3]) < WALLS_MEET && one[3] - one[2] >= WALL_GAP_WALL;
+}
+
 /**
  * #2621: two drawn cuttings whose wall feet at `endA` of `a` and `endB` of `b` lie within THRESHOLDS.wallGap of each
  * other, each carrying WALL_GAP_WALL m of wall one sample in from that end: the wall falls to the ground between them
  * and opens a notch (the 0.36 m V hole at the Weinbergstrasse OSM way change). One finding per pair, between the feet;
- * `value` is the gap.
+ * `value` is the gap. #2837: two walls that meet in one point and are as high there carry each other on: no hole.
  */
 export function checkWallGap(a, endA, b, endB) {
   const footOf = (cutting, end) => wallPoint(cutting, end === 0 ? 0 : cutting.pts.length - 1);
   const [fx, fz] = footOf(a, endA);
   const [gx, gz] = footOf(b, endB);
   const gap = Math.hypot(fx - gx, fz - gz);
-  if (gap >= THRESHOLDS.wallGap) return null;
+  if (gap >= THRESHOLDS.wallGap || (gap < WALLS_MEET && wallsRunOn(a, endA, b, endB))) return null;
   const wallIn = (cutting, end) => {
     const k = end === 0 ? 1 : cutting.pts.length - 2;
     return cutting.pts[k][3] - cutting.pts[k][2];

@@ -76,6 +76,15 @@ test('roadBedPoints_benchBehindTheRoadsOwnWall_isNotDugAway', () => {
   assert.deepEqual(moved.filter(({ x, z }) => x > 0 && z > 4), []);
 });
 
+// #2837: the strip before the street's own cutting reached past the run's end with the seat of the raw ground there
+test('roadBedPoints_pointBesideTheStreetsOwnRun_takesItsFloor', () => {
+  const banked = (x, z) => (x < 0 ? 10 : 9.4) + 0.3 * z;   // the cutting's floor lies 0.6 m under the street before it
+  const run = { id: '1:1:0', road: 1, hw: 3, side: 1, pts: Array.from({ length: 21 }, (_, k) => [k * 2, 0, 9.4, 14]) };
+  const points = roadBedPoints([street(1, [[-60, 0], [40, 0]])], banked, LATTICE, { cuttings: [run], cuttingRoads: new Set([1]) });
+  const at = (x, z) => points.find(([px, pz]) => px === x && pz === z)?.[2] ?? banked(x, z);
+  for (const x of [4, 8]) for (const z of [-4, 0]) assert.ok(Math.abs(at(x, z) - 9.4) < 0.11, `${at(x, z)} at (${x}, ${z})`);
+});
+
 test('bedLiftedSegments_neighbourLiftsTheStreetAtTheEndOfItsRun_keepsItsLevelThere', () => {
   const line = Array.from({ length: 31 }, (_, k) => [k * 2, 0]);
   const graded = (x) => (x >= 10 && x <= 26 ? 1 : 0);   // under ROAD_BED.lift

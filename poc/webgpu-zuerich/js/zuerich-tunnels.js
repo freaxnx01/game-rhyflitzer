@@ -21,6 +21,10 @@ export const KEEP = Object.freeze({ road: MIN_CLEAR + SLAB, rail: CEILING.rail +
 // so it is drawn lower and keeps the ground over it from less. Its axis ends at the real mouths and its ramps are street cuttings
 // (zuerich-underpasses.js), so nothing of it reaches past its ends.
 export const UNDERPASS = Object.freeze({ clear: 3.2, slab: 0.4, keep: 3.6 });
+/** Whether TLM files a tunnel as a footpath's ("1m Weg", "2m Weg"). */
+export const isFootpath = (tunnel) => / Weg$/.test(tunnel.cls ?? '');
+// #2837: a footpath's tube under a street is as low as one is built and keeps the street over it from that little ground.
+export const FOOTPATH = Object.freeze({ clear: 2.5, slab: 0.4, keep: 2.9 });
 export const BELOW = 1.5;        // m under a floor a car still counts as in the tube
 export const WALL_THICK = 0.6;   // m: the collision wall just outside the carriageway
 export const MOUTH = 3;          // m the floor reaches out of a portal
@@ -74,7 +78,7 @@ export function prepareTube(tunnel) {
   const line = tunnel.pts.map(([x, z]) => [x, z]);
   return {
     tunnel, line, ys: tunnel.pts.map((p) => p[2]), lengths: arcLengths(line),
-    hw: tunnel.w / 2, ceiling: ceilingOf(tunnel.kind), keep: tunnel.underpass ? UNDERPASS.keep : keepOf(tunnel.kind)
+    hw: tunnel.w / 2, ceiling: ceilingOf(tunnel.kind), keep: tunnel.underpass ? UNDERPASS.keep : isFootpath(tunnel) ? FOOTPATH.keep : keepOf(tunnel.kind)
   };
 }
 
@@ -94,7 +98,8 @@ function segmentAt(tube, s) {
  */
 export function ceilingAt(tube, floor, ground) {
   if (tube.tunnel.underpass) return Math.min(tube.ceiling, Math.max(UNDERPASS.clear, ground - floor - UNDERPASS.slab));
-  if (tube.tunnel.kind !== 'road' || ground < floor + KEEP.road) return tube.ceiling;
+  if (tube.tunnel.kind !== 'road' || ground < floor + tube.keep) return tube.ceiling;
+  if (isFootpath(tube.tunnel)) return Math.min(tube.ceiling, ground - floor - FOOTPATH.slab);
   return Math.min(tube.ceiling, Math.max(MIN_CLEAR, ground - floor - SLAB));
 }
 
@@ -121,7 +126,7 @@ export function clearAlong(tube, ss, heightAt) {
       clear = Math.min(clear, ceilingAt(tube, floor, ground));
     }
   }
-  return road && kept && cut ? MIN_CLEAR : clear;
+  return road && kept && cut ? (isFootpath(tube.tunnel) ? FOOTPATH.clear : MIN_CLEAR) : clear;
 }
 
 // Whether arc length `s` lies within SMEAR m behind an open road portal (hillRange).
@@ -155,7 +160,7 @@ export function placeAlong(tube, s) {
 }
 
 // The distance from (x, z) to a tube's axis polyline.
-const axisGap = (line, x, z) => { const [nx, nz] = nearestOnLine(line, x, z); return Math.hypot(x - nx, z - nz); };
+export const axisGap = (line, x, z) => { const [nx, nz] = nearestOnLine(line, x, z); return Math.hypot(x - nx, z - nz); };
 
 // The point of a polyline nearest (x, z).
 function nearestOnLine(line, x, z) {
@@ -216,6 +221,25 @@ export function withJoins(tunnels) {
     const portals = tunnel.portals.map((portal, end) => (portal === true && runsIntoATube(tube, end, tubes) ? false : portal));
     return portals.some((portal, end) => portal !== tunnel.portals[end]) ? { ...tunnel, portals } : tunnel;
   });
+}
+
+/**
+ * #2837: the tunnels without the stretch behind a mouth a street has closed (a `buried` portal whose end carries an `s`, the footpath tubes
+ * of zuerich-portals.js): the tube starts under the hill, `s` m in, so that nothing is cut, walled or lined where the ground over it is
+ * too low to cover it. The input is not mutated.
+ */
+function startUnderTheHill(tunnels, portals) {
+  const closed = portals.filter((portal) => portal.cls === 'buried').flatMap((portal) => portal.ends).filter((end) => end.s > 0);
+  return closed.length === 0 ? tunnels : tunnels.map((tunnel) => closed.filter((end) => end.tunnel === tunnel.id).reduce(shortened, tunnel));
+}
+
+// `tunnel` without its first (`end` 0) or last (1) `s` m.
+function shortened(tunnel, { end, s }) {
+  const pts = end === 0 ? tunnel.pts : [...tunnel.pts].reverse();
+  const tube = prepareTube({ ...tunnel, pts });
+  const { x, z } = placeAlong(tube, s);
+  const rest = [[x, z, floorAlong(tube, s)], ...pts.filter((_, k) => tube.lengths[k] > s)];
+  return { ...tunnel, pts: end === 0 ? rest : rest.reverse() };
 }
 
 function segmentGrid(tubes) {
@@ -543,7 +567,7 @@ export function lineSamples(pts, step) {
  * `tunnels` is the given array with its joins recognised (withJoins, #1984), which is what the mesh stage reads back.
  */
 export function createTunnelIndex(given = [], portals = []) {
-  const tunnels = withJoins(given);
+  const tunnels = startUnderTheHill(withJoins(given), portals);
   const byEnd = portalsByEnd(portals);
   const tubes = tunnels.filter((tunnel) => tunnel.pts && tunnel.pts.length >= 2).map(prepareTube);
   for (const tube of tubes) Object.assign(tube, hillRange(tube, byEnd));

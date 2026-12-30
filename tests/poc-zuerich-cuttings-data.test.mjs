@@ -75,17 +75,16 @@ test('cuttingsJson_tunnelstrasse_runsBetweenWallsOverEightyMetres', () => {
   assert.deepEqual([...new Set(found.map((cutting) => cutting.side))], [1]);
 });
 
-// #1989: the way the issue's screenshots were taken on gets no cutting of its own -- every one of its samples lies inside the
-// cutting ring of hill portal 36 (the footpath tube beside the Ulmberg portal, whose ring #2043's faceReach 45 made 1691 m2
-// wide), where #1940 already cuts the terrain away, grades the batter into the tile heights and lays its apron at the lane
-// floor. Without that rule the way would carry a 40 m cutting with a 7.3 m wall. Should the portal's ring ever be cut back to
-// the tube it belongs to, this test turns red: re-bake, and the cutting appears.
-test('cuttingsJson_theWayInsideTheUlmbergFootpathPortalRing_isLeftToThePortal', () => {
-  assert.deepEqual(committed.cuttings.filter((cutting) => cutting.road === AT_THE_PORTAL), []);
+// #1989: the way the issue's screenshots were taken on had no cutting of its own while every one of its samples lay in the cutting of
+// portal 36, the footpath tube beside the Ulmberg portal. #2837 closed that portal, because its cutting took the streets around it, so the
+// way carries the wall towards the Angererstrasse itself, as this test foretold.
+test('cuttingsJson_theWayUnderTheAngererstrasse_hasItsOwnWall', () => {
+  const walls = committed.cuttings.filter((cutting) => cutting.road === AT_THE_PORTAL);
+  assert.equal(walls.length, 1);
+  assert.ok(lengthOf(walls[0]) >= 25, `${lengthOf(walls[0])} m`);
+  assert.ok(highestWall(walls[0]) >= 4.5 && highestWall(walls[0]) <= 6.5, `${highestWall(walls[0])} m`);
   const portals = readJson('portals.json').portals.filter((portal) => portal.cls === 'hill');
-  const ring = portals.find((portal) => portal.id === 36)?.ring;
-  assert.ok(ring, 'hill portal 36 is gone from portals.json');
-  assert.equal(pointInRing(-795.8, 613.79, ring), true, 'the middle of the way no longer lies in the portal ring');
+  assert.ok(!portals.some((portal) => pointInRing(-795.8, 613.79, portal.ring)), 'the middle of the way lies in a portal\'s cutting');
 });
 
 test('cuttingsJson_everyIdIsItsOwnAndEverySampleIsTwoDecimals', () => {

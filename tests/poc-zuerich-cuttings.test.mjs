@@ -294,6 +294,47 @@ test('buildCuttings_twinCarriagewaysInANarrowTrench_dropsTheInnerWall', () => {
     JSON.stringify(cuttings.map((c) => [c.id, spanOf(c)])));
 });
 
+// #2837: a street along the top of the wall that comes down towards the lower one: 5 m over it at x = 0, 1 m at x = 100. Behind its lower half the hill goes on.
+const upper = (x) => 5 - 0.04 * x;
+const falling = (x, z) => (z <= 6 ? 0 : z <= 14 ? upper(x) : upper(x) + (x > 56 ? 8 : 0));
+test('buildCuttings_streetOnTheBenchComingDown_theStartedWallRunsOnToKeep', () => {
+  const beside = ROAD(2, [[0, 10], [100, 10]], { w: 7 });
+  const [wall] = sideOf(cuttingsOf({ roads: [...ROADS, beside], heightAt: falling }), 1);
+  assert.equal(wall?.road, 1, 'no wall between the two streets');
+  const end = spanOf(wall)[1];
+  assert.ok(upper(end) >= CUTTING.keep - 0.1 && upper(end) < 2, `it ends at x ${end}, the street ${upper(end).toFixed(2)} m over the floor`);
+  // and it stands clear of that street's carriageway (from z = 6.5 on)
+  for (const [, z] of wallPointsOf(wall)) assert.ok(z <= 6.5 - CUTTING.clear + 0.01, `${z}`);
+});
+
+test('buildCuttings_streetTwoAndAHalfMetresUp_startsNoWall', () => {
+  const level = (x, z) => (z <= 6 ? 0 : 2.5);
+  assert.deepEqual(sideOf(cuttingsOf({ roads: [...ROADS, ROAD(2, [[0, 10], [100, 10]], { w: 7 })], heightAt: level }), 1), []);
+});
+
+test('createCuttingIndex_roadAt_wallInsideTheCarriageway_itsRibbonStaysOnTheFloor', () => {
+  const wall = { id: '1:1:0', road: 1, hw: 3, side: 1, kerbs: [-0.6, -0.6, -0.6], pts: [[0, 0, 5, 9], [2, 0, 5, 9], [4, 0, 5, 9]] };
+  const index = createCuttingIndex([wall]);
+  assert.equal(index.roadAt(2, 3, () => 9, 1), 5, 'the ribbon\'s own edge, 0.6 m behind the wall');
+  assert.equal(index.roadAt(2, 3, () => 9, 2), 9, 'the street on the bench');
+});
+
+test('createCuttingIndex_floorAt_rightBehindAnUnderpassesMouth_isTheRampsFloor', () => {
+  const ramp = { id: 'u1:0:0', road: 1, roads: [1], hw: 3, side: 1, mouth: true, pts: [[0, 0, 5, 9], [2, 0, 5.2, 9], [4, 0, 5.4, 9]] };
+  const index = createCuttingIndex([ramp]);
+  for (const x of [0, -0.01, -0.3]) assert.equal(index.floorAt(x, 2), 5, `at ${x}`);
+  assert.equal(index.floorAt(-1, 2), null, 'the tube\'s from there on');
+  assert.equal(createCuttingIndex([{ ...ramp, mouth: false }]).floorAt(-0.01, 2), null);
+});
+
+test('createCuttingIndex_pavedStripToATwin_hasNoBench', () => {
+  const strip = { id: 'u1:0:0', road: 1, hw: 3, side: 1, kerbs: [0.6, 0.6, 0.6], pts: [[0, 0, 5, 4.65], [2, 0, 5, 4.65], [4, 0, 5, 4.65]] };
+  const index = createCuttingIndex([strip]);
+  assert.equal(index.groundAt(2, 0, () => 4), 5, 'the floor');
+  assert.equal(index.groundAt(2, 8, () => 4), null, 'the other street has its own ground');
+  assert.equal(index.liftAt(2, 8, 4), 4);
+});
+
 test('buildCuttings_buildingAtKerb_dropsItsSamples', () => {
   const ring = [[30, 5.5], [60, 5.5], [60, 20], [30, 20]];
   const cuttings = buildCuttings({ roads: ROADS, buildings: [{ ring }], heightAt: SEVEN });

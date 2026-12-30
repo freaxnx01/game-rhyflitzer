@@ -80,7 +80,7 @@ test('test_hillAndBuriedPortals_haveNoClosingWallFoot', () => {
 // The drawn terrain of the tiles, built the way the page loads them (the batter written into the heights) over the tunnel index,
 // and asked for its height at a point; null where no triangle covers it (a tube or a cutting opened it).
 // #2073's three tests read this build, the one they were written over: the street cuttings' corridors cross it elsewhere too (a
-// needle of a clip, 1 m long and 6 mm wide, beside the Ulmberg footpath portal 36) that is no business of the batter this file
+// needle of a clip, 1 m long and 6 mm wide, beside the Ulmberg footpath portal 36, closed since #2837) that is no business of the batter this file
 // holds to its limits -- the #2123 region checks below read the page's own build instead.
 const tunnelIndex = createTunnelIndex(JSON.parse(readFileSync(new URL('tunnels.json', DATA), 'utf8')).tunnels, portals);
 const surfaces = new Map();
@@ -205,9 +205,13 @@ function trianglesBesideWings(portal) {
  * each lies on the plane of the triangle it was cut from. Beside the scarp those planes were 1.3 to 1.9 m per m steep, so the
  * pieces stood as near-vertical shards at the wing walls; on the batter none is steeper than 1:1.
  */
+// #2837: at the Ulmbergtunnel's portal 47 the batter leaves the one grid point on the Tunnelstrasse's carriageway alone (#2762), so the bank up to
+// the Angererstrasse keeps the grid's own 4.06 m in one cell there. The cutting of the footpath portal 36 used to have it filled.
+const STREET_BANK = Object.freeze({ portal: 47, slope: 1.03 });
 test('test_hillPortalCutting_trianglesBesideWing_noShards', () => {
+  const limitOf = (portal) => (portal.id === STREET_BANK.portal ? STREET_BANK.slope : MAX_SLOPE);
   const shards = hillPortals.map((portal) => ({ portal, steepest: Math.max(0, ...trianglesBesideWings(portal).map(slopeOf)) }))
-    .filter(({ steepest }) => steepest > MAX_SLOPE)
+    .filter(({ portal, steepest }) => steepest > limitOf(portal))
     .map(({ portal, steepest }) => `portal ${portal.id} (${portal.name}): a triangle ${steepest.toFixed(2)} m per m steep`);
   assert.deepEqual(shards, [], `shards beside a wing wall steeper than ${MAX_SLOPE}:1`);
 });

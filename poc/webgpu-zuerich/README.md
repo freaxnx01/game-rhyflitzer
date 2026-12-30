@@ -280,6 +280,16 @@ east portal one of 23.1 m over four ends. There are three classes:
   `max(ground, crown) + 0.5`. 13 road groups (galleries, underpasses, the Milchbuck mouths whose TLM floor lies 5.4 m under the
   surface road) and 29 of the 36 rail groups (the other 7 are buried, #2777).
 
+**A street's surface wins over a footpath tube's cutting** (#2837). TLM files the footpath beside the Ulmbergtunnel as a road tube 3 m wide, and
+the hill covers a road tube's crown there only 40 m in. #2043 therefore let its two ends into the hill, for its lining stood free in the slope as a
+black box. But the cutting in front of such a face is 53 m long and flares to 57 m: at the east end it laid the Tunnelstrasse's carriageways, 2 to 3 m
+lower, on the footpath's floor, stood its wing walls across them and took the ground from under the Angererstrasse. Now the wings of a tube of
+the class "… Weg" open only as far as they keep clear of every street (`clearFlare`; the west end keeps its portal this way), and where the cutting
+takes a carriageway all the same it is not made: the end is `buried`, and its `s` says how far in the tube starts (`startUnderTheHill`), so nothing of
+it is cut, walled or lined before the hill covers it. The east end is closed this way (14 hill, 6 buried and 19 open road portals).
+Under a street such a tube is as low as a footpath's is built (`FOOTPATH`, 2.5 m) and keeps the ground from 2.9 m over its floor, not from 4.5 m: it lay
+open over 20 m under the Parkring, where 4.2 to 4.4 m stand over it.
+
 The ground is cut **exactly along** the tube footprints and the cuttings (`js/zuerich-clip.js`, `terrainSurfaceSteps`): a 4 m
 terrain triangle that a shape crosses is split along it and the pieces inside are dropped, instead of dropping the whole triangle
 by its centroid, which left a saw-tooth edge. A tube's footprint drops the ground where less than 1.5 m of it would stand over
@@ -314,7 +324,7 @@ In the bake of the portals (#2762):
 
 - a **face** counts only where the cutting before it takes at most 16 m of ground the tube itself keeps (`faceKept`). Three ramps with 5 to
   7 m of ground over them (portals 59, 66, 70) had their face 34 to 43 m in, and the cutting opened the streets over the tunnel; they stand
-  in the open now, like their neighbours. The footpath tube's two ends (5 and 13 m) stay hill portals;
+  in the open now, like their neighbours. The footpath tube's two ends (5 and 13 m) stayed hill portals (one of them until #2837);
 - a **wing** opens less where a street runs along the hill beside it (portals 46, 57, 74), or the cutting takes its carriageway;
 - the **batter** leaves out the grid points on a street in line with the opening before the cutting where it would stand over 1 m on it (it
   buried the ramps into portals 46, 57 and 74 by up to 6 m), and those in another portal's open mouth (the Wasserwerkstrasse's, by portal 40).
@@ -349,7 +359,11 @@ holds tunnels, portals and ramp walls in the formats of `tunnels.json`, `portals
 the page adds them at load, so those three files stay as they are. An underpass is a road tube with less over it (`UNDERPASS`: the ground
 stays from 3.6 m over the floor, the ceiling is 3.2 m or more) with an open portal at each mouth, and its ramps are street cuttings whose
 floor falls to TLM's floor at the mouth. The axis is moved sideways onto the OSM streets. A ramp's wall stands nearer where a house or a
-street stands in its line (`kerbs`, per sample), none stands between the two ramps of a twin, and it runs down to the street at its end.
+street stands in its line (`kerbs`, per sample), none stands between the two ramps of a twin, and it runs down to the street at its end. Where a street cutting's wall carries it on, it ends on
+that wall's own end (#2837): a joint at the next sample left up to 2 m between the two walls cut open, a pit behind the ramp's at the Bändlistrasse.
+The ramp's floor reaches 0.5 m into the mouth: a ramp rarely leaves the tube quite square, and in the wedge between them there was no floor, so a car
+coming through it could stand up on the square, 5 m higher.
+The strip between twin ramps has no wall and so no bench: it lifts no ground beside it.
 The 4 m grid smears a ramp's edge into the square, so the grid points beside the ramps and over the mouths are raised to the level behind
 them (the portals' `batter`), and the road bed leaves them alone. Sidewalk slabs are cut along the walls.
 
@@ -426,7 +440,13 @@ the bench the top, and a wall is a collision ring, so the car cannot climb the b
 Where a **street up on the bench** reaches over the wall line, the wall stands nearer, up to 1.2 m inside the carriageway's edge (`kerbs` per
 sample, #2762), as an underpass's does; without that the corridor cut the upper street's carriageway away and its ribbon fell onto the
 lower floor (the Bucheggstrasse's side lane, 5.7 m beside a trench 4 m deeper). 31 cuttings have such a stretch, 1.1 km together. Where
-the upper ribbon's edge still reaches over the wall it keeps its own level (`roadAt`).
+the upper ribbon's edge still reaches over the wall it keeps its own level (`roadAt`). The lower street's own edge behind such a wall stays on the
+floor (#2837): it used to climb the wall as a sand-coloured bank.
+
+A wall that has started **carries on beside a street that comes down to it** (#2837) as long as that street lies more than `keep` (1.5 m) over the
+floor, whatever the hill does behind it. It used to stop where the street came under `rise` (3 m), and without a wall the 4 m grid holds one slope
+across both streets: bumps of 0.6 m in the Tunnelstrasse, either side of its underpass. 39 road sides have more wall by it, about 0.8 km. No wall
+starts at such a street.
 
 Near a cutting a ribbon's edge falls at most 0.25 m per metre off its own centre line and lies over the ground's creases between two of its
 rows (`shoulderAt`, #2762), for the grid slants down into the trench under the street beside it.
@@ -494,6 +514,10 @@ In front of a cutting's wall the grid points take the cutting's floor (#2654), b
 the **whole** run is one of its ends, and that lies beyond it, has no floor (#2726). Asking each 2 m step of the run by itself let the inner
 samples reach up to `hold` past the end. At Central and at the Wasserwerkstrasse that made a plateau 0.3 to 0.5 m over the road and a
 crest behind it; 772 of the 1328 run ends in the frame were affected.
+
+Beside its **own** cutting's run a road claims the grid points with the run's floor, and its seat runs into that floor (#2837). The strip of the
+last sample before the run reached past the run's end with the raw ground's seat, a step of 0.4 m across the Tunnelstrasse. And a street on the bench
+claims no point in front of the wall that is nearer the lower carriageway (`underTheWall`): its strip stood as a ridge between the two carriageways.
 
 Three places a road's bed keeps away from (#2834, #2822):
 
@@ -1386,7 +1410,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Auto in Auto (`carOverlap`, proposed) | boxes of two traffic cars on one level overlapping, taken from `__poc.traffic.snapshot()` | over 0.5 m for over 2 s | #2787 (corner overlaps at junctions, lanes the data puts on top of each other) |
   | Gelände über Fahrbahn | the drawn terrain (the tile's own cut surface, `surfaceHeightAt`) standing over the drawn road ribbon at the same point (the highest one there, #2834; before, the centre line's height: every street across a slope read as buried) inside the carriageway (lat -hw … hw, every 1 m along and across since #2834); a point the surface does not cover -- a tube, a corridor -- is skipped (#2621); so is a ribbon that runs on a tube's floor (`tunnels.inTube`), where the ground stays over it by design (#2795) | 0.5 m |
   | Mauer steht frei | a cutting's peak wall height and the length of the part within 10 % of it: a spike with no plateau (#2621); or both ends free and the peak over 0.4 of the plan length (`CUTTING.freeRatio`, #2635) | peak ≥ 6 m and the plateau < 4 m, or peak / length > 0.4 |
-  | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621) | the gap |
+  | Mauer hat Lücke | two cuttings' wall feet less than 1.5 m apart, each wall ≥ 3 m one sample in from its end: the wall falls to the ground between them (#2621); not where they meet in one point at the same full height (#2837) | the gap |
   | Mauerende springt | a cutting's DEAD end (the case Einschnitt endet mit Stufe skips): the same measure endRise takes, over the first 12 m in from the end (#2621); proposed: name what stopped the run -- house, road, tube or road end | 2 m per m |
   | Strasse hängt quer | per ground road, every 2 m: the height difference between the two edges of the road's drawn ribbon over the width (#2834; before, the raw grid, which banks under a cutting whose floor is level) | 0.1 per m over 6 m (#1877) |
 
@@ -1436,7 +1460,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Bett aus dem Portal (`bedFromMouth`, proposed) | a road-bed point on the hill over a road portal whose raw ground stands more than `KEEP.road` over the seat it was given | over 1 m moved | #2834 (Angererstrasse (-812, 592): the Tunnelstrasse's seat, 17.6 m, pulled two grid points of the street above it down from 25.9 m) |
   | Rampe endet blind (`blindRamp`, proposed) | an axis of `underpass-axes.json` with a drivable street into both mouths that `underpasses.json` lists under `left`, at whose mouth the street lies in a cutting | any | #2834 (the Tunnelstrasse under the Bleicherweg, the Bändlistrasse under the A1H: a pit before a wall) |
   | Grube hinter der Mauer (`benchDug`, proposed) | the graded ground against the bed-less ground behind a cutting's wall, from the wall foot to 20 m out beside the run | 1 m lower | #2834 (6.5 m behind the Beckenhofstrasse's wall) |
-  | Portal schneidet Strasse (`portalCutsStreet`, proposed) | a drivable street's own ground on the floor of a hill portal's cutting (`ring`) that belongs to a tube no street runs into | over 1 m apart | #2834 (portal 36, a 3 m footpath tube at the Ulmberg: its cutting takes the ground from under the Angererstrasse and paves the Tunnelstrasse 3 m too high) |
+  | Portal schneidet Strasse (`portalCutsStreet`, proposed) | a drivable street's own ground on the floor of a hill portal's cutting (`ring`) that belongs to a tube no street runs into | over 1 m apart | #2834 (portal 36, a 3 m footpath tube at the Ulmberg: its cutting took the ground from under the Angererstrasse and paved the Tunnelstrasse 3 m too high; closed in #2837) |
   | Strasse auf dem Deckel (`streetOnSlab`, proposed) | a street with OSM `covered=yes` whose ground halfway stands over the ground 8 m outside its two ends | 3 m | #2762 (the Bullingerstrasse climbs 6.8 m onto the park slab it runs under; the only one of 97 covered ways in the frame) |
 
 The proposed rows `floorPastCutting` and `groundThroughRibbon` stay proposed (the cause in the data and the ground over a ribbon's

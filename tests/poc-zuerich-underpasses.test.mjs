@@ -154,3 +154,18 @@ test('buildUnderpasses_bakedCuttingBesideATwin_theStripBetweenTheRampsIsPavedPas
   assert.ok(strip.pts[strip.pts.length - 1][0] >= 34, `the strip ends at x ${strip.pts[strip.pts.length - 1][0]}`);
   assert.ok(strip.pts.every(([, , floor, top]) => top < floor), 'no wall between the two');
 });
+
+// #2837: the joint of a ramp's wall and the baked wall that carries it on is the baked wall's own end. A joint at the next sample, a kerb's
+// width out, left the ground between the two walls cut open (the Bändlistrasse).
+test('buildUnderpasses_bakedWallThatBeginsBetweenTwoSamples_isMetAtItsOwnEnd', () => {
+  const baked = (from, kerb) => ({ id: '2:-1:0', road: 2, hw: 3.5, side: -1, free: [false, true], kerbs: Array(12).fill(kerb),
+    pts: Array.from({ length: 12 }, (_, k) => { const x = from + k * 2; return [x, 0, rampAt(x), SQUARE]; }) });
+  for (const [from, kerb] of [[21.2, 1.5], [21.2, -0.1], [24.7, 0.3]]) {
+    const cutting = baked(from, kerb);
+    const ramp = build({ cuttings: [cutting] }).cuttings.find((one) => one.road === 2 && one.side === -1);
+    const last = ramp.pts.length - 1;
+    assert.deepEqual(ramp.pts[last], cutting.pts[0].map((value) => Math.round(value * 100) / 100));
+    const [foot, other] = [wallPoint(ramp, last), wallPoint(cutting, 0)];
+    assert.ok(Math.hypot(foot[0] - other[0], foot[1] - other[1]) < 0.02, `${foot} and ${other}`);
+  }
+});
