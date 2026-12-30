@@ -139,17 +139,31 @@ function normalise(n, i) {
 }
 
 /**
+ * The typed arrays of `surface` ({ positions, indices, uvs or null, normals }), normals computed; null for an empty surface. The part
+ * of surfaceGeometrySteps that needs no three.js: a worker makes them too (#2845).
+ */
+export function* surfaceArraySteps(surface) {
+  if (surface.indices.length === 0) return null;
+  const positions = yield* copySteps(surface.positions, Float32Array);
+  const indices = yield* copySteps(surface.indices, Uint32Array);
+  const uvs = surface.uvs && surface.uvs.length > 0 ? yield* copySteps(surface.uvs, Float32Array) : null;
+  const normals = yield* vertexNormalSteps(positions, indices);
+  return { positions, indices, uvs, normals };
+}
+
+/**
  * A BufferGeometry of `surface`, normals computed; `attributes` adds more per-vertex arrays ({ name: [array, itemSize] }).
  * `cell` (a tile's cell, or null for a mesh outside the tiles) is stamped as the tileCell attribute. Null for an empty surface.
  * A generator (#1551 Task 20b): the copies and the normals run in steps bounded by zuerich-step-work.js.
  */
 export function* surfaceGeometrySteps(surface, cell, lib = threeLib, attributes = {}) {
-  if (surface.indices.length === 0) return null;
+  const arrays = yield* surfaceArraySteps(surface);
+  return arrays && geometryOfArrays(arrays, cell, lib, attributes);
+}
+
+/** The BufferGeometry of surfaceArraySteps' arrays, `cell` and `attributes` as in surfaceGeometrySteps. */
+export function geometryOfArrays({ positions, indices, uvs, normals }, cell, lib = threeLib, attributes = {}) {
   const { BufferGeometry, BufferAttribute } = lib.THREE;
-  const positions = yield* copySteps(surface.positions, Float32Array);
-  const indices = yield* copySteps(surface.indices, Uint32Array);
-  const uvs = surface.uvs && surface.uvs.length > 0 ? yield* copySteps(surface.uvs, Float32Array) : null;
-  const normals = yield* vertexNormalSteps(positions, indices);
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
   if (uvs) geometry.setAttribute('uv', new BufferAttribute(uvs, 2));

@@ -8,7 +8,7 @@ import { heightAt, roadRibbon, pointInRing, gridCellItems, ringWork } from './zu
 import { emptyPavementIndex, addPavementLine, isPaved } from './zuerich-pavement.js';
 import { parkIndexSteps, parkGroundAt } from './zuerich-parks.js';
 import { terrainSurface, terrainSurfaceSteps, withSkirts, frameEdgeSkirts } from './zuerich-terrain.js';
-import { emptySurface, appendSurface, capSurface, surfaceGeometry, surfaceGeometrySteps, finish } from './zuerich-surface.js';
+import { emptySurface, appendSurface, capSurface, surfaceGeometry, surfaceGeometrySteps, surfaceArraySteps, geometryOfArrays, finish } from './zuerich-surface.js';
 import { spend, spendPair, startStep } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -165,20 +165,38 @@ export const createTerrainMaterial = (grid) => city.createTerrainMaterial(grid);
  * A generator that yields between bounded steps and returns the mesh.
  */
 export function* terrainTileSteps(tile, materials, cut = null, lib = threeLib, frame = null) {
+  startStep();
+  return terrainMeshOf(tile, yield* terrainArraySteps(tile, cut, frame), materials, lib);
+}
+
+/** The terrain mesh of terrainArraySteps' result, wherever it was made; the drawn surface goes onto the tile's record. */
+export function terrainMeshOf(tile, { surface, arrays, colors, paved }, materials, lib = threeLib) {
+  tile.surface = surface;   // #2621: the patrol measures the drawn terrain against the road ribbons with it (no copy)
+  const geometry = geometryOfArrays(arrays, tile.cell, lib, { color: [colors, 3], paved: [paved, 1] });
+  const mesh = new lib.THREE.Mesh(geometry, materials.get('terrain', 'detail', createTerrainMaterial));
+  mesh.receiveShadow = true;
+  mesh.name = 'terrain';
+  return mesh;
+}
+
+/**
+ * Everything of a tile's terrain that needs no three.js: `{ surface, arrays, colors, paved }`, all typed arrays (and the surface's
+ * grid lines). `tile` is the record, or as much of it as this reads ({ id, box, heights, data: { ground, skirt, buildings } }): the
+ * terrain worker has no more (#2845).
+ */
+export function* terrainArraySteps(tile, cut, frame) {
   const ground = tile.data.ground;
   if (!ground) throw new Error(`tile ${tile.id} has no ground colouring data (data.ground): rebuild the tiles`);
-  startStep();
   const surface = yield* terrainSurfaceSteps(tile.heights, tile.box, cut);
-  tile.surface = surface;   // #2621: the patrol measures the drawn terrain against the road ribbons with it (no copy)
   yield;
   const own = tile.data.skirt;
   const edges = frame && frameEdgeSkirts(tile.box, frame, own);
   const skirted = withSkirts(surface, surface.xs.length, surface.zs.length, own,
     edges && { n: Math.max(edges.n, own), e: Math.max(edges.e, own), s: Math.max(edges.s, own), w: Math.max(edges.w, own) });
   yield;
-  const colours = yield* groundColourSteps(skirted.positions, { buildings: tile.data.buildings, ...ground });
+  const { colors, paved } = yield* groundColourSteps(skirted.positions, { buildings: tile.data.buildings, ...ground });
   yield;
-  return yield* groundMeshSteps(skirted, colours, materials.get('terrain', 'detail', createTerrainMaterial), tile.cell, 'terrain', lib);
+  return { surface, arrays: yield* surfaceArraySteps(skirted), colors, paved };
 }
 
 export const buildTerrainTile = (tile, materials, cut = null, lib = threeLib) => finish(terrainTileSteps(tile, materials, cut, lib));

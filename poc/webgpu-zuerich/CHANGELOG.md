@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2026-12-30 20:08` Versuch zum schnelleren Laden: Mit **`?worker=1`** in der Adresse entsteht der Boden der Kacheln **neben** dem Spiel statt darin. Ohne den Schalter bleibt alles wie bisher, und am Aussehen ändert sich nichts.
+  - en: A trial for faster loading: with **`?worker=1`** in the address the tiles' ground is made **beside** the game instead of inside it. Without the switch everything stays as it was, and nothing looks different.
 - `2026-12-30 19:13` Zürich **ruckelt** beim Laden kaum noch: Während neue Kacheln gebaut werden, bleibt das Bild nicht mehr für ein Zehntel oder ein Fünftel einer Sekunde stehen, und alle Kacheln sind **früher fertig**. Am Aussehen ändert sich nichts.
   - en: Zürich hardly **stutters** while it loads: the picture no longer stands still for a tenth or a fifth of a second while new tiles are built, and all tiles are **ready sooner**. Nothing looks different.
 - `2026-12-30 15:26` Zürich läuft **flüssiger**: Sind alle Kacheln geladen, braucht ein Bild **ein Viertel bis ein Drittel weniger Zeit**. Die Wände einer Kachel, die ferne Stadt und der ferne Boden werden in viel weniger Stücken gezeichnet, und Kacheln ausser Sicht kosten fast nichts mehr. Am Aussehen ändert sich nichts.

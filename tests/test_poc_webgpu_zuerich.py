@@ -718,6 +718,17 @@ def test_no_church_set_page_loads_clean(poc_page):
     assert errors == []
 
 
+@fresh_page
+def test_terrain_worker_makes_the_ground_of_every_tile(poc_page):
+    """#2845: ?worker=1 -- the tiles' terrain comes from the worker, none falls back to the main thread, and the ground is drawn."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page, "&worker=1")
+    worker = poc_page.evaluate(f"{TILES}.worker()")
+    assert worker["failed"] == 0 and worker["built"] >= len(poc_page.evaluate(f"{TILES}.loaded")) > 0, worker
+    assert "terrain" in poc_page.evaluate("window.__poc.meshNames()")
+    assert errors == []
+
+
 def test_parks_and_their_trees_are_drawn(poc_page):
     """#1555: the OSM parks and squares (data/parks.json) and their trees, the Lindenhof's limes among them."""
     state = open_rendered_page(poc_page)
