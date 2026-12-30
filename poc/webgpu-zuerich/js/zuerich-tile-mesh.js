@@ -5,11 +5,12 @@
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { heightAt } from './zuerich-geom.js';
 import { bridgesFromPieces } from './zuerich-bridges.js';
-import { withSkirts, frameEdgeSkirts } from './zuerich-terrain.js';
+import { withSkirts, frameEdgeSkirts, cutOf } from './zuerich-terrain.js';
+import { BUILD_WAITS } from './zuerich-step-work.js';
 import { coarseSurface } from './zuerich-terrain-field.js';
 import { parseZth } from './zuerich-zth.js';
 import { tileBox, tileCell, tileId } from './zuerich-tile-grid.js';
-import { terrainTileSteps, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
+import { terrainTileSteps, terrainMeshOf, groundMesh, indexRings, colourAt, FOREST_FLOOR, GRASS, PAVEMENT } from './zuerich-ground.js';
 import { roadTileSteps } from './zuerich-roads.js';
 import { squareTileSteps } from './zuerich-square-mesh.js';
 import { walkTileSteps } from './zuerich-walk-mesh.js';
@@ -28,6 +29,8 @@ import { makeGroundTexture } from './zuerich-ground-texture.js';
 import { coarseWeight } from './zuerich-ground-map.js';
 import { motorwayTileSteps } from './zuerich-motorway-mesh.js';
 
+export { cutOf };
+
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
 export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'signals', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
@@ -39,23 +42,6 @@ export const COARSE_SKIRT = 10;
 // A coarse tile turns this far towards the pavement grey at BUILT_UP buildings and more, so the far city reads as built-up.
 const BUILT_UP = 400;
 const BUILT_UP_TINT = 0.7;
-
-/**
- * What the terrain is cut along and lifted by: the tunnels' shapes followed by the cuttings' corridors (#1940, #1989), and the
- * cuttings' lift of the grid points behind a wall. The common answer is one of the two lists itself: the terrain asks per
- * triangle, tens of thousands of times a tile, and nearly all of them lie nowhere near either.
- */
-export const cutOf = (view) => ({
-  shapesAt(x, z) {
-    const tubes = view.tunnels.shapesAt(x, z);
-    const walls = view.cuttings.shapesAt(x, z);
-    if (walls.length === 0) return tubes;
-    if (tubes.length === 0) return walls;
-    return [...tubes, ...walls];
-  },
-  liftAt: view.cuttings.liftAt,
-  seatAt: view.cuttings.seatAt
-});
 
 // The tile's bridges (its own pieces and deck areas, baked), made once and shared by the roads and the bridges stage.
 const bridgesOf = (context) => {
@@ -91,8 +77,11 @@ const roadGroundOf = (context) => {
 export const STAGES = {
   // #1590: the ground opens over a tunnel tube and in front of its mouth, so the tube itself is what one sees there; #1940: it is
   // cut exactly along the tube footprints and the portals' cuttings
-  *terrain({ tile, view, materials, lib, group }) {
-    group.add(yield* terrainTileSteps(tile, materials, cutOf(view), lib, view.box));
+  // #2845: with the terrain worker on (`view.terrainWorker`, ?worker=1) it is only asked for here and taken after the other stages
+  *terrain(context) {
+    const { tile, view } = context;
+    context.terrainJob = view.terrainWorker?.start(tile, view.box) ?? null;
+    if (!context.terrainJob) yield* buildTerrain(context);
   },
   // #1719: the paving of the tile's squares and pedestrian areas, flush under the road ribbons (SQUARE_LIFT <
   // ROAD_LIFT), on the road's own ground (roadGroundOf, shared with the roads stage below) so a square in a street
@@ -209,6 +198,19 @@ export const STAGES = {
   }
 };
 
+function* buildTerrain({ tile, view, materials, lib, group }) {
+  group.add(yield* terrainTileSteps(tile, materials, cutOf(view), lib, view.box));
+}
+
+// The terrain the worker makes, waited for (BUILD_WAITS hands the frame back) and put first in the group, where the stage puts it.
+function* takeTerrain(context) {
+  const { tile, materials, lib, group, terrainJob } = context;
+  while (!terrainJob.done) yield BUILD_WAITS;
+  if (terrainJob.result) group.add(terrainMeshOf(tile, terrainJob.result, materials, lib));
+  else yield* buildTerrain(context);
+  group.children.unshift(group.children.pop());
+}
+
 // #2809: the tile's motorway -- dark asphalt over the ribbon of its motorway roads, the white lines and the guard rails, planned
 // from the lane network (`view.motorway`, zuerich-motorway.js). Its group joins the tile's, its rails the tile's obstacles.
 // Returns `{ props, info }`, or null without a motorway or before the network is there (the page adds it then: attachMotorway).
@@ -277,13 +279,14 @@ function assignGroundColour(group, ground, materials) {
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = `tile ${tile.id}`;
-  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], props: [], lampInfo: null, rail: null, ribbon: null, squares: null, fountains: null, signals: null };
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], props: [], lampInfo: null, rail: null, ribbon: null, terrainJob: null, squares: null, fountains: null, signals: null };
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);
     yield* build(context);
     yield stage;
   }
+  if (context.terrainJob) yield* takeTerrain(context);
   // #2809: after the stages, on the ribbon the roads stage left on the record; a tile built without its roads has none
   const motorway = stages.includes('roads') ? yield* motorwaySteps(context) : null;
   if (motorway) context.props.push(...motorway.props);

@@ -22,12 +22,18 @@ export async function fetchOptional(url, init, fetchImpl = fetch) {
  * tile's sidecar `trees/<id>.json` (#1900; a 404 there means the tile has no register trees, any other
  * failure fails the tile as the other files do) and, when `entry` (the tile's index.json entry) says `gnd`, the
  * decoded ground colour map `tiles/<id>.gc.webp` (#2445; a map that fails to load only warns and gives
- * `ground: null`, the tile then looks as it does today); rejects after `timeoutMs`.
+ * `ground: null`, the tile then looks as it does today); rejects after `timeoutMs`. `onBytes(id, bytes)` (#2845) gets the JSON file
+ * as it came, for the terrain worker: both sides read the very same file, and it is fetched once.
  */
-export async function fetchTile(dataUrl, id, { fetchImpl = fetch, timeoutMs = TILE_FETCH_TIMEOUT_MS, entry = null, decodeImage = null } = {}) {
+export async function fetchTile(dataUrl, id, { fetchImpl = fetch, timeoutMs = TILE_FETCH_TIMEOUT_MS, entry = null, decodeImage = null, onBytes = null } = {}) {
   const init = { signal: AbortSignal.timeout(timeoutMs) };
+  const parsed = (bytes) => {
+    const tile = JSON.parse(new TextDecoder().decode(bytes));
+    onBytes(id, bytes);
+    return tile;
+  };
   const [json, zth, sidecar] = await Promise.all([
-    fetchOk(`${dataUrl}tiles/${id}.json`, init, fetchImpl).then((response) => response.json()),
+    fetchOk(`${dataUrl}tiles/${id}.json`, init, fetchImpl).then((response) => (onBytes ? response.arrayBuffer().then(parsed) : response.json())),
     fetchOk(`${dataUrl}tiles/${id}.zth`, init, fetchImpl).then((response) => response.arrayBuffer()),
     fetchOptional(`${dataUrl}trees/${id}.json`, init, fetchImpl)
       .then((response) => (response === null ? { trees: [] } : response.json()))

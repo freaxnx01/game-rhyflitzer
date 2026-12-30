@@ -80,6 +80,7 @@ import { isNightPreset } from './poc-car.js';
 import { createCarTraffic } from './zuerich-car-traffic.js';
 import { stopHolds } from './zuerich-stop-points.js';
 import { isTrafficKey, trafficStrings, trafficWanted, trafficProfile, trafficCount, saveTraffic } from './zuerich-car-traffic-settings.js';
+import { createTerrainClient, wantsTerrainWorker } from './zuerich-terrain-client.js';
 import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
 import { buildFingerprint } from './zuerich-poc-fingerprint.js';
 import { parseZhr } from './zuerich-horizon-data.js';
@@ -335,9 +336,11 @@ async function initApp() {
   const grid = index.tile;
   const GROUND_GRID_SLICE_MS = 3;   // ms a frame may spend rebuilding the Bodengitter
   const GROUND_GRID_TILE_REACH = 60;   // m: a tile this near the viewpoint reaches the Bodengitter's 40 m round it
+  // #2845: ?worker=1 -- a worker makes the tiles' terrain (off by default: a proof, docs/superpowers/specs/2026-12-30-zuerich-tile-worker-design.md)
+  const terrainWorker = wantsTerrainWorker(location.search) ? createTerrainClient({ tunnels, portals, cuttings }) : null;
   // #1551: one tile's files for the streamer; a request past its deadline fails like a 404 and the tile stays coarse.
   // #2445: the tile's index entry comes along, so a tile the bake has a ground map for (gnd) loads its .gc.webp too.
-  const fetchTileBase = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null });
+  const fetchTileBase = (id) => fetchTileFiles(DATA_URL, id, { entry: index.tiles[id] ?? null, onBytes: terrainWorker?.offer ?? null });
   // the landmark models load from here on, beside everything below; each is put into the scene as it arrives. They are built on
   // their index's origin.h (399), the frame on meta base 392: the offset lifts them onto the frame's ground.
   const landmarks = createLandmarks(landmarksInBox(landmarkIndex, index.frame), { yOffset: (landmarkIndex.origin?.h ?? index.base) - index.base });
@@ -381,6 +384,7 @@ async function initApp() {
   if (traffic.heads.length === 0) console.warn('Zürich: data/traffic.json is missing or empty; no traffic lights are drawn.');
   const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, traffic: bucketTraffic(traffic, grid) });
   const view = world;
+  view.terrainWorker = terrainWorker;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
   // #2685: trams run every kept line, drawn and collided with only near the focus; without tram-lines.json (not
@@ -1512,6 +1516,8 @@ async function initApp() {
         return sets ? { photo: sets.photo.visible, derived: sets.derived ? sets.derived.visible : null } : null;
       },
       stats: tileStats,
+      /** #2845: what the terrain worker has made ({ built, failed, ms }), or null without `?worker=1`. */
+      worker: () => terrainWorker?.stats ?? null,
       /** #1551: starts `stats().maxBuildMs` afresh, so a test measures what happens after its own warm-up. */
       resetMaxBuildMs: () => streamer.resetMaxBuildMs(),
       /** #1551: the rail stats of tile `id` ({ drawn, bridges, drawnMetres, sleepers, draws, meshes }), or null where it is not drawn. */

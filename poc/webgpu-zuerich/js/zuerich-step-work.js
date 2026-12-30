@@ -29,6 +29,9 @@ export const STEP_WORK = Object.freeze({
   clipSplit: 30      // terrain triangles actually split along a cut shape: an order of magnitude dearer than the test
 });
 
+/** What a build yields while it waits for a worker (#2845): the streamer then leaves it for this frame instead of asking again at once. */
+export const BUILD_WAITS = Symbol('build waits');
+
 // The share of a step's budget used since the last full step (0..1, summed over the kinds).
 let load = 0;
 

@@ -3,6 +3,7 @@
 // its build and out before its removal, and removes at most `removePerFrame` per frame. Pure: no three.js, no DOM -- the
 // builders, scene, meshes and fade are injected.
 import { planLoads, tileBox, tileId, boxDistance } from './zuerich-tile-grid.js';
+import { BUILD_WAITS } from './zuerich-step-work.js';
 import { REACH } from './zuerich-driveworld.js';
 
 export const FADE_MS = 500;
@@ -276,6 +277,7 @@ export function createStreamer({
       const step = runStep(layer, steps);
       if (step && !step.done) {
         maxStepMs = Math.max(maxStepMs, now() - stepStart);
+        if (step.value === BUILD_WAITS) break;
         continue;
       }
       current = null;

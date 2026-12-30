@@ -6,6 +6,23 @@ import { heightAt } from './zuerich-geom.js';
 import { splitTriangle, loopsOverlap, clearPart } from './zuerich-clip.js';
 import { spend, spendPair } from './zuerich-step-work.js';
 
+/**
+ * What the terrain is cut along and lifted by: the tunnels' shapes followed by the cuttings' corridors (#1940, #1989), and the
+ * cuttings' lift of the grid points behind a wall. The common answer is one of the two lists itself: the terrain asks per
+ * triangle, tens of thousands of times a tile, and nearly all of them lie nowhere near either.
+ */
+export const cutOf = (view) => ({
+  shapesAt(x, z) {
+    const tubes = view.tunnels.shapesAt(x, z);
+    const walls = view.cuttings.shapesAt(x, z);
+    if (walls.length === 0) return tubes;
+    if (tubes.length === 0) return walls;
+    return [...tubes, ...walls];
+  },
+  liftAt: view.cuttings.liftAt,
+  seatAt: view.cuttings.seatAt
+});
+
 // The data lines inside (lo, hi), with lo and hi themselves at the ends.
 function linesAlong(origin, step, count, lo, hi) {
   const lines = [lo];
