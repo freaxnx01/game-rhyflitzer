@@ -1,5 +1,5 @@
 // PoC Zürich (#1485): the OSM building footprints of the world, extruded to their height, with a gable roof where
-// the data says so. Walls get a facade material per (GWR era, category) group; the Limmatquai buildings that have a
+// the data says so. Walls get a facade material per kind of ground storey (#2845: the GWR era rides per vertex); the Limmatquai buildings that have a
 // Mapillary crop get that crop on their street-facing wall, shown in photo mode.
 // #1551 Task 17: each loaded tile gets its own buildings layer (buildTileBuildings), built in batches; the whole-slice page keeps
 // buildBuildings, a wrapper over the same steps. three.js is not installed in node: the node tests inject fakes through `lib`.
@@ -8,7 +8,7 @@ import { heightAt } from './zuerich-geom.js';
 import { capGeometry, interleaveSteps, mergeGeometrySteps, runSteps, setBaseY, vertexBufferSize } from './zuerich-mesh.js';
 import { SHAPE_CODE, GROUND_CODE, fitBaysTo } from './zuerich-facade-params.js';
 import { groundLayout } from './zuerich-shopfront.js';
-import { facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
+import { ERAS, facadeSource, fitBays, photoBand, photoBandAbove } from './zuerich-facade-rules.js';
 import { isGableDrawn, ridgeRise, streetEdge, PHOTO_MIN_WALL } from './zuerich-building-facts.js';
 import { hasRoofMesh, roofMeshPositions, roofMeshWallTop } from './zuerich-roof-mesh.js';
 import { WALL_BUFFERS, WALL_STEP, buildingPlan, datumPiecesOf, fitsLimits, pileFootprint, streetPiecesOf } from './zuerich-building-plan.js';
@@ -113,7 +113,15 @@ function wallGeometry(ring, footAt, topOf, ground, eaves, facadeSpec, lib) {
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
   geometry.computeVertexNormals();
   addTileCell(geometry, facadeSpec.cell, lib);
+  if (!derivedValues) setEra(geometry, facadeSpec.era, lib);
   return setBaseY(geometry, ground, lib);
+}
+
+/** #2845: the house's era on every vertex, as its index in ERAS: the facade material reads its colours and sizes by it. */
+function setEra(geometry, era, lib) {
+  const { THREE } = lib;
+  const { count } = geometry.attributes.position;
+  geometry.setAttribute('era', new THREE.BufferAttribute(new Float32Array(count).fill(ERAS.indexOf(era)), 1));
 }
 
 /** The street wall gets `streetBays` whole bays; every other wall of the house reuses that bay width, in whole bays: { bays, bayWidth }. */
@@ -404,8 +412,9 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
       groundKind: category === 'mixed' ? 'shop' : 'plain', rowStarts: plan.walls.map((wall) => wall.rowStart),
       overTubes: plan.walls.map((wall) => wall.overTube)
     };
-    const key = plan.derived ? `${era}/${category}/derived` : `${era}/${category}`;
-    if (!wallBatches.has(key)) wallBatches.set(key, { era, category, geometries: [], hiddenWhenDerived: plan.derived });
+    // #2845: one mesh per kind of ground storey, whatever the era and use (up to 19 meshes a tile before)
+    const key = plan.derived ? `${spec.groundKind}/derived` : spec.groundKind;
+    if (!wallBatches.has(key)) wallBatches.set(key, { ground: spec.groundKind, geometries: [], hiddenWhenDerived: plan.derived });
     const roof = roofOf(building, ring, eaves, lib);
     // #1576: the storey grid is counted up from the street datum, not the centre height -- uv.y, baseY and wallTop follow
     const walls = wallGeometry(ring, footAt, roof.topOf, datum, eaves, spec, lib);
@@ -470,7 +479,7 @@ function* layerSteps(buildings, { ground, gwr = {}, photos = {}, facadeParams = 
   };
   const proceduralOfDerived = [];
   for (const [key, batch] of wallBatches) {
-    const material = materials.get(`facade/${batch.era}/${batch.category}`, 'buildings', () => facades.createFacadeMaterial(batch.era, batch.category));
+    const material = materials.get(`facade/${batch.ground}`, 'buildings', () => facades.createFacadeMaterial(batch.ground));
     const mesh = yield* addMesh(`walls ${key}`, batch.geometries, material, WALL_BUFFERS.procedural);
     if (batch.hiddenWhenDerived) proceduralOfDerived.push(mesh);
   }
@@ -584,7 +593,7 @@ function sliceMaterials(lib) {
 }
 
 /**
- * Every building in the slice, merged into one wall mesh per (era, category) group plus two roof meshes: the steps of a tile layer
+ * Every building in the slice, merged into one wall mesh per kind of ground storey plus two roof meshes: the steps of a tile layer
  * run at once over the whole slice (cell 0, materials not faded). `data.gwr` is gwr.json, `data.photos` is facades/photos.json
  * (either may be empty). Returns `setFacadeMode('photo' | 'derived' | 'procedural')` (#1504: `facadeParams` is the parsed
  * facade-params.json; a house in it is drawn twice, procedural and derived, and only one of the two shows), the photo count
