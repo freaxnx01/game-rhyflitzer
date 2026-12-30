@@ -18,6 +18,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # the sibling modules, in the repo as in ~/bin
+from patrol_page import OPEN_STATUSES, is_black, position  # noqa: E402
+
 RADIUS = 30.0          # m from a group's first record
 LIMIT = 30             # groups per night
 BATCH = 10             # groups per model call
@@ -27,7 +30,6 @@ FINDING_MAX = 200      # of the patrol's text in the prompt
 KIND_MAX = 40
 TIMEOUT_S = 600
 MODEL = "sonnet"
-OPEN_STATUSES = ("open", "in-progress", "regressed")
 # variables that would bill or send the call somewhere else than the subscription
 FOREIGN_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK",
                "CLAUDE_CODE_USE_VERTEX")
@@ -42,15 +44,6 @@ Antworte nur mit einem JSON-Objekt {{id: text}}, ohne weiteren Text.
 
 Gruppen:
 {groups}"""
-
-
-def position(record):
-    """(x, z) of the finding, or None."""
-    pose = record.get("pose")
-    if not isinstance(pose, dict):
-        return None
-    x, z = pose.get("x"), pose.get("z")
-    return (x, z) if isinstance(x, (int, float)) and isinstance(z, (int, float)) else None
 
 
 def belongs(record, first, radius):
@@ -157,14 +150,6 @@ def parse_answer(answer, ids):
 
 
 # --- the screenshots ----------------------------------------------------------------------------------------------------
-
-def is_black(data):
-    folder = str(Path(__file__).resolve().parent)
-    if folder not in sys.path:
-        sys.path.insert(0, folder)
-    from nightly_patrol import is_black as black
-    return black(data)
-
 
 def screenshots(members, fetch_png):
     """(up to IMAGES usable screenshots, whether all that were left out are black)."""

@@ -28,6 +28,9 @@ from pathlib import Path
 from urllib import request as urlrequest
 from urllib.parse import quote, urlencode
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # the sibling modules, in the repo as in ~/bin
+from patrol_page import caption_font, is_black  # noqa: E402
+
 REPO = "freaxnx01/game-rhyflitzer"
 GH = ["direnv", "exec", str(Path.home() / "repos/github/freaxnx01/public"), "gh"]
 SERVICE = "http://127.0.0.1:8788"
@@ -157,28 +160,6 @@ def pick_tiles(new, limit=TILES):
             if queue and len(tiles) < limit:
                 tiles.append(queue.pop(0))
     return tiles, total - len(tiles)
-
-
-def is_black(data):
-    """True for a (nearly) black screenshot, which says nothing on a phone; False when it cannot tell (no Pillow, not an image)."""
-    try:
-        from io import BytesIO
-        from PIL import Image, ImageStat
-        with Image.open(BytesIO(data)) as shot:
-            return ImageStat.Stat(shot.convert("L").resize((64, 36))).mean[0] < 6
-    except Exception:   # noqa: BLE001
-        return False
-
-
-def caption_font(size=13):
-    """A font with umlauts: DejaVu or Liberation when installed, else Pillow's own."""
-    from PIL import ImageFont
-    for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"):
-        try:
-            return ImageFont.truetype(path, size)
-        except OSError:
-            continue
-    return ImageFont.load_default(size)
 
 
 def sheet_with_pillow(items, more):
