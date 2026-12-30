@@ -337,6 +337,36 @@ def test_patrol_mode_noRoute_raisesNoRoute_andClosesThePage(tmp_path, monkeypatc
     assert "no route from (314.0, -891.0)" in str(raised.value) and context.closed
 
 
+class FinishedPage:
+    """A page whose patrol has already ended; `trace` is what the trace expression answers, or raises."""
+
+    def __init__(self, trace):
+        self.trace = trace
+
+    def evaluate(self, script, *args):
+        if "__trace" in script:
+            if isinstance(self.trace, Exception):
+                raise self.trace
+            return self.trace
+        if "patrol" in script and "findings" in script:
+            return {"running": False, "paused": False, "findings": [], "counts": {},
+                    "progress": {"s": 0, "total": 100, "centre": [0, 0]}, "car": {"x": 0, "z": 0, "heading": 0}}
+        return None
+
+
+@pytest.mark.parametrize("game", ["zuerich", "hochrhein"])
+def test_patrol_record_holds_the_trace(tmp_path, game):
+    args = patrol_shots.parse_args(["--out", str(tmp_path), "--game", game])
+    record = patrol_shots.patrol(FinishedPage([[[0, 0], [10, 0]]]), tmp_path, args)
+    assert record["trace"] == [[[0, 0], [10, 0]]]
+
+
+def test_patrol_record_traceFails_isEmpty_andTheRunReturns(tmp_path):
+    args = patrol_shots.parse_args(["--out", str(tmp_path)])
+    record = patrol_shots.patrol(FinishedPage(RuntimeError("page gone")), tmp_path, args)
+    assert record["trace"] == [] and record["completed"] is True
+
+
 def fake_main(monkeypatch, tmp_path, outcome):
     """main() with the browser, the server and the Playwright runtime replaced; `outcome` is what patrol_mode does."""
     class Playwright:

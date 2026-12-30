@@ -89,6 +89,15 @@ HY_STATE = """() => { const p = window.__mm.patrol, run = window.__hyRun || {};
            progress: { s: p.progress, total: p.span, centre: run.cx == null ? null : [run.cx, run.cz] },
            car: { x: pos.x, z: pos.z, heading: null } }; }"""
 
+# the driven trace: patrol_trace.js gets the car's position every frame while the patrol runs; a null position (the PoC is
+# paused, the car beamed to a finding) cuts the segment
+TRACE_SCRIPT = Path(__file__).with_name("patrol_trace.js")
+TRACE_LOOP = """() => { const position = %s, running = %s, trace = window.__trace = window.patrolTrace.create();
+  const tick = () => { if (running()) { const p = position(); if (p) trace.add(p.x, p.z); else trace.cut(); }
+    requestAnimationFrame(tick); };
+  tick(); }"""
+TRACE = "() => window.__trace ? window.__trace.segments() : []"
+
 
 def _zuerich_ready(page):
     """The PoC's own ready flag."""
@@ -112,6 +121,8 @@ GAMES = {
         "ready": _zuerich_ready,
         "state": STATE,
         "start": START,
+        "position": "() => { if (window.__poc.patrol.paused) return null; return window.__poc.state().position; }",
+        "running": "() => window.__poc.patrol.running",
         "beam": True,
     },
     "hochrhein": {
@@ -120,6 +131,8 @@ GAMES = {
         "ready": _hochrhein_ready,
         "state": HY_STATE,
         "start": HY_START,
+        "position": "() => window.__mm.debug().pos",
+        "running": "() => window.__mm.patrol.running",
         "beam": False,
     },
 }
@@ -445,6 +458,21 @@ def shoot_finding(page, out, finding, number, beam=True):
     return name
 
 
+def start_trace(page, game):
+    """Injects patrol_trace.js and records the car's position from now on."""
+    page.add_script_tag(path=str(TRACE_SCRIPT))
+    page.evaluate(TRACE_LOOP % (game["position"], game["running"]))
+
+
+def driven_trace(page):
+    """The segments driven so far, or [] when the page cannot answer: the trace never ends the run."""
+    try:
+        return page.evaluate(TRACE) or []
+    except Exception as error:   # noqa: BLE001 - the findings are worth more than the trace
+        print(f"trace lost: {type(error).__name__}", flush=True)
+        return []
+
+
 def patrol(page, out, args):
     """Polls the patrol until it ends or the budget is spent; returns the run record for findings.json."""
     game = GAMES[args.game]
@@ -481,7 +509,7 @@ def patrol(page, out, args):
         "shots": len(taken), "black_shots": count_black(out, taken),
         "centre": centre, "r": args.r, "warp": args.warp, "route_m": round(total), "reached_m": round(reached),
         "completed": not state["running"], "seconds": round(time.time() - started), "counts": state["counts"], "render_start": render_start, "render_end": probe_render(page),
-        "findings": findings, "route_shots": route_shots,
+        "findings": findings, "route_shots": route_shots, "trace": driven_trace(page),
     }
 
 
@@ -599,6 +627,7 @@ def patrol_mode(browser, base, out, args, mode):
         shown = page.evaluate(game["start"], {"mode": mode, "cx": args.cx, "cz": args.cz, "r": args.r})
         if shown is False:   # the game's patrol says outright when it has no route from the centre
             raise NoRoute(f"the {args.game} patrol found no route from ({args.cx}, {args.cz})")
+        start_trace(page, game)
         record = patrol(page, out, args)
         record["mode"] = shown
         record["console_errors"] = errors
