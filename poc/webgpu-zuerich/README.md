@@ -1632,7 +1632,7 @@ Tiles within reach of a spot, counted as buildings in the tiles whose box lies w
 - The walls of a tile are one mesh per kind of ground storey (`walls shop`, `walls plain`), not one per era and category; the era rides per vertex (see the facades below).
 - The coarse ground and the far city are one mesh per block of 3 x 3 tiles (`js/zuerich-tile-block.js`). The streamer still shows and hides single tiles through a handle with `visible`: a hidden tile's indices or matrices are zero in the block's buffer.
 - `js/zuerich-tile-cull.js` tests a tile's group once per pass with one box around all of it (`scene.onBeforeRender`) and switches it off for that pass when the camera cannot see it; the matrices of a tile, which never moves, are worked out once. **Whoever adds meshes to a built tile calls `culling.renew(group)`**, or they are culled by the old box.
-- Measured on the GPU browser (1600 x 900, no traffic, all tiles loaded): draw calls 901 to 614 at the start, 1160 to 736 at Bellevue, 951 to 625 in the Bahnhofstrasse, and 30 to 36 % less time per frame.
+- Measured on the GPU browser (1600 x 900, no traffic, all tiles loaded): draw calls 901 to 614 at the start, 1160 to 736 at Bellevue, 951 to 625 in the Bahnhofstrasse, and a quarter to a third less time per frame.
 
 **Far city.** Beyond the buildings layer every building is a grey box at its true height (`far.json`, one instanced mesh per block of tiles), also where a landmark model stands in for a building (that box is left out).
 
