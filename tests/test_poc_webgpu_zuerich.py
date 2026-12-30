@@ -1013,13 +1013,14 @@ CUTTING_BENCH_RISE = 4     # m the ground behind the wall has to stand over the 
 
 
 def deepest_tunnelstrasse_cutting():
-    """The Tunnelstrasse cutting with the highest wall and the index of its highest sample, from data/cuttings.json."""
+    """The Tunnelstrasse cutting with the highest wall and the index of its highest sample, from data/cuttings.json. #2834: between
+    its ends, for the walls of the underpass's ramps take over at an end sample that meets them."""
     cuttings = json.loads((DATA_DIR / "cuttings.json").read_text(encoding="utf-8"))["cuttings"]
     found = [c for c in cuttings if c["road"] in TUNNELSTRASSE_WAYS]
     assert found, "Tunnelstrasse has no cutting in data/cuttings.json"
-    height = lambda cutting: max(top - floor for _, _, floor, top in cutting["pts"])
+    height = lambda cutting: max((top - floor for _, _, floor, top in cutting["pts"][1:-1]), default=0)
     cutting = max(found, key=height)
-    k = max(range(len(cutting["pts"])), key=lambda i: cutting["pts"][i][3] - cutting["pts"][i][2])
+    k = max(range(1, len(cutting["pts"]) - 1), key=lambda i: cutting["pts"][i][3] - cutting["pts"][i][2])
     return cutting, k
 
 
@@ -1044,7 +1045,7 @@ def test_tunnelstrasse_runs_between_retaining_walls(poc_page):
     heading = math.atan2(ahead[1] - z, ahead[0] - x)
     poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": x, "z": z, "th": heading})
     poc_page.evaluate("() => window.__poc.waitTiles()")
-    wall_line = cutting["hw"] + CUTTING_KERB
+    wall_line = cutting["hw"] + cutting.get("kerbs", {k: CUTTING_KERB})[k]
     ground = lambda point: poc_page.evaluate("([px, pz]) => window.__poc.groundAt(px, pz)", point)
     inside = ground(across_cutting(cutting, k, wall_line - 1))
     behind = ground(across_cutting(cutting, k, wall_line + 3))

@@ -50,7 +50,9 @@ test('underpassesJson_everyAxisIsTakenOrLeftOutWithAReason', () => {
   assert.equal(under.tunnels.length + under.left.length, axes.length);
   assert.ok(under.left.every(({ reason }) => reason.length > 10));
   assert.deepEqual([...new Set(under.tunnels.map((tunnel) => tunnel.name))].sort(),
-    ['Bahnhofquai', 'Langstrasse', 'Remisenstrasse', 'Stallikonerstrasse', 'Uitikonerstrasse']);
+    ['Bahnhofquai', 'Bändlistrasse', 'Langstrasse', 'Remisenstrasse', 'Stallikonerstrasse', 'Tunnelstrasse', 'Uitikonerstrasse']);
+  // #2834: houses stand on the Leonhardstrasse's, and their collision rings know no height
+  assert.match(under.left.find(({ name }) => name === 'Leonhardstrasse').reason, /house stands over it/);
 });
 
 const quai = under.tunnels.filter((tunnel) => tunnel.name === 'Bahnhofquai');

@@ -35,6 +35,12 @@ test('buildUnderpasses_streetUnderASquare_getsATubeTwoPortalsAndFourWalls', () =
   assert.deepEqual(built.cuttings.map((cutting) => [cutting.road, cutting.side]).sort(), [[1, -1], [1, 1], [2, -1], [2, 1]]);
 });
 
+test('buildUnderpasses_houseOverTheTube_isLeftOut', () => {
+  const house = (z) => ({ id: 1, ring: [[-8, z - 6], [8, z - 6], [8, z + 6], [-8, z + 6]] });
+  assert.match(build({ buildings: [house(0)] }).left[0].reason, /house stands over it/);
+  assert.deepEqual(build({ buildings: [house(20)] }).left, []);
+});
+
 test('buildUnderpasses_ramp_fallsFromTheStreetToTheFloorWithoutAStep', () => {
   const index = createCuttingIndex(build().cuttings);
   assert.ok(Math.abs(index.floorAt(20.1, 0) - FLOOR) < 0.1, `floor at the mouth ${index.floorAt(20.1, 0)}`);
@@ -133,4 +139,18 @@ test('cuttingIndex_behindAWallInsideTheCarriageway_theOtherSideCutsNothing', () 
     assert.equal(index.floorAt(x, 3.2), null, `the ramp reaches under the house at x ${x}`);
     assert.notEqual(index.floorAt(x, 0), null);
   }
+});
+
+// #2834: the Tunnelstrasse: two carriageways 9 m apart, a baked street cutting on the outer side of the first one from the mouth on.
+test('buildUnderpasses_bakedCuttingBesideATwin_theStripBetweenTheRampsIsPavedPastTheMouth', () => {
+  const trench = (x, z) => (Math.abs(x) > 20 && z > -5 && z < 14 ? rampAt(x) : SQUARE);
+  const shifted = (road, id) => ({ ...road, id, pts: road.pts.map(([x]) => [x, 9]) });
+  const cutting = { id: '2:-1:0', road: 2, hw: 3.5, side: -1, free: [false, false],
+    pts: Array.from({ length: 30 }, (_, k) => [21 + k * 2, 0, rampAt(21 + k * 2), SQUARE]) };
+  const built = buildUnderpasses({ axes: [axis(), axis({ id: 1, pts: [[-20, 9, FLOOR], [20, 9, FLOOR]] })], lattice: LATTICE,
+    roads: [WEST, EAST, shifted(WEST, 3), shifted(EAST, 4)], heightAt: gradedHeightAt(trench, LATTICE, [[1e6, 1e6, 0]]), cuttings: [cutting] });
+  assert.deepEqual(built.left, []);
+  const strip = built.cuttings.find((wall) => wall.road === 2 && wall.side === 1);
+  assert.ok(strip.pts[strip.pts.length - 1][0] >= 34, `the strip ends at x ${strip.pts[strip.pts.length - 1][0]}`);
+  assert.ok(strip.pts.every(([, , floor, top]) => top < floor), 'no wall between the two');
 });
