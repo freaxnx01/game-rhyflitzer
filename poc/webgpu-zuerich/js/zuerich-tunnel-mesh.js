@@ -372,11 +372,12 @@ function topAt(portal, lat) {
   return line[k - 1][1] + (line[k][1] - line[k - 1][1]) * u;
 }
 
-// The lateral offsets a wall's columns run between: its two ends (`margin` m beside the outermost opening), every opening edge and
+// The lateral offsets a wall's columns run between: its two ends (`margin` m beside the outermost opening, or beside `outer`, zuerich-underpasses.js), every opening edge and
 // every offset of `follow` (a hill portal's baked top line, so the wall's top is exactly that line and not an interpolation of it),
 // each span then split into columns of TUBE.step or less. A column then lies either wholly in an opening or wholly in solid wall.
 function wallColumns(portal, margin, follow = []) {
-  const ends = [portal.openings[0][0] - margin, portal.openings[portal.openings.length - 1][1] + margin];
+  const [from, to] = portal.outer ?? [portal.openings[0][0], portal.openings[portal.openings.length - 1][1]];
+  const ends = [from - margin, to + margin];
   const edges = [...new Set([ends[0], ...portal.openings.flat(), ...follow.filter((lat) => lat > ends[0] && lat < ends[1]), ends[1]])]
     .sort((a, b) => a - b);
   const lats = [edges[0]];

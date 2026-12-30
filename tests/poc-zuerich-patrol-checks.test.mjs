@@ -1370,6 +1370,16 @@ test('checkWallGap_weinbergWayChange_flagsTheNotch', () => {
   assert.ok(checkWallGap(before('560707572:1:0'), 0, before('4687956:1:0'), 1));
 });
 
+// #2837: an underpass's ramp wall ends on the very end of the street cutting's wall that carries it on
+test('checkWallGap_endsThatMeetAtFullHeight_isNull_butNotWhereOneFallsAway', () => {
+  const wall = (id, from, step, endTop = 9) => ({ id, road: 1, hw: 3, side: Math.sign(step),
+    pts: [0, 1, 2, 3].map((k) => [from + k * step, 0, 4, k === 0 ? endTop : 9]) });
+  assert.equal(checkWallGap(wall('a', 0, 2), 0, wall('b', 0, -2), 0), null);
+  assert.ok(checkWallGap(wall('a', 0, 2), 0, wall('b', -0.6, -2), 0), 'a gap of 0.6 m');
+  assert.ok(checkWallGap(wall('a', 0, 2, 4), 0, wall('b', 0, -2, 4), 0), 'both fall to the floor: the V hole');
+  assert.ok(checkWallGap(wall('a', 0, 2), 0, wall('b', 0, -2, 6), 0), 'one falls away');
+});
+
 test('checkWallGap_apartOrOne_isNull', () => {
   // one continuous cutting has its two ends 100 m apart; the Weinberg stub and the Seilergraben triangle 20 m
   assert.equal(checkWallGap(before('560707572:1:0'), 0, before('560707572:1:0'), 1), null);

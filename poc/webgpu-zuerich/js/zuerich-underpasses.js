@@ -12,9 +12,9 @@
 // Baked into data/underpasses.json (tools/underpasses.mjs) for the same reason as the portals. Pure: no three.js, no DOM.
 import { pointInRing } from './zuerich-geom.js';
 import { UNDERPASS, prepareTube, floorAlong, placeAlong, mouthOf, lineSamples } from './zuerich-tunnels.js';
-import { PORTAL, buildPortals } from './zuerich-portals.js';
+import { PORTAL, buildPortals, toLocal } from './zuerich-portals.js';
 import { gradedHeightAt } from './zuerich-portal-batter.js';
-import { CUTTING, createCuttingIndex } from './zuerich-cuttings.js';
+import { CUTTING, createCuttingIndex, kerbAt, wallPoint } from './zuerich-cuttings.js';
 import { isDrivable } from './zuerich-patrol-route.js';
 import { makeGrid, gridAdd, gridQuery } from '../../../world.js';
 
@@ -146,7 +146,7 @@ function bakedAt(baked, { x, z, ux, uz }, side) {
     const lat = Math.abs((x - a[0]) * -ez + (z - a[1]) * ex);
     if (along < 0 || along > 1 || lat > 1.5) continue;
     if ((-ez * cutting.side) * (-uz * side) + (ex * cutting.side) * (ux * side) < 0.7) continue;
-    return { id: cutting.id, floor: a[2] + (b[2] - a[2]) * along, top: a[3] + (b[3] - a[3]) * along };
+    return { id: cutting.id, floor: a[2] + (b[2] - a[2]) * along, top: a[3] + (b[3] - a[3]) * along, cutting };
   }
   return null;
 }
@@ -248,7 +248,6 @@ function runOut(line) {
 // The runs of one side's rows that have a wall of their own, as cuttings of the ramp; where a baked cutting stands next to a run the
 // run takes its end sample over, so wall and floor run on.
 function wallsOf({ rows, side, hw, roads }) {
-  const wanted = hw + CUTTING.kerb;
   const runs = [];
   let run = null;
   rows.forEach((row, k) => {
@@ -257,17 +256,26 @@ function wallsOf({ rows, side, hw, roads }) {
     run.line.push(row);
     run.to = k;
   });
-  const joint = (row) => ({ ...row, floor: row.baked.floor, top: row.baked.top, wall: wanted });
+  // #2837: the joint is the baked wall's own end, on its own line: a joint at the next sample, a kerb's width out, left up to 2 m between the two
+  // walls open, a pit behind the ramp's (the Bändlistrasse)
+  const joint = (row, before) => {
+    const { cutting } = row.baked;
+    const last = cutting.pts.length - 1;
+    const k = gapOf(cutting.pts[0], [before.x, before.z]) < gapOf(cutting.pts[last], [before.x, before.z]) ? 0 : last;
+    const [x, z, floor, top] = cutting.pts[k];
+    return { ...row, x, z, floor, top, wall: cutting.hw + kerbAt(cutting, k) };
+  };
   // the wall keeps its own line up to a hand's breadth before the joint and steps over square there, clear of the house it passes
   const before = (row, end) => {
     const u = 1 - RAMP.clear / (Math.hypot(end.x - row.x, end.z - row.z) || 1);
     const mix = (key) => row[key] + (end[key] - row[key]) * u;
     return { ...row, x: mix('x'), z: mix('z'), floor: mix('floor'), top: mix('top') };
   };
+  const stepOver = (row, end) => (Math.abs(row.wall - end.wall) < 0.05 ? [] : [before(row, end)]);   // a wall that keeps its line needs no step
   const last = (line) => line[line.length - 1];
   for (const { line, from, to } of runs) {
-    if (rows[to + 1]?.baked) { const end = joint(rows[to + 1]); line.push(before(last(line), end), end); }
-    if (rows[from - 1]?.baked) { const end = joint(rows[from - 1]); line.unshift(end, before(line[0], end)); }
+    if (rows[to + 1]?.baked) { const end = joint(rows[to + 1], rows[to]); line.push(...stepOver(last(line), end), end); }
+    if (rows[from - 1]?.baked) { const end = joint(rows[from - 1], rows[from]); line.unshift(end, ...stepOver(line[0], end)); }
   }
   for (const { line, to } of runs) if (!rows[to + 1]?.baked && rows[to].top - rows[to].floor < RAMP.low) runOut(line);
   return runs.filter(({ line }) => line.length >= 2 && line.some((row) => row.twin || row.top - row.floor >= CUTTING.minWall))
@@ -434,6 +442,23 @@ export function underpassRamps({ axes, roads, buildings = [], heightAt }) {
 }
 
 /**
+ * #2837: an underpass's portal with its openings no wider than the ramp between its walls. A wall that stands inside the carriageway's edge
+ * (RAMP.inner) left the rest of the opening beside it, a dark triangle over the falling bank behind the wall. `outer` keeps the span the
+ * closing wall had, so it reaches as far as before.
+ */
+function betweenItsWalls(portal, walls) {
+  const lats = walls.filter(({ mouth, pts: [[x, z, floor, top]] }) => mouth && top - floor >= CUTTING.minWall && gapOf([x, z], portal.origin) < 2 * RAMP.near)
+    .map((wall) => toLocal(portal, ...wallPoint(wall, 0))).filter(({ d }) => Math.abs(d) < RAMP.meet).map(({ lat }) => lat);
+  const within = ([lo, hi], [from, to]) => {
+    const cut = lats.filter((lat) => lat > from && lat < to);
+    return [Math.max(lo, ...cut.filter((lat) => lat < (from + to) / 2)), Math.min(hi, ...cut.filter((lat) => lat > (from + to) / 2))].map(round2);
+  };
+  const openings = portal.openings.map((opening) => within(opening, opening));
+  const outer = [portal.openings[0][0], portal.openings[portal.openings.length - 1][1]];
+  return openings.flat().every((lat, k) => lat === portal.openings.flat()[k]) ? portal : { ...portal, openings, outer };
+}
+
+/**
  * The street underpasses of the frame: `{ tunnels, portals, cuttings, continues, left }`. `axes` are data/underpass-axes.json's rows,
  * `roads` the tiles' roads as whole ways, `buildings` their footprints, `heightAt` the ground as it is (the portals' batter
  * included) on `lattice` ({ x0, z0, step }), `cuttings` the baked street cuttings (their walls and floors are kept), `firstTunnel` and
@@ -476,5 +501,5 @@ export function buildUnderpasses({ axes, roads, buildings = [], heightAt, lattic
   for (const point of ground) {
     portals.reduce((best, portal) => (gapOf(portal.origin, point) < gapOf(best.origin, point) ? portal : best)).batter.push(point);
   }
-  return { tunnels, portals, cuttings: walls, continues: [...continues], left };
+  return { tunnels, portals: portals.map((portal) => betweenItsWalls(portal, walls)), cuttings: walls, continues: [...continues], left };
 }

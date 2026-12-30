@@ -6,7 +6,8 @@
 // yet (and only its 20 m coarse heights), so the wall would differ between loads. Pure: no three.js, no DOM.
 // zuerich-tunnels.js reads the frame math (toWorld, toLocal) back from here, which is why the two modules import each other;
 // both only ever call across at call time, so the cycle resolves.
-import { APPROACH, CEILING, KEEP, ON_THE_HILL, SMEAR, UNDERPASS, prepareTube, mouthOf, lineSamples } from './zuerich-tunnels.js';
+import { APPROACH, CEILING, KEEP, ON_THE_HILL, SMEAR, UNDERPASS, axisGap, isFootpath, prepareTube, mouthOf, lineSamples } from './zuerich-tunnels.js';
+import { pointInRing } from './zuerich-geom.js';
 import { BATTER, batterOf, batterOfMouth, gradedHeightAt } from './zuerich-portal-batter.js';
 
 export const PORTAL = Object.freeze({
@@ -211,13 +212,13 @@ function sillLine(frame, front, from, to, heightAt) {
  * #2762: how far a wing (`side` -1 left, 1 right, starting at the lateral offset `from` on the face) opens per metre: PORTAL.flare, or
  * less where the cutting would take the carriageway of a street that runs along the hill beside it (its ground more than ON_THE_HILL
  * over the floor) -- the first opening that takes the least of it. The Milchbuck's portal had 2 m of the Winterthurerstrasse in its
- * cutting, 15 m under the street.
+ * cutting, 15 m under the street. `clears(x, z)` says which streets count; a footpath tube's wings keep clear of every one (#2837).
  */
-function clearFlare(frame, side, from, face, front, floor, heightAt, streets) {
+function clearFlare(frame, side, from, face, front, clears, streets) {
   const near = streets.filter(({ x, z }) => {
     const { d, lat } = toLocal(frame, x, z);
     return d >= front - PORTAL.toeReach && d <= face + PORTAL.toeReach && Math.abs(lat - from) <= 2 * PORTAL.toeReach
-      && heightAt(x, z) > floor + ON_THE_HILL;
+      && clears(x, z);
   });
   const taken = (flare) => spread(front, face, PORTAL.bake).filter((d) => {
     const [x, z] = toWorld(frame, d, from + side * flare * (face - d));
@@ -241,7 +242,8 @@ function hillShape(frame, group, lanes, openings, face, heightAt, lattice, stree
   const left = openings[0][0] - PORTAL.pier;
   const right = openings[openings.length - 1][1] + PORTAL.pier;
   const front = frontAt(frame, face, left, right, Math.max(...group.map((mouth) => mouth.floor)), heightAt);
-  const flareAt = (side, from) => clearFlare(frame, side, from, face, front, laneFloor(lanes, from), heightAt, streets) * (face - front);
+  const clearsOf = (from) => (isFootpath(group[0].tube.tunnel) ? () => true : (x, z) => heightAt(x, z) > laneFloor(lanes, from) + ON_THE_HILL);
+  const flareAt = (side, from) => clearFlare(frame, side, from, face, front, clearsOf(from), streets) * (face - front);
   const [frontLeft, frontRight] = [left - flareAt(-1, left), right + flareAt(1, right)];
   const ring = [toWorld(frame, face, left), toWorld(frame, face, right),
     toWorld(frame, front, frontRight), toWorld(frame, front, frontLeft)].map(point2);
@@ -283,6 +285,18 @@ function opensKeptGround(frame, group, lats, face, heightAt) {
   const kept = (d) => lats.every((lat) => heightAt(...toWorld(frame, d, lat)) >= Math.max(...group.map((mouth) => mouth.floor)) + KEEP.road);
   const from = spread(0, face, PORTAL.step).find((d) => spread(d, d + PORTAL.faceHold, PORTAL.step).every(kept));
   return from !== undefined && face - from > PORTAL.faceKept;
+}
+
+/**
+ * #2837: whether the cutting `ring` of a footpath tube takes any of a street's carriageway. A street's surface wins over it: the footpath
+ * tube beside the Ulmbergtunnel is only covered 41 m in, and the cutting in front of that face, 57 m wide at its front, laid three
+ * streets 2 to 4 m apart in height on the footpath's floor (3 m steps in the Tunnelstrasse, its wing walls across the carriageway)
+ * and took the ground from under the Angererstrasse. Such a tube is `buried`: nothing is cut in front of the face, and the tube
+ * itself starts there (`ends[].s`, zuerich-tunnels.js), under the hill, so no lining stands out of the slope either (#2043).
+ */
+function takesAStreet(ring, streets) {
+  const outline = [...ring, ring[0]];
+  return streets.some(({ x, z, hw }) => pointInRing(x, z, ring) || axisGap(outline, x, z) < hw);
 }
 
 // The height from which the ground over a mouth has closed it: a road tube keeps the ground over it from KEEP.road m over its
@@ -350,11 +364,13 @@ function portalOf(id, group, heightAt, lattice, streets) {
   const buried = !underpass && isBuried(frame, kind, lats, lanes, crown, heightAt);
   const found = kind === 'rail' || underpass || buried ? null : faceAt(frame, group, lats, crown, heightAt);
   const face = found !== null && opensKeptGround(frame, group, lats, found, heightAt) ? null : found;
-  const cls = classOf(kind, buried, face);
-  const { shape, groundAt } = cls === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt, lattice, streets)
+  const hill = classOf(kind, buried, face) === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt, lattice, streets) : null;
+  const closed = hill !== null && isFootpath(group[0].tube.tunnel) && takesAStreet(hill.shape.ring, streets);
+  const cls = closed ? 'buried' : classOf(kind, buried, face);
+  const { shape, groundAt } = cls === 'hill' ? hill
     : { shape: cls === 'open' ? openShape(frame, openings, heightAt, lattice, kind) : NO_SHAPE, groundAt: heightAt };
   const ends = group.map((mouth, k) => ({ tunnel: mouth.tube.tunnel.id, end: mouth.end, lat: round2(lateral[k]),
-    floor: round2(mouth.floor), s: shape.face === null ? 0 : faceArc(mouth.tube, mouth.end, frame, shape.face) }));
+    floor: round2(mouth.floor), s: hill === null ? 0 : faceArc(mouth.tube, mouth.end, frame, face) }));
   return {
     id,
     kind,

@@ -212,7 +212,7 @@ export function createTiledWorld({ index, coarse, global, grid = index.tile, tun
     // or a portal's apron -- as the tile's walks stage draws its slab on the road's ground
     // #2821: before an open portal it is the forecourt, not the edge of the hill the grid smears over the road
     groundAt: (x, z, y) => tunnelIndex.forecourtFloorAt(x, z, y, field.heightAt) ?? tunnelIndex.floorAt(x, z, y) ?? onWalk(x, z, tunnelIndex.cuttingFloorAt(x, z)) ?? surfaceAt(x, z, y)
-      ?? onWalk(x, z, cuttingIndex.groundAt(x, z, field.heightAt) ?? field.heightAt(x, z)),
+      ?? onWalk(x, z, cuttingIndex.mouthFloorAt(x, z, y) ?? cuttingIndex.groundAt(x, z, field.heightAt) ?? field.heightAt(x, z)),
     pieceFor: firstOf('pieceFor'),
     areaFor: firstOf('areaFor'),
     get pieces() { return [...tiles.values()].flatMap((tile) => tile.bridges.pieces); },
