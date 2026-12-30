@@ -8,6 +8,7 @@ import math
 import os
 from collections import defaultdict
 from datetime import date
+from itertools import groupby
 from pathlib import Path
 
 PIECE_M = 10
@@ -16,7 +17,12 @@ CELL_M = 50
 
 
 def is_point(point):
-    return isinstance(point, list) and len(point) == 2 and all(isinstance(v, (int, float)) for v in point)
+    return (isinstance(point, list) and len(point) == 2
+            and all(isinstance(v, (int, float)) and -math.inf < v < math.inf for v in point))
+
+
+def is_segment(segment):
+    return isinstance(segment, list) and all(map(is_point, segment))
 
 
 def read_drive(path):
@@ -26,21 +32,52 @@ def read_drive(path):
     except (OSError, ValueError) as error:
         print(f"drive file {path} skipped: {type(error).__name__}")
         return None
-    if isinstance(segments, list) and all(isinstance(s, list) and all(map(is_point, s)) for s in segments):
+    if isinstance(segments, list) and all(map(is_segment, segments)):
         return segments
     print(f"drive file {path} skipped: not a list of segments")
     return None
+
+
+def good_runs(segment):
+    """A segment without its bad points, cut there: no line is drawn across a gap."""
+    if is_segment(segment):
+        return [segment]
+    points = segment if isinstance(segment, list) else []
+    runs = [list(run) for good, run in groupby(points, is_point) if good]
+    return [run for run in runs if len(run) > 1]
+
+
+def set_aside(path):
+    """Keep an unusable history file under a free name that load_drives does not read."""
+    number = 1
+    while (aside := path.with_name(f"{path.name}.corrupt-{number}")).exists():
+        number += 1
+    path.rename(aside)
+    print(f"drive file {path} moved aside to {aside.name}")
+
+
+def write_atomically(path, text):
+    partial = path.with_suffix(".tmp")
+    with partial.open("w") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(partial, path)
 
 
 def save_drive(folder: Path, game: str, day: date, segments: list) -> None:
     """Add the segments to the day's file; a segment the day already holds is not stored again."""
     path = Path(folder) / game / f"{day.isoformat()}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    stored = (read_drive(path) if path.exists() else None) or []
-    unique = {json.dumps(segment): segment for segment in [*stored, *segments]}
-    partial = path.with_suffix(".tmp")
-    partial.write_text(json.dumps(list(unique.values()), separators=(",", ":")))
-    os.replace(partial, path)
+    stored = read_drive(path) if path.exists() else []
+    if stored is None:
+        set_aside(path)
+        stored = []
+    if not all(map(is_segment, segments)):
+        print(f"drive of {game} {day}: bad points left out")
+    incoming = [run for segment in segments for run in good_runs(segment)]
+    unique = {json.dumps(segment): segment for segment in [*stored, *incoming]}
+    write_atomically(path, json.dumps(list(unique.values()), separators=(",", ":")))
 
 
 def load_drives(folder, game) -> dict:

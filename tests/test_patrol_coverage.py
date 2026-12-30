@@ -3,6 +3,8 @@ import importlib.util
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 SPEC = importlib.util.spec_from_file_location(
     "patrol_coverage", Path(__file__).resolve().parents[1] / "tools/nightly-patrol/patrol_coverage.py")
 cov = importlib.util.module_from_spec(SPEC)
@@ -95,3 +97,45 @@ def test_load_drives_corruptFile_skippedWithNote(tmp_path, capsys):
     assert cov.load_drives(tmp_path, "zuerich") == {"2026-12-28": HALF}
     out = capsys.readouterr().out
     assert all(f"2026-12-{day}.json" in out for day in ("24", "25", "26", "27"))
+
+
+@pytest.mark.parametrize("content", [b"{not json", b"{}", b"\xff\xfe", b"[[[NaN, 0], [1, 0]]]"])
+def test_save_drive_unusableFileOfTheDay_movedAsideNotOverwritten(tmp_path, capsys, content):
+    path = tmp_path / "zuerich" / "2026-12-28.json"
+    path.parent.mkdir()
+    path.write_bytes(content)
+    cov.save_drive(tmp_path, "zuerich", MONDAY, HALF)
+    path.write_bytes(content + b" ")
+    cov.save_drive(tmp_path, "zuerich", MONDAY, HALF)
+    aside = sorted(p for p in path.parent.iterdir() if p != path)
+    assert [p.read_bytes() for p in aside] == [content, content + b" "]
+    assert not any(p.match("*.json") for p in aside)
+    assert cov.load_drives(tmp_path, "zuerich") == {"2026-12-28": HALF}
+    assert aside[0].name in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("bad", [[None, 0], [float("nan"), 0], [0, float("inf")], [1], "x"])
+def test_save_drive_badIncomingPoint_leftOutAndGoodDataKept(tmp_path, capsys, bad):
+    cov.save_drive(tmp_path, "zuerich", MONDAY, HALF)
+    cov.save_drive(tmp_path, "zuerich", MONDAY, [[[60, 0], [70, 0], bad, [80, 0], [85, 0]], [bad], None])
+    assert cov.load_drives(tmp_path, "zuerich") == {
+        "2026-12-28": HALF + [[[60, 0], [70, 0]], [[80, 0], [85, 0]]]}
+    assert "left out" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_load_drives_nonFiniteCoordinate_skippedWithNote(tmp_path, capsys, value):
+    (tmp_path / "zuerich").mkdir()
+    (tmp_path / "zuerich" / "2026-12-28.json").write_text(f"[[[{value}, 0], [1, 0]]]")
+    assert cov.load_drives(tmp_path, "zuerich") == {}
+    assert "skipped" in capsys.readouterr().out
+
+
+def test_save_drive_syncsBeforeReplacing(tmp_path, monkeypatch):
+    calls = []
+    fsync, replace = cov.os.fsync, cov.os.replace
+    monkeypatch.setattr(cov.os, "fsync", lambda fd: (calls.append(("fsync", cov.os.fstat(fd).st_size)), fsync(fd)))
+    monkeypatch.setattr(cov.os, "replace", lambda a, b: (calls.append(("replace", a.stat().st_size)), replace(a, b)))
+    cov.save_drive(tmp_path, "zuerich", MONDAY, HALF)
+    assert [name for name, _ in calls] == ["fsync", "replace"]
+    assert calls[0][1] == calls[1][1] > 0
