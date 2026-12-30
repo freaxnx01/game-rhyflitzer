@@ -30,7 +30,11 @@ Python 3.12 standard library only; no dependency, no framework (`server.py`).
 - `POST /reports/<fingerprint>/resolution` — `{cause, fix, link, status}` (status one of `open`, `in-progress`,
   `verifying`, `fixed`, `wontfix`, `duplicate`, the three others strings), stored as the record's `resolution` with a timestamp,
   and the status set. 400 otherwise, 404 unknown.
-- `GET /health` answers 200 `{"ok": true}` — the only path without the bearer token.
+- `GET /health` answers 200 `{"ok": true}`, without the bearer token.
+- `GET /overview/<day>/index.html`, `GET /overview/<day>/<name>.jpg` (`<name>`: `a-z`, `0-9`, `-`),
+  `GET /overview/latest.html` and `GET /overview/nights.js` — the nightly patrol's overview, static files read from
+  `ANOMALY_STORAGE/overview/`. **Open to everyone inside the LAN: no token**, so nothing secret goes into that folder.
+  Every other path below `/overview/` is a 404, as is a symlink that leads out of the folder; no CORS headers.
 - Status machine: `open → in-progress → verifying → fixed | wontfix | duplicate`. `verifying` = the fix is merged, the
   nightly patrol has not yet confirmed it (the anomaly automation, `tools/nightly-patrol/anomaly_automation.py`, sets it and
   later `fixed`). A report for a `fixed` or `verifying` fingerprint flips it to `regressed`; `wontfix` and `duplicate` only count the sighting.
@@ -60,7 +64,7 @@ entry, never a code change.** See `games.example.json` (mounted into the contain
 | Variable | Default | Meaning |
 |---|---|---|
 | `ANOMALY_STORAGE` | `/data` | where the records and the X-key pairs are written |
-| `ANOMALY_TOKEN` | unset = open | the bearer token; guards everything but `/health` |
+| `ANOMALY_TOKEN` | unset = open | the bearer token; guards everything but `/health` and `/overview/` |
 | `ANOMALY_ORIGINS` | empty | extra allowed CORS origins, comma separated; `scheme://host:*` = any port on that host |
 | `ANOMALY_GAMES` | built-in | path to the games config JSON |
 | `ANOMALY_PORT` | `8788` | the container port (and the published one in compose.yaml) |
