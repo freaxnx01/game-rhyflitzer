@@ -47,17 +47,19 @@ function indexOf(items, pointsOf, pad = () => 0) {
   return (x, z, r) => [...new Set(gridItems(grid, x, z, r))];
 }
 
-/** What the roofs are placed against, read from the data directory: every tile's buildings, roads and bridge pieces, the street cuttings and underpass ramps, the tram ways. */
+/** What the roofs are placed against, read from the data directory: every tile's buildings, roads, bridge pieces and ground-level railway tracks, the street cuttings and underpass ramps, the tram ways. */
 export function worldOf(dataDir) {
   const tilesDir = path.join(dataDir, 'tiles');
   const buildings = [];
   const roads = [];
   const bridges = [];
+  const rail = [];
   for (const name of fs.readdirSync(tilesDir).filter((file) => file.endsWith('.json'))) {
     const tile = readJson(path.join(tilesDir, name));
     buildings.push(...tile.buildings ?? []);
     roads.push(...tile.roads ?? []);
     bridges.push(...tile.bridges?.pieces ?? []);
+    rail.push(...(tile.rail?.tracks ?? []).filter((track) => track.kind === 'ground').map((track) => track.pts));
   }
   const cuttings = [...readOptional(path.join(dataDir, 'cuttings.json')).cuttings ?? [], ...readOptional(path.join(dataDir, 'underpasses.json')).cuttings ?? []];
   const tram = readOptional(path.join(dataDir, 'tram.json')).ways ?? [];
@@ -67,6 +69,7 @@ export function worldOf(dataDir) {
     bridgesNear: indexOf(bridges, (piece) => piece.pts, (piece) => piece.hw),
     cuttingsNear: indexOf(cuttings, (cutting) => cutting.pts, (cutting) => cutting.hw),
     tramNear: indexOf(tram, (way) => way),
+    railNear: indexOf(rail, (track) => track),
     looks: LOOKS
   };
 }

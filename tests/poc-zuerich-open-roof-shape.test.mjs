@@ -100,3 +100,15 @@ test('roofShape_theHerterLook_thinsOutToItsRim_andStandsOnMushroomColumns', () =
   assert.ok(wide, 'the column flares out under the slab');
   assert.ok(shape.glow.some((value) => value === 1));
 });
+
+test('roofShape_aPostFacesOutwards', () => {
+  const tris = triangles(roofShape({ ...shelter, p: [4, 1] }, flat, fan));
+  const post = tris.filter((tri) => tri.some((p) => p[1] === 400));
+  assert.equal(post.length, ROOF_STYLE[KIND.stop].sides * 2);
+  for (const [a, b, c] of post) {
+    const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+    const nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const mid = [(a[0] + b[0] + c[0]) / 3 - 4, (a[2] + b[2] + c[2]) / 3 - 1];
+    assert.ok(nx * mid[0] + nz * mid[1] > 0, 'the normal points away from the post\'s axis');
+  }
+});

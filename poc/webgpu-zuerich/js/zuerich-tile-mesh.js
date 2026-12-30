@@ -29,6 +29,7 @@ import { coarseWeight } from './zuerich-ground-map.js';
 import { motorwayTileSteps } from './zuerich-motorway-mesh.js';
 import { openRoofTileSteps } from './zuerich-open-roof-mesh.js';
 import { openRoofsOfTile } from './zuerich-open-roof-data.js';
+import { lampsClearOfRoofs } from './zuerich-open-roofs.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -123,7 +124,9 @@ export const STAGES = {
     // #1903: a tile's own `lamps` key (tools/street-lamps.mjs: the Stadt Zürich street-light points) replaces the
     // procedural grid when present -- even an empty one, so a tile the data cut reaches but placed no lamp in
     // draws none rather than falling back.
-    const { surface, lamps, spots, ribbon, info } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads, hidden, tile.data.lamps ?? null);
+    // #2853: a light point under one of the tile's free-standing roofs is a ceiling light, not a post through the slab
+    const realLamps = lampsClearOfRoofs(tile.data.lamps ?? null, openRoofsOfTile(tile.id));
+    const { surface, lamps, spots, ribbon, info } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads, hidden, realLamps);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
     context.props.push(...(lamps?.userData.props ?? []));   // #2780: the posts and masts the car cannot drive through

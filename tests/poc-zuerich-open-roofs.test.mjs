@@ -3,13 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  KIND, LOOK, DEFAULT_HEIGHT, MIN_AREA, ROAD_CLEAR, CAR_CLEAR, TRAM_CLEAR, ringArea, ringCentroid, samplesIn, boundingRect, insetRing,
-  roofHeight, postSpots, placeRoofs, roofsByTile, compactRoof
+  KIND, LOOK, DEFAULT_HEIGHT, MIN_AREA, ROAD_CLEAR, CAR_CLEAR, TRAM_CLEAR, RAIL_CLEAR, ringArea, ringCentroid, samplesIn, boundingRect, insetRing,
+  roofHeight, postSpots, placeRoofs, roofsByTile, compactRoof, lampsClearOfRoofs
 } from '../poc/webgpu-zuerich/js/zuerich-open-roofs.js';
 
 const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const emptyWorld = (over = {}) => ({
-  buildingsNear: () => [], roadsNear: () => [], bridgesNear: () => [], cuttingsNear: () => [], tramNear: () => [], looks: {}, ...over
+  buildingsNear: () => [], roadsNear: () => [], bridgesNear: () => [], cuttingsNear: () => [], tramNear: () => [], railNear: () => [], looks: {}, ...over
 });
 const raw = (id, ring, more = {}) => ({ id, k: KIND.plain, ring, ...more });
 
@@ -83,6 +83,13 @@ test('postSpots_aWideCanopy_standsOnTwoRows', () => {
   assert.equal(rows.size, 2);
   assert.ok(posts.length >= 4 && posts.length <= 8);
   for (const [x, z] of posts) assert.ok(x > 0 && x < 20 && z > 0 && z < 10);
+});
+
+test('postSpots_aHallsRoof_alsoStandsOnRowsInside', () => {
+  const posts = postSpots({ k: KIND.platform, ring: rect(0, 0, 60, 40) }, emptyWorld());
+  const rows = [...new Set(posts.map(([, z]) => z))].sort((a, b) => a - b);
+  assert.ok(rows.length >= 4, `${rows.length} rows`);
+  for (let k = 1; k < rows.length; k++) assert.ok(rows[k] - rows[k - 1] <= 14);
 });
 
 test('postSpots_noPostInAHoleInABuildingOnARoadOrOnATramWay', () => {
@@ -173,6 +180,15 @@ test('placeRoofs_aRoofOverATramWay_isRaisedToClearThePantograph', () => {
   assert.equal(roofs[0].h, TRAM_CLEAR);
 });
 
+test('placeRoofs_aPlatformRoofOverTheTracks_clearsTheCatenary_andKeepsItsPostsOffThem', () => {
+  const track = [[-40, 5], [60, 5]];
+  const { roofs } = placeRoofs([raw('w1', rect(0, 0, 20, 10), { k: KIND.platform })], emptyWorld({ railNear: () => [track] }));
+  assert.equal(roofs[0].h, RAIL_CLEAR);
+  for (const [, z] of roofs[0].posts) assert.ok(Math.abs(z - 5) >= 2);
+  const measured = placeRoofs([raw('w1', rect(0, 0, 20, 10), { k: KIND.platform, h: 5.1 })], emptyWorld({ railNear: () => [track] }));
+  assert.equal(measured.roofs[0].h, 5.1);
+});
+
 test('placeRoofs_aNamedLook_isSetOnTheRoof', () => {
   const { roofs } = placeRoofs([raw('r3082962', rect(0, 0, 30, 30), { k: KIND.stop })], emptyWorld({ looks: { r3082962: LOOK.herter } }));
   assert.equal(roofs[0].look, LOOK.herter);
@@ -201,4 +217,19 @@ test('compactRoof_flattensRingsAndPosts_andLeavesEmptyKeysOut', () => {
     { id: 'w1', k: KIND.stop, h: 3.4, r: [0, 0, 8, 0, 8, 2, 0, 2], p: [1, 1, 7, 1] });
   assert.deepEqual(compactRoof({ id: 'r1', k: KIND.stop, h: 4.4, look: LOOK.herter, ring: rect(0, 0, 9, 9), holes: [rect(3, 3, 6, 6)], posts: [] }),
     { id: 'r1', k: KIND.stop, h: 4.4, s: LOOK.herter, r: [0, 0, 9, 0, 9, 9, 0, 9], o: [[3, 3, 6, 3, 6, 6, 3, 6]] });
+});
+
+test('lampsClearOfRoofs_dropsTheLampUnderARoof_keepsTheOneInItsHoleAndBesideIt', () => {
+  const roofs = [{ id: 'r1', k: KIND.stop, h: 4.4, r: [0, 0, 30, 0, 30, 30, 0, 30], o: [[10, 10, 20, 10, 20, 20, 10, 20]] }];
+  const under = [5, 5, 0, 0, 0];
+  const inHole = [15, 15, 0, 0, 0];
+  const beside = [40, 5, 0, 0, 0];
+  const hanging = [25, 25, 1, 0, 5, 0, -6, 1, 6, 1];
+  assert.deepEqual(lampsClearOfRoofs([under, inHole, beside, hanging], roofs), [inHole, beside]);
+});
+
+test('lampsClearOfRoofs_withoutRoofs_givesTheVeryRowsBack', () => {
+  const rows = [[5, 5, 0, 0, 0]];
+  assert.equal(lampsClearOfRoofs(rows, []), rows);
+  assert.equal(lampsClearOfRoofs(null, []), null);
 });

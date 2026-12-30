@@ -24,20 +24,24 @@ export const MIN_AREA = 8;        // m2: smaller is a door canopy
 export const ROAD_CLEAR = 4.6;    // m: a roof over a street's carriageway is at least this high
 export const CAR_CLEAR = 2.6;     // m: over a service road or a pedestrian zone a car still passes
 export const TRAM_CLEAR = 5.6;    // m: over a tram way the roof clears the pantograph
+export const RAIL_CLEAR = 6.5;    // m: over a railway track it clears the catenary
 const COVERED = 0.4;              // share of a roof inside buildings from which a building stands for it
 const AT_DECK = 0.2;              // share of a roof in a bridge's or cutting's corridor from which it is left out
 const IN_ROOF = 0.6;              // share of a roof inside a bigger kept one from which it is a duplicate
 const OVER = 0.1;                 // share of a roof over a carriageway or tram way from which it is raised
 const TRAM_HALF = 1.2;            // m: half the width of a tram
+const RAIL_HALF = 1.5;            // m: half the width of a train
 const SUPPORT_REACH = 1;          // m: a wall this close to a roof without posts holds it
 const NEAR = 30;                  // m beyond the roof's own reach its surroundings are asked for
 
 const POST_ROAD_CLEAR = 0.3;      // m: a post stands this far off a carriageway's edge
 const POST_TRAM_CLEAR = 1.7;      // m: and this far off a tram way's middle
+const POST_RAIL_CLEAR = 2;        // m: and this far off a railway track's
 const NARROW = 3.2;               // m: a roof narrower than this stands on one row of posts
 const ROW_INSET = 0.4;            // m: the two rows of a wide roof stand this far inside its long edges
 const END_INSET = 0.6;            // m: the first and last post of a row stand this far inside the roof's ends
 const POST_SPACING = 6;           // m: the widest gap between two posts of a row
+const ROW_SPACING = 14;           // m: the widest gap between two rows: a hall's roof gets rows inside as well
 const NARROW_SPACING = 4;
 const FUEL_SPACING = 9;           // a petrol station's canopy stands on few columns, well inside its edge
 const FUEL_ROW_INSET = 0.25;      // share of the canopy's width
@@ -162,14 +166,14 @@ export function insetRing(ring, d) {
 
 /**
  * The height of the roof's top over the ground: its own `h` (an OSM tag or the surface model) when plausible for its kind --
- * the real roof clears whatever runs below it; else the kind's default, at least ROAD_CLEAR over a street (`overRoad`) and
- * CAR_CLEAR over a service road (`overDrive`). Over a tram way (`overTram`) it always clears the pantograph: there a low
- * measurement is an outline drawn too wide.
+ * the real roof clears whatever runs below it; else the kind's default, at least ROAD_CLEAR over a street (`overRoad`),
+ * CAR_CLEAR over a service road (`overDrive`) and RAIL_CLEAR over a railway track (`overRail`). Over a tram way (`overTram`)
+ * it always clears the pantograph: there a low measurement is an outline drawn too wide.
  */
-export function roofHeight(roof, { overRoad = false, overDrive = false, overTram = false } = {}) {
+export function roofHeight(roof, { overRoad = false, overDrive = false, overTram = false, overRail = false } = {}) {
   const plausible = roof.h >= MIN_HEIGHT && roof.h <= MAX_HEIGHT[roof.k];
   const standard = roof.look === LOOK.herter ? HERTER_HEIGHT : DEFAULT_HEIGHT[roof.k];
-  const own = plausible ? roof.h : Math.max(standard, overRoad ? ROAD_CLEAR : 0, overDrive ? CAR_CLEAR : 0);
+  const own = plausible ? roof.h : Math.max(standard, overRoad ? ROAD_CLEAR : 0, overDrive ? CAR_CLEAR : 0, overRail ? RAIL_CLEAR : 0);
   return Math.max(own, overTram ? TRAM_CLEAR : 0);
 }
 
@@ -229,15 +233,15 @@ function candidates(roof) {
   const fuel = roof.k === KIND.fuel;
   const side = rect.width / 2 - (fuel ? rect.width * FUEL_ROW_INSET : ROW_INSET);
   const inset = fuel ? rect.length * FUEL_END_INSET : END_INSET;
-  const spacing = fuel ? FUEL_SPACING : POST_SPACING;
-  return [...rowAlong(rect, -side, inset, spacing), ...rowAlong(rect, side, inset, spacing)];
+  const rows = Math.max(2, Math.ceil((2 * side) / ROW_SPACING) + 1);
+  return Array.from({ length: rows }, (_, k) => rowAlong(rect, -side + (2 * side * k) / (rows - 1), inset, fuel ? FUEL_SPACING : POST_SPACING)).flat();
 }
 
 /**
- * Where the roof's posts stand, `[[x, z], ...]` rounded to 0.1 m: one row along the middle of a narrow roof, two rows along the
- * long edges of a wide one (a petrol station's well inside), the columns of a Herter roof on a ring inside its edge. A spot
- * outside the roof, in a hole (the kiosk stands there), in a building (its wall carries the roof), on a carriageway or on a tram
- * way gets no post.
+ * Where the roof's posts stand, `[[x, z], ...]` rounded to 0.1 m: one row along the middle of a narrow roof, rows along the
+ * long edges of a wide one (a petrol station's well inside, a hall's also between them), the columns of a Herter roof on a ring inside its edge. A spot
+ * outside the roof, in a hole (the kiosk stands there), in a building (its wall carries the roof), on a carriageway, on a tram
+ * way or on a railway track gets no post.
  */
 export function postSpots(roof, world) {
   const [cx, cz] = ringCentroid(roof.ring);
@@ -245,11 +249,13 @@ export function postSpots(roof, world) {
   const buildings = world.buildingsNear(cx, cz, reach);
   const roads = carriageways(world.roadsNear(cx, cz, reach));
   const tram = world.tramNear(cx, cz, reach);
+  const rail = world.railNear(cx, cz, reach);
   return candidates(roof).map(([x, z]) => [round1(x), round1(z)]).filter(([x, z]) =>
     inRoof(x, z, roof.ring, roof.holes)
     && !buildings.some((building) => pointInRing(x, z, building.ring))
     && !roads.some((road) => distanceToLine(x, z, road.pts) < road.w / 2 + POST_ROAD_CLEAR)
-    && !tram.some((way) => distanceToLine(x, z, way) < POST_TRAM_CLEAR));
+    && !tram.some((way) => distanceToLine(x, z, way) < POST_TRAM_CLEAR)
+    && !rail.some((track) => distanceToLine(x, z, track) < POST_RAIL_CLEAR));
 }
 
 // Whether a wall stands at the roof's edge: a corner or the middle of an edge in a building or within SUPPORT_REACH of its outline.
@@ -278,13 +284,16 @@ function placeOne(raw, world, kept) {
   const roads = carriageways(world.roadsNear(cx, cz, reach));
   const over = (list) => list.length > 0 && share(samples, (x, z) => list.some((road) => distanceToLine(x, z, road.pts) < road.w / 2 - 0.3)) >= OVER;
   const tram = world.tramNear(cx, cz, reach);
+  const rail = world.railNear(cx, cz, reach);
+  const overLines = (lines, half) => lines.length > 0 && share(samples, (x, z) => lines.some((line) => distanceToLine(x, z, line) < half)) >= OVER;
   const roof = { id: raw.id, k: raw.k, ring: raw.ring };
   if (raw.holes?.length) roof.holes = raw.holes;
   if (world.looks[raw.id]) roof.look = world.looks[raw.id];
   roof.h = roofHeight({ ...roof, h: raw.h }, {
     overRoad: over(roads.filter((road) => !SLOW.has(road.cls))),
     overDrive: over(roads.filter((road) => SLOW.has(road.cls))),
-    overTram: tram.length > 0 && share(samples, (x, z) => tram.some((way) => distanceToLine(x, z, way) < TRAM_HALF)) >= OVER
+    overTram: overLines(tram, TRAM_HALF),
+    overRail: overLines(rail, RAIL_HALF)
   });
   roof.posts = postSpots(roof, world);
   if (roof.posts.length === 0 && !leansOnBuilding(raw.ring, buildings)) return 'noSupport';
@@ -294,8 +303,8 @@ function placeOne(raw, world, kept) {
 /**
  * The roofs to draw out of the `raw` list (pipeline/roofs_osm.py: `{ id, k, ring, holes?, h?, layer? }`): `{ roofs: [{ id, k, h,
  * ring, holes?, look?, posts }], dropped: { reason: count } }`, sorted by id. `world` answers for a roof's surroundings:
- * `buildingsNear`, `roadsNear`, `bridgesNear` and `cuttingsNear` (corridors `{ pts, hw }`), `tramNear` (the tram ways' points),
- * each `(x, z, r)`, and `looks` (`{ id: LOOK }`, the roofs with a named look).
+ * `buildingsNear`, `roadsNear`, `bridgesNear` and `cuttingsNear` (corridors `{ pts, hw }`), `tramNear` and `railNear` (the tram ways' and
+ * the railway tracks' points), each `(x, z, r)`, and `looks` (`{ id: LOOK }`, the roofs with a named look).
  */
 export function placeRoofs(raw, world) {
   const byArea = [...raw].sort((a, b) => ringArea(b.ring) - ringArea(a.ring) || (a.id < b.id ? -1 : 1));
@@ -330,4 +339,21 @@ export function roofsByTile(roofs, grid) {
     (tiles[tileId(tile.i, tile.j)] ??= []).push(compactRoof(roof));
   }
   return { tiles, outside };
+}
+
+const pairsOf = (flat) => Array.from({ length: flat.length / 2 }, (_, k) => [flat[2 * k], flat[2 * k + 1]]);
+
+/**
+ * A tile's street lamp rows (`[x, z, ...]`, tools/street-lamps.mjs) without those whose point lies under one of `roofs` (rows
+ * of data/open-roofs.json): the city's light points under a shelter are ceiling lights, and a 7 m post there would stand
+ * through the slab. The very `rows` when there is nothing to drop from (no rows, or no roofs).
+ */
+export function lampsClearOfRoofs(rows, roofs) {
+  if (!rows || roofs.length === 0) return rows;
+  const shapes = roofs.map((roof) => {
+    const ring = pairsOf(roof.r);
+    return { ring, holes: (roof.o ?? []).map(pairsOf), box: boxOf(ring) };
+  });
+  const under = (x, z) => shapes.some(({ ring, holes, box }) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1 && inRoof(x, z, ring, holes));
+  return rows.filter((row) => !under(row[0], row[1]));
 }

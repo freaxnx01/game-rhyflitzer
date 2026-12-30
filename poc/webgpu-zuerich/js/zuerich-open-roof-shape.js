@@ -21,7 +21,7 @@ const style = (thickness, post, top, edge, under, glow) =>
 export const ROOF_STYLE = Object.freeze({
   [KIND.plain]: style(0.16, 0.06, 0x8d9094, 0x74787d, 0xb4b7ba, 0),
   [KIND.stop]: style(0.14, 0.07, 0x626a70, 0x4f565c, 0xc9cdd0, 0.35),
-  [KIND.fuel]: style(0.7, 0.22, 0xd4d6d8, 0xf1f2f2, 0xe4e6e7, 0.9),
+  [KIND.fuel]: style(0.7, 0.22, 0xa9adb0, 0xe9eaea, 0xdfe1e2, 0.9),
   [KIND.platform]: style(0.3, 0.12, 0x868b90, 0x6c7176, 0xc0c3c6, 0.3),
   [KIND.bike]: style(0.08, 0.04, 0x98a1a6, 0x7b8388, 0xb1b6b9, 0)
 });
@@ -32,7 +32,7 @@ export const ROOF_STYLE = Object.freeze({
  * The underside is lit from the column heads at night.
  */
 export const HERTER = Object.freeze({ rim: 0.12, belly: 0.5, inset: 2.6, column: 0.2, head: 0.9, flare: 0.9, sides: 12,
-  top: linear(0xb9b5a8), edge: linear(0xf0ead9), under: linear(0xf3ecd8), columnColour: linear(0xe9e2cf) });
+  top: linear(0x8f8c83), edge: linear(0xf0ead9), under: linear(0xf3ecd8), columnColour: linear(0xe9e2cf) });
 
 const pairs = (flat) => Array.from({ length: flat.length / 2 }, (_, k) => [flat[2 * k], flat[2 * k + 1]]);
 
