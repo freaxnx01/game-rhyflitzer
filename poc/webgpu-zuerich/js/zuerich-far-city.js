@@ -106,7 +106,7 @@ export function buildFarCity(far, grid, material, lib = threeLib, hidden = new S
   return meshes;
 }
 
-/** #2593: turns three's frustum culling of the far tiles on or off; main.js switches it on once the first frame is rendered. */
+/** #2593: turns three's frustum culling of the far `meshes` (their blocks, #2845) on or off; main.js switches it on once the first frame is rendered. */
 export function setFarCulling(meshes, culled) {
   for (const mesh of meshes.values()) mesh.frustumCulled = culled;
 }

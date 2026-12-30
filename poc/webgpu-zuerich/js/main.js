@@ -64,6 +64,8 @@ import { tramRingsNear, tramHitText } from './zuerich-tram-footprint.js';
 import { createTramClock, tramsWanted } from './zuerich-tram-clock.js';
 import { createTrams } from './zuerich-trams.js';
 import { createMaterialCache } from './zuerich-material-cache.js';
+import { createTileCulling } from './zuerich-tile-cull.js';
+import { blockInstances, blockMeshes } from './zuerich-tile-block.js';
 import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown, setFarCulling } from './zuerich-far-city.js';
 import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile, attachMotorway } from './zuerich-tile-mesh.js';
 import { createStreamer } from './zuerich-streamer.js';
@@ -242,7 +244,7 @@ function createPipeline(renderer, scene, camera) {
  * and the groups of every loaded tile by id (`detail`, `buildings`). A finished buildings layer is registered with the facade
  * switch, a removed one let go (Task 17 ruling).
  */
-function createTileLayers({ materials, buildingOptions, facadeSwitch, churches = null, onDetail = null, onForget = null }) {
+function createTileLayers({ materials, buildingOptions, facadeSwitch, culling, churches = null, onDetail = null, onForget = null }) {
   const detail = new Map();
   const buildings = new Map();
   return {
@@ -252,6 +254,7 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
       const group = yield* buildTile(record, view, materials, DETAIL_STAGES);
       view.setTileProps?.(record.id, group.userData.props);   // #2780: the car's obstacles, indexed with the tile and gone with it
       detail.set(record.id, group);
+      culling.add(group);
       onDetail?.(record, group);   // #2809: the motorway's look, now or once the lane network is there
       return group;
     },
@@ -272,6 +275,7 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
         churches.triangles.set(id, churchGroup.userData.triangles);
       }
       buildings.set(record.id, group);
+      culling.add(group);
       facadeSwitch.register(group);
       return group;
     },
@@ -282,6 +286,7 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
         facadeSwitch.unregister(id);
       }
       if (detail.get(id) === group) detail.delete(id);
+      culling.remove(group);
       onForget?.(group);
       if (churches) {
         churches.gltfs.delete(id);
@@ -299,7 +304,7 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
  * #1635/#1551: a landmark whose model did not load gets its OSM outlines back -- the buildings layers already built that hid them
  * are built again at once with the landmark in `missing` (later tiles read the same set), their meshes swapped in place.
  */
-function rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch }) {
+function rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch, culling }) {
   for (const group of layers.buildings.values()) {
     if (!group.userData.replaced?.[id]) continue;
     const fresh = runToEnd(buildTileBuildings(world.tile(group.userData.id), view, buildingOptions, materials));
@@ -309,6 +314,7 @@ function rebuildForMissing(id, { layers, world, view, materials, buildingOptions
     }
     for (const child of [...fresh.children]) group.add(child);
     group.userData = fresh.userData;
+    culling.renew(group);
     facadeSwitch.register(group);
   }
 }
@@ -385,12 +391,24 @@ async function initApp() {
     lines: tramsWanted(location.search) ? tramLines : [], timetable: tramTimetable, view, materials, scene, lib: threeLib
   });
   view.tramRingsNear = (x, z, r, y) => tramRingsNear(trams.modules, x, z, r, y);   // #2685: the drawn trams are car obstacles
-  const coarseMeshes = buildCoarseTiles(coarse, global, index, materials, groundCoarse);
-  for (const mesh of coarseMeshes.values()) scene.add(mesh);
+  // #2845: tiles out of sight are culled as a whole, per pass; the coarse ground and the far city are one mesh per block of tiles
+  const culling = createTileCulling();
+  scene.onBeforeRender = (_renderer, _scene, passCamera) => culling.before(passCamera);
+  scene.onAfterRender = () => culling.after();
+  const { blocks: coarseBlocks, tiles: coarseMeshes } = blockMeshes(buildCoarseTiles(coarse, global, index, materials, groundCoarse), 'coarse');
+  for (const block of coarseBlocks) {
+    scene.add(block);
+    culling.add(block, { casts: false });
+  }
   // the far boxes of the buildings a landmark model stands in for (replaces.json, as far-slots.json names them) are left out
   const missingLandmarks = new Set();
-  const farMeshes = buildFarCity(far, grid, farMaterial(fade), undefined, hiddenFarSlots(landmarkFarSlots, missingLandmarks));
-  for (const mesh of farMeshes.values()) scene.add(mesh);
+  const { blocks: farBlocks, tiles: farMeshes } = blockInstances(buildFarCity(far, grid, farMaterial(fade), undefined, hiddenFarSlots(landmarkFarSlots, missingLandmarks)), 'far');
+  for (const block of farBlocks) scene.add(block);
+  // #2593: the far city is culled only once the first frame is drawn, so all of it is compiled and uploaded behind the overlay
+  const cullFar = (on) => {
+    setFarCulling(farBlocks, on);
+    for (const block of farBlocks) on ? culling.add(block, { casts: false }) : culling.remove(block);
+  };
   scene.add(buildGlobalWater(global, materials, view.heightAt));
 
   const facadeSwitch = createFacadeSwitch('derived');
@@ -408,10 +426,12 @@ async function initApp() {
     view, loadNet: loadLaneNet, light: deviceProfile === 'light',
     alive: (record, group) => layers.detail.get(record.id) === group,
     *attach(record, group) {
-      if (yield* attachMotorway(record, view, materials, group)) view.setTileProps?.(record.id, group.userData.props);
+      if (!(yield* attachMotorway(record, view, materials, group))) return;
+      culling.renew(group);
+      view.setTileProps?.(record.id, group.userData.props);
     }
   });
-  const layers = createTileLayers({ materials, buildingOptions, facadeSwitch, onDetail: motorwayLayer.built, onForget: motorwayLayer.forget, churches: { index: churchIndex, gltfs: churchGltfs, yOffset: churchYOffset, triangles: churchTriangles, status: churchStatus } });
+  const layers = createTileLayers({ materials, buildingOptions, facadeSwitch, culling, onDetail: motorwayLayer.built, onForget: motorwayLayer.forget, churches: { index: churchIndex, gltfs: churchGltfs, yOffset: churchYOffset, triangles: churchTriangles, status: churchStatus } });
   // #1578: the traffic lights' lamps take the colours of their set's invented phase, from the loaded tiles' signal groups
   const signals = createSignals({ traffic, tiles: () => layers.detail });
   // #2783: ?lanes=1 -- the debug view of the lane network (stage 1a of #2782); lanes.json is fetched for it only, never on a normal load
@@ -530,7 +550,7 @@ async function initApp() {
   landmarks.addTo(scene, view.heightAt, (id) => {
     missingLandmarks.add(id);
     for (const [tile, k] of landmarkFarSlots[id] ?? []) setFarBoxShown(farMeshes, far, tile, k, true);   // its grey box stands again
-    rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch });
+    rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch, culling });
   });
   // #1494: Shift+F also says what it switched to, in the fading label the spots use
   function facadeMessage() {
@@ -1112,8 +1132,8 @@ async function initApp() {
       buildingsLayers: stats.layers.buildings,
       buildings: sumOf(buildingGroups(), (group) => world.tile(group.userData.id)?.data.buildings.length ?? 0),
       terrainVerts: sumOf(detailGroups(), (group) => group.getObjectByName('terrain')?.geometry.getAttribute('position').count ?? 0),
-      drawCalls: sumOf(detailGroups(), (group) => group.userData.stats.draws) + buildingMeshes.length + visibleFar.length
-        + [...coarseMeshes.values()].filter((mesh) => mesh.visible).length,
+      drawCalls: sumOf(detailGroups(), (group) => group.userData.stats.draws) + buildingMeshes.length
+        + [...farBlocks, ...coarseBlocks].filter((block) => block.visible).length,
       lastBuildMs: stats.lastBuildMs,
       maxBuildMs: stats.maxBuildMs,
       maxStepMs: stats.maxStepMs,
@@ -1507,7 +1527,7 @@ async function initApp() {
       /** #2593: the renderer's counts of the last frame; unlike stats().drawCalls they leave out what the camera culled. */
       render: () => ({ ...renderer.info.render }),
       /** Debug only (#2593): the far city's culling off and on again (the draw-call test's negative control). */
-      cullFar: (on) => setFarCulling(farMeshes, on),
+      cullFar,
       /** Debug only (#1551): hides or shows the detail layer of tile `id` (the seam test's negative control: a tile left out shows the sky). */
       hideDetail: (id, hidden) => {
         const group = layers.detail.get(id);
@@ -1810,7 +1830,7 @@ async function initApp() {
     if (!warmedUp) {
       warmedUp = true;
       // #2593: the first frame is drawn, so every far tile was compiled and uploaded behind the overlay -- culling may start
-      setFarCulling(farMeshes, true);
+      cullFar(true);
       window.__poc.ready = true;
       if (loadingOverlay) loadingOverlay.classList.add('hidden');
       loadHorizon();   // #1657: after the first frame, never holding the overlay for it
