@@ -36,6 +36,7 @@ export const CUTTING = Object.freeze({
   coping: 0.35,     // m the wall stands over the ground on top
   copingDepth: 0.4, // m the coping's top face reaches behind the wall
   ring: 0.4,        // m: thickness of the collision ring behind a wall
+  endClear: 5.7,    // m from the open road past a cutting's end the grid points behind the wall are not lifted (a 4 m cell's diagonal, #2834)
   cell: 32          // m: cell size of the step, shape and wall grids
 });
 
@@ -563,9 +564,17 @@ function stepOf(cutting, k) {
     wall: Math.max(topA - floorA, topB - floorB) };
 }
 
-// Every sample step of every cutting, in order.
-const cuttingSteps = (cuttings) => cuttings.flatMap((cutting) =>
-  cutting.pts.slice(1).map((_, k) => stepOf(cutting, k)));
+// Every sample step of every cutting, in order, each with the m of the cutting's line before it (`before`) and from its start on (`rest`).
+const cuttingSteps = (cuttings) => cuttings.flatMap((cutting) => {
+  const steps = cutting.pts.slice(1).map((_, k) => stepOf(cutting, k));
+  const whole = steps.reduce((sum, step) => sum + step.length, 0);
+  let before = 0;
+  for (const step of steps) {
+    Object.assign(step, { before, rest: whole - before });
+    before += step.length;
+  }
+  return steps;
+});
 
 // Where (x, z) lies on a step: `lat` (the lateral offset, positive towards the wall) and the floor and top interpolated along
 // it. Null where the point does not project onto the step, so a corridor ends with its last sample.
@@ -635,7 +644,8 @@ function stepBox(step) {
 /**
  * The baked cuttings as an index:
  * - `floorAt(x, z)` the cutting floor inside a corridor (from the far carriageway edge out to the wall line), else null
- * - `liftAt(x, z, y)` the ground height lifted to the top of the wall from one grid cell inside the wall out to the probe
+ * - `liftAt(x, z, y)` the ground height lifted to the top of the wall from one grid cell inside the wall out to the probe, not within
+ *   `endClear` m of the open road past the cutting's ends (#2834: the page passes CUTTING.endClear; 0, the default, lifts up to the end)
  * - `seatAt(x, z, corners, grounds)` the heights the triangle's `corners` (`[x, y, z]`, y as the grid holds it) count with for the
  *   ground at (x, z) -- `grounds` their unlifted heights; null where (x, z) is not beside a corridor
  * - `groundAt(x, z, heightAt)` what a car stands on: the floor in the corridor, the top on the bench behind the wall, else null
@@ -650,7 +660,7 @@ function stepBox(step) {
  * An empty index answers null or nothing everywhere and `liftAt` gives `y` back, so a page without data/cuttings.json behaves
  * exactly as it did before.
  */
-export function createCuttingIndex(cuttings = []) {
+export function createCuttingIndex(cuttings = [], { endClear = 0 } = {}) {
   const steps = cuttingSteps(cuttings);
   const stepCells = keyedCells(steps, stepBox);
   const shapeCells = keyedCells(steps.flatMap(corridorShapes),
@@ -689,13 +699,19 @@ export function createCuttingIndex(cuttings = []) {
   // dead end, and lifted corners there climbed out of the road as a shard of terrain. From hw out, the grid points' triangles
   // straddle the wall line (hw + kerb), so lifting them keeps the cut piece behind it flat on top instead of sagging into the
   // cutting.
+  // #2834: m from a point behind the wall to the carriageway's edge past the cutting's nearer end, where no corridor cuts the ground. A
+  // grid point closer than a cell's diagonal shares a triangle with that open road: lifted, it drew a shard of ground from the top of
+  // the wall down over the carriageway (3.1 m at the Brandschenkesteig).
+  const toOpenRoad = ({ step, u, lat }) => Math.hypot(lat - step.cutting.hw,
+    Math.min(step.before + u * step.length, step.rest - u * step.length));
   const insideWall = (hw, foot) => Math.min(hw, foot);
   const behindWall = (hw, foot) => foot + 1e-9;
 
-  function topOver(x, z, from) {
+  function topOver(x, z, from, clearOfOpenRoad = 0) {
     let best = null;
     for (const hit of hitsAt(x, z)) {
       const { hw } = hit.step.cutting;
+      if (toOpenRoad(hit) < clearOfOpenRoad) continue;
       if (hit.lat < from(hw, hit.foot) || hit.lat > hw + CUTTING.probe) continue;
       if (best === null || hit.top > best) best = hit.top;
     }
@@ -746,7 +762,7 @@ export function createCuttingIndex(cuttings = []) {
   }
 
   function liftAt(x, z, y) {
-    const top = topOver(x, z, insideWall);
+    const top = topOver(x, z, insideWall, endClear);
     return top === null ? y : Math.max(y, top);
   }
 

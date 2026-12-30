@@ -53,3 +53,9 @@ def test_stale_acceptsTheHistoryShape_newestDateCounts():
     state = {"zuerich": {"0,0": ["2026-12-20", "2026-12-29"], "600,0": ["2026-12-20", "2026-12-26"]}}
     found = anomaly.stale([record("zuerich:a:1"), record("zuerich:a:2", x=590)], {"zuerich": AREAS}, state)
     assert [(item["fingerprint"], item["patrolled"]) for item in found] == [("zuerich:a:1", "2026-12-29")]
+
+
+def test_list_line_findingWithoutText_isAnEmptyLastColumn():
+    item = {**record(last="2026-12-30T04:51:30+00:00"), "seen": 2}
+    assert anomaly.list_line({**item, "text": None}) == "zuerich:floating:1\topen\tseen 2\tlast 2026-12-30T04:51\t"
+    assert anomaly.list_line({**item, "text": "x" * 90}).endswith("\t" + "x" * 80)
