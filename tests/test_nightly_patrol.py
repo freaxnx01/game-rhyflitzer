@@ -648,13 +648,43 @@ def test_overview_failingModelCall_keepsThePage_andSaysSo(tmp_path, monkeypatch)
     assert made["url"] and made["missing"] == ["Erklärungen für 1 Fundgruppen"]
 
 
-@pytest.mark.parametrize("module, name", [("patrol_explain", "explain"), ("patrol_page", "write_night")])
-def test_overview_explainOrPageRaising_givesNoLinks_butKeepsTheLinesAndTheReason(tmp_path, monkeypatch, module, name):
+def test_overview_pageRaising_givesNoLinks_butKeepsTheLinesAndTheReason(tmp_path, monkeypatch):
     night = Night(tmp_path, monkeypatch, [anomaly()])
-    monkeypatch.setattr(getattr(patrol, module), name, lambda *_, **__: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(patrol.patrol_page, "write_night", lambda *_, **__: (_ for _ in ()).throw(RuntimeError("boom")))
     made = night.run()
     assert (made["url"], made["preview"], made["missing"]) == (None, None, ["boom"]) and made["lines"]["zuerich"]
     assert (night.history / "zuerich" / "2026-12-31.json").exists() and (night.history.parent / "explanations.json").exists()
+
+
+@pytest.mark.parametrize("name", ["load_store", "queue", "explain", "save_store"])
+def test_overview_explanationStepRaising_stillWritesPageAndPreview(tmp_path, monkeypatch, name):
+    night = Night(tmp_path, monkeypatch, [anomaly()])
+    monkeypatch.setattr(patrol.patrol_explain, name, lambda *_, **__: (_ for _ in ()).throw(OSError("boom")))
+    made = night.run()
+    assert (made["url"], made["preview"]) == (BASE + "/index.html", BASE + "/preview.jpg")
+    assert made["missing"] == ["Erklärungen (boom)"] and "Fehlt: Erklärungen (boom)" in night.page()
+
+
+def test_overview_unreadableStore_isNeverOverwritten(tmp_path, monkeypatch):
+    night = Night(tmp_path, monkeypatch, [anomaly()])
+    night.history.parent.mkdir(parents=True)
+    path = night.history.parent / "explanations.json"
+    path.write_text('{"old": {"text": "alt", "day": "2026-12-01"}}')
+    path.chmod(0)
+    try:
+        made = night.run()
+    finally:
+        path.chmod(0o644)
+    assert made["url"] and made["missing"][0].startswith("Erklärungen (")
+    assert night.store() == {"old": {"text": "alt", "day": "2026-12-01"}}
+
+
+def test_overview_failedGame_takesNoExplanationPlaces(tmp_path, monkeypatch):
+    night = Night(tmp_path, monkeypatch, [anomaly()])
+    night.records["hochrhein"] = [anomaly(2) | {"game": "hochrhein", "fingerprint": "hochrhein:road:2"}]
+    (patrol.ROADS_DIR / "roads-hochrhein.json").unlink()
+    night.run(games=("zuerich", "hochrhein"))
+    assert list(night.store()) == ["zuerich:road:1"]
 
 
 def test_overview_brokenRoadFile_skipsThatGameOnly(tmp_path, monkeypatch):
@@ -774,3 +804,9 @@ def test_documentedInstall_givesAWorkingScript(tmp_path):
              "assert all(m.__file__.startswith(sys.argv[1]) for n, m in sys.modules.items() if n.startswith(('patrol_', 'anomaly_')))")
     done = subprocess.run([sys.executable, "-I", "-c", probe, str(tmp_path)], cwd=tmp_path, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_serviceTimeout_leavesAnHourAndAHalfAfterTheWaitLimit():
+    unit = (Path(__file__).resolve().parents[1] / "tools/nightly-patrol/rhyflitzer-patrol.service").read_text()
+    hours = int(re.search(r"^TimeoutStartSec=(\d+)h$", unit, re.M).group(1))
+    assert hours * 3600 - patrol.LIMIT_S >= 1.5 * 3600

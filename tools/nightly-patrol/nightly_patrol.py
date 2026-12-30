@@ -610,15 +610,31 @@ class Screenshots:
 
 
 def explain_findings(nights, shots, store_path, day, missing):
-    """The night's explanations. The store is saved every night: queue() updates it even with nothing to explain."""
-    store = patrol_explain.load_store(store_path)
-    groups = [members for night in nights for members in night.groups]
-    tonight = set().union(*(night.tonight for night in nights))
+    """The night's explanations; returns what is stored, {} when the store cannot be read. A failure is named, never raised.
+    The store is saved every night (queue() updates it even with nothing to explain), but only after it was read."""
+    store = {}
     try:
-        due = patrol_explain.queue(groups, tonight, store)
-        patrol_explain.explain(due, shots, day.isoformat(), store, run=patrol_explain.ask_model)
-    finally:
-        patrol_explain.save_store(store_path, store)
+        store = patrol_explain.load_store(store_path)
+        groups = [members for night in nights for members in night.groups]
+        tonight = set().union(*(night.tonight for night in nights))
+        try:
+            due = patrol_explain.queue(groups, tonight, store)
+            patrol_explain.explain(due, shots, day.isoformat(), store, run=patrol_explain.ask_model)
+        finally:
+            patrol_explain.save_store(store_path, store)
+    except Exception as error:   # deliberate: the page is written with or without new explanations
+        print(f"The explanations failed: {type(error).__name__}: {short(error)}")
+        reason = f"Erklärungen ({short(error)})"
+        missing.append(reason)
+        for night in nights:
+            night.missing.append(reason)
+        return store
+    note_unexplained(nights, due, store, day, missing)
+    return store
+
+
+def note_unexplained(nights, due, store, day, missing):
+    """Name the queued groups that got no text tonight."""
     open_groups = [members for members in due
                    if not any(store.get(r["fingerprint"], {}).get("day") == day.isoformat() for r in members)]
     for night in nights:
@@ -627,7 +643,6 @@ def explain_findings(nights, shots, store_path, day, missing):
             night.missing.append(f"Erklärungen für {count} Fundgruppen")
     if open_groups:
         missing.append(f"Erklärungen für {len(open_groups)} Fundgruppen")
-    return store
 
 
 def make_readable(root, day):
