@@ -23,13 +23,16 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib import request as urlrequest
-from urllib.parse import quote, urlencode
+from urllib.error import HTTPError
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # the sibling modules, in the repo as in ~/bin
-from patrol_page import caption_font, is_black  # noqa: E402
+import patrol_coverage  # noqa: E402
+import patrol_explain  # noqa: E402
+import patrol_page  # noqa: E402
 
 REPO = "freaxnx01/game-rhyflitzer"
 GH = ["direnv", "exec", str(Path.home() / "repos/github/freaxnx01/public"), "gh"]
@@ -53,6 +56,11 @@ BLACK_EXIT = 5           # patrol_shots.py: the session rendered black pictures 
 HISTORY = 10             # clean nights kept per area in the state file (the anomaly automation counts them)
 NO_ROUTE_KEY = "_no_route"   # in the state file: {game: {"list": digest of the area list, "areas": {"x,z": day}}}
 BLACK_SHARE = 0.5        # a mode whose shots are black above this share is a black session (as patrol_shots.py)
+SERVED = Path.home() / "anomaly-reports/overview"                # the folder the anomaly receiver serves
+OVERVIEW_URL = "https://anomaly.home.freaxnx01.ch/overview/{day}/"
+ROADS_DIR = Path(__file__).resolve().parent                      # roads-<game>.json, beside this script
+AREA_RADIUS = {"zuerich": 400, "hochrhein": 200}                 # m, the workflow's patrol radius
+FETCH_TRIES = 3          # screenshot fetches failing in a row before the service counts as down
 
 
 def gh(*args):
@@ -93,159 +101,28 @@ def ntfy_login():
     return "Basic " + base64.b64encode(f"{entry['username']}:{entry['password']}".encode("utf-8")).decode("ascii")
 
 
-def post_text(title, text, priority, tags, link):
+def post_text(title, text, priority, tags, link, attach=None):
     body = {"topic": NTFY_TOPIC, "title": title, "message": text, "priority": priority, "tags": tags}
     if link:
         body["click"] = link
+    if attach:
+        body.update(attach=attach, filename="preview.jpg")
     ask = urlrequest.Request(NTFY, data=json.dumps(body).encode("utf-8"), headers={"Authorization": ntfy_login()})
     with urlrequest.urlopen(ask, timeout=20) as answer:
         print(f"Pushed to ntfy (HTTP {answer.status}): {title}")
 
 
-def put_picture(title, text, priority, tags, link, image):
-    """The push with the picture as ntfy attachment: PUT the JPEG, the texts as query parameters (umlauts arrive intact)."""
-    query = {"title": title, "message": text, "priority": priority, "tags": ",".join(tags), "filename": "neue-funde.jpg"}
-    if link:
-        query["click"] = link
-    ask = urlrequest.Request(f"{NTFY}{NTFY_TOPIC}?{urlencode(query)}", data=image, method="PUT",
-                             headers={"Authorization": ntfy_login(), "Content-Type": "image/jpeg"})
-    with urlrequest.urlopen(ask, timeout=60) as answer:
-        print(f"Pushed to ntfy with a picture of {len(image) // 1024} KB (HTTP {answer.status}): {title}")
-
-
-def push(title, text, priority, tags, link=None, image=None):
+def push(title, text, priority, tags, link=None, attach=None):
     """Send one push, trying three times; the last error is raised, so systemd marks the run as failed. A picture that
-    cannot be sent (two tries) never stops the text: the push goes out without it."""
+    cannot be attached never stops the text: the last try goes out without it."""
     for left in (2, 1, 0):
         try:
-            if image and left:
-                try:
-                    return put_picture(title, text, priority, tags, link, image)
-                except (OSError, ValueError, subprocess.SubprocessError) as error:
-                    print(f"The picture push failed, {left - 1} tries left: {type(error).__name__} {getattr(error, 'code', '')}")
-                    if left == 1:
-                        image = None
-                    else:
-                        time.sleep(10)
-                        continue
-            return post_text(title, text, priority, tags, link)
+            return post_text(title, text, priority, tags, link, attach if left else None)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(f"The push failed, {left} tries left: {type(error).__name__} {getattr(error, 'code', '')}")
             if not left:
                 raise
             time.sleep(30)
-
-
-# --- the picture of the night's new findings -----------------------------------------------------------------------------
-
-TILES = 12
-TILE_W, TILE_H, CAPTION_H, COLUMNS = 320, 180, 30, 3
-KEEP_DAYS = 30
-
-
-def caption(record):
-    """"Zürich · road · Strasse 7 / Ecke": game, kind and a short place from the finding's text."""
-    place = " ".join(str(record.get("text") or "").split())
-    return f"{GAMES.get(record['game'], record['game'])} · {record['kind']}" + (f" · {place[:40]}" if place else "")
-
-
-def pick_tiles(new, limit=TILES):
-    """(records for the sheet, number of findings left out). `new` is {game: [records]}; the games take turns so one cannot fill the sheet,
-    findings without a screenshot are only counted."""
-    queues = [[r for r in sorted(records, key=lambda r: (r["kind"], r["fingerprint"])) if r.get("png")] for records in new.values()]
-    total = sum(len(records) for records in new.values())
-    tiles = []
-    while any(queues) and len(tiles) < limit:
-        for queue in queues:
-            if queue and len(tiles) < limit:
-                tiles.append(queue.pop(0))
-    return tiles, total - len(tiles)
-
-
-def sheet_with_pillow(items, more):
-    from io import BytesIO
-    from PIL import Image, ImageDraw
-    rows = -(-len(items) // COLUMNS)
-    footer = 28 if more else 0
-    sheet = Image.new("RGB", (COLUMNS * TILE_W, rows * (TILE_H + CAPTION_H) + footer), (20, 22, 28))
-    draw, font = ImageDraw.Draw(sheet), caption_font()
-    for index, (record, data) in enumerate(items):
-        x, y = index % COLUMNS * TILE_W, index // COLUMNS * (TILE_H + CAPTION_H)
-        with Image.open(BytesIO(data)) as shot:
-            shot = shot.convert("RGB")
-            shot.thumbnail((TILE_W, TILE_H))
-            sheet.paste(shot, (x, y))
-        text = caption(record)
-        while len(text) > 8 and draw.textlength(text, font=font) > TILE_W - 10:
-            text = text[:-2].rstrip() + "…"
-        draw.text((x + 4, y + TILE_H + 8), text, fill=(235, 235, 235), font=font)
-    if more:
-        draw.text((6, rows * (TILE_H + CAPTION_H) + 8), f"+{more} weitere", fill=(255, 200, 80), font=font)
-    for quality in (85, 70, 55, 40):
-        out = BytesIO()
-        sheet.save(out, "JPEG", quality=quality)
-        if out.tell() < 900_000:
-            break
-    return out.getvalue()
-
-
-def sheet_with_ffmpeg(items):
-    """Without Pillow: ffmpeg tiles the screenshots, without captions (the push text names the games)."""
-    with tempfile.TemporaryDirectory() as folder:
-        for index, (_, data) in enumerate(items):
-            (Path(folder) / f"t{index:02d}.png").write_bytes(data)
-        target = Path(folder) / "sheet.jpg"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(Path(folder) / "t%02d.png"), "-vf",
-                        f"scale={TILE_W}:{TILE_H}:force_original_aspect_ratio=decrease,pad={TILE_W}:{TILE_H}:(ow-iw)/2:(oh-ih)/2,tile={COLUMNS}x{-(-len(items) // COLUMNS)}",
-                        "-frames:v", "1", "-q:v", "6", str(target)], check=True, capture_output=True, timeout=120)
-        return target.read_bytes()
-
-
-def make_sheet(items, more):
-    """The sheet as JPEG bytes (Pillow, else ffmpeg), or None: a failed sheet never stops the push."""
-    for build in (lambda: sheet_with_pillow(items, more), lambda: sheet_with_ffmpeg(items)):
-        try:
-            return build()
-        except Exception as error:   # noqa: BLE001 - any failure of the picture is only logged
-            print(f"No contact sheet this way: {type(error).__name__} {error}")
-    return None
-
-
-def night_sheet(before, after, folder, day):
-    """The contact sheet of the night's new findings (all games), also kept in `folder` as <day>.jpg for KEEP_DAYS days; None when there is
-    nothing new or no picture could be made. `before`/`after` are {game: fingerprint set or None}."""
-    try:
-        new = {}
-        for game, was in before.items():
-            now = after.get(game)
-            if was is None or now is None:
-                continue
-            new[game] = [r for r in reports(game) if r["fingerprint"] in now - was]
-        if not any(new.values()):
-            return None
-        candidates, _ = pick_tiles(new, 2 * TILES)   # spare ones: a black screenshot is skipped, not shown
-        items = []
-        for tile in candidates:
-            if len(items) == TILES:
-                break
-            try:
-                data = fetch_png(tile["fingerprint"])
-            except (OSError, ValueError):
-                continue
-            if not is_black(data):
-                items.append((tile, data))
-        more = sum(len(records) for records in new.values()) - len(items)
-        data = make_sheet(items, more) if items else None
-        if data:
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / f"{day.isoformat()}.jpg").write_bytes(data)
-            for old in folder.glob("*.jpg"):
-                if old.stem < (day - timedelta(days=KEEP_DAYS)).isoformat():
-                    old.unlink(missing_ok=True)
-        return data
-    except Exception as error:   # noqa: BLE001
-        print(f"No picture of the new findings: {type(error).__name__} {error}")
-        return None
 
 
 def start(extra, ref="main"):
@@ -472,8 +349,21 @@ def game_conclusion(jobs, game):
     return next((c for c in conclusions if c != "success"), "success") if conclusions else None
 
 
+def read_trace(folder):
+    """The driven segments of every findings.json below `folder`; an unreadable one is left out."""
+    segments = []
+    for path in sorted(folder.rglob("findings.json")):
+        try:
+            trace = json.loads(path.read_text(encoding="utf-8")).get("trace")
+        except (OSError, ValueError, AttributeError) as error:
+            print(f"No trace from {path.name}: {type(error).__name__}")
+            continue
+        segments.extend(trace if isinstance(trace, list) else [])
+    return segments
+
+
 def job_results(run_id, game, shard):
-    """One job's areas from its artifact: [{centre, ok, summary}]. No artifact (or no areas.json) gives []."""
+    """One job's areas from its artifact: [{centre, ok, summary, trace}]. No artifact (or no areas.json) gives []."""
     with tempfile.TemporaryDirectory() as folder:
         try:
             gh("run", "download", str(run_id), "-R", REPO, "-n", f"patrol-{game}-{shard}", "-D", folder)
@@ -488,7 +378,8 @@ def job_results(run_id, game, shard):
             found = (listing.parent / entry["dir"] / "summary.json")
             summary = json.loads(found.read_text(encoding="utf-8")) if found.is_file() else {}
             results.append({"centre": entry["centre"] or None, "ok": area_ok(entry["exit"], summary), "code": entry["exit"],
-                            "status": area_status(entry["exit"], summary), "summary": summary})
+                            "status": area_status(entry["exit"], summary), "summary": summary,
+                            "trace": read_trace(listing.parent / entry["dir"])})
         return results
 
 
@@ -563,12 +454,12 @@ def game_problem(jobs, game, results_of):
 
 
 def report(run_id, jobs, before, games, areas, state, day):
-    """The push (title, text, priority, tags). Marks the night's good areas in `state` (the caller saves it).
+    """The push (title, text, priority, tags) and the results per game. Marks the night's good areas in `state` (the caller saves it).
     New findings are named even when an area failed: the title then says "Problem" as well (#2794)."""
-    lines, fine, new = [], True, 0
+    lines, fine, new, results_by_game = [], True, 0, {}
     for game in games:
         results_of = {ident[1]: job_results(run_id, game, ident[1]) for job in jobs if (ident := job_ident(job["name"])) and ident[0] == game}
-        results = [result for shard in sorted(results_of) for result in results_of[shard]]
+        results = results_by_game[game] = [result for shard in sorted(results_of) for result in results_of[shard]]
         keys = areas.get(game)
         if keys:
             mark_done(state, game, results, keys, day)
@@ -583,8 +474,10 @@ def report(run_id, jobs, before, games, areas, state, day):
         new += len(after - before[game]) if after is not None and before[game] is not None else 0
     text = "\n".join(lines)
     if not fine:
-        return (f"Patrouille: {new} neue Funde, Problem" if new else "Patrouille: Problem"), text, 4, ["warning"]
-    return (f"Patrouille: {new} neue Funde", text, 3, ["mag"]) if new else ("Patrouille: nichts Neues", text, 2, ["white_check_mark"])
+        return (f"Patrouille: {new} neue Funde, Problem" if new else "Patrouille: Problem"), text, 4, ["warning"], results_by_game
+    if new:
+        return f"Patrouille: {new} neue Funde", text, 3, ["mag"], results_by_game
+    return "Patrouille: nichts Neues", text, 2, ["white_check_mark"], results_by_game
 
 
 def automation_module():
@@ -606,11 +499,240 @@ def automation_lines(games, state, day, dry_run):
         return [f"Automatik fehlgeschlagen: {reason}"]
 
 
+# --- the overview: drive history, explanations, page and preview --------------------------------------------------------
+
+def short(error):
+    return (str(error).strip().splitlines() or [type(error).__name__])[0][:120]
+
+
+def add_once(entries, entry):
+    if entry not in entries:
+        entries.append(entry)
+
+
+def night_records(game):
+    """Every patrol record of the game, the fixed and verifying ones included; None when the service cannot be read."""
+    try:
+        return [record for record in reports(game) if record.get("source") == "patrol" and record.get("fingerprint")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f"No findings of {game}: {type(error).__name__}")
+        return None
+
+
+def seen_since(record, start):
+    try:
+        return datetime.fromisoformat(str(record.get("last_seen"))) >= start
+    except (ValueError, TypeError):
+        return False
+
+
+def found_tonight(records, before, start):
+    """The fingerprints seen since `start` that are new or came back; only the latter when `before` is unknown."""
+    return {record["fingerprint"] for record in records if seen_since(record, start)
+            and (record.get("status") == "regressed" or (before is not None and record["fingerprint"] not in before))}
+
+
+def unknown_areas(done, drives, radius):
+    """The centres of visited areas with no trace point within `radius`."""
+    cells = {}
+    for x, z in (point for segments in drives.values() for segment in segments for point in segment):
+        cells.setdefault((x // radius, z // radius), []).append((x, z))
+    centres = (tuple(map(float, key.split(","))) for key in done)
+    return [(x, z) for x, z in centres
+            if not any((px - x) ** 2 + (pz - z) ** 2 <= radius ** 2
+                       for i in (-1, 0, 1) for j in (-1, 0, 1) for px, pz in cells.get((x // radius + i, z // radius + j), ()))]
+
+
+def keep_drive(history, game, day, results):
+    """Add the night's trace to the history; the reason when that was not possible, else None."""
+    segments = [segment for result in results for segment in result.get("trace") or []]
+    if not segments:
+        return "keine Spur"
+    try:
+        patrol_coverage.save_drive(history, game, day, segments)
+    except (OSError, ValueError, TypeError) as error:
+        return f"Spur nicht gespeichert ({short(error)})"
+    return None
+
+
+def game_night(game, records, results, state, keys, before, start, day, history):
+    """One game's GameNight; `records` None means the anomaly service could not be read."""
+    missing = [keep_drive(history, game, day, results)]
+    if records is None:
+        missing.append("Anomalie-Dienst nicht lesbar")
+    elif before is None:
+        missing.append("neue Funde unbekannt")
+    if not keys:
+        missing.append("Gebietsliste nicht lesbar")
+    pieces = patrol_coverage.split_roads(json.loads((ROADS_DIR / f"roads-{game}.json").read_text(encoding="utf-8")))
+    drives = patrol_coverage.load_drives(history, game)
+    done = state.get(game, {})
+    areas_done, areas_total = coverage(keys, done, no_route_keys(state, game, keys)) if keys else (0, 0)
+    tonight = found_tonight(records or [], before, start)
+    regressed = {r["fingerprint"] for r in records or [] if r.get("status") == "regressed" and r["fingerprint"] in tonight}
+    return patrol_page.GameNight(game, GAMES[game], pieces, patrol_coverage.coverage(pieces, drives, day.isoformat()), [],
+                                 tonight, regressed, areas_done, areas_total,
+                                 unknown_areas(done, drives, AREA_RADIUS[game]), AREA_RADIUS[game],
+                                 [reason for reason in missing if reason])
+
+
+class Screenshots:
+    """fetch_png for the night: notes when the service cannot be reached and stops asking it then."""
+
+    def __init__(self, nights, missing):
+        self.night_of = {record["fingerprint"]: night for night in nights for members in night.groups for record in members}
+        self.missing, self.failures = missing, 0
+
+    def __call__(self, fingerprint):
+        if self.failures >= FETCH_TRIES:
+            self.note(fingerprint)
+            raise OSError("the anomaly service is down")
+        try:
+            data = fetch_png(fingerprint)
+        except HTTPError as error:
+            if error.code != 404:      # 404: this finding has no screenshot, the service is fine
+                self.failed(fingerprint)
+            raise
+        except Exception:
+            self.failed(fingerprint)
+            raise
+        self.failures = 0
+        return data
+
+    def failed(self, fingerprint):
+        self.failures += 1
+        self.note(fingerprint)
+
+    def note(self, fingerprint):
+        reason = "Screenshots nicht abrufbar (Anomalie-Dienst)"
+        add_once(self.missing, reason)
+        add_once(self.night_of[fingerprint].missing, reason)
+
+
+def explain_findings(nights, shots, store_path, day, missing):
+    """The night's explanations. The store is saved every night: queue() updates it even with nothing to explain."""
+    store = patrol_explain.load_store(store_path)
+    groups = [members for night in nights for members in night.groups]
+    tonight = set().union(*(night.tonight for night in nights))
+    try:
+        due = patrol_explain.queue(groups, tonight, store)
+        patrol_explain.explain(due, shots, day.isoformat(), store, run=patrol_explain.ask_model)
+    finally:
+        patrol_explain.save_store(store_path, store)
+    open_groups = [members for members in due
+                   if not any(store.get(r["fingerprint"], {}).get("day") == day.isoformat() for r in members)]
+    for night in nights:
+        count = sum(members[0].get("game") == night.game for members in open_groups)
+        if count:
+            night.missing.append(f"Erklärungen für {count} Fundgruppen")
+    if open_groups:
+        missing.append(f"Erklärungen für {len(open_groups)} Fundgruppen")
+    return store
+
+
+def make_readable(root, day):
+    """The receiver (uid 1000) reads what is served, whatever the umask."""
+    folder = root / day.isoformat()
+    for path in (root, folder, *root.glob("*.*"), *folder.glob("*")):
+        if path.exists():
+            path.chmod(path.stat().st_mode | (0o755 if path.is_dir() else 0o644))
+
+
+def publish(nights, records, day, root, history, run_url, missing):
+    """Explain the findings and write the page; True when there is a preview image."""
+    groups = patrol_explain.group([record for found in records.values() for record in found or []])
+    for night in nights:
+        night.groups = [members for members in groups if members[0].get("game") == night.game]
+    shots = Screenshots(nights, missing)
+    store = explain_findings(nights, shots, history.parent / "explanations.json", day, missing)
+    try:
+        previewed = patrol_page.write_night(root, day, nights, store, shots, run_url=run_url)
+    finally:
+        make_readable(root, day)
+    if any("Vorschaubild" in night.missing for night in nights):
+        add_once(missing, "Vorschaubild")
+    return previewed
+
+
+def overview(games, results_by_game, state, areas, before, started: str, day, root: Path, history: Path, run_url=None) -> dict:
+    """The night's drive history, explanations, page and preview: {"lines": {game: progress}, "url", "preview", "missing"}.
+    A failure never raises; "missing" names it, and without "url" there is no page of this night."""
+    lines, missing, nights = {}, [], []
+    records = {game: night_records(game) for game in games}
+    for game in games:
+        try:
+            night = game_night(game, records[game], results_by_game.get(game, []), state, areas.get(game), before.get(game),
+                               datetime.fromisoformat(started), day, history)
+            lines[game] = patrol_page.progress_line(night.cov, night.areas_done, night.areas_total)
+        except Exception as error:   # deliberate: one game's broken data never takes the other one's page
+            missing.append(f"{GAMES[game]}: {short(error)}")
+            continue
+        missing.extend(f"{night.name}: {reason}" for reason in night.missing)
+        nights.append(night)
+    made = {"lines": lines, "url": None, "preview": None, "missing": missing}
+    if not nights:
+        return made
+    try:
+        previewed = publish(nights, records, day, root, history, run_url, missing)
+    except Exception as error:   # deliberate: the text push goes out whatever the overview does wrong
+        print(f"The overview failed: {type(error).__name__}: {short(error)}")
+        missing.append(short(error))
+        return made
+    base = OVERVIEW_URL.format(day=day.isoformat())
+    made.update(url=base + "index.html", preview=base + "preview.jpg" if previewed else None)
+    return made
+
+
+def overview_root(args):
+    if args.overview:
+        return args.overview
+    return SERVED if args.state.resolve() == STATE.resolve() else args.state.parent / "overview"
+
+
+def touches_real_data(args, root):
+    """True for a trial (--no-push or an own --state) that would write the real history, explanations or served folder."""
+    real_history = args.state.parent.resolve() == STATE.parent.resolve()
+    if args.no_push:
+        return real_history or root.resolve() == SERVED.resolve()
+    return real_history and args.state.resolve() != STATE.resolve()
+
+
+def night_overview(args, games, results_by_game, state, areas, before, started, day, root, run_url):
+    """overview() for main: never raises, and a trial never writes the real data."""
+    none = {"lines": {}, "url": None, "preview": None}
+    if touches_real_data(args, root):
+        return none | {"missing": ["Probelauf würde echte Daten schreiben (eigenes --state und --overview nötig)"]}
+    try:
+        return overview(games, results_by_game, state, areas, before, started, day, root, args.state.parent / "drives",
+                        run_url=run_url)
+    except Exception as error:   # deliberate: the text push goes out whatever the overview does wrong
+        print(f"The overview failed: {type(error).__name__}: {short(error)}")
+        return none | {"missing": [short(error)]}
+
+
+def with_progress(text, lines):
+    """The progress of each game at the end of its line."""
+    starts = {f"{GAMES[game]}: ": line for game, line in lines.items()}
+    return "\n".join(next((f"{row} · {line}" for start, line in starts.items() if row.startswith(start)), row)
+                     for row in text.split("\n"))
+
+
+def overview_note(made, served, root):
+    """The push's last line about the overview, or None when all of it is there."""
+    missing = "; ".join(made["missing"])
+    if not made["url"]:
+        return f"Übersicht fehlt: {missing or 'unbekannt'}"
+    local = None if served else f"Übersicht nur lokal: {root}"
+    partly = f"In der Übersicht fehlt: {missing}" if missing else None
+    return "\n".join(note for note in (local, partly) if note) or None
+
+
 def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("-f", dest="fields", action="append", default=[], metavar="KEY=VALUE", help="an input for `gh workflow run`")
     ap.add_argument("--ref", default="main", help="the branch whose workflow and area lists are used (default main)")
     ap.add_argument("--state", type=Path, default=STATE, help=f"the state file (default {STATE})")
+    ap.add_argument("--overview", type=Path, help=f"where the night's page goes (default {SERVED}; with another --state, overview/ beside it)")
     ap.add_argument("--title-prefix", default="", help='put this before the push title, e.g. "Probelauf · " (trials)')
     ap.add_argument("--no-push", action="store_true", help="print the push instead of sending it (trials)")
     for game in GAMES:
@@ -630,7 +752,8 @@ def main(argv):
             for name, keys in areas.items()}
     before = {name: fingerprints(name) for name in games}
     print(f"Starting the patrol for {', '.join(games)}: " + "; ".join(f"{name} {';'.join(keys or ['fixed centre'])}" for name, keys in plan.items()))
-    send = (lambda title, text, priority, tags, link=None, image=None: print(f"[no push] {title}\n{text}\n{link or ''} picture: {len(image or b'')} bytes")) if args.no_push else push
+    send = (lambda title, text, priority, tags, link=None, attach=None: print(f"[no push] {title}\n{text}\n{link or ''} {attach or ''}")) if args.no_push else push
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     try:
         run_id = start([f"{k}={v}" for k, v in dispatch_fields(plan, day).items()] + extra, args.ref)
     except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as error:
@@ -642,13 +765,16 @@ def main(argv):
     if jobs is None:
         send(args.title_prefix + "Patrouille: hängt", "Nach 4,5 Stunden noch nicht fertig.", 4, ["warning"], link)
         return 1
-    pushed = report(run_id, jobs, before, games, areas, state, day)
+    title, text, priority, tags, results_by_game = report(run_id, jobs, before, games, areas, state, day)
     save_state(args.state, state)   # before the push: a failed push must not repeat tonight's areas
-    title, text, priority, tags = pushed
-    text = "\n".join([text, *automation_lines(games, state, day, dry_run=args.no_push)])   # a trial only prints what it would do
-    # the sheet of the new findings goes out whatever else the night had, a failed area included (#2794); with nothing new it is None
-    image = night_sheet(before, {name: fingerprints(name) for name in games}, args.state.parent / "sheets", day)
-    send(args.title_prefix + title, text, priority, tags, link, **({"image": image} if image else {}))
+    automation = automation_lines(games, state, day, dry_run=args.no_push)   # a trial only prints what it would do
+    root = overview_root(args)
+    made = night_overview(args, games, results_by_game, state, areas, before, started, day, root, link)
+    served = root.resolve() == SERVED.resolve()
+    note = overview_note(made, served, root)
+    text = "\n".join([with_progress(text, made["lines"]), *automation, *([note] if note else [])])
+    send(args.title_prefix + title, text, priority, tags, made["url"] if served and made["url"] else link,
+         made["preview"] if served else None)
     return 0
 
 

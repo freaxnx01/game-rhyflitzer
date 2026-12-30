@@ -349,12 +349,19 @@ SCRIPT = """
 """
 
 
-def page(day, sections, older):
+def run_link(run_url):
+    """A link to the night's GitHub run; anything but https is left out."""
+    if not str(run_url or "").startswith("https://"):
+        return ""
+    return f'<p><a href="{escape(run_url)}">GitHub-Lauf dieser Nacht</a></p>\n'
+
+
+def page(day, sections, older, run_url=None):
     title = f"Patrouille {day:%d.%m.%Y}"
     return ('<!doctype html>\n<html lang="de">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
             f"<title>{title}</title>\n<style>{STYLE}</style>\n</head>\n"
-            f'<body data-day="{day.isoformat()}">\n<h1>{title}</h1>\n<nav></nav>\n'
+            f'<body data-day="{day.isoformat()}">\n<h1>{title}</h1>\n<nav></nav>\n{run_link(run_url)}'
             f'<label><input type="checkbox" id="show-older"> ältere offene Funde zeigen ({older})</label>\n'
             f'{"".join(sections)}\n<script src="../nights.js"></script>\n<script>{SCRIPT}</script>\n</body>\n</html>\n')
 
@@ -426,27 +433,47 @@ def write_index(root):
         f'<body><a href="{newest}">neuste Nacht</a></body></html>\n', encoding="utf-8")
 
 
-def write_night(root: Path, day: date, nights: list[GameNight], store: dict, fetch_png) -> bool:
+def write_images(folder, found):
+    for item in found:
+        if item.image:
+            (folder / f"{item.key}.jpg").write_bytes(item.image)
+
+
+def preview_rows(shown):
+    """(game name, JPEGs of tonight's findings) for every game that has one."""
+    rows = ((night.name, [f.image for f in found if f.fresh and f.image][:PREVIEW_PER_GAME]) for night, found in shown)
+    return [(name, tiles) for name, tiles in rows if tiles]
+
+
+def write_preview(folder, shown) -> bool:
+    """True when a preview image was written. A failure is noted in every night and never stops the page."""
+    try:
+        rows = preview_rows(shown)
+        if not rows:
+            return False
+        (folder / "preview.jpg").write_bytes(preview_jpeg(rows))
+        return True
+    except Exception as error:   # deliberate: the page matters more than the push's picture
+        print(f"No preview image: {type(error).__name__}: {error}")
+        for night, _ in shown:
+            night.missing.append("Vorschaubild")
+        return False
+
+
+def write_night(root: Path, day: date, nights: list[GameNight], store: dict, fetch_png, run_url=None) -> bool:
     """Write the night's page, images and index files; True when a preview image was written."""
     root = Path(root)
     folder = root / day.isoformat()
     folder.mkdir(parents=True, exist_ok=True)
     for stale in folder.glob("*.jpg"):      # a rerun of the day
         stale.unlink()
-    sections, rows, older = [], [], 0
-    for night in sorted(nights, key=lambda n: GAME_ORDER.index(n.game)):
-        found = findings(night, store, fetch_png)
-        for item in found:
-            if item.image:
-                (folder / f"{item.key}.jpg").write_bytes(item.image)
-        sections.append(section(night, found))
-        older += sum(not item.fresh for item in found)
-        tiles = [item.image for item in found if item.fresh and item.image][:PREVIEW_PER_GAME]
-        if tiles:
-            rows.append((night.name, tiles))
-    (folder / "index.html").write_text(page(day, sections, older), encoding="utf-8", errors="replace")
-    if rows:
-        (folder / "preview.jpg").write_bytes(preview_jpeg(rows))
+    shown = [(night, findings(night, store, fetch_png)) for night in sorted(nights, key=lambda n: GAME_ORDER.index(n.game))]
+    for _, found in shown:
+        write_images(folder, found)
+    previewed = write_preview(folder, shown)
+    sections = [section(night, found) for night, found in shown]
+    older = sum(not item.fresh for _, found in shown for item in found)
+    (folder / "index.html").write_text(page(day, sections, older, run_url), encoding="utf-8", errors="replace")
     prune(root, day)
     write_index(root)
-    return bool(rows)
+    return previewed

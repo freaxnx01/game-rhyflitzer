@@ -219,3 +219,25 @@ def test_writeNight_nonFinitePosition_neverInTheView(tmp_path):
     _, html = write(tmp_path, [idle])
     views = re.findall(r'(?:viewBox|data-fit|data-all)="([^"]*)"', html)
     assert views and not any("nan" in view or "inf" in view for view in views)
+
+
+def test_writeNight_runLink_httpsOnly_andEscaped(tmp_path):
+    pg.write_night(tmp_path, DAY, [night()], {}, bright, run_url='https://github.com/a/b/actions/runs/7?x="<y>')
+    html = (tmp_path / DAY.isoformat() / "index.html").read_text()
+    assert 'href="https://github.com/a/b/actions/runs/7?x=&quot;&lt;y&gt;"' in html
+    pg.write_night(tmp_path, DAY, [night()], {}, bright, run_url="javascript:alert(1)")
+    assert "javascript:" not in (tmp_path / DAY.isoformat() / "index.html").read_text()
+
+
+def test_writeNight_failedPreview_keepsThePage_andSaysSo(tmp_path, monkeypatch):
+    monkeypatch.setattr(pg, "preview_jpeg", lambda rows: (_ for _ in ()).throw(RuntimeError("boom")))
+    one = night(records=[record("a")], tonight={"a"})
+    assert pg.write_night(tmp_path, DAY, [one], {}, bright) is False
+    assert one.missing == ["Vorschaubild"]
+    assert "Fehlt: Vorschaubild" in (tmp_path / DAY.isoformat() / "index.html").read_text()
+    assert (tmp_path / "latest.html").exists()
+
+
+def test_is_black_tellsBlackFromScene_andNeverRaises():
+    assert pg.is_black(picture(0)) and not pg.is_black(picture(120))
+    assert not pg.is_black(b"not an image")
