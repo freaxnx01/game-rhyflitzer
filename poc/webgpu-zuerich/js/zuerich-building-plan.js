@@ -26,10 +26,11 @@ export const WEBGPU_LIMITS = { buffers: 8, attributes: 16 };
  * `facade` = (bay width, upper storey height, seed); `wallTop` = eaves over the facade's ground, `rowStart` where the wall's window
  * rows start (#1543), `levels` = (ground storey height, top of the storeys) and `shop` = the ground storey's layout
  * (zuerich-shopfront.js groundLayout; #1572) share one buffer, all in metres over the facade's ground; the four derived look vectors
- * (zuerich-facades.js) ride in one buffer.
+ * (zuerich-facades.js) ride in one buffer. #2845: `era` = the house's index in ERAS (zuerich-facade-rules.js), so the walls of all eras
+ * are one mesh.
  */
 export const WALL_BUFFERS = {
-  procedural: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop', 'tileCell']],
+  procedural: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop', 'tileCell', 'era']],
   derived: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop', 'tileCell'], ['dPlaster', 'dFrame', 'dShutter', 'dShape']],
   // the walls of a landmark model (zuerich-landmarks.js): the derived layout with `dExtra` (louvre, share, rustic) for the shutters
   landmark: [['position'], ['normal'], ['uv'], ['facade'], ['wallTop', 'rowStart', 'levels', 'shop'], ['dPlaster', 'dFrame', 'dShape', 'dExtra']]

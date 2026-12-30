@@ -183,11 +183,10 @@ export function lampProps(spots, groundAt) {
 
 /**
  * #1903: every spot's `ground`/`y` set from `groundAt` (post: LAMP_HEIGHT over the ground; hanging: HANG_HEIGHT),
- * then one instanced post (spots of kind 0), one instanced head (every spot, rotated to face its road, `-a`) and,
- * if any spot hangs, one instanced span wire (kind 1, rotated `-(a + pi/2)`, from its wire end e0 to e1) and, #2725,
- * one instanced mast (`lamp-masts`) at every wire end a mast holds, standing on its own ground and reaching the
- * wire, whose height comes from the lamp's ground. A mesh with no spots of its kind is left out; null without any
- * spot at all.
+ * then one instanced post (spots of kind 0 and, #2725, the masts: one at every wire end a mast holds, standing on its own
+ * ground and reaching the wire, whose height comes from the lamp's ground), one instanced head (every spot, rotated to face its
+ * road, `-a`) and, if any spot hangs, one instanced span wire (kind 1, rotated `-(a + pi/2)`, from its wire end e0 to e1). A
+ * mesh with no spots of its kind is left out; null without any spot at all.
  */
 function buildLamps(spots, groundAt, materials, cell, lib) {
   if (spots.length === 0) return null;
@@ -201,12 +200,15 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
   const group = new THREE.Group();
   group.name = 'lamps';
 
-  if (posts.length > 0) {
+  // #2845: the masts are the same post, stretched: one mesh for both
+  const masts = mastSpots(hanging);
+  for (const mast of masts) mast.ground = groundAt(mast.x, mast.z);
+  if (posts.length + masts.length > 0) {
     const postGeometry = new THREE.CylinderGeometry(0.09, LAMP_POST_RADIUS, LAMP_HEIGHT, 6).translate(0, LAMP_HEIGHT / 2, 0);
     if (cell !== null) addTileCell(postGeometry, cell, lib);
     const postMesh = buildInstancedMesh(
       'lamp-posts', postGeometry, materials.get('lamp/post', 'detail', () => city.createStructureMaterial(0x6f757b, 0.55)),
-      posts, (spot) => instanceRow(spot.x, spot.ground, spot.z, 0), lib
+      [...posts, ...masts], (at) => (at.lamp ? mastRow(at.x, at.ground, at.z, mastHeight(at) / LAMP_HEIGHT) : instanceRow(at.x, at.ground, at.z, 0)), lib
     );
     postMesh.castShadow = true;
     group.add(postMesh);
@@ -228,18 +230,6 @@ function buildLamps(spots, groundAt, materials, cell, lib) {
     ));
   }
 
-  const masts = mastSpots(hanging);
-  if (masts.length > 0) {
-    const mastGeometry = new THREE.CylinderGeometry(0.09, LAMP_POST_RADIUS, LAMP_HEIGHT, 6).translate(0, LAMP_HEIGHT / 2, 0);
-    if (cell !== null) addTileCell(mastGeometry, cell, lib);
-    for (const mast of masts) mast.ground = groundAt(mast.x, mast.z);
-    const mastMesh = buildInstancedMesh(
-      'lamp-masts', mastGeometry, materials.get('lamp/post', 'detail', () => city.createStructureMaterial(0x6f757b, 0.55)),
-      masts, (mast) => mastRow(mast.x, mast.ground, mast.z, mastHeight(mast) / LAMP_HEIGHT), lib
-    );
-    mastMesh.castShadow = true;
-    group.add(mastMesh);
-  }
   group.userData = { props: lampProps(spots, groundAt) };   // #2780: the car obstacles, from the ground just used
   return group;
 }

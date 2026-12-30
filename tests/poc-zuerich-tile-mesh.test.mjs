@@ -26,6 +26,7 @@ import { ringCentre, streetEdge } from '../poc/webgpu-zuerich/js/zuerich-buildin
 import { createFacadeSwitch } from '../poc/webgpu-zuerich/js/zuerich-facade-switch.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
+import { ERAS, facadeLookup } from '../poc/webgpu-zuerich/js/zuerich-facade-rules.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
@@ -734,7 +735,8 @@ test('buildTile_realLampsBuildPostsHeadsAndWires', () => {
   tile.data.lamps = [[x, z, 0, 0, 0], [x + 10, z, 1, 1.5708, 4.5]];
   try {
     const group = build('2_2');
-    assert.equal(instancedNamed(group, 'lamp-posts')[0].count, 1);
+    const masts = group.userData.props.filter((p) => p.kind === 'mast').length;
+    assert.equal(instancedNamed(group, 'lamp-posts')[0].count, 1 + masts);   // #2845: the masts are instances of the posts' mesh
     assert.equal(instancedNamed(group, 'lamp-heads')[0].count, 2);
     assert.equal(instancedNamed(group, 'lamp-wires')[0].count, 1);
     assert.deepEqual(group.userData.lamps, { real: true, posts: 1, hanging: 1 });
@@ -930,6 +932,33 @@ test('buildings_storeyGrid_isCountedFromTheStreetDatum', () => {
   const rowStart = house.walls[edge].rowStart;
   const bandStart = house.datum + Math.max(groundStorey, rowStart);        // photoBand starts over the ground storey, raised to the rows
   assert.ok(Math.abs(photo.geometry.getAttribute('position').array[1] - bandStart) < 1e-6, `photo base ${photo.geometry.getAttribute('position').array[1]} vs ${bandStart}`);
+});
+
+// #2845: one wall mesh per kind of ground storey, not one per era and use (up to 19 a tile): the era rides per vertex.
+test('buildings_wallMeshes_onePerGroundStorey_withTheEraPerVertex', () => {
+  const seen = new Set();
+  for (const id of out.tiles.keys()) {
+    const tile = view.tile(id);
+    const walls = meshesOf(housesOf(id)).filter((mesh) => mesh.name.startsWith('walls ') && mesh.name !== 'walls derived');
+    const names = walls.map((mesh) => mesh.name);
+    assert.equal(new Set(names).size, names.length, `${id}: ${names}`);
+    for (const name of names) assert.match(name, /^walls (shop|plain)(\/derived)?$/);
+    const expected = { shop: new Set(), plain: new Set() };
+    for (const building of tile.data.buildings) {
+      const { era, category } = facadeLookup(tile.data.gwr, building.id);
+      expected[category === 'mixed' ? 'shop' : 'plain'].add(ERAS.indexOf(era));
+    }
+    for (const mesh of walls) {
+      const era = mesh.geometry.getAttribute('era');
+      assert.equal(era.data, mesh.geometry.getAttribute('wallTop').data, `${id}: ${mesh.name} era has a buffer of its own`);
+      for (let v = 0; v < era.count; v++) {
+        const value = era.data.array[v * era.data.stride + era.offset];
+        assert.ok(expected[mesh.name.includes('shop') ? 'shop' : 'plain'].has(value), `${id}: ${mesh.name} vertex ${v} era ${value}`);
+        seen.add(value);
+      }
+    }
+  }
+  assert.ok(seen.size > 3, `eras seen: ${[...seen]}`);
 });
 
 test('facadeSwitch_appliesToLaterTiles', () => {
@@ -1489,8 +1518,8 @@ test('buildTile_props_areTheDrawnPostsMastsTrunksAndSignalMasts', () => {
     const group = build('2_2');
     const props = group.userData.props;
     const count = (name) => meshesOf(group).filter((mesh) => mesh.name === name).reduce((sum, mesh) => sum + mesh.count, 0);
-    assert.equal(props.filter((p) => p.kind === 'lamp').length, count('lamp-posts'));
-    assert.equal(props.filter((p) => p.kind === 'mast').length, count('lamp-masts'));
+    assert.equal(props.filter((p) => p.kind === 'mast').length, 1);
+    assert.equal(props.filter((p) => p.kind === 'lamp' || p.kind === 'mast').length, count('lamp-posts'));   // #2845: one mesh for both
     assert.equal(props.filter((p) => p.kind === 'streetTree').length, count('street-tree-trunks'));
     assert.equal(props.filter((p) => p.kind === 'forestTree').length, count('trees-trunks'));
     assert.equal(props.filter((p) => p.kind === 'parkTree').length, count('park-tree-trunks'));

@@ -1,4 +1,5 @@
-// PoC Zürich (#1485, #1572): TSL facade materials. One material per (era, category) group, not per building, and one for all
+// PoC Zürich (#1485, #1572): TSL facade materials. One material per kind of ground storey (#2845: the era rides in
+// the `era` attribute), not per building, and one for all
 // houses with photo-derived values (#1504). Every wall carries
 //   `uv`      (metres along the wall, metres up from the facade's ground)
 //   `facade`  (bay width, upper storey height, seed): the wall's length is a whole number of bays, so a window is never cut
@@ -9,10 +10,11 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, color, attribute, uv, texture, floor, fract, max, min, mix, step, select, smoothstep, fwidth, clamp, abs,
-  length, sin, cos, sign, dot, pow, normalize, positionWorld, cameraPosition
+  length, sin, cos, sign, dot, int, uniformArray, pow, normalize, positionWorld, cameraPosition
 } from 'three/tsl';
 import { cityUniforms, noise2D } from './zuerich-materials.js';
 import { SHOP } from './zuerich-shopfront.js';
+import { ERAS } from './zuerich-facade-rules.js';
 
 // The seed is a whole number riding in a vertex attribute: interpolation leaves it a hair off, and a hash fed with
 // that hair (times 43758) turns into per-pixel noise. Rounding gives every pixel of a wall the identical seed.
@@ -546,30 +548,51 @@ function applyFacade(mat, nodes) {
   return mat;
 }
 
-/** The facade of one (era, category) group; 'mixed' buildings get shops on the ground storey, the others a door and windows. */
-export function createFacadeMaterial(era, category) {
-  const eraLook = ERA_LOOK[era] ?? ERA_LOOK.unknown;
-  const mat = new THREE.MeshStandardNodeMaterial({ roughness: eraLook.rough, metalness: eraLook.metal });
+// #2845: ERA_LOOK as ERA_ROWS vec4 per era, in the order of ERAS: the colours in linear rgb, a number in each w, the rest packed.
+const ERA_ROWS = 6;
+function eraRows({ walls, stone, casement, window, band, depth, surround, shutters, cornice, lit, metal, rough }) {
+  const row = (hex, w) => {
+    const { r, g, b } = new THREE.Color(hex);
+    return new THREE.Vector4(r, g, b, w);
+  };
+  return [
+    row(walls[0], shutters - 0.001), row(walls[1], lit), row(stone, metal), row(casement, rough),
+    new THREE.Vector4(window[0], window[1], band ? 1 : 0, cornice ? 1 : 0), new THREE.Vector4(depth, surround, 0, 0)
+  ];
+}
+
+// one table for every facade material; the row of a wall is its `era` (rounded, as the seed: interpolation leaves it a hair off)
+const eraTable = uniformArray(ERAS.flatMap((era) => eraRows(ERA_LOOK[era])));
+const eraRow = (k) => eraTable.element(int(floor(attribute('era', 'float').add(0.5))).mul(ERA_ROWS).add(k));
+
+/**
+ * The era facade (#2845: of every era, read per vertex from ERA_LOOK) with a ground storey of kind `ground`: 'shop' (the 'mixed'
+ * buildings) or 'plain' (a door and windows). One material per kind, so the shader works out one ground storey, not both.
+ */
+export function createFacadeMaterial(ground) {
+  const mat = new THREE.MeshStandardNodeMaterial();
+  const [wallA, wallB, stone, casement, sizes, depths] = Array.from({ length: ERA_ROWS }, (_, k) => eraRow(k).toVar());
   const seed = wallSeed();
   // each building gets its own shade, picked from its seed
   const tint = hash(vec2(seed, 3.1));
+  mat.metalnessNode = stone.w;
   return applyFacade(mat, facadeNodes({
-    plaster: mix(color(eraLook.walls[0]), color(eraLook.walls[1]), smoothstep(0.15, 0.85, tint).mul(era === 'unknown' ? 0.0 : 1.0)),
-    stone: color(eraLook.stone),
-    casement: color(eraLook.casement),
+    plaster: mix(wallA.xyz, wallB.xyz, smoothstep(0.15, 0.85, tint)),   // both the same grey for an unknown era
+    stone: stone.xyz,
+    casement: casement.xyz,
     shutter: pickPaint(SHUTTER_PAINTS, hash(vec2(seed, 11.3))),
-    hasShutter: step(hash(vec2(seed, 17.9)), eraLook.shutters - 0.001),
-    windowWidth: float(eraLook.window[0]),
-    windowHeight: float(eraLook.window[1]),
+    hasShutter: step(hash(vec2(seed, 17.9)), wallA.w),
+    windowWidth: sizes.x,
+    windowHeight: sizes.y,
     arch: null,
-    band: float(eraLook.band ? 1.0 : 0.0),
-    depth: float(eraLook.depth),
-    surround: float(eraLook.surround),
-    cornice: float(eraLook.cornice ? 1.0 : 0.0),
+    band: sizes.z,
+    depth: depths.x,
+    surround: depths.y,
+    cornice: sizes.w,
     balcony: float(0.0),
-    ground: category === 'mixed' ? 'shop' : 'plain',
-    lit: float(eraLook.lit),
-    rough: eraLook.rough
+    ground,
+    lit: wallB.w,
+    rough: casement.w
   }));
 }
 
