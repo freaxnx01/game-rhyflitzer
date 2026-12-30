@@ -178,3 +178,44 @@ def test_writeNight_olderDayRerun_latestStaysNewest(tmp_path):
     write(tmp_path, [night()])
     write(tmp_path, [night()], day=DAY - timedelta(days=1))
     assert "url=2026-12-30/index.html" in (tmp_path / "latest.html").read_text()
+
+
+def test_writeNight_preview_returnedFindingNeverCut(tmp_path, monkeypatch):
+    drawn = {}
+    monkeypatch.setattr(pg, "preview_jpeg", lambda rows: drawn.update(rows=rows) or b"jpg")
+    records = [*(record(f"new{i}") for i in range(7)), record("again", status="regressed")]
+    fetch = lambda fp: picture(200 if fp == "again" else 100)
+    _, html = write(tmp_path, [night(records=records, regressed=["again"])], fetch_png=fetch)
+    tiles = drawn["rows"][0][1]
+    with Image.open(BytesIO(tiles[0])) as first:
+        assert len(tiles) == 6 and first.convert("L").getpixel((0, 0)) > 150
+    assert html.index("wieder da") < html.index('class="badge">neu<')
+
+
+def test_writeNight_prune_skipsSymlinksAndSurvivesFailedRemoval(tmp_path, monkeypatch, capsys):
+    root, outside = tmp_path / "overview", tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("x")
+    old = root / "2026-10-01"
+    old.mkdir(parents=True)
+    (root / "2026-10-02").symlink_to(outside, target_is_directory=True)
+    removed = []
+
+    def rmtree(path):
+        removed.append(path.name)
+        raise OSError("busy")
+
+    monkeypatch.setattr(pg.shutil, "rmtree", rmtree)
+    write(root, [night()])
+    assert removed == ["2026-10-01"] and (outside / "keep").exists()
+    assert "2026-10-01" in capsys.readouterr().out
+    assert (root / "latest.html").is_file() and (root / "nights.js").is_file()
+
+
+def test_writeNight_nonFinitePosition_neverInTheView(tmp_path):
+    lost = record("a", x=float("nan"), z=float("inf"))
+    idle = night(records=[lost])
+    idle.cov = {**COV, "tonight": set()}
+    _, html = write(tmp_path, [idle])
+    views = re.findall(r'(?:viewBox|data-fit|data-all)="([^"]*)"', html)
+    assert views and not any("nan" in view or "inf" in view for view in views)

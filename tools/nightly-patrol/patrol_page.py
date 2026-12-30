@@ -142,9 +142,9 @@ def finding(members, night, store, fetch_png):
 
 
 def findings(night, store, fetch_png):
-    """Tonight's and returned findings first, then the older open ones."""
+    """Returned findings first, then tonight's new ones, then the older open ones."""
     found = (finding(members, night, store, fetch_png) for members in night.groups)
-    return sorted((f for f in found if f), key=lambda f: not f.fresh)
+    return sorted((f for f in found if f), key=lambda f: (not f.fresh, not f.back))
 
 
 # --- the map ------------------------------------------------------------------------------------------------------------
@@ -187,9 +187,15 @@ def ends(pieces, indices):
     return [point for i in indices for point in (pieces[i][:2], pieces[i][2:])]
 
 
+def map_position(record):
+    """(x, z) the map can draw, or None."""
+    where = position(record)
+    return where if where and all(map(math.isfinite, where)) else None
+
+
 def spot(found):
-    where = position(found.record)
-    if where is None or not all(map(math.isfinite, where)):
+    where = map_position(found.record)
+    if where is None:
         return ""
     kind = "older" if not found.fresh else "back" if found.back else "new"
     title = escape(f"{found.record.get('kind')}: {found.record.get('text')}")
@@ -203,7 +209,7 @@ def map_svg(night, found):
               "tonight": night.cov["tonight"]}
     everything = ends(night.pieces, range(len(night.pieces)))
     first = (ends(night.pieces, night.cov["tonight"])
-             or [position(f.record) for f in found if f.fresh and position(f.record)] or everything)
+             or [where for f in found if f.fresh and (where := map_position(f.record))] or everything)
     paths = "".join(f'<path class="{name}" d="{path_data(night.pieces, indices)}"/>' for name, indices in layers.items())
     areas = "".join(f'<circle class="unknown" cx="{x:.0f}" cy="{z:.0f}" r="{night.radius:.0f}">'
                     "<title>besucht, Spur unbekannt</title></circle>" for x, z in night.unknown_areas)
@@ -392,14 +398,21 @@ def nights_in(root):
 
 def prune(root, day):
     for entry in root.iterdir():
-        if not (NIGHT_NAME.fullmatch(entry.name) and entry.is_dir()):
+        if not (NIGHT_NAME.fullmatch(entry.name) and entry.is_dir()) or entry.is_symlink():
             continue
         try:
             age = (day - date.fromisoformat(entry.name)).days
         except ValueError:
             continue
         if age > KEEP_DAYS:
-            shutil.rmtree(entry)
+            remove_night(entry)
+
+
+def remove_night(folder):
+    try:
+        shutil.rmtree(folder)
+    except OSError as error:   # deliberate: an old night that stays never stops tonight's index files
+        print(f"Old night {folder.name} not removed: {type(error).__name__}: {error}")
 
 
 def write_index(root):
