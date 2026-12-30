@@ -400,7 +400,7 @@ async function initApp() {
   const deviceProfile = trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory });
   let laneNet = null;
   const loadLaneNet = () => (laneNet ??= (async () => {
-    const net = (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), (await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []);
+    const net = (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), [...((await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []), ...((await loadOptionalJson(`${DATA_URL}lane-facade-closures.json`))?.closures ?? [])]);   // #2803: the facade closures are the tool's output, the others are by hand
     motorwayLayer.use(net);
     return net;
   })());

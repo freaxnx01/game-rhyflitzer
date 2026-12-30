@@ -1,0 +1,78 @@
+{
+ "closures": [
+  {
+   "x": 656.9,
+   "z": -638,
+   "r": 0.5,
+   "level": 0,
+   "reason": "lane runs inside building 602089637 (#2803)"
+  },
+  {
+   "x": -396.4,
+   "z": 70.7,
+   "r": 0.5,
+   "level": 0,
+   "reason": "lane runs inside building 1051820109 (#2803)"
+  },
+  {
+   "x": 1437,
+   "z": 2292.2,
+   "r": 0.5,
+   "level": 0,
+   "reason": "lane runs inside building 584992808 (#2803)"
+  },
+  {
+   "x": 1434.8,
+   "z": 2293.8,
+   "r": 0.5,
+   "level": 0,
+   "reason": "lane runs inside building 584992808 (#2803)"
+  },
+  {
+   "x": 1425.9,
+   "z": 2298.5,
+   "r": 0.5,
+   "level": 0,
+   "reason": "lane runs inside building 584992808 (#2803)"
+  },
+  {
+   "x": -319,
+   "z": 165.7,
+   "r": 0.5,
+   "level": 0,
+   "reason": "lane runs inside building 430264403 (#2803)"
+  },
+  {
+   "x": 2407.1,
+   "z": 3843.2,
+   "r": 0.5,
+   "level": 0,
+   "movements": true,
+   "reason": "junction curve runs inside building 64972560 (#2803)"
+  },
+  {
+   "x": 2406.3,
+   "z": 3848.6,
+   "r": 0.5,
+   "level": 0,
+   "movements": true,
+   "reason": "junction curve runs inside building 64972560 (#2803)"
+  },
+  {
+   "x": 2404.1,
+   "z": 3843.1,
+   "r": 0.5,
+   "level": 0,
+   "movements": true,
+   "reason": "junction curve runs inside building 64972560 (#2803)"
+  },
+  {
+   "x": 2408,
+   "z": 3846.4,
+   "r": 0.5,
+   "level": 0,
+   "movements": true,
+   "reason": "junction curve runs inside building 64972560 (#2803)"
+  }
+ ]
+}
