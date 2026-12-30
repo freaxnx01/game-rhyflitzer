@@ -30,6 +30,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Fixed
 
+- `2026-12-30 00:51` Wo eine **Einfahrt** in die Autobahn mündet, fahren die Autos nicht mehr **durcheinander hindurch**: Das Auto von der Einfahrt reiht sich hinter dem Auto auf der Autobahn ein, statt in den letzten 15 m seiner Spur über dieses zu fahren, und wartet vor der Einmündung statt mitten darin. Beide Stellen bei (-5083, -2900) und (-4310, -2492); auch wo eine Ausfahrt abzweigt.
+  - en: Where a **slip road** joins the motorway cars no longer **drive through each other**: the car from the slip road falls in behind the car on the motorway instead of driving over it in the last 15 m of its lane, and waits before the junction instead of in it. Both places at (-5083, -2900) and (-4310, -2492); also where an exit branches off.
 - `2026-12-29 15:00` Auf der **Autobahn** liegen die beiden Richtungen nicht mehr übereinander: jede **Fahrbahn** ist so breit wie ihre Spuren und der Pannenstreifen, dazwischen bleibt der Mittelstreifen frei. Bei der A1H zwischen Grünau und Hardturm fahren die Autos stadtauswärts und stadteinwärts wieder nebeneinander statt kreuz und quer. Auch die beiden Röhren des **Schöneichtunnels** stehen jetzt nebeneinander.
   - en: On the **motorway** the two directions no longer lie on top of each other: each **carriageway** is as wide as its lanes and hard shoulder, with the median free between them. On the A1H between Grünau and Hardturm, cars leaving and entering the city drive side by side again instead of criss-cross. The two tubes of the **Schöneichtunnel** stand side by side now too.
 

@@ -756,6 +756,18 @@ rails (#2809). The page tests, the patrol and the `__poc` scripted drives run wi
 - Zip merge (#2793): two MERGE movements of one junction (a slip road into a carriageway) are not exclusive any more. The car that
   comes second enters while the other is still in its movement when the gap between them at the common end is at least 1.5 m and the
   follower brakes no harder than 3 m/s2; each is a leader for the one behind it (`mergeLeaders`). Crossings stay exclusive.
+- Merge zones (#2822): where a slip road joins a carriageway the lanes run into each other over their last 15 m (their ends lie 0.4 m
+  apart since #2808), so cars on them laid their boxes over each other long before the movements of the junction knew of one another.
+  `js/zuerich-merge-zones.js` finds, per lane, the lanes of the same way that end (or start) within 6 m of it and lie closer than
+  2.4 m over the last (first) metres: the zone, 16 and 17 m at the two A1H merges (115 lanes in the frame). The sim does two things with
+  it. Cars of the two lanes are leaders for each other by their distance to the lane's end (`zoneLeaders`, from 25 m before the zone,
+  also cars already in a movement out of the other lane): the one nearer the end leads, beside each other (less than 1.5 m apart) the
+  one with the right of way (the faster road, then the one with more lanes) goes first, and a car too slow to make way (under 1.5 m/s)
+  is followed by the other whatever the rule says. Of two cars exactly one follows the other, never both. Until the boxes can touch
+  (lanes closer than 1.9 m) they may lie beside each other, so the follower brakes early and softly instead of dead. A car that has to
+  wait (a conflict, a full exit) stands before the zone, not in it (`earlier`). Lanes that start beside each other (a slip road
+  leaving) order their cars by distance from the start (`branchLeaders`). Motorway, 60 cars, 5 min, seeds 1 to 6: overlap steps over
+  20 cm in data-fault areas 264 before, 0 after; oncoming 0, stop audit 0 / 0.
 - Closed lanes (#2793): `data/lane-closures.json` closes lanes by place (`{ x, z, r, level, reason }`, `parseLanes(doc, closures)`):
   the lane gets `closed`, its movements are removed and a lane left without a way on becomes an exit. The A1H flyover slip road at
   (-5116, -2911) is closed: its two level 2 lanes (10422 and 10423 in the bake of 2026-12-23) run into ground lanes 5 m lower with no
