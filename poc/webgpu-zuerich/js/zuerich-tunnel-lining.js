@@ -100,6 +100,8 @@ export function createTunnelLiningMaterial() {
   const onClosing = step(SURFACE.closing - 0.5, surface).mul(float(1.0).sub(step(SURFACE.hood - 0.5, surface)));
   const onHood = step(SURFACE.hood - 0.5, surface);
   const turn = clamp(surface.sub(SURFACE.haunch), 0.0, 1.0);   // 0 on a wall, 0..1 up the haunch, 1 on the ceiling
+  // the back of a wall or of the ceiling, seen from outside where a tube stands free of the hill: bare concrete, lit by the day
+  const outside = step(faceDirection, 0.0).mul(float(1.0).sub(max(onClosing, onHood)));
 
   // --- the wall of a lined tube: kerb, panels with their joints, bare concrete over them ---
   const kerb = float(1.0).sub(smoothstep(LINING.kerb - 0.01, LINING.kerb + 0.01, h));
@@ -155,10 +157,10 @@ export function createTunnelLiningMaterial() {
   const albedo = albedoOf();
   // a footpath's tube stays what every tube was (#1940): dark concrete that darkens over the first 20 m
   const bareColour = color(0x55534e).mul(mix(float(0.4), float(0.08), smoothstep(0.0, 20.0, depth)));
-  mat.colorNode = mix(albedo, bareColour, bare);
+  mat.colorNode = mix(mix(albedo, color(0x6b675f), outside), bareColour, bare);
 
-  mat.roughnessNode = mix(float(0.92), float(0.34), panel.mul(lined).mul(float(1.0).sub(bare)));
-  mat.aoNode = mix(tunnelSky(depth), float(1.0), max(onHood, bare));
+  mat.roughnessNode = mix(float(0.92), float(0.34), panel.mul(lined).mul(float(1.0).sub(max(bare, outside))));
+  mat.aoNode = mix(tunnelSky(depth), float(1.0), max(max(onHood, bare), outside));
 
   mat.emissiveNode = Fn(() => {
     const share = mix(mix(mix(float(SHARE.concrete), float(SHARE.wall), panel), mix(float(SHARE.concrete), float(SHARE.ceiling), turn), step(0.001, turn))
@@ -168,7 +170,7 @@ export function createTunnelLiningMaterial() {
     const lit = albedo.mul(TUNNEL_LAMP_COLOUR).mul(mix(share, float(SHARE.closing), onClosing).add(sheen)).mul(tunnelLamp(depth, lined));
     const fittings = TUNNEL_LAMP_COLOUR.mul(band.mul(GLOW.band).add(sideLamp.mul(GLOW.lamp)).add(marker.mul(GLOW.marker)));
     const signs = cSign.mul(sign).mul(GLOW.sign);
-    return lit.add(fittings).add(signs).mul(float(1.0).sub(max(onHood, bare)));
+    return lit.add(fittings).add(signs).mul(float(1.0).sub(max(max(onHood, bare), outside)));
   })();
   return mat;
 }

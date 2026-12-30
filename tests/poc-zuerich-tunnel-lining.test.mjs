@@ -304,3 +304,17 @@ test('tunnelParts_trim_isDrawnWithTheLiningsMaterial_andIsTheOnlyNewMesh', () =>
   assert.deepEqual(PARTS.map((part) => part.name), ['tunnel-apron', 'tunnel-floor', 'tunnel-shell', 'tunnel-portals', 'tunnel-trim', 'tunnel-lights', 'tunnel-voids']);
   assert.ok(quadCount(motorwayParts.trim) > 0);
 });
+
+test('tunnelGeometry_lining_sideWallsAndCeilingFaceIntoTheTube', () => {
+  // the material draws the back of the lining as bare concrete: what is wound to face out would show that inside the tube
+  const { walls } = partsOf([STREET], DEEP);
+  const all = marks(walls);
+  for (let t = 0; t < walls.indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => all[walls.indices[t + k]]);
+    if (a.surface === SURFACE.closing) continue;
+    const normal = [(b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y), (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z),
+      (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)];
+    if (a.surface === SURFACE.ceiling) assert.ok(normal[1] < 0, 'a ceiling quad faces up');
+    else assert.ok(normal[2] * a.z < 0, `the wall at z = ${a.z} faces out of the tube`);
+  }
+});

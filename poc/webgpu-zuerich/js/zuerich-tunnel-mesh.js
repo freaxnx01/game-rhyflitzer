@@ -225,10 +225,12 @@ function* addSideWalls(out, trim, box, tube, run, sides, insideTwin) {
         if (!segmentMeets(box, tube, a.p, b.p)) continue;
         if (spend('shell', 0.5)) yield;
         if (insideTwin(mid.p[0], mid.p[1], tube)) continue;
-        const depths = [depthAlong(tube, a.s), depthAlong(tube, b.s), depthAlong(tube, b.s), depthAlong(tube, a.s)];
-        addLiningQuad(out, [at(a.p, a.y), at(b.p, b.y), at(b.p, b.top), at(a.p, a.top)], depths,
-          [[a.s, 0, lat, SURFACE.wall], [b.s, 0, lat, SURFACE.wall], [b.s, b.top - b.y, lat, SURFACE.wall], [a.s, a.top - a.y, lat, SURFACE.wall]], tube);
-        addHaunch(trim, tube, a, b, lat, depths);
+        // walked so that the wall faces into the tube on either side: its back, seen where a tube stands free, is bare concrete (#2858)
+        const [from, to] = which === 0 ? [a, b] : [b, a];
+        const depths = [depthAlong(tube, from.s), depthAlong(tube, to.s), depthAlong(tube, to.s), depthAlong(tube, from.s)];
+        addLiningQuad(out, [at(from.p, from.y), at(to.p, to.y), at(to.p, to.top), at(from.p, from.top)], depths,
+          [[from.s, 0, lat, SURFACE.wall], [to.s, 0, lat, SURFACE.wall], [to.s, to.top - to.y, lat, SURFACE.wall], [from.s, from.top - from.y, lat, SURFACE.wall]], tube);
+        addHaunch(trim, tube, from, to, lat, depths);
       }
     }
   }
