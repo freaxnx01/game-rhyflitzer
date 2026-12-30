@@ -190,7 +190,9 @@ test('cuttingsData_seilergrabenArch_isGone', () => {
 // (34625049:1:0 at both ends, 381223036:1:0 at one) are 18 and 22 m walls of 6.5 and 7.7 m whose plateau the gentler fade would
 // eat (checkWallFree would read them as free-standing instead). (#1775: re-recorded over the re-cut frame; #2621: re-recorded
 // over the quarter fade; #2635: the Seilergraben arch and its two ends are gone; #2808: motorway 34625049 is 9.75 m wide instead of
-// 14 and no longer cuts into the bank, so its wall and both its steps are gone.)
+// 14 and no longer cuts into the bank, so its wall and both its steps are gone. #2834: measured on the bedded ground, as the patrol
+// does -- on it 15 ends of the old bake stepped, up to 1.4 m per m. The four left are two 18 m walls whose ends rise at the limit; what
+// is read is the ground climbing up behind their middles.)
 test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortPlateauBoundWalls', () => {
   const ground = beddedAt;
   const findings = [];
@@ -203,7 +205,7 @@ test('cuttingsData_everyCuttingEnd_givesNoFindingExceptTheShortPlateauBoundWalls
       findings.push(`${cutting.id}/${end}`);
     }
   }
-  assert.deepEqual(findings, ['381223036:1:0/0']);
+  assert.deepEqual(findings, ['13872280:-1:0/0', '13872280:-1:0/1', '704135445:1:0/0', '704135445:1:0/1']);
 });
 
 // #2801: no cutting ends in a jump the patrol reads (wallEndJump, 33 of them before: dead ends against a tunnel's samples, a
@@ -232,11 +234,11 @@ test('cuttingsData_raemistrasse_isOneWallOverTheRailTube', () => {
 
 // (#1775: re-recorded over the re-cut frame: the terrain under it moved by up to 5 cm; the fade is the same formula.)
 // The listed Wasserwerkstrasse cutting's ends, as PR#2387 baked them (before #2404 widened the run-in): its both ends
-// are dead, the fade is the same formula with D = 12, so the widening must not move a byte of it.
+// are dead, the fade is the same formula with D = 12, so the widening must not move a byte of it. (#2834: 33.39 to 33.4, its end rises out of the bedded ground.)
 const WASSERWERKSTRASSE_ENDS = [
   [-451.99, -1464.47, 33.23, 35.27], [-450.31, -1463.38, 34.08, 36.59], [-448.64, -1462.29, 34.76, 37.76],
   [-446.96, -1461.2, 35.21, 38.62], [-445.28, -1460.11, 35.41, 38.71], [-443.61, -1459.02, 35.44, 38.6],
-  [-441.93, -1457.93, 35.33, 38.66], [-333.16, -1373.42, 28.86, 33.56], [-331.7, -1372.05, 28.57, 33.39],
+  [-441.93, -1457.93, 35.33, 38.66], [-333.16, -1373.42, 28.86, 33.56], [-331.7, -1372.05, 28.57, 33.4],
   [-330.24, -1370.69, 28.22, 33.13], [-328.77, -1369.33, 28, 32.98], [-327.31, -1367.96, 27.83, 33.04],
   [-325.85, -1366.6, 27.71, 32.36], [-324.39, -1365.23, 27.77, 32.56]
 ];
@@ -259,12 +261,14 @@ test('cuttingsData_twoDeadEndedCuttings_differFromAPlainBuildOnlyAtTheirEnds', (
   for (const cutting of dead) {
     const base = plain.find((p) => p.id === cutting.id);
     const n = cutting.pts.length;
-    // #2834: the wall's height over the bedded ground at its foot, which the taper starts from
-    const reach = Math.max(...base.pts.map((pt, i) => pt[3] - Math.min(pt[2], beddedAt(...wallPoint(cutting, i))))) / CUTTING.endSlope + CUTTING.sample;
+    const reach = Math.max(...base.pts.map((pt) => pt[3] - pt[2])) / CUTTING.endSlope + CUTTING.sample;
+    // #2834: past that only a sample the slope limit still binds: the wall rises over the bedded ground by the limit from the sample before
+    const rise = (i) => cutting.pts[i][3] - beddedAt(...wallPoint(cutting, i));
+    const isHeld = (i) => [i - 1, i + 1].some((k) => k >= 0 && k < n && Math.abs(rise(i) - rise(k) - CUTTING.endSlope * CUTTING.sample) < 0.05);
     cutting.pts.forEach(([x, z, floor, top], i) => {
       assert.deepEqual([x, z, floor], base.pts[i].slice(0, 3), `${cutting.id}/${i} line and floor`);
       assert.ok(top <= base.pts[i][3] + 1e-9, `${cutting.id}/${i} is higher than the plain top`);
-      if (Math.min(i, n - 1 - i) * CUTTING.sample >= reach) assert.equal(top, base.pts[i][3], `${cutting.id}/${i} past the taper`);
+      if (Math.min(i, n - 1 - i) * CUTTING.sample >= reach && !isHeld(i)) assert.equal(top, base.pts[i][3], `${cutting.id}/${i} past the taper`);
     });
   }
 });

@@ -293,7 +293,12 @@ function cuttingsOnSide(lane, side, context) {
       pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i], mouthEnd(i) ? onRamp[i].top : -Infinity))]);
     }
     const kerbs = pts.slice(from, to + 1).map((sample, i) => kerbBeside(context, lane, sample, wall[from + i], floors[from + i]));
-    const feet = wall.slice(from, to + 1).map(([x, z]) => footAt(x, z));
+    // where the wall stands nearer (`kerbs`), its foot does too
+    const feet = kerbs.map((kerb, i) => {
+      const [sample, foot] = [pts[from + i], wall[from + i]];
+      const share = (hw + kerb) / (hw + CUTTING.kerb);
+      return footAt(sample[0] + (foot[0] - sample[0]) * share, sample[1] + (foot[1] - sample[1]) * share);
+    });
     return { road: lane.road, hw, side, pts: pointsOf, grounds, feet, kerbs, free: [from < start, to > end],
       house: [Boolean(houseEnd(from)), Boolean(houseEnd(to))] };
   });
