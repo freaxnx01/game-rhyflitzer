@@ -369,6 +369,9 @@ const TOO_CLOSE = 'another street\'s underpass on another level has its mouth ri
 const NO_FALL = 'the street cutting baked at its mouth has its floor over the underpass\'s';
 const NO_RAMP = 'a ramp does not come up to the ground';
 
+/** #2834: whether a reason of `left` lies in the street cutting at the mouth, which can be baked with the ramp in it (underpassRamps). */
+export const isRampReason = (reason) => reason.startsWith(NO_FALL) || reason === NO_RAMP;
+
 // The street that leads out of each mouth of an axis, or null.
 function waysOf(axis, streets) {
   const tube = prepareTube(axis);
@@ -399,6 +402,32 @@ function takeUp(axis, id, context, raisedBy) {
   const left = ramps.find((ramp) => ramp.left);
   if (left) return left;
   return { tunnel, ramps, points };
+}
+
+/**
+ * #2834: the ramps of the `axes` as the street cuttings have to know them, one per mouth a street the car drives leads out of: `{ axis, roads,
+ * pts: [[x, z, floor], ...], top }`. `pts` runs from the mouth down to RAMP.near, straight from the tube's floor to the ground, `top` is the
+ * ground over the tube. The 4 m grid smears the square over a mouth into the ramp, so a cutting that read its floor there lay up to 1.4 m over
+ * the tube's floor and the underpass was left out (the Tunnelstrasse's).
+ */
+export function underpassRamps({ axes, roads, buildings = [], heightAt }) {
+  const { streets } = contextOf({ roads, buildings, heightAt, cuttings: [] });
+  return axes.flatMap((axis) => {
+    const ways = waysOf(axis, streets);
+    if (!ways[0] || !ways[1]) return [];
+    const tube = prepareTube({ ...axis, pts: ontoStreets(axis, ways) });
+    return ways.flatMap((way, end) => {
+      const mouth = mouthOf(tube, end);
+      const line = rampLine(streets, mouth, way);
+      if (line.pts.length < 2) return [];
+      const samples = lineSamples(line.pts, RAMP.sample);
+      const floors = rampFloors(samples, mouth.floor, heightAt, samples.map(() => null));
+      const near = Math.min(samples.length - 1, Math.round(RAMP.near / RAMP.sample));
+      const inner = placeAlong(tube, end === 0 ? RAMP.probe : tube.lengths[tube.lengths.length - 1] - RAMP.probe);
+      return [{ axis: axis.id, roads: line.roads.map((road) => road.id), top: round2(heightAt(inner.x, inner.z)),
+        pts: samples.slice(0, near + 1).map(({ x, z }, k) => [round2(x), round2(z), round2(floors[k])]) }];
+    });
+  });
 }
 
 /**

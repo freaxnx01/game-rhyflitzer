@@ -45,6 +45,8 @@ export const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 't
 
 const SHAPE_PAD = 4;        // m a shape's box is grown by in its grid: the terrain asks at a triangle's centroid, up to that far in
 const SEAT_SLACK = 0.005;   // m: a point the clip put on the corridor's outline counts as beside it (the outline is rounded to mm)
+const ON_RAMP = 1.5;        // m off an underpass's ramp line a lane's sample may lie and still be on it (#2834)
+const RAMP_MOUTH = 6;       // m from the underpass's mouth its street may end (RAMP.meet, zuerich-underpasses.js)
 const SPAN = 1e6;           // a cell (i, j) of a keyed grid as one number: i * SPAN + j
 const NOTHING = Object.freeze([]);
 
@@ -212,6 +214,21 @@ function kerbBeside({ centres, heightAt }, own, sample, wall, floor) {
   return round2(kerb);
 }
 
+// #2834: the ramp of a street underpass (`ramps`, underpassRamps in zuerich-underpasses.js) that a lane's sample lies on: { floor, atMouth,
+// top }, or null. `atMouth`: the underpass's portal stands there, within RAMP_MOUTH m.
+function rampAt(ramps, lane, [x, z]) {
+  for (const { roads, pts, top } of ramps) {
+    if (!roads.includes(lane.road)) continue;
+    for (let k = 1; k < pts.length; k++) {
+      const at = nearestOn(pts[k - 1], pts[k], x, z);
+      if (Math.hypot(at[0] - x, at[1] - z) > ON_RAMP) continue;
+      const u = Math.hypot(at[0] - pts[k - 1][0], at[1] - pts[k - 1][1]) / (Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]) || 1);
+      return { floor: pts[k - 1][2] + (pts[k][2] - pts[k - 1][2]) * u, top, atMouth: Math.hypot(x - pts[0][0], z - pts[0][1]) <= RAMP_MOUTH };
+    }
+  }
+  return null;
+}
+
 // The runs of samples whose bank starts at `rise` and carries on down to `keep`, a dropped sample ending the run it is in.
 function runsOf(bank, dropped) {
   const runs = [];
@@ -236,13 +253,15 @@ function runsOf(bank, dropped) {
  * (`+z` for a road drawn towards `+x`), `floor` the ground on the centre line and `top` the ground behind the wall.
  */
 function cuttingsOnSide(lane, side, context) {
-  const { houses, heightAt, tunnels } = context;
+  const { houses, heightAt, footAt, tunnels, ramps } = context;
   const { pts, hw } = lane;
+  const onRamp = pts.map((sample) => rampAt(ramps, lane, sample));
   const wall = offsetPolyline(pts, side * (hw + CUTTING.kerb));
   const probe = offsetPolyline(pts, side * (hw + CUTTING.probe));
   const beyond = offsetPolyline(pts, side * (hw + CUTTING.far));
   // #2762: at an open tunnel mouth the road's floor is the tunnel's, not the hill the grid smears over the mouth
-  const floors = smoothed(pts.map(([x, z]) => tunnels?.roadFloorAt?.(x, z, heightAt(x, z), lane, heightAt) ?? heightAt(x, z)));
+  const floors = smoothed(pts.map(([x, z]) => tunnels?.roadFloorAt?.(x, z, heightAt(x, z), lane, heightAt) ?? heightAt(x, z)))
+    .map((floor, k) => (onRamp[k] ? Math.min(floor, onRamp[k].floor) : floor));
   const tops = smoothed(probe.map(([x, z]) => heightAt(x, z)));
   const slopes = beyond.map(([x, z]) => heightAt(x, z));
   const bank = floors.map((floor, k) => tops[k] - floor - Math.max(0, slopes[k] - tops[k]));
@@ -262,16 +281,19 @@ function cuttingsOnSide(lane, side, context) {
     const to = reach(end, 1);
     // #2707: the end sample takes the ground only where nothing dead-ended the run against a house there -- a run that
     // stops dead against a house keeps its own top on the end sample instead of falling to the ground in front of it.
-    const houseEnd = (i) => (i === to && to === end && byHouse[end + 1]) || (i === from && from === start && byHouse[start - 1]);
+    // #2834: nor where it ends at an underpass's mouth: the portal's wall carries it on, up at the ground over the tube.
+    const mouthEnd = (i) => (i === 0 || i === pts.length - 1) && onRamp[i]?.atMouth === true;
+    const houseEnd = (i) => mouthEnd(i) || (i === to && to === end && byHouse[end + 1]) || (i === from && from === start && byHouse[start - 1]);
     const pointsOf = [];
     const grounds = [];
     for (let i = from; i <= to; i++) {
       const edge = (i === from || i === to) && !houseEnd(i);
       grounds.push(groundAtWall(i));
-      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i]))]);
+      pointsOf.push([round2(pts[i][0]), round2(pts[i][1]), round2(floors[i]), round2(Math.max(floors[i], edge ? grounds[grounds.length - 1] : tops[i], mouthEnd(i) ? onRamp[i].top : -Infinity))]);
     }
     const kerbs = pts.slice(from, to + 1).map((sample, i) => kerbBeside(context, lane, sample, wall[from + i], floors[from + i]));
-    return { road: lane.road, hw, side, pts: pointsOf, grounds, kerbs, free: [from < start, to > end],
+    const feet = wall.slice(from, to + 1).map(([x, z]) => footAt(x, z));
+    return { road: lane.road, hw, side, pts: pointsOf, grounds, feet, kerbs, free: [from < start, to > end],
       house: [Boolean(houseEnd(from)), Boolean(houseEnd(to))] };
   });
 }
@@ -291,7 +313,11 @@ function cuttingsOnSide(lane, side, context) {
  * `D` is also lengthened to the wall's tallest rise over the ground / endSlope: a short wall with two free ends used to take a
  * quarter of its length, 4 m of a 16 m cutting for 4.3 m of wall, 1.1 m per m (20 of the frame's cuttings, #2801).
  */
-function fadeIn(cutting, runInCuttings, runInSkip) {
+function fadeIn(cutting, runInCuttings, runInSkip, onRaw) {
+  // #2834: the ends rise out of the bedded ground (`feet`): the road bed lowers it by up to 1 m, and a top that rose out of the raw ground
+  // stood 2 m over the street one sample in. A cutting an underpass's ramp runs on (`onRaw`) keeps to the raw ground: the ramp's wall takes
+  // its end's height over and raises the ground the road bed is baked on, which would never come to rest.
+  const grounds = onRaw.includes(cutting.id) ? cutting.grounds : cutting.feet;
   const n = cutting.pts.length;
   const length = (n - 1) * CUTTING.sample;
   const skipped = runInSkip.includes(cutting.id);
@@ -299,17 +325,33 @@ function fadeIn(cutting, runInCuttings, runInSkip) {
   const free = [0, 1].map((e) => Boolean(cutting.free?.[e]));
   const fades = [0, 1].map((e) => !skipped && (free[e] || listed || !cutting.house?.[e]));
   if (!fades[0] && !fades[1]) return;
-  const rise = Math.max(...cutting.pts.map(([, , floor, top], i) => Math.max(floor, top) - cutting.grounds[i]));
+  const rise = Math.max(...cutting.pts.map(([, , floor, top], i) => Math.max(floor, top) - grounds[i]));
   const room = length / (fades[0] && fades[1] ? 2 : 1);
   const base = (e) => (free[e] || listed ? Math.min(CUTTING.runIn, length / (free[0] && free[1] ? 4 : 1)) : 0);
   const fading = fades[0] && fades[1] ? 1.8 : 0.9;   // a fade to 90 % of the peak takes 0.9 D per fading end
   const steady = Math.max(0, (length - CUTTING.plateau) / fading);   // the longest D that still leaves a plateau
   const D = [0, 1].map((e) => Math.min(room, Math.max(base(e), Math.min(rise / CUTTING.endSlope, steady))));
   cutting.pts = cutting.pts.map(([x, z, floor, top], i) => {
-    const ground = cutting.grounds[i];
+    const ground = grounds[i];
     const f = Math.min(1, ...fades.map((on, e) => (on ? Math.abs(i - (e === 0 ? 0 : n - 1)) * CUTTING.sample / D[e] : Infinity)));
     return [x, z, floor, round2(Math.max(floor, ground + (top - ground) * f))];
   });
+  fades.forEach((on, e) => { if (on) holdSlope(cutting.pts, grounds, e, D[e]); });
+}
+
+// #2834: a faded end held to CUTTING.endSlope sample by sample, from the end `e` in over the fade's `reach` m and on for as long as it binds:
+// where the ground at the wall's foot falls away, the wall over it rose by more than its share of the fade.
+function holdSlope(pts, grounds, e, reach) {
+  const n = pts.length;
+  const at = (i) => (e === 0 ? i : n - 1 - i);
+  let rise = Math.max(0, pts[at(0)][3] - grounds[at(0)]);
+  for (let i = 1; i < n; i++) {
+    const [x, z, floor, top] = pts[at(i)];
+    const most = grounds[at(i)] + rise + CUTTING.endSlope * CUTTING.sample;
+    if (top <= most && i * CUTTING.sample > reach) return;
+    if (top > most) pts[at(i)] = [x, z, floor, round2(Math.max(floor, most))];
+    rise = Math.max(0, pts[at(i)][3] - grounds[at(i)]);
+  }
 }
 
 /**
@@ -331,6 +373,7 @@ const reversedCutting = (cutting) => ({
   ...cutting,
   pts: [...cutting.pts].reverse(),
   grounds: [...cutting.grounds].reverse(),
+  feet: [...(cutting.feet ?? cutting.grounds)].reverse(),
   kerbs: cutting.kerbs && [...cutting.kerbs].reverse(),
   side: -cutting.side,
   free: [cutting.free?.[1], cutting.free?.[0]],
@@ -387,12 +430,13 @@ function joinedCutting(first, second) {
   const [ax, az, fA] = first.pts[first.pts.length - 1];
   const [bx, bz, fB] = second.pts[0];
   const top = (first.pts[first.pts.length - 2][3] + second.pts[1][3]) / 2;
-  const ground = (first.grounds[first.grounds.length - 1] + second.grounds[0]) / 2;
+  const joined = (one, other) => [...one.slice(0, -1), round2((one[one.length - 1] + other[0]) / 2), ...other.slice(1)];
   return {
     road: first.road, hw: first.hw, side: first.side,
     pts: [...first.pts.slice(0, -1), [round2((ax + bx) / 2), round2((az + bz) / 2), round2((fA + fB) / 2), round2(top)],
       ...second.pts.slice(1)],
-    grounds: [...first.grounds.slice(0, -1), round2(ground), ...second.grounds.slice(1)],
+    grounds: joined(first.grounds, second.grounds),
+    feet: joined(first.feet ?? first.grounds, second.feet ?? second.grounds),
     kerbs: first.kerbs && second.kerbs && [...first.kerbs.slice(0, -1), Math.min(first.kerbs[first.kerbs.length - 1], second.kerbs[0]), ...second.kerbs.slice(1)],
     free: [first.free?.[0], second.free?.[1]],
     house: [first.house?.[0], second.house?.[1]]
@@ -420,21 +464,23 @@ export function standsFree(cutting) {
  * The cuttings of the frame: one per run of a road side whose bank reaches CUTTING.rise, sorted by road, then side, then the
  * first x, and named `${road}:${side}:${k}` in that order. `roads` are the tiles' roads (joined, so a road is one polyline, and
  * a way that leaves the frame and comes back may appear as two), `buildings` their rings, `heightAt(x, z)` the 4 m terrain and
- * `tunnels` the tunnel index (#1590/#1940), whose shallow tubes and hill portals own their ground (#2621). `runInCuttings`
+ * `footAt` the same with the beds written in, which the walls' ends rise out of but for the cuttings `onRaw` names (#2834),
+ * `tunnels` the tunnel index (#1590/#1940), whose shallow tubes and hill portals own their ground (#2621). `ramps` are the ramps of the
+ * street underpasses (underpassRamps): a cutting along one falls to the tube's floor and ends at the portal's wall (#2834). `runInCuttings`
  * are the cuttings whose dead ends fade as well (CUTTING.runInCuttings), `runInSkip` those kept plain (#2404's look gate);
  * every FREE end fades regardless. Runs whose wall feet meet end to end on one street chain join into one cutting before
  * they are named (joinCuttings, #2621). A joined cutting with both ends free whose peak wall is taller than CUTTING.freeRatio
  * of its length is dropped (standsFree, #2635): it stands as an arch in front of the bank instead of against it. The output
  * keeps `free` per cutting (the patrol check reads it, zuerich-patrol-checks.js); `grounds` stays out.
  */
-export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null, runInCuttings = CUTTING.runInCuttings,
-  runInSkip = CUTTING.runInSkip }) {
+export function buildCuttings({ roads, buildings = [], heightAt, footAt = heightAt, tunnels = null, ramps = [], runInCuttings = CUTTING.runInCuttings,
+  runInSkip = CUTTING.runInSkip, onRaw = [] }) {
   const ways = roads.filter(isSideStreet).map((road) => ({
     road: road.id, hw: halfWidth(road), drivable: isDrivable(road),
     pts: lineSamples(road.pts, CUTTING.sample).map((s) => [round2(s.x), round2(s.z)])
   })).filter((lane) => lane.pts.length >= 2);
   const lanes = ways.filter((lane) => lane.drivable);
-  const context = { centres: centreGrid(ways), houses: buildingGrid(buildings), heightAt, tunnels };
+  const context = { centres: centreGrid(ways), houses: buildingGrid(buildings), heightAt, footAt, tunnels, ramps };
   const out = lanes.flatMap((lane) => [-1, 1].flatMap((side) => cuttingsOnSide(lane, side, context)));
   out.sort((one, other) => one.road - other.road || one.side - other.side || one.pts[0][0] - other.pts[0][0]);
   joinCuttings(out);
@@ -448,7 +494,7 @@ export function buildCuttings({ roads, buildings = [], heightAt, tunnels = null,
     const k = counts.get(key) ?? 0;
     counts.set(key, k + 1);
     cutting.id = `${key}:${k}`;
-    fadeIn(cutting, runInCuttings, runInSkip);
+    fadeIn(cutting, runInCuttings, runInSkip, onRaw);
   }
   // #2762: `kerbs` only where a wall leaves its usual line
   return out.map(({ id, road, hw, side, pts, kerbs, free }) => ({ id, road, hw, side, pts, free,
