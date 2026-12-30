@@ -1149,12 +1149,12 @@ changes nothing. **A tile without the `lamps` key keeps today's procedural lamp 
 is an empty array draws no lamps at all (the data reached it but placed none there) — so the code ships before
 the data does, as with the street trees above.
 
-The roads stage draws real lamps as up to four instanced meshes per tile (`js/zuerich-roads.js`,
-`js/zuerich-tile-mesh.js`): `lamp-posts` (post spots only, the same 7.2 m post as the procedural grid),
+The roads stage draws real lamps as up to three instanced meshes per tile (`js/zuerich-roads.js`,
+`js/zuerich-tile-mesh.js`): `lamp-posts` (the post spots, the same 7.2 m post as the procedural grid, and #2845 the masts),
 `lamp-heads` (every spot, rotated to face its road), `lamp-wires` (hanging spots with a wire: a thin steel bar from
-`e0` to `e1`, material `lamp/wire`; a row without the end fields draws the old carriageway wire) and `lamp-masts`
-(one post-material mast at every wire end with `h` 0, standing on its own ground and reaching the wire, whose
-height comes from the lamp's ground). All of them sit in the tile's `lamps` group and fade with it. The 16 real-time night lights (`createLampLights`) use
+`e0` to `e1`, material `lamp/wire`; a row without the end fields draws the old carriageway wire). A mast
+is the post stretched: one at every wire end with `h` 0, standing on its own ground and reaching the wire, whose
+height comes from the lamp's ground. All of them sit in the tile's `lamps` group and fade with it. The 16 real-time night lights (`createLampLights`) use
 whichever spots are loaded, real or procedural, unchanged. `window.__poc.tiles.lamps(id)` reports
 `{ real, posts, hanging }` for a loaded tile, `null` where it is not loaded.
 
@@ -1627,7 +1627,14 @@ Tiles within reach of a spot, counted as buildings in the tiles whose box lies w
 
 **Fade.** A tile fades in over **500 ms from its first drawn frame** (not from the end of its build), dithered through a 4 x 4 Bayer mask: the detail and buildings layers draw where their fade value reaches the threshold, the far city exactly where it does not, so neither draws both nor neither during a fade. The **shadow pass is not dithered**: a fading tile's shadow appears whole. A tile that is unloaded **releases its render objects** (geometries, textures, instanced matrices), so a load, unload, reload cycle comes back to the same `renderer.info.memory` counts.
 
-**Far city.** Beyond the buildings layer every building is a grey box at its true height (`far.json`, one instanced mesh per tile), also where a landmark model stands in for a building (that box is left out).
+**Fewer meshes, whole tiles culled** (#2845). three.js prepares every mesh it draws on the CPU and visits every mesh of the scene in each of the three passes of a frame (the picture and two shadow cascades). So:
+
+- The walls of a tile are one mesh per kind of ground storey (`walls shop`, `walls plain`), not one per era and category; the era rides per vertex (see the facades below).
+- The coarse ground and the far city are one mesh per block of 3 x 3 tiles (`js/zuerich-tile-block.js`). The streamer still shows and hides single tiles through a handle with `visible`: a hidden tile's indices or matrices are zero in the block's buffer.
+- `js/zuerich-tile-cull.js` tests a tile's group once per pass with one box around all of it (`scene.onBeforeRender`) and switches it off for that pass when the camera cannot see it; the matrices of a tile, which never moves, are worked out once. **Whoever adds meshes to a built tile calls `culling.renew(group)`**, or they are culled by the old box.
+- Measured on the GPU browser (1600 x 900, no traffic, all tiles loaded): draw calls 901 to 614 at the start, 1160 to 736 at Bellevue, 951 to 625 in the Bahnhofstrasse, and a quarter to a third less time per frame.
+
+**Far city.** Beyond the buildings layer every building is a grey box at its true height (`far.json`, one instanced mesh per block of tiles), also where a landmark model stands in for a building (that box is left out).
 
 **Teleport and patrol.** A jump (`J`, the map, a spot key) places the car, then **waits until the tiles around it have settled**, so the car does not fall through unloaded ground. The patrol (`P`) likewise waits for settled tiles before each leg. The jump list is loaded lazily (above).
 
@@ -1840,9 +1847,9 @@ The CLI prints ms per roof, bytes per roof and the growth of the tiles and exits
 
 ## What it draws
 
-- **Procedural facades on every building** (`js/zuerich-facades.js`, rules in `js/zuerich-facade-rules.js`): a TSL
-  material per era (before 1850, 1850–1918, 1919–1960, 1961–1990, after 1990, unknown) and category (residential,
-  mixed, public, other). Each wall gets a whole number of bays, so windows are never cut at corners; storeys are whole.
+- **Procedural facades on every building** (`js/zuerich-facades.js`, rules in `js/zuerich-facade-rules.js`): a look
+  per era (before 1850, 1850–1918, 1919–1960, 1961–1990, after 1990, unknown), read from one table by the wall's `era`
+  vertex attribute, so all eras share a TSL material per kind of ground storey (#2845: shop or plain). Each wall gets a whole number of bays, so windows are never cut at corners; storeys are whole.
   Mixed buildings get shops on the ground floor, the others a house door and windows. At dusk and night windows light
   up per cell.
 - **Street walls at close range** (#1572): the walls are still flat quads, the detail is in the shader.

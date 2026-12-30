@@ -451,7 +451,8 @@ def draw_calls_after(page, frames=3):
 
 
 def test_far_city_out_of_view_is_not_drawn(poc_page):
-    # #2593: about 290 far tiles are shown around the start, about 50 of them in view
+    # #2593: about 290 far tiles are shown around the start, about 50 of them in view. #2845: they are drawn in blocks of
+    # 3 x 3 tiles, about 40 meshes for the whole city, so the difference is counted in blocks now, not in tiles
     open_rendered_page(poc_page)
     culled = draw_calls_after(poc_page)
     poc_page.evaluate(f"{TILES}.cullFar(false)")
@@ -460,7 +461,7 @@ def test_far_city_out_of_view_is_not_drawn(poc_page):
     finally:
         poc_page.evaluate(f"{TILES}.cullFar(true)")
     assert culled > 0
-    assert everything - culled >= 150, (culled, everything)
+    assert everything - culled >= 15, (culled, everything)
 
 
 def test_facade_mode_reaches_tiles_loaded_after_the_switch(poc_page):
