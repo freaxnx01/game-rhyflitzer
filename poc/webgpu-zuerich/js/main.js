@@ -68,6 +68,7 @@ import { createTileCulling } from './zuerich-tile-cull.js';
 import { blockInstances, blockMeshes } from './zuerich-tile-block.js';
 import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown, setFarCulling } from './zuerich-far-city.js';
 import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile, attachMotorway } from './zuerich-tile-mesh.js';
+import { showNearCrowns, setLightFoliage } from './zuerich-trees.js';
 import { createStreamer } from './zuerich-streamer.js';
 import { createBuildBudget } from './zuerich-build-budget.js';
 import { ringCentre } from './zuerich-building-facts.js';
@@ -416,6 +417,7 @@ async function initApp() {
   // #2809: the motorway's asphalt, lines and guard rails are planned from the lane network. It is fetched once, by whoever asks
   // first (a tile with a motorway, the car traffic, ?lanes=1), and the tiles built before it arrived get their motorway then.
   const deviceProfile = trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory });
+  setLightFoliage(deviceProfile === 'light');   // #2847: before the first tile is built
   let laneNet = null;
   const loadLaneNet = () => (laneNet ??= (async () => {
     const net = (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), [...((await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []), ...((await loadOptionalJson(`${DATA_URL}lane-facade-closures.json`))?.closures ?? [])]);   // #2803: the facade closures are the tool's output, the others are by hand
@@ -1816,7 +1818,10 @@ async function initApp() {
     laneView?.update(car.root.position);   // #2783
     lighting.update(flight.on ? flightShadowRange(flight.eye.agl) : driveShadowRange(car.root.position.y));
     rain.update(dt, flight.on);   // #2769: nothing but a test while it does not rain
-    for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
+    for (const group of layers.detail.values()) {
+      group.userData.rail?.update(camera.position);
+      if (group.userData.nearCrowns) showNearCrowns(group.userData.nearCrowns, camera.position);   // #2847
+    }
     renderPipeline.render();
     renderedFrames++;
     if (anomalyPending) {   // #2419: X was pressed -- the canvas of this very render is the report's snapshot

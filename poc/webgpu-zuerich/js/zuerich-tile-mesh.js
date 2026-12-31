@@ -207,10 +207,12 @@ export const STAGES = {
     const cuttings = yield* cuttingTileSteps(view.cuttings, tile.box, materials, tile.cell, lib);
     if (cuttings) group.add(cuttings);
   },
-  *trees({ tile, view, materials, lib, group, props }) {
+  *trees(context) {
+    const { tile, view, materials, lib, group, props } = context;
     const trees = yield* treeTileSteps(tile, view, materials, lib);
     group.add(trees);
     props.push(...trees.userData.props);   // #2780: the trunks
+    context.nearCrowns = trees.userData.nearCrowns;   // #2847: the fine crowns the page shows near the camera
   },
   // #1720: a fountain stands on the ground its own centre reaches -- a deck, a sidewalk or square slab (view.bridges.groundAt
   // includes the #1634 walk raise), or the bare terrain, so it never sinks into a raised slab.
@@ -321,7 +323,7 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, props: context.props, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
-    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
+    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, nearCrowns: context.nearCrowns ?? null, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
   return group;
 }
 

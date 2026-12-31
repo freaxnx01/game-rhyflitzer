@@ -1113,8 +1113,8 @@ taper's length and that it stays outside the lanes, the asphalt under it, the jo
 The city's real trees instead of scattered placeholders: the Stadt Zürich register — the **Bauminventar** (height for every
 tree, city and private, 37.8k of them TLM3D-derived without a species), joined with the **Baumkataster** for the measured crown
 width within 1 m; a kataster point with no inventory tree within 2 m is a newer planting and becomes a tree of its own. Conifers
-are told by their genus (7% of them), the rest are broadleaf trees with the game's own crowns (`treegeo.js`: the lumpy deciduous
-ball, the tiered spruce cone) on the park-tree trunk, with the soft ground blob instead of a real-time shadow. Trees on ground
+are told by their genus (7% of them), the rest are broadleaf trees; all of them wear crowns of leaf cards (#2847, *Foliage*
+below) on the park-tree trunk, with the soft ground blob instead of a real-time shadow. Trees on ground
 road ribbons, within 1 m of a house and inside OSM forests are dropped at bake time. The rows come as **baked sidecars
 `data/trees/<i>_<j>.json`** (format `TRE1`: `[[x, z, height, crown, kind], ...]`, x/z world metres at 0.1 m), one per tile (a tile without trees gets an empty one: a missing
 file is a 404 console error, which the page tests fail on),
@@ -1130,6 +1130,44 @@ Bake (the fetch needs network and about 1 GB of memory — run it under a memory
 systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 \
     pipeline/.venv/bin/python pipeline/trees_zuerich.py --fetch --build build/trees --data poc/webgpu-zuerich/data
 ```
+
+## Foliage (#2847)
+
+The crowns of all three kinds of tree (register street trees, OSM park trees, the scattered forest) are **leaf cards**: flat
+squares that show a cluster of leaves and are cut out along the leaves' outline. Before, a crown was a faceted solid of 20
+to 80 flat triangles, and the trees were the coarsest thing in the picture.
+
+- **Leaf pictures** (`leafAtlas` in `js/zuerich-foliage.js`): drawn in code, pixel by pixel, at the page's start (about
+  0.2 s) — no image file, no third-party texture. An atlas of 2 × 2 cells, one leaf cluster each: round **broadleaf**
+  leaves, **chestnut-like** hands of five leaflets, a conifer's **needle sprays**, **small light** leaves. 1024² px on the
+  normal profile, 512² on the light one. Alpha is all or nothing; between the leaves the colour is the cell's mean leaf
+  colour, so a filtered edge has no dark fringe, and a cell keeps two pixels clear at its border.
+- **Crowns** (`crownShape`): one geometry in the old crowns' unit frame (foot at y = 0, top at y = 1, radius 1), so a
+  tree's instance matrix is what it was. It holds **two sets**, a broadleaf crown (a shell of cards down to the underside,
+  cards inside, a small dark core, and in the fine tier four limbs forking off the trunk) and a conifer (skirts of hanging
+  boughs around a thin stem). A tree draws one set; the shader folds the other one's vertices into a point. Broadleaves
+  and conifers of a tile are therefore **one draw call** (the conifers' own mesh `street-tree-cones` is gone).
+- **Two tiers**: `coarse` (20 or 30 triangles a tree) is drawn for every tree of every loaded tile; `fine` (90 or 60) is a
+  second instanced mesh over the same matrices (`street-tree-leaves`, `park-tree-leaves`, `trees-leaves`), **switched on
+  only while the camera is within about 130 m of its trees** (`showNearCrowns`, once a frame; a hidden mesh is no draw
+  call). Between 75 and 105 m (`NEAR_CROWNS`) the shader dithers the fine crown out and the coarse one in, per tree (the
+  crown's middle, `treeSpot`, is what the distance is measured from), so no tree pops and no crown is cut in two.
+- **Which look** (`streetTreeLook`, `parkTreeLook`, `forestTreeLook`): the sidecar rows hold height, crown width and
+  conifer-or-not, **no species**. So the shape decides: a conifer by its flag; a broadleaf under 7.5 m is a **small
+  ornamental** tree with light leaves; one of 10 m or more and no wider than 0.3 of its height is **columnar** (a poplar:
+  its crown starts at 0.14 of the height, not at 0.30); a crown of 9 m or more on 12 m or more is **chestnut-like** for two
+  in three; the rest are the **round broadleaf**. Park trees: 65 % round, 25 % chestnut-like, 10 % light-leaved. The
+  forest is mixed in **stands** of about 45 m, a good third conifers. All of this is a guess from the shape, not botany.
+- **Shading** (`createLeafMaterial` in `js/zuerich-foliage-material.js`): the cards' normals point out of the crown and are
+  not turned on a card's back, so the crown is lit as one round body; the inside and the underside are darker (a shade per
+  vertex); a little sunlight comes through the shaded side by day; each tree has its own green (`treeLook`); no mirror
+  light (a Lambert material, the cheapest lit pixel: a crown's cards lie over one another). Up to 55 m the crowns sway slowly and their cards flutter; by 100 m the wind has died down. Far away a lower
+  alpha threshold keeps a card's cover when the small mip levels blur the gaps.
+- **Shadows** are as before: street and park trees have their ground blob, forest trees cast (the coarse crowns, with the
+  leaves' outline). The trunks, the collision (`treeProps`) and the per-tile budgets are unchanged.
+- **Light profile** (`setLightFoliage`): the coarse crowns alone, everywhere, and the smaller atlas.
+- **Draw calls per tile**: street trees 3 instead of 4; park trees 3, forest 2 as before; plus one per kind for the tiles
+  near the camera (at the Bellevue 2 to 3 in all).
 
 ## Street lamps (#1903)
 
@@ -2052,10 +2090,10 @@ The CLI prints ms per roof, bytes per roof and the growth of the tiles and exits
   tag; parks default to lawn, squares to pavement) and wins over the 25 m pavement rule. The **Lindenhof** is drawn as
   gravel, as it is, although OSM tags it `unhewn_cobblestone`. Trees: a park's mapped `natural=tree` nodes where it has
   any (the Lindenhof's 55 limes), else a scatter one per 14 m cell at most, 2.5 m off paths, 2 m off road edges and 3 m
-  off walls; paved squares get only their mapped trees. Broadleaf trees with the game's own deciduous crown
-  (`treegeo.js`, 80 triangles), unlike the forests' conifers. As the game's forest trees they cast **no real-time
-  shadow**; a soft blob on the ground, turned to the slope, stands in for it. All park trees are three instanced
-  meshes (blobs, trunks, crowns), three draw calls. `__poc.parkTreeShadows(true)` switches the real shadows back on (a
+  off walls; paved squares get only their mapped trees. Broadleaf trees with crowns of leaf cards
+  (#2847, *Foliage* above). They cast **no real-time
+  shadow**; a soft blob on the ground, turned to the slope, stands in for it. All park trees of a tile are three instanced
+  meshes (blobs, trunks, crowns), three draw calls, and a fourth with the fine crowns near the camera. `__poc.parkTreeShadows(true)` switches the real shadows back on (a
   measuring hook). 88 park polygons, 880 trees (671 mapped, 209 scattered). Built from the same cut as the world
   (`pipeline/parks_osm.py`, the game's worlds are not touched):
 
@@ -2157,7 +2195,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 - Landmark models (`assets/landmarks/`): swissBUILDINGS3D 3.0 © swisstopo, Open Government Data, free use with attribution
   (see `CREDITS.md`).
 - Construction years and categories: Gebäude- und Wohnungsregister, GWR © BFS, Open Data.
-- Street trees: Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0.
+- Street trees: Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0. The leaf pictures of the crowns are drawn in code (`js/zuerich-foliage.js`, own work).
 - Sidewalks and traffic islands: Amtliche Vermessung, Bodenbedeckung © Kanton Zürich, via geodienste.ch, Freie Nutzung (OGD).
 - Street lamps: Öffentliche Beleuchtung der Stadt Zürich (`ewz_brennstelle_p`), Stadt Zürich Open Data, CC0.
 - Free-standing roofs (`data/open-roofs.json`, #2853): outlines © OpenStreetMap contributors, ODbL; heights from swissSURFACE3D and swissALTI3D © swisstopo.
