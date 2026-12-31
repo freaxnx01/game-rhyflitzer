@@ -49,6 +49,7 @@ export function terrainSurface(terrain, box, cut = null) {
  * cutting's retaining wall lies level at the top of the wall instead of sagging into the cutting.
  * #2391: `cut.seatAt(x, z, corners, grounds)` (optional) then moves every point the split adds onto the ground of its own side of
  * the corridor, so the lift does not tilt the ground across the road (see seating).
+ * #2858: a shape that `splits` cuts triangles without dropping any of them, and `cut.rimAt(x, z, cx, cz)` (optional, zuerich-portal-rim.js) says how high the ground lies on a portal's wall, so its edge there is the wall's top.
  */
 export function* terrainSurfaceSteps(terrain, box, cut = null) {
   const { xs, zs } = terrainLines(terrain.hdr, box);
@@ -124,7 +125,7 @@ function addTriangle(mesh, terrain, cut, a, b, c) {
   const corners = near.length === 0 ? null : [cornerOf(mesh, a), cornerOf(mesh, b), cornerOf(mesh, c)];
   const plan = corners === null ? null : corners.map(([cx, , cz]) => [cx, cz]);
   const shapes = plan === null ? NO_SHAPES
-    : near.filter((shape) => loopsOverlap(shape.ring, plan) && mayDrop(shape, corners));
+    : near.filter((shape) => loopsOverlap(shape.ring, plan) && (shape.splits || mayDrop(shape, corners)));
   mesh.tests += near.length;
   mesh.splits += shapes.length;
   if (shapes.length === 0) {
@@ -136,8 +137,19 @@ function addTriangle(mesh, terrain, cut, a, b, c) {
   }
   const seated = cut.seatAt ? seating(terrain, cut, corners) : (point) => point;
   for (const piece of keptPieces(corners, shapes)) {
-    for (const point of piece) mesh.indices.push(vertexOf(mesh, seated(point)));
+    for (const point of cut.rimAt ? onRims(cut, piece, corners, seated) : piece.map(seated)) mesh.indices.push(vertexOf(mesh, point));
   }
+}
+
+// #2858: the points of a kept piece, those on a portal's wall at its top and the others where `seated` puts them. The triangle's own
+// corners stay: whole triangles share them.
+function onRims(cut, piece, corners, seated) {
+  const [cx, , cz] = centroidOf(piece);
+  return piece.map((point) => {
+    if (corners.some((corner) => corner[0] === point[0] && corner[2] === point[2])) return point;
+    const rim = cut.rimAt(point[0], point[2], cx, cz);
+    return rim === null ? seated(point) : [point[0], rim, point[2]];
+  });
 }
 
 // The weights of the plan point (x, z) on the corners of the triangle (a, b, c).

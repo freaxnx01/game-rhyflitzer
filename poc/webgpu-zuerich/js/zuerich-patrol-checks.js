@@ -549,7 +549,7 @@ export function checkWallEndJump(cutting, end, ground) {
   const pts = cutting.pts;
   const k = end === 0 ? 0 : pts.length - 1;
   const free = cutting.free?.[end] ?? pts[k][3] - ground(...wallPoint(cutting, k)) <= CUTTING.minWall;
-  if (free) return null;
+  if (free || cutting.wing?.[end]) return null;   // #2858: a hill portal's wing carries the wall on
   const worst = endRise(cutting, end, ground);
   if (!worst || worst.slope <= THRESHOLDS.wallEndJump) return null;
   const [x, z] = pts[k];
@@ -577,6 +577,8 @@ export function checkWallFree(cutting) {
     if (first < 0) first = k;
     last = k;
   });
+  // #2858: a peak at the end a hill portal's wing carries on: the wing is the rest of its plateau
+  if ((cutting.wing?.[0] && first === 0) || (cutting.wing?.[1] && last === walls.length - 1)) return null;
   let span = 0;
   for (let k = first; k < last; k++) {
     span += Math.hypot(cutting.pts[k + 1][0] - cutting.pts[k][0], cutting.pts[k + 1][1] - cutting.pts[k][1]);

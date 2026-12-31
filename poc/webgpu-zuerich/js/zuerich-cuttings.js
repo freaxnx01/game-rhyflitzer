@@ -33,6 +33,7 @@ export const CUTTING = Object.freeze({
   endSlope: 0.8,    // m of wall per m: no end of a wall rises steeper out of the ground, free or dead; under the patrol's 1.0 / 2.0 limits (#2801)
   plateau: 4,       // m of a wall at 90 % of its peak a fade leaves, as the patrol's wallFree wants (#2801)
   joinNode: 2.5,    // m between two ways' end samples that still meet at one node (a way's last sample lies up to a step short of it, the next way's first one a step in), however far apart their wall feet fall in a bend (#2801)
+  joinWing: 3,      // m from a hill portal's front corner within which a wall that ends there is carried on by the wing (#2858)
   freeRatio: 0.4,   // of its length: a free-ended cutting whose peak wall is taller stands free and is dropped (#2635)
   coping: 0.35,     // m the wall stands over the ground on top
   copingDepth: 0.4, // m the coping's top face reaches behind the wall
@@ -263,6 +264,9 @@ function cuttingsOnSide(lane, side, context) {
   const slopes = beyond.map(([x, z]) => heightAt(x, z));
   const bank = floors.map((floor, k) => tops[k] - floor - Math.max(0, slopes[k] - tops[k]));
   const byHouse = pts.map((_, k) => atAHouse(houses, wall[k]));
+  // #2858: whether a run that stops before sample `next` stops at a hill portal's cutting with the front corner of a wing right beside its wall's end `k`
+  const atAWing = (k, next) => (tunnels?.portals ?? []).some(({ cls, ring }) => cls === 'hill' && next >= 0 && next < pts.length && pointInRing(...pts[next], ring)
+    && [ring[2], ring[3]].some(([x, z]) => Math.hypot(wall[k][0] - x, wall[k][1] - z) <= CUTTING.joinWing));
   const closed = pts.map((centre, k) => tubeOwnsSample(tunnels, centre, wall[k], floors[k], heightAt(wall[k][0], wall[k][1])) || byHouse[k]);
   const beside = pts.map((_, k) => levelsBeside(context, lane, wall[k], probe[k], floors[k]));
   const dropped = closed.map((shut, k) => shut || beside[k].some((level) => Math.abs(level) <= CUTTING.rise));
@@ -293,7 +297,9 @@ function cuttingsOnSide(lane, side, context) {
     // stops dead against a house keeps its own top on the end sample instead of falling to the ground in front of it.
     // #2834: nor where it ends at an underpass's mouth: the portal's wall carries it on, up at the ground over the tube.
     const mouthEnd = (i) => (i === 0 || i === pts.length - 1) && onRamp[i]?.atMouth === true;
-    const houseEnd = (i) => mouthEnd(i) || (i === to && to === end && byHouse[end + 1]) || (i === from && from === start && byHouse[start - 1]);
+    // #2858: nor where it ends at a hill portal's cutting: the wing carries it on, as high as the bank behind both.
+    const wing = [from === start && atAWing(start, start - 1), to === end && atAWing(end, end + 1)];
+    const houseEnd = (i) => mouthEnd(i) || (i === to && to === end && (byHouse[end + 1] || wing[1])) || (i === from && from === start && (byHouse[start - 1] || wing[0]));
     const pointsOf = [];
     const grounds = [];
     for (let i = from; i <= to; i++) {
@@ -309,7 +315,7 @@ function cuttingsOnSide(lane, side, context) {
       return footAt(sample[0] + (foot[0] - sample[0]) * share, sample[1] + (foot[1] - sample[1]) * share);
     });
     return { road: lane.road, hw, side, pts: pointsOf, grounds, feet, kerbs, free: [from < start, to > end],
-      house: [Boolean(houseEnd(from)), Boolean(houseEnd(to))] };
+      house: [Boolean(houseEnd(from)), Boolean(houseEnd(to))], wing };
   });
 }
 
@@ -319,7 +325,7 @@ function cuttingsOnSide(lane, side, context) {
  * (CUTTING.plateau). An end is FREE when the road runs on past it on the
  * ground (`cutting.free[e]`, the bake widened it to every free end in #2404): it fades over CUTTING.runIn (a cutting with
  * BOTH ends free over a quarter of its length per end, #2621 cause C, so half of even a short wall stands at full top). A DEAD
- * end stops against something. Against a house the house face carries the wall on and the top stays (`house[e]`, #2707); against
+ * end stops against something. Against a house the house face carries the wall on and the top stays (`house[e]`, #2707), against a hill portal its wing does (#2858); against
  * a tunnel mouth, a side street or the end of the road the wall used to stand to a square end that rose 4 m within one sample --
  * the patrol's `wallEndJump` (#2621, #2801) -- and now tapers over wall height / endSlope instead. A cutting on `runInSkip` (#2404's
  * look gate) stays plain, one on `runInCuttings` (the Wasserwerkstrasse one, whose region B of #2123 needs it) fades its dead
@@ -392,7 +398,8 @@ const reversedCutting = (cutting) => ({
   kerbs: cutting.kerbs && [...cutting.kerbs].reverse(),
   side: -cutting.side,
   free: [cutting.free?.[1], cutting.free?.[0]],
-  house: [cutting.house?.[1], cutting.house?.[0]]
+  house: [cutting.house?.[1], cutting.house?.[0]],
+  wing: [cutting.wing?.[1], cutting.wing?.[0]]
 });
 
 // #2801: whether the end `endA` of `a` and the end `endB` of `b` belong to one wall: the wall feet meet, or the ways meet at one
@@ -454,7 +461,8 @@ function joinedCutting(first, second) {
     feet: joined(first.feet ?? first.grounds, second.feet ?? second.grounds),
     kerbs: first.kerbs && second.kerbs && [...first.kerbs.slice(0, -1), Math.min(first.kerbs[first.kerbs.length - 1], second.kerbs[0]), ...second.kerbs.slice(1)],
     free: [first.free?.[0], second.free?.[1]],
-    house: [first.house?.[0], second.house?.[1]]
+    house: [first.house?.[0], second.house?.[1]],
+    wing: [first.wing?.[0], second.wing?.[1]]
   };
 }
 
@@ -512,7 +520,9 @@ export function buildCuttings({ roads, buildings = [], heightAt, footAt = height
     fadeIn(cutting, runInCuttings, runInSkip, onRaw);
   }
   // #2762: `kerbs` only where a wall leaves its usual line
-  return out.map(({ id, road, hw, side, pts, kerbs, free }) => ({ id, road, hw, side, pts, free,
+  // #2858: `wing` only where a hill portal's wing carries a wall on
+  return out.map(({ id, road, hw, side, pts, kerbs, free, wing }) => ({ id, road, hw, side, pts, free,
+    ...(wing?.some(Boolean) ? { wing: wing.map(Boolean) } : {}),
     ...(kerbs?.some((kerb) => kerb < CUTTING.kerb) ? { kerbs } : {}) }));
 }
 
@@ -549,6 +559,9 @@ function linesOf(cutting) {
 
 /** The foot of the wall at sample `k` of a cutting: its centre line offset by `side * (hw + kerb)`, mitred at the bends. */
 export const wallPoint = (cutting, k) => linesOf(cutting).wall[k];
+
+/** The far edge of the corridor at sample `k`, across the carriageway from wallPoint (#2858). */
+export const farPoint = (cutting, k) => linesOf(cutting).far[k];
 
 // Twice the signed area of the plan triangle (a, b, c).
 const turnOf = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -750,8 +763,9 @@ export function createCuttingIndex(cuttings = [], { endClear = 0 } = {}) {
   // #2834: m from a point behind the wall to the carriageway's edge past the cutting's nearer end, where no corridor cuts the ground. A
   // grid point closer than a cell's diagonal shares a triangle with that open road: lifted, it drew a shard of ground from the top of
   // the wall down over the carriageway (3.1 m at the Brandschenkesteig).
+  // #2858: past an end that a hill portal's wing carries on (`wing`) there is no open road.
   const toOpenRoad = ({ step, u, lat }) => Math.hypot(lat - step.cutting.hw,
-    Math.min(step.before + u * step.length, step.rest - u * step.length));
+    Math.min(step.cutting.wing?.[0] ? Infinity : step.before + u * step.length, step.cutting.wing?.[1] ? Infinity : step.rest - u * step.length));
   const insideWall = (hw, foot) => Math.min(hw, foot);
   const behindWall = (hw, foot) => foot + 1e-9;
 

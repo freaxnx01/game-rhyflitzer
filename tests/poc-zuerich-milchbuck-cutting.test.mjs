@@ -14,11 +14,14 @@ import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-g
 import { gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 import { tileHeightAt } from '../poc/webgpu-zuerich/js/zuerich-portal-heights.js';
 import { cutOf } from '../poc/webgpu-zuerich/js/zuerich-tile-mesh.js';
+import { bakePortals } from '../poc/webgpu-zuerich/tools/portals.mjs';
 import { pointInRing } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 const DATA = new URL('../poc/webgpu-zuerich/data/', import.meta.url);
 const frame = JSON.parse(readFileSync(new URL('index.json', DATA), 'utf8'));
-const { portals } = JSON.parse(readFileSync(new URL('portals.json', DATA), 'utf8'));
+// #2858: the committed walls stand on the ground with the rail bed and the road bed in it. These checks are the batter's, on the ground without them,
+// so they read the portals as that ground has them; poc-zuerich-portal-rim.test.mjs holds the finished ones on the page's ground.
+const { portals } = bakePortals(undefined, { finished: false });
 const groundAt = tileHeightAt(frame, (id) => {
   const file = new URL(`tiles/${id}.zth`, DATA);
   return existsSync(file) ? readFileSync(file) : null;
