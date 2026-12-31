@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KIND, LOOK, MAX_AREA, DEFAULT_HEIGHT, MIN_AREA, ROAD_CLEAR, CAR_CLEAR, TRAM_CLEAR, RAIL_CLEAR, ringArea, ringCentroid, samplesIn, boundingRect, insetRing,
-  roofHeight, postSpots, placeRoofs, roofsByTile, compactRoof, lampsClearOfRoofs
+  roofHeight, postSpots, placeRoofs, roofsByTile, compactRoof, lampsClearOfRoofs, underRoofs
 } from '../poc/webgpu-zuerich/js/zuerich-open-roofs.js';
 
 const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -231,6 +231,15 @@ test('lampsClearOfRoofs_dropsTheLampUnderARoof_keepsTheOneInItsHoleAndBesideIt',
   const beside = [40, 5, 0, 0, 0];
   const hanging = [25, 25, 1, 0, 5, 0, -6, 1, 6, 1];
   assert.deepEqual(lampsClearOfRoofs([under, inHole, beside, hanging], roofs), [inHole, beside]);
+});
+
+// #2847: the same test for a tree's trunk -- a tree under a roof is left out, one in a roof's hole or beside it stays
+test('underRoofs_trueUnderARoof_falseInItsHoleBesideItAndWithoutRoofs', () => {
+  const under = underRoofs([{ id: 'r1', k: KIND.stop, h: 4.4, r: [0, 0, 30, 0, 30, 30, 0, 30], o: [[10, 10, 20, 10, 20, 20, 10, 20]] }]);
+  assert.equal(under(5, 5), true);
+  assert.equal(under(15, 15), false, 'in the hole');
+  assert.equal(under(40, 5), false, 'beside it');
+  assert.equal(underRoofs([])(5, 5), false);
 });
 
 test('lampsClearOfRoofs_withoutRoofs_givesTheVeryRowsBack', () => {
