@@ -1190,7 +1190,8 @@ test('trees_materialKeysAndTileCell', () => {
   const materials = stubCache();
   const id = tileIds.find((key) => view.tile(key).data.parkTrees.length > 0 && treeSpots(view.tile(key)).length > 0);
   const group = buildTreesForTile(view.tile(id), view, materials, fakeLib);
-  assert.deepEqual(materials.keys().sort(), ['parkTree/blob', 'parkTree/crown', 'parkTree/trunk', 'tree/foliage', 'tree/trunk']);
+  // #2847: 'parkTree/leaves' is the fine crowns' leaf material (the trees near the camera)
+  assert.deepEqual(materials.keys().sort(), ['parkTree/blob', 'parkTree/crown', 'parkTree/leaves', 'parkTree/trunk', 'tree/foliage', 'tree/trunk']);
   for (const mesh of meshesOf(group)) assert.ok(mesh.geometry.getAttribute('tileCell'), mesh.name);
   const parkGroup = group.children.find((child) => child.name === 'park-trees');
   const [blobs, trunks, crowns] = parkGroup.children;

@@ -352,10 +352,15 @@ const pairsOf = (flat) => Array.from({ length: flat.length / 2 }, (_, k) => [fla
  */
 export function lampsClearOfRoofs(rows, roofs) {
   if (!rows || roofs.length === 0) return rows;
+  const under = underRoofs(roofs);
+  return rows.filter((row) => !under(row[0], row[1]));
+}
+
+/** `(x, z) => boolean`: whether the point lies under one of `roofs` (rows of data/open-roofs.json), a hole in a roof left out. */
+export function underRoofs(roofs) {
   const shapes = roofs.map((roof) => {
     const ring = pairsOf(roof.r);
     return { ring, holes: (roof.o ?? []).map(pairsOf), box: boxOf(ring) };
   });
-  const under = (x, z) => shapes.some(({ ring, holes, box }) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1 && inRoof(x, z, ring, holes));
-  return rows.filter((row) => !under(row[0], row[1]));
+  return (x, z) => shapes.some(({ ring, holes, box }) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1 && inRoof(x, z, ring, holes));
 }
