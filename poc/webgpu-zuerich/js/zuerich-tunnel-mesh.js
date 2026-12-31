@@ -13,7 +13,7 @@
 // through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
-import { runPast, floorAlong, placeAlong, isDeadEnd, ceilingAt, clearAlong, forecourtAt, mouthOf, depthAlong, MOUTH, SMEAR } from './zuerich-tunnels.js';
+import { runPast, floorAlong, placeAlong, isDeadEnd, ceilingAt, clearAlong, forecourtAt, mouthOf, depthAlong, joinsOf, MOUTH, SMEAR } from './zuerich-tunnels.js';
 import { PORTAL, toWorld, toLocal } from './zuerich-portals.js';
 import { surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
@@ -478,9 +478,10 @@ function addHeadWall(out, portal) {
   }
 }
 
-/** The two wing walls of a hill portal, from their footing up to the baked top, with the same coping on them. */
+/** The two wing walls of a hill portal and their joints to the walls that carry them on, from their footing up to the baked top, with the same coping. */
 function addWingWalls(out, portal) {
-  portal.wings.forEach((wing, side) => {
+  const walls = [...portal.wings.map((wing, side) => ({ wing, side })), ...joinsOf(portal).map((wing) => ({ wing, side: wing.side }))];
+  walls.forEach(({ wing, side }) => {
     const [ux, uz] = portal.out;
     const reach = (side === 0 ? -1 : 1) * PORTAL.copingDepth;
     const back = ([x, z]) => [x - uz * reach, z + ux * reach];

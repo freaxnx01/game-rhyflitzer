@@ -361,6 +361,24 @@ its slope stands on the road in front and hangs into the opening behind.
   lies on the tube's floor all the way (`runFloorAt`); its ribbon used to climb onto the hill 6 m in, a wall of road across the tube. The road
   bed claims no ground on such a stretch. A street that leaves the tube's footprint again runs over the hill as before.
 
+**A hill portal is finished on the ground as it ends up** (#2858, `js/zuerich-portal-rim.js`). The walls' tops used to be baked before the road bed,
+which lifts the terrace over the Milchbucktunnel's north mouth by up to 5.7 m: the ground hung over the head wall in 4 m teeth with the sky under it.
+The last bake (`finishPortals`, order below) writes per hill portal:
+
+- `top`, `wings`: clean lines over the bedded ground, no lower than it. The head wall takes the upper hull (`hullOver`), a wing bridges teeth up to 8 m long
+  and follows the hill's own sweep (`bridgedOver`), none where a street runs within a cell of it (its carriageway would be raised);
+- `rims`: how high the ground lies along those walls. `terrainSurfaceSteps` puts the ground's cut edge there (`rimAt`), so there is no gap whatever the
+  grid holds. Where the ground is over 2 m lower beside a wing (a gallery) it stays;
+- `level`: the grid points in the cutting within a cell of its front edge, written last by `gradeTile` at the level of the road in front. The batter had
+  filled them, and their cells reached out as a ridge across the road, for the eye, the ribbon and the car;
+- `joins`: where a street cutting's wall ends within 3 m of a wing's front corner, the wing carries on to it, and the strip of ground between the two
+  cuttings lies level. That cutting has `wing` at the end, where its wall no longer fades to the ground.
+
+**A sidewalk on the hill over a cutting stays up there** (`cuttingsUnder`): it took the cutting's floor inside it and hung down through the opening (at the
+Ulmbergtunnel's east mouth right across it). A **bridge pier** in a cutting stands on its floor, each column on its own ground.
+
+A finer grid round the mouths is not built: what it would cure and cost stands in `docs/superpowers/specs/2026-12-31-zuerich-fine-ground-design.md`.
+
 **`data/portals.json` is baked, not computed at runtime**: a tile would sample a neighbour that is not loaded yet, and only its
 20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
 `tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
@@ -406,8 +424,8 @@ pit before a wall. Where an underpass is left out for the cutting's floor at its
 from the ground to TLM's floor, and a wall that ends at the portal, as high as the ground over the tube. A ramp whose underpass still does not
 stand is taken out again.
 
-**Order of the bakes:** portals, cuttings, underpasses, rail bed, road bed, and the **cuttings once more** (#2834): their walls' ends rise out of
-the ground the beds leave. That changes tops only. Neither bed reads them, and a cutting an underpass's ramp runs on (`continues`) keeps to the raw
+**Order of the bakes:** portals, cuttings, underpasses, rail bed, road bed, the **cuttings once more** (#2834): their walls' ends rise out of
+the ground the beds leave, and the **portals once more** (#2858): so do their walls, and a wing joins the cutting's wall beside it. That changes tops only. Neither bed reads them, and a cutting an underpass's ramp runs on (`continues`) keeps to the raw
 ground, so nothing has to be baked a third time. `tests/poc-zuerich-underpasses-data.test.mjs` rebuilds the file,
 turns red when it is stale, and drives the car through every underpass both ways.
 
@@ -1580,6 +1598,9 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Rampe endet blind (`blindRamp`, proposed) | an axis of `underpass-axes.json` with a drivable street into both mouths that `underpasses.json` lists under `left`, at whose mouth the street lies in a cutting | any | #2834 (the Tunnelstrasse under the Bleicherweg, the Bändlistrasse under the A1H: a pit before a wall) |
   | Grube hinter der Mauer (`benchDug`, proposed) | the graded ground against the bed-less ground behind a cutting's wall, from the wall foot to 20 m out beside the run | 1 m lower | #2834 (6.5 m behind the Beckenhofstrasse's wall) |
   | Portal schneidet Strasse (`portalCutsStreet`, proposed) | a drivable street's own ground on the floor of a hill portal's cutting (`ring`) that belongs to a tube no street runs into | over 1 m apart | #2834 (portal 36, a 3 m footpath tube at the Ulmberg: its cutting took the ground from under the Angererstrasse and paved the Tunnelstrasse 3 m too high; closed in #2837) |
+  | Boden hängt über Portalmauer (`groundOverPortalWall`, proposed) | per hill portal: the drawn ground's cut edge along the head wall and the wings over the wall's baked top there | over 0.05 m | #2858 (Milchbucktunnel north 3.1 m, portal 62 5.2 m, 58 2.4 m, 47 1.3 m: the road bed had lifted the ground after the walls were baked) |
+  | Grat vor dem Portal (`ridgeBeforePortal`, proposed) | the drawn ground within 3 m before a hill portal's cutting, as wide as the opening, over the ground 4 m further out | over 0.5 m | #2858 (6.1 m at the Milchbucktunnel's north mouth: the batter's grid points inside the cutting) |
+  | Trottoir hängt in den Tunnelmund (`walkInMouth`, proposed) | a triangle of the `walks` mesh in or 1 m behind a hill portal's cutting whose corners are more than 2 m apart in height | any | #2858 (Milchbucktunnel north, Ulmbergtunnel east) |
   | Strasse auf dem Deckel (`streetOnSlab`, proposed) | a street with OSM `covered=yes` whose ground halfway stands over the ground 8 m outside its two ends | 3 m | #2762 (the Bullingerstrasse climbs 6.8 m onto the park slab it runs under; the only one of 97 covered ways in the frame) |
 
 The proposed rows `floorPastCutting` and `groundThroughRibbon` stay proposed (the cause in the data and the ground over a ribbon's
@@ -1772,6 +1793,7 @@ node poc/webgpu-zuerich/tools/underpasses.mjs
 node poc/webgpu-zuerich/tools/rail-bed.mjs
 node poc/webgpu-zuerich/tools/road-bed.mjs
 node poc/webgpu-zuerich/tools/cuttings.mjs   # again: the walls' ends rise out of the bedded ground
+node poc/webgpu-zuerich/tools/portals.mjs    # again: so do the portals' walls (#2858)
 python pipeline/crossings_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/crossings.json
 python pipeline/traffic_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/traffic.json \
   --tiles poc/webgpu-zuerich/data --crossings poc/webgpu-zuerich/data/crossings.json --no-discs

@@ -183,7 +183,8 @@ function addPiers(piece, groundAt, concrete, piers) {
     const slabBottom = profileAlong(piece, t) - SLAB.road;
     const bed = groundAt(here.x, here.z) - PIER.bedSink;
     if (slabBottom - bed < PIER.minDepth) continue;
-    for (const column of pierColumns(piece, t)) addColumn(column, slabBottom + 0.02, bed, concrete, piers, piece.road?.id);
+    // #2858: a column over lower ground than the deck's middle stands on that: one hung 10 m over the Milchbucktunnel's cutting
+    for (const column of pierColumns(piece, t)) addColumn(column, slabBottom + 0.02, Math.min(bed, groundAt(column.x, column.z) - PIER.bedSink), concrete, piers, piece.road?.id);
   }
 }
 
