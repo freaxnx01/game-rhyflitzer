@@ -1143,11 +1143,17 @@ to 80 flat triangles, and the trees were the coarsest thing in the picture.
 - **Shading** (`createLeafMaterial` in `js/zuerich-foliage-material.js`): the cards' normals point out of the crown and are
   not turned on a card's back, so the crown is lit as one round body; the inside and the underside are darker (a shade per
   vertex); a little sunlight comes through the shaded side by day; each tree has its own green (`treeLook`); no mirror
-  light (a Lambert material, the cheapest lit pixel: a crown's cards lie over one another). Up to 55 m the crowns sway slowly and their cards flutter; by 100 m the wind has died down. Far away a lower
+  light (a Lambert material, the cheapest lit pixel: a crown's cards lie over one another). Up to about 50 m the crowns sway slowly and their cards flutter; where the coarse crowns stand alone the wind has died down. Far away a lower
   alpha threshold keeps a card's cover when the small mip levels blur the gaps.
 - **Shadows** are as before: street and park trees have their ground blob, forest trees cast (the coarse crowns, with the
   leaves' outline). The trunks, the collision (`treeProps`) and the per-tile budgets are unchanged.
-- **Light profile** (`setLightFoliage`): the coarse crowns alone, everywhere, and the smaller atlas.
+- **Light profile** (`setLightFoliage`): the fine crowns too, but only up to 46 to 60 m (`NEAR_CROWNS_LIGHT`, tiles
+  within about 85 m), and the smaller atlas. It drew the coarse crowns alone at first; seen from close their six big
+  cards read as long blades around a black core.
+- **Leaf size**: a card of the coarse crown is nearly twice as wide as a fine one, so it shows the leaf picture **twice
+  each way** (`cardCells`; the uv run to 2 and are wrapped, the picture's clear border is the seam). Its leaves are then
+  as large as the fine crown's, and nothing grows when a tree changes tier. The mip level is taken from the unwrapped uv
+  (`.grad`), or the wrap would draw a line. The core is dark green, lit a little whichever way its faces look.
 - **Draw calls per tile**: street trees 3 instead of 4; park trees 3, forest 2 as before; plus one per kind for the tiles
   near the camera (at the Bellevue 2 to 3 in all).
 

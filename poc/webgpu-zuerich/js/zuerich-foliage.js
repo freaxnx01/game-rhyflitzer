@@ -150,6 +150,14 @@ export function leafAtlas(cellSize = ATLAS_CELL.normal) {
 
 // ---------------------------------------------------------------- the crowns
 
+/**
+ * m from the camera: nearer than `from` a tree is the fine crown alone, further than `to` the coarse one alone; between
+ * them the two are dithered into each other. The light profile brings the fine crowns in too, over a shorter range: the
+ * coarse crown is made to be seen from afar, close by its few big cards read as blades.
+ */
+export const NEAR_CROWNS = Object.freeze({ from: 75, to: 105 });
+export const NEAR_CROWNS_LIGHT = Object.freeze({ from: 46, to: 60 });
+
 const normalise = ([x, y, z]) => {
   const length = Math.hypot(x, y, z) || 1;
   return [x / length, y / length, z / length];
@@ -178,8 +186,9 @@ const crownShade = ([x, y, z]) => {
 };
 
 // A leaf card: a square of half size `half` about `centre`, facing `facing`; its normals point out of the crown (bent), so
-// the crown is shaded as one round body and not as loose flat sheets.
-function addCard(shape, centre, facing, half, roll, kind, lift = 0.25, grain = 1) {
+// the crown is shaded as one round body and not as loose flat sheets. It shows the leaf picture `cells` times each way: a
+// big card of the coarse crown shows four clusters, so its leaves are as large as a fine card's and not blown up.
+function addCard(shape, centre, facing, half, roll, kind, lift = 0.25, grain = 1, cells = 1) {
   const n = normalise(facing);
   const helper = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const side = normalise(cross(helper, n));
@@ -190,7 +199,7 @@ function addCard(shape, centre, facing, half, roll, kind, lift = 0.25, grain = 1
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, r]) => {
     const position = [0, 1, 2].map((k) => centre[k] + half * (s * t[k] + r * b[k]));
     const outward = [position[0], position[1] + lift, position[2]];
-    return shape.vertex(position, outward, (s + 1) / 2, (r + 1) / 2, kind, crownShade(position) * grain);
+    return shape.vertex(position, outward, ((s + 1) / 2) * cells, ((r + 1) / 2) * cells, kind, crownShade(position) * grain);
   });
   shape.triangle(corners[0], corners[1], corners[2]);
   shape.triangle(corners[0], corners[2], corners[3]);
@@ -205,7 +214,7 @@ function addCore(shape, solid, radius, kind, random) {
     const r = radius * (0.88 + random() * 0.24);
     const position = point.map((value) => value * r);
     const u = (position[0] * 1.3 + position[2] * 0.7) * 1.4, v = (position[1] * 1.3 + position[2] * 0.6) * 1.4;
-    shape.vertex(position, [point[0], point[1] + 0.7, point[2]], u, v, kind, 0.62);
+    shape.vertex(position, [point[0], point[1] + 0.7, point[2]], u, v, kind, 0.74);
   }
   for (const [a, b, c] of solid.faces) shape.triangle(base + a, base + b, base + c);
 }
@@ -240,11 +249,12 @@ function spreadDirections(count, lowest) {
 
 /**
  * What a crown tier holds: `fine` near the camera, `coarse` further out, in the forest and on the light profile -- the
- * cards of the outer shell and of the inside, a card's half size (of the crown's radius), the core's radius, the limbs.
+ * cards of the outer shell and of the inside, a card's half size (of the crown's radius) and how many leaf clusters it
+ * shows each way, the core's radius, the limbs.
  */
 export const CROWN_TIERS = Object.freeze({
-  fine: { cards: 22, inner: 7, cardSize: [0.4, 0.56], core: 0.3, limbs: 4, coniferTiers: [[0.03, 5], [0.19, 5], [0.35, 5], [0.51, 4], [0.66, 4], [0.8, 3]] },
-  coarse: { cards: 6, inner: 0, cardSize: [0.74, 0.9], core: 0.56, limbs: 0, coniferTiers: [[0.04, 4], [0.4, 4], [0.74, 3]] }
+  fine: { cards: 22, inner: 7, cardSize: [0.4, 0.56], cardCells: 1, core: 0.3, limbs: 4, coniferTiers: [[0.03, 5], [0.19, 5], [0.35, 5], [0.51, 4], [0.66, 4], [0.8, 3]] },
+  coarse: { cards: 6, inner: 0, cardSize: [0.74, 0.9], cardCells: 2, core: 0.56, limbs: 0, coniferTiers: [[0.04, 4], [0.4, 4], [0.74, 3]] }
 });
 
 function broadleafShape(tier, random) {
@@ -256,7 +266,7 @@ function broadleafShape(tier, random) {
     const half = tier.cardSize[0] + random() * (tier.cardSize[1] - tier.cardSize[0]);
     const wobble = normalise([random() - 0.5, random() - 0.5, random() - 0.5]);
     const facing = direction.map((value, k) => value * 0.55 + wobble[k] * 0.75);
-    addCard(shape, direction.map((value) => value * reach), facing, half, random() * 6.28, KIND.card, 0.45, 0.9 + random() * 0.2);
+    addCard(shape, direction.map((value) => value * reach), facing, half, random() * 6.28, KIND.card, 0.45, 0.9 + random() * 0.2, tier.cardCells);
   }
   // the inner cards: leaves in the gaps of the shell, so one does not look through the crown
   for (const direction of spreadDirections(tier.inner, -0.9)) {
