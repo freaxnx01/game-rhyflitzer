@@ -3,7 +3,7 @@
 // (zuerich-motorway-mesh.js imports it behind nullInNode).
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, color, float, floor, fwidth, length, max, min, mix, positionLocal, pow, screenSize, smoothstep, varying, vec3 } from 'three/tsl';
-import { cityUniforms, createRoadSurfaceMaterial } from './zuerich-materials.js';
+import { cityUniforms, createRoadSurfaceMaterial, tunnelLamp, tunnelSky, TUNNEL_LAMP_COLOUR } from './zuerich-materials.js';
 import { MARKING_COLOURS } from './zuerich-marking-colours.js';
 import { ASPHALT_DARK, ASPHALT_LIGHT } from './zuerich-ground-map.js';
 
@@ -13,6 +13,8 @@ export const LINE_MIN_PIXELS = 1.4;
 const DASH_MIN_FOOTPRINT = 0.05;
 // The painted share below which a fragment of a line's strip is left to the asphalt under it (the gaps of a dashed line).
 const PAINT_CUT = 0.04;
+// The share of its own colour the paint glows at under a tube's lamps (tunnelLamp).
+const TUNNEL_PAINT_SHARE = 0.55;
 
 // The carriageway's colour: a dark, nearly neutral asphalt, well under the road material's own pair (0x3a3732 / 0x5e5953).
 const MOTORWAY_ASPHALT = 0x2b2a29;
@@ -76,6 +78,10 @@ export function createMotorwayLineMaterial() {
   const wet = smoothstep(0.2, 0.8, cityUniforms.uRoadWetness);
   mat.colorNode = mix(asphalt.mul(mix(float(1), float(0.7), wet)), color(MARKING_COLOURS.line).mul(mix(float(1), float(0.88), wet)), paint);
   mat.maskNode = paint.greaterThan(PAINT_CUT);
+  // #2858: in a road tube the paint is lit by the tube's lamps, as the floor under it is, and not by the sky
+  const depth = attribute('depth', 'float');
+  mat.emissiveNode = mat.colorNode.mul(TUNNEL_LAMP_COLOUR).mul(tunnelLamp(depth)).mul(TUNNEL_PAINT_SHARE);
+  mat.aoNode = tunnelSky(depth);
   return mat;
 }
 

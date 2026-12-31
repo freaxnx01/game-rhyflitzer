@@ -432,6 +432,19 @@ function hillRange(tube, byEnd) {
   return { shell, daylight, faces, smeared };
 }
 
+export const NO_DAYLIGHT = 99;   // the depth of a tube no daylight reaches: its lining is lit by its lamps alone everywhere
+
+/**
+ * How far a point at arc length `s` of a tube is from the nearest end of its shell that is open to daylight (#1940, #2858): what
+ * the lining, the floor and the lane lines in a tube are lit by. 0 before the shell starts.
+ */
+export function depthAlong(tube, s) {
+  const reaches = [];
+  if (tube.daylight[0]) reaches.push(Math.max(0, s - tube.shell[0]));
+  if (tube.daylight[1]) reaches.push(Math.max(0, tube.shell[1] - s));
+  return reaches.length === 0 ? NO_DAYLIGHT : Math.min(...reaches);
+}
+
 // Whether an end of a tube stands in the open with no hill portal's cutting in front of it. An underpass's ends are not run out (#2773).
 const isOpenEnd = (tube, end) => tube.daylight[end] && !tube.tunnel.underpass && tube.faces[end] === null;
 
@@ -548,6 +561,7 @@ export function lineSamples(pts, step) {
  * The tunnels of the frame as an index:
  * - `at(x, z)` the tube covering the point (nearest axis wins) as `{ tunnel, floor, s, edge }`, else null
  * - `roadTubeFloorAt(x, z)` the floor of the road tube covering the point (nearest axis wins), else null
+ * - `depthAt(x, z)` the metres from the nearest daylight end of the road tube covering the point (depthAlong), else 0
  * - `floorAt(x, z, y)` the floor of a road tube whose window (floor - BELOW .. floor + KEEP.road, the end open) holds `y`, else null; a rail
  *   tube is never ground, and `y = Infinity` (setPose) lands on the terrain above
  * - `wallsNear(x, z, r, y)` the collision rings of the road tubes and of the portals' wing walls around the point whose window holds `y`
@@ -822,6 +836,12 @@ export function createTunnelIndex(given = [], portals = []) {
     return best === null ? null : { tunnel: best.tunnel, floor: best.floor, s: best.s, edge: best.edge };
   }
 
+    // #2858: how deep in a road tube the point lies (depthAlong; the nearest axis wins), 0 where no road tube covers it.
+  function depthAt(x, z) {
+    const hits = hitsAt(grid, x, z).filter((hit) => hit.tunnel.kind === 'road').sort((a, b) => a.gap - b.gap);
+    return hits.length > 0 ? depthAlong(hits[0].tube, hits[0].s) : 0;
+  }
+
   // The nearest road tube's floor over the point, whatever rail tube runs nearer to it (the Schwamendingen tram under the Schöneich's entry).
   function roadTubeFloorAt(x, z) {
     const hits = hitsAt(grid, x, z).filter((hit) => hit.tunnel.kind === 'road').sort((a, b) => a.gap - b.gap);
@@ -857,6 +877,7 @@ export function createTunnelIndex(given = [], portals = []) {
     at,
     floorAt,
     roadTubeFloorAt,
+    depthAt,
     inTube: (x, z, y) => floorAt(x, z, y) !== null,
     wallsNear: (x, z, r, y) => [...gridQuery(wallGrid, x, z, r)]
       .filter((wall) => y >= wall.floor - BELOW && y < wall.floor + (wall.keep ?? KEEP.road)).map((wall) => wall.ring),
