@@ -1071,12 +1071,14 @@ def test_tunnelstrasse_runs_between_retaining_walls(poc_page):
     assert errors == []
 
 
-# #1940: the Ulmbergtunnel's west portal, seen from the road in front of it at midday. A tunnel mouth has to read as a dark arch
+# #1940: the Ulmbergtunnel's west portal, seen from the road in front of it at midday. A tunnel mouth has to read as an opening
 # in a concrete wall let into the hill -- before the fix, two head walls 11 m wide stood free in front of the slope, each with a
-# pier in the other carriageway, and the whole thing read as a white block.
+# pier in the other carriageway, and the whole thing read as a white block. #2858: the tube is lit and lined with pale yellow panels, so the
+# opening is no longer a dark arch: it is warm where the head wall is grey, less bright than that wall in the sun, and no black hole.
 PORTAL_PATCH = 24          # px: the side of the square the mean colour is taken over
-PORTAL_OPENING_LUM = 60    # the opening's mean luminance has to stay under this
-PORTAL_OPENING_SHARE = 0.45   # and under this share of the head wall's
+PORTAL_OPENING_LUM = 60    # the opening's mean luminance has to stay over this: darker is a black hole (126 measured)
+PORTAL_OPENING_SHARE = 0.85   # and under this share of the head wall's (0.70 measured)
+PORTAL_WARMTH = 15         # red minus blue: how much more the lamp-lit opening has than the head wall (33 measured)
 PORTAL_WALL_LUM = 200      # the head wall's own luminance: concrete in the sun, not white
 PORTAL_EYE = 20            # m in front of the face the camera stands
 PORTAL_EYE_HEIGHT = 2.2    # m over the tunnel floor
@@ -1099,20 +1101,23 @@ def portal_point(portal, depth, lateral, y):
     return [ox - ux * depth - uz * lateral, y, oz - uz * depth + ux * lateral]
 
 
-def patch_luminance(page, image, point, what):
-    """The mean luminance of a PORTAL_PATCH square around where the world point falls on the screen."""
+def patch_colour(page, image, point, what):
+    """The mean colour (r, g, b) of a PORTAL_PATCH square around where the world point falls on the screen."""
     at = page.evaluate("([x, y, z]) => window.__poc.project(x, y, z)", point)
     assert at["ahead"], f"{what} at {point} is behind the camera: {at}"
     left, top = round(at["x"]) - PORTAL_PATCH // 2, round(at["y"]) - PORTAL_PATCH // 2
     assert 0 <= left and left + PORTAL_PATCH <= image.width, f"{what} is off screen at {at}"
     assert 0 <= top and top + PORTAL_PATCH <= image.height, f"{what} is off screen at {at}"
     pixels = list(image.crop((left, top, left + PORTAL_PATCH, top + PORTAL_PATCH)).getdata())
-    red, green, blue = (sum(p[c] for p in pixels) / len(pixels) for c in range(3))
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    return tuple(sum(p[c] for p in pixels) / len(pixels) for c in range(3))
+
+
+def luminance(rgb):
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 
 
 @fresh_page
-def test_ulmberg_portal_reads_as_a_dark_opening(poc_page):
+def test_ulmberg_portal_reads_as_a_lit_opening(poc_page):
     if not os.environ.get("PW_CDP_ENDPOINT"):
         pytest.skip("needs the GPU browser (set PW_CDP_ENDPOINT): SwiftShader needs minutes per frame at this resolution")
     from PIL import Image
@@ -1132,13 +1137,15 @@ def test_ulmberg_portal_reads_as_a_dark_opening(poc_page):
     poc_page.wait_for_timeout(SETTLE_MS)
     image = Image.open(io.BytesIO(poc_page.screenshot())).convert("RGB")
 
-    opening = patch_luminance(poc_page, image, portal_point(portal, portal["face"], 0, floor + 2.5), "the opening")
-    wall = patch_luminance(poc_page, image, portal_point(portal, portal["face"], 0, portal["crown"] + 0.8), "the head wall")
+    opening = patch_colour(poc_page, image, portal_point(portal, portal["face"], 0, floor + 2.5), "the opening")
+    wall = patch_colour(poc_page, image, portal_point(portal, portal["face"], 0, portal["crown"] + 0.8), "the head wall")
     poc_page.evaluate("() => window.__poc.lookFrom(null, null)")
-    print(f"\nULMBERG PORTAL: opening {opening:.1f}, head wall {wall:.1f}, share {opening / wall:.2f}")
-    assert opening < PORTAL_OPENING_LUM, f"the opening reads at {opening}, not as a dark arch"
-    assert opening < PORTAL_OPENING_SHARE * wall, f"opening {opening} against head wall {wall}"
-    assert wall < PORTAL_WALL_LUM, f"the head wall reads at {wall}: white, not concrete"
+    print(f"\nULMBERG PORTAL: opening {opening}, head wall {wall}")
+    warmth = (opening[0] - opening[2]) - (wall[0] - wall[2])
+    assert warmth > PORTAL_WARMTH, f"the opening {opening} is no warmer than the head wall {wall}: not a lit tube"
+    assert luminance(opening) > PORTAL_OPENING_LUM, f"the opening reads at {opening}: a black hole"
+    assert luminance(opening) < PORTAL_OPENING_SHARE * luminance(wall), f"opening {opening} against head wall {wall}"
+    assert luminance(wall) < PORTAL_WALL_LUM, f"the head wall reads at {wall}: white, not concrete"
     assert errors == []
 
 
