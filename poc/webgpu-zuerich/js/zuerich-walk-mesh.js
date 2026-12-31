@@ -9,6 +9,7 @@ import { ROAD_LIFT } from './zuerich-roads.js';
 import { WALK_TOP } from './zuerich-walks.js';
 import { surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { splitTriangle, loopsOverlap } from './zuerich-clip.js';
+import { pointInRing } from './zuerich-geom.js';
 import { spend, spendPair, note, startStep } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
@@ -192,9 +193,12 @@ function* kerbOutsideSteps(kerb, inRamp) {
   return { ...kerb, indices };
 }
 
-// The slab and the kerb of one walk added to `surface`, clear of the ramps of `cuttings`.
-function* addWalkSteps(surface, walk, groundAt, triangulate, cuttings) {
-  const rings = cuttings?.rampRingsIn(ringBounds(walk.ring)) ?? [];
+// The slab and the kerb of one walk added to `surface`, clear of the ramps of `cuttings` and of the tunnel mouths it passes over on the hill (`hill`).
+function* addWalkSteps(surface, walk, roadGroundAt, triangulate, cuttings, hill) {
+  const ramps = cuttings?.rampRingsIn(ringBounds(walk.ring)) ?? [];
+  const under = hill?.ringsUnder(walk.ring) ?? [];
+  const rings = [...ramps, ...under];
+  const groundAt = under.length === 0 ? roadGroundAt : hill.groundAt;
   if (rings.length === 0) {
     yield* walkSlabSteps(walk, groundAt, triangulate, surface);
     yield* kerbFacesSteps(walk, groundAt, surface);
@@ -202,7 +206,7 @@ function* addWalkSteps(surface, walk, groundAt, triangulate, cuttings) {
   }
   const slab = yield* walkSlabSteps(walk, groundAt, triangulate);
   const kerb = yield* kerbFacesSteps(walk, groundAt);
-  for (const part of [yield* slabOutsideSteps(slab, rings, groundAt), yield* kerbOutsideSteps(kerb, cuttings.inRamp)]) {
+  for (const part of [yield* slabOutsideSteps(slab, rings, groundAt), yield* kerbOutsideSteps(kerb, (x, z) => cuttings.inRamp(x, z) || under.some((ring) => pointInRing(x, z, ring)))]) {
     appendColoured(surface, part);
     if (spend('vertex', part.positions.length / 3)) yield;
   }
@@ -227,13 +231,13 @@ function triangulateWithThree(lib) {
  * The slab and kerb of `walks` as one plain surface ({ positions, indices, uvs, colors }), built over a generator
  * (#1551 Task 20b: yields between bounded steps). `groundAt` is the bare terrain under a walk (view.heightAt: a walk
  * never reaches a bridge deck -- the pipeline drops the parts of it that do, A9). `cuttings`: the cutting index whose ramps it is cut
- * out of (#2773).
+ * out of (#2773). `hill` (`ringsUnder(ring)`, `groundAt`): the hill portals' cuttings a walk passes over, and the ground it lies on there (#2858).
  */
-export function* walkSurfaceSteps(walks, groundAt, lib = threeLib, cuttings = null) {
+export function* walkSurfaceSteps(walks, groundAt, lib = threeLib, cuttings = null, hill = null) {
   const surface = emptyColoured();
   const triangulate = triangulateWithThree(lib);
   for (const walk of walks) {
-    yield* addWalkSteps(surface, walk, groundAt, triangulate, cuttings);
+    yield* addWalkSteps(surface, walk, groundAt, triangulate, cuttings, hill);
   }
   return surface;
 }
@@ -243,10 +247,10 @@ export function* walkSurfaceSteps(walks, groundAt, lib = threeLib, cuttings = nu
  * one draw call, named `walks`, lit but never casting a shadow (a sidewalk is flush with the kerb, not a raised
  * obstacle worth a shadow pass). `cell` stamps the geometry for the tile fade (`null` outside the tiles).
  */
-export function* walkTileSteps(walks, groundAt, materials, cell, lib = threeLib, cuttings = null) {
+export function* walkTileSteps(walks, groundAt, materials, cell, lib = threeLib, cuttings = null, hill = null) {
   if (!walks || walks.length === 0) return null;
   startStep();
-  const surface = yield* walkSurfaceSteps(walks, groundAt, lib, cuttings);
+  const surface = yield* walkSurfaceSteps(walks, groundAt, lib, cuttings, hill);
   if (surface.indices.length === 0) return null;
   const material = materials.get('walkSurface', 'detail', () => city.createWalkSurfaceMaterial());
   const geometry = yield* surfaceGeometrySteps(surface, cell, lib, { color: [new Float32Array(surface.colors), 3] });

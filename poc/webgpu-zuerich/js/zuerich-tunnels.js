@@ -8,6 +8,7 @@
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
 import { toLocal, toWorld } from './zuerich-portals.js';
+import { createRims, stripShapes } from './zuerich-portal-rim.js';
 
 export const CEILING = Object.freeze({ road: 5.5, rail: 7 });   // m of clear height in a tube, by kind
 export const COVER = 1.5;        // m of ground over a ceiling below which the terrain is cut away
@@ -349,6 +350,12 @@ function tubeWalls(tube, insideTwin) {
  */
 export const isDeadEnd = (tube, end) => tube.tunnel.portals[end] === 'edge' || (tube.tunnel.portals[end] === true && !tube.daylight[end]);
 
+/** #2858: the stretches of wall between a hill portal's wings and the street cuttings' walls that carry them on, as two-point wings; `side` 0 left, 1 right. */
+export const joinsOf = (portal) => (portal.joins ?? []).flatMap((end, side) => {
+  const wing = portal.wings[side];
+  return end === null ? [] : [Object.assign([wing[wing.length - 1], end], { side })];
+});
+
 // The ring 0.4 m thick a wing wall of a hill portal stands on, grown away from the cutting it fences.
 function wingWall(portal, wing) {
   const [ax, az] = wing[0];
@@ -567,7 +574,9 @@ export function lineSamples(pts, step) {
  * - `wallsNear(x, z, r, y)` the collision rings of the road tubes and of the portals' wing walls around the point whose window holds `y`
  * - `shapesAt(x, z)` the shapes the terrain around the point is cut along, each `{ ring, drops(x, z, y) }`,
  *   a road tube's with `clear(x, z, y)` as well (tubeShapes)
+ * - `rimAt(x, z, cx, cz)` the height of the ground on a hill portal's walls (#2858, zuerich-portal-rim.js), else null
  * - `cuttingFloorAt(x, z)` the lane floor inside a hill portal's cutting, else null
+ * - `cuttingsUnder(ring, heightAt)` the rings of the cuttings a sidewalk passes over on the hill (#2858)
  * - `forecourtFloorAt(x, z, y, heightAt)` the ground right before an open road portal, where the terrain is cut away (#2821), else null
  * - `mouthFloorAt(x, z, heightAt)` the road's level before and just behind an open road portal (#2821), else null
  * - `roadFloorAt(x, z, terrain, road, heightAt)` the ground the ribbon of `road` lies on there: the lane floor in and beside a cutting
@@ -594,7 +603,7 @@ export function createTunnelIndex(given = [], portals = []) {
   }
   const cuttings = portals.filter((portal) => portal.cls === 'hill');
   for (const portal of cuttings) {
-    for (const wing of portal.wings) {
+    for (const wing of [...portal.wings, ...joinsOf(portal)]) {
       const wall = wingWall(portal, wing);
       gridAdd(wallGrid, ...ringBox(wall.ring), wall);
     }
@@ -603,7 +612,7 @@ export function createTunnelIndex(given = [], portals = []) {
   // 40'000 triangles and nearly all of them lie nowhere near a tunnel, so the answer has to be one lookup and no allocation.
   const shapeCells = new Map();
   for (const shape of [...tubes.flatMap((tube) => tubeShapes(tube)),
-    ...cuttings.map((portal) => ({ ring: portal.ring, drops: () => true }))]) {
+    ...cuttings.map((portal) => ({ ring: portal.ring, drops: () => true })), ...stripShapes(portals)]) {
     addShapeCells(shapeCells, shape);
   }
   const cuttingBoxes = cuttings.map((portal) => ({ portal, box: ringBox(portal.ring) }));
@@ -760,6 +769,18 @@ export function createTunnelIndex(given = [], portals = []) {
     return null;
   }
 
+  // #2858: the cuttings of the hill portals that the sidewalk `ring` passes over up on the hill: wherever its outline lies near one but outside
+  // it, the ground stands more than ON_THE_HILL over the floor. In the cutting it lay on the floor, and hung down from the hill through the opening.
+  function cuttingsUnder(ring, heightAt) {
+    const [x0, z0, x1, z1] = ringBox(ring);
+    return approaches.filter(({ portal, box }) => {
+      if (x1 < box[0] || x0 > box[2] || z1 < box[1] || z0 > box[3]) return false;
+      const near = lineSamples([...ring, ring[0]], 1).filter(({ x, z }) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3]);
+      const outside = near.filter(({ x, z }) => !pointInRing(x, z, portal.ring));
+      return outside.length > 0 && outside.length < near.length && outside.every(({ x, z }) => heightAt(x, z) > portal.floor + ON_THE_HILL);
+    }).map(({ portal }) => portal.ring);
+  }
+
   // The forecourt's ground (forecourtAt) where (x, z) lies on it and `y` is no higher than what a road tube keeps free, else null (#2821).
   // It counts before the tube's own floor, which reaches half the tube's width round its end.
   function forecourtFloorAt(x, z, y, heightAt) {
@@ -882,7 +903,9 @@ export function createTunnelIndex(given = [], portals = []) {
     wallsNear: (x, z, r, y) => [...gridQuery(wallGrid, x, z, r)]
       .filter((wall) => y >= wall.floor - BELOW && y < wall.floor + (wall.keep ?? KEEP.road)).map((wall) => wall.ring),
     shapesAt: (x, z) => shapeCells.get(shapeKey(x, z)) ?? NO_SHAPES,
+    rimAt: createRims(portals),
     cuttingFloorAt,
+    cuttingsUnder,
     forecourtFloorAt,
     mouthFloorAt,
     roadFloorAt,
