@@ -25,6 +25,7 @@ import { tramTileSteps } from './zuerich-tram-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 import { fountainTileSteps } from './zuerich-fountain-mesh.js';
 import { makeGroundTexture } from './zuerich-ground-texture.js';
+import { makeMaterialTexture } from './zuerich-ground-detail.js';
 import { coarseWeight } from './zuerich-ground-map.js';
 import { motorwayTileSteps } from './zuerich-motorway-mesh.js';
 import { openRoofTileSteps } from './zuerich-open-roof-mesh.js';
@@ -274,10 +275,19 @@ function tileStats(group, railGroup, rail) {
 function assignGroundColour(group, ground, materials) {
   const groundMaterials = new Set([
     materials.get('terrain', 'detail', () => city.createTerrainMaterial()),
-    materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial())
+    materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial()),
+    materials.get('roadRibbon', 'detail', () => city.createRoadRibbonMaterial())
   ]);
   for (const mesh of meshesOf(group)) {
     if (groundMaterials.has(mesh.material)) mesh.userData.groundColour = ground;
+  }
+}
+
+/** #2446: the tile's material map, for the terrain mesh alone (a road knows its surface from its own `sf`). */
+function assignGroundMaterial(group, material, materials) {
+  const terrain = materials.get('terrain', 'detail', () => city.createTerrainMaterial());
+  for (const mesh of meshesOf(group)) {
+    if (mesh.material === terrain) mesh.userData.groundMaterial = material;
   }
 }
 
@@ -310,9 +320,11 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   // threw must not leave a texture behind -- the streamer closes the bitmap on the failed build's path).
   const groundTexture = tile.ground ? makeGroundTexture(tile.ground, lib) : null;
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
+  const materialTexture = tile.material ? makeMaterialTexture(tile.material, lib) : null;
+  if (materialTexture) assignGroundMaterial(group, materialTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, props: context.props, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
-    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
+    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null, materialTexture };
   return group;
 }
 
@@ -330,6 +342,7 @@ export function disposeTile(group) {
   }
   // #2445: the ground colour map leaves with the tile -- its texture disposed exactly once, its bitmap closed.
   group.userData?.groundTexture?.dispose();
+  group.userData?.materialTexture?.dispose();
   group.userData?.groundBitmap?.close();
 }
 

@@ -980,6 +980,47 @@ terrain data has a cliff under a lane (A1H, lane 941: 6.5 m to 2.9 m within 4 m 
 at most 0.35 rad. Cars wait without end behind a standing player car or tram; those are not counted as stuck.
 The lamp on the lamps' clock follows the lamp set a lane's `group` names; a group without a drawn lamp stays red or free by data.
 
+## The ground up close (#2446)
+
+Road, sett, paving, gravel, grass and soil are told apart from the driver's seat. Two things make the look, both in the
+fragment shader (`js/zuerich-ground-look.js`, `groundLook`), no new mesh:
+
+- **Grain from six greyscale layers** (`assets/ground/*.webp`, one array texture): asphalt, granite, concrete, gravel,
+  grass, soil. A layer holds only a surface's brightness over its own mean, baked from CC0 sets of ambientCG by
+  `tools/ground_detail_textures.py` (see `assets/ground/LICENSE.md`); the colour stays the ground's own. The same value
+  is the height of the relief for the bump. Two samples at two scales and angles are mixed by slow noise, so no repeat
+  shows; mipmaps and a fade by pixel footprint settle it in the distance.
+- **Everything with a shape is painted from coordinates**, box-filtered over the pixel's footprint: on asphalt darker
+  **wheel tracks**, **sealed cracks** (one wandering along the middle over some stretches, now and then one across),
+  rectangular **repair patches** of another age with a sealed edge, **manhole covers** in a lane's middle and **drain
+  grates** at the edge; **setts** in rows across the street, each stone its own grey, a few dark ones; **paving blocks**
+  in a half bond; **slabs** in rows on sidewalks and squares; metre-long **kerb stones** on a sidewalk's upright faces;
+  clumps and yellower patches in **grass**, slow light and dark stretches in **gravel** and **soil**.
+
+**Which surface.** A road ribbon reads its road's `sf` (0 asphalt, 1 sett, 2 paving, 3 gravel, 4 grass, 5 soil; absent =
+asphalt) from a per-vertex row `surf` = [surface, ribbon width, seed] (`roadSurfaceRow`): one more vertex buffer on the
+`roads` mesh (position, uv, surf, normal, tileCell = 5 of WebGPU's 8). The pattern lies in **ribbon coordinates** (metres
+across from the middle, metres along), so setts, tracks, cracks and patches follow the street; a paved area (width 0) is
+painted in world coordinates. The terrain reads the tile's **material map** (`data/tiles/<id>.gm.png`, a byte a metre,
+loaded with the tile and held as a 512 x 512 one-byte texture, nearest, looked up 1.3 m off by noise so texels do not
+show; 255 = building or water = no detail). Sidewalks are slabs, their upright faces kerb stones; a square's surface is
+read from its flat vertex colour (slabs, sett, asphalt, kerb band). Tunnel floors, portal aprons, cutting floors and
+the motorway's carriageway are even asphalt: grain only, no tracks, cracks, patches or covers.
+
+**Colour.** Asphalt is a near-neutral grey that takes the aerial photo's light and dark stretches at half their contrast
+around a fixed level (`ASPHALT_LEVEL`): the photo shows sunlit asphalt nearly as pale as paving. It still leans a touch
+warm, because the sky fill of a canyon's shade turns a truly neutral road blue (#1577). Sett and paving keep 40 % of the
+photo's own colour; gravel, grass and soil keep all of it.
+
+**Budgets.** The set is 6 x 1024 x 1024 x 1 byte with mipmaps = **8.4 MB** of GPU memory and **2.2 MB** of download,
+fetched beside everything else and put in when all six are decoded (`__poc.groundDetail()`); the **light profile reads
+it at 512 px (2.1 MB)**. Until it is in, and for good if a file fails (one warning), the road keeps the old noise grit
+and everything painted is there already. The material maps add 0.26 MB per loaded tile. Rebuild the layers with
+`python poc/webgpu-zuerich/tools/ground_detail_textures.py <folder with the unpacked 1K-JPG sets>`.
+
+**Not done.** No painted 30 (#2850). Stones on squares, terrain and sidewalks lie on the world's north-south grid: their
+meshes carry no street direction. Covers and drains are placed by a hash along the ribbon, not where they really are.
+
 ## Motorway look (#2809)
 
 A motorway and its ramps are drawn as a motorway: dark asphalt, white lines, guard rails. Everything is derived at run time
@@ -1691,7 +1732,7 @@ The page loads `data/` (`./data/`) instead of one world file: a 23 x 15 grid of 
 
 **Road surfaces** (#2442): a tile road record can carry `sf`, the material its OSM way is made of — `0` asphalt, `1` sett, `2` paving, `3` gravel, `4` grass, `5` soil. **Absent means asphalt**: the id is written only when it is not 0, and an untagged way counts as asphalt too. `pipeline/surface_osm.py` patches the ids onto the tiles in place by the road's `origId` and writes the closed paved areas (pedestrian squares, parking, pitches, playgrounds, landuse) to `data/surfaces.json` (format `SFC1`, the bake's OSM prior; the page does not load it). Nothing draws the materials yet (parts 4 and 5 of #2439).
 
-**Ground maps** (#2444): `pipeline/aerial_bake.py` bakes two maps per tile from the SWISSIMAGE aerial photo (© swisstopo) — `data/tiles/<i>_<j>.gc.webp`, the ground colour as the photo shows it with cars, markings, shadows and tree crowns filtered out, and `data/tiles/<i>_<j>.gm.png`, one material id per texel (`0` asphalt, `1` sett, `2` paving, `3` gravel, `4` grass, `5` soil, `255` building, the ids of the road surfaces above). Both are **512 x 512 with their texel centres on the tile box edges** (pitch 500 / 511 m), so two neighbouring tiles carry the same colour on their shared edge and nothing has to be gutter-padded. `data/ground-coarse.webp` is the whole frame at 8 m for the coarse ground. `index.json` then holds `ground: { px, materials }` and `gnd: 1` per tile with maps, and `meta.json` names SWISSIMAGE as a source. The colour comes from the per-pixel median of every survey year the photo has (2019, 2022, 2025 over this frame) that shows the pixel neither in shadow nor under green; where no year does, the brightest one is lifted by the tile's lit/shadow gain. The material comes from OSM where OSM knows it (road ribbons by `sf`, `surfaces.json` areas, park ground, forests) and from the photo elsewhere. The run writes `build/ground-report.json`: per tile the share of ground the light reaches and the confusion matrix of the photo rule against the OSM prior, which is what the thresholds get tuned on. The page does not read the maps yet (part 4 of #2439).
+**Ground maps** (#2444): `pipeline/aerial_bake.py` bakes two maps per tile from the SWISSIMAGE aerial photo (© swisstopo) — `data/tiles/<i>_<j>.gc.webp`, the ground colour as the photo shows it with cars, markings, shadows and tree crowns filtered out, and `data/tiles/<i>_<j>.gm.png`, one material id per texel (`0` asphalt, `1` sett, `2` paving, `3` gravel, `4` grass, `5` soil, `255` building, the ids of the road surfaces above). Both are **512 x 512 with their texel centres on the tile box edges** (pitch 500 / 511 m), so two neighbouring tiles carry the same colour on their shared edge and nothing has to be gutter-padded. `data/ground-coarse.webp` is the whole frame at 8 m for the coarse ground. `index.json` then holds `ground: { px, materials }` and `gnd: 1` per tile with maps, and `meta.json` names SWISSIMAGE as a source. The colour comes from the per-pixel median of every survey year the photo has (2019, 2022, 2025 over this frame) that shows the pixel neither in shadow nor under green; where no year does, the brightest one is lifted by the tile's lit/shadow gain. The material comes from OSM where OSM knows it (road ribbons by `sf`, `surfaces.json` areas, park ground, forests) and from the photo elsewhere. The run writes `build/ground-report.json`: per tile the share of ground the light reaches and the confusion matrix of the photo rule against the OSM prior, which is what the thresholds get tuned on. The page draws the colour map on the ground (part 4 of #2439) and reads the material map for the terrain's detail up close (part 5, #2446).
 
 **Roof colours from the same read** (#1630): `pipeline/roof_photo.py` samples the pixels inside every building outline of the tile — shrunk by 1 m, so the wall edge and the gutter stay out — and writes the roof's colour `pc` (`"#rrggbb"`) and, on a roof the page draws flat, the material `pm` (`gravel`, `green`, `tiles`, `metal`) onto the tile's building record. Shadow and tree pixels are dropped and the colour is the median of what is left; under 50 usable pixels (2 m²) the building keeps the palette. The years are asked **least green first** (the leaf-off flights show the roofs through bare crowns) and the first one that answers wins; a flat roof is only called green when two years agree, and a pitched roof whose colour comes out green — moss, or a crown that never clears — keeps the palette. The sampled tiles get `roofs: 1` in `index.json`, `meta.json` the second SWISSIMAGE line, and `build/ground-report.json` the counts per tile and for the frame. `--only ground` or `--only roofs` bakes one half of the run, e.g. to sample the roofs again after a roof-shape change. The photo is a low-sun winter flight, so the roofs come out grey-brown: `boost_chroma` scales the OKLab chroma of each `pc` by `CHROMA_BOOST` 1.8 (lightness and hue kept, fitted into the sRGB gamut) before it is written.
 
@@ -2136,6 +2177,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
   (see `CREDITS.md`).
 - Construction years and categories: Gebäude- und Wohnungsregister, GWR © BFS, Open Data.
 - Street trees: Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0.
+- Ground detail layers (`assets/ground/`, #2446): derived from PBR sets of ambientCG (Lennart Demes), CC0 1.0, one entry per file in `assets/ground/LICENSE.md`.
 - Sidewalks and traffic islands: Amtliche Vermessung, Bodenbedeckung © Kanton Zürich, via geodienste.ch, Freie Nutzung (OGD).
 - Street lamps: Öffentliche Beleuchtung der Stadt Zürich (`ewz_brennstelle_p`), Stadt Zürich Open Data, CC0.
 - Free-standing roofs (`data/open-roofs.json`, #2853): outlines © OpenStreetMap contributors, ODbL; heights from swissSURFACE3D and swissALTI3D © swisstopo.

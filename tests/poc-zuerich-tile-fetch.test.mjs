@@ -85,7 +85,8 @@ test('fetchTile_withGnd_returnsTheDecodedBitmap', async () => {
       ? Promise.resolve({ ok: true, status: 200, blob: async () => ({ blob: true }) })
       : okFetch(url),
     entry: { gnd: 1 },
-    decodeImage: async (blob, options) => { decodes.push({ blob, options }); return bitmap; }
+    decodeImage: async (blob, options) => { decodes.push({ blob, options }); return bitmap; },
+    bytesOf: () => new Uint8Array(1)
   });
   assert.equal(files.ground, bitmap);
   assert.deepEqual(files.json, { url: './data/tiles/1_2.json' });
@@ -98,10 +99,15 @@ test('fetchTile_failedMapRequest_warnsAndTheTileStillLoads', async () => {
   const warn = console.warn;
   console.warn = (...args) => warnings.push(args);
   try {
+    // #2446: the tile's material map is requested beside the colour map and loads here, so the one warning is the colour map's
     const files = await fetchTile('./data/', '1_2', {
-      fetchImpl: (url) => (url.endsWith('.gc.webp') ? Promise.resolve({ ok: false, status: 404 }) : okFetch(url)),
+      fetchImpl: (url) => {
+        if (url.endsWith('.gc.webp')) return Promise.resolve({ ok: false, status: 404 });
+        return url.endsWith('.gm.png') ? Promise.resolve({ ok: true, status: 200, blob: async () => ({ material: true }) }) : okFetch(url);
+      },
       entry: { gnd: 1 },
-      decodeImage: async () => { throw new Error('decode broke'); }
+      decodeImage: async (blob) => { if (!blob.material) throw new Error('decode broke'); return { close() {} }; },
+      bytesOf: () => new Uint8Array(1)
     });
     assert.equal(files.ground, null, 'the failed map gives ground: null');
     assert.deepEqual(files.json, { url: './data/tiles/1_2.json' }, 'the tile still loads');

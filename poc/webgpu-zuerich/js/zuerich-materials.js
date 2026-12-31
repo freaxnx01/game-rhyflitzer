@@ -6,6 +6,9 @@ import { CROSSING_PAINT, MARKING_COLOURS } from './zuerich-marking-colours.js';
 import { TILE } from './zuerich-tile-grid.js';
 import { MAP_PX, EDGE_FADE_M, ASPHALT_DARK, ASPHALT_LIGHT, ROAD_WARMTH } from './zuerich-ground-map.js';
 import { groundPlaceholder } from './zuerich-ground-texture.js';
+import { SURFACE, materialPlaceholder } from './zuerich-ground-detail.js';
+import { groundLook, warmthTint, luminanceOf, uGroundDetail } from './zuerich-ground-look.js';
+import { SQUARE_COLOURS, KERB_STONE_HEX } from './zuerich-paving-colours.js';
 import { SHELTER } from './zuerich-weather.js';
 import { LINING } from './zuerich-tunnel-look.js';
 import * as THREE from 'three/webgpu';
@@ -254,8 +257,10 @@ function metreGridEmissive() {
  * asphalt pair's mean where the map has weight, the grit staying as a factor around 1 at half of today's range --
  * `aerial = false` (the tunnel floor) keeps the surface exactly as it was.
  */
-function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial = true) {
+function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial = true, surface = evenAsphalt()) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.2, roughness: 0.9 });
+  // #2446: the surface's look up close -- its grain, and on a ribbon its bond, tracks, cracks, patches and covers
+  const look = groundLook(surface.surface, surface.plan, surface.ribbon, surface.wear);
 
   // #1577: darker and a touch warm (r >= b) instead of the old blue-grey pair. A road in the shade of a street canyon
   // gets no sun, only the cool sky -- the baked sky environment and the hemisphere light -- and a blue-leaning albedo
@@ -284,30 +289,29 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial =
     const wz = positionWorld.z;
     const px = float(pixelSize).toVar();
 
-    // Two-scale aggregate grit, each settling to its mean before it can alias at grazing angles
-    const microAggregate = fadedDetail(px.lessThan(0.06), 0.5, () =>
-      mix(float(0.5), noise2D(vec2(wx.mul(16.0), wz.mul(16.0))), smoothstep(0.06, 0.02, px)));
-    const fineGrain = fadedDetail(px.lessThan(0.4), 0.5, () =>
-      mix(float(0.5), noise2D(vec2(wx.mul(3.2), wz.mul(3.2))), smoothstep(0.4, 0.12, px)));
-    const mottle = noise2D(vec2(wx.mul(0.9), wz.mul(0.9)).add(41.0));
-
-    const grit = fineGrain.mul(0.3).add(microAggregate.mul(0.22)).add(smoothstep(0.3, 0.7, mottle).mul(0.26)).sub(0.04);
-    const asphalt = mix(cAsphaltDark, cAsphaltLight, grit);
+    // #2446: until the grain layers are loaded (and for good if they fail) the old two-scale noise grit stands in for them
+    const grit = float(0.0).toVar();
+    If(uGroundDetail.lessThan(0.5), () => {
+      const microAggregate = fadedDetail(px.lessThan(0.06), 0.5, () =>
+        mix(float(0.5), noise2D(vec2(wx.mul(16.0), wz.mul(16.0))), smoothstep(0.06, 0.02, px)));
+      const fineGrain = fadedDetail(px.lessThan(0.4), 0.5, () =>
+        mix(float(0.5), noise2D(vec2(wx.mul(3.2), wz.mul(3.2))), smoothstep(0.4, 0.12, px)));
+      grit.assign(fineGrain.sub(0.5).mul(0.3).add(microAggregate.sub(0.5).mul(0.22)));
+    });
+    const shade = look.x.mul(grit.add(1.0));
     // Water filling the pores darkens the surface: damp stains and pools most, the overall film a little
     const wetDarkening = mix(mix(float(1.0), float(0.72), damp), float(0.6), puddle).mul(mix(float(1.0), float(0.8), film));
+    const asphalt = cAsphaltMean.mul(shade);
     if (!ground) return asphalt.mul(wetDarkening);
-    // The grit stays as a factor around 1 at half of today's range over the aerial colour, whose place is the pair's mean
-    const gritFactor = grit.sub(0.48).mul(0.5).add(1.0);
-    const warmRoad = warmRoadColour(ground.colour);
-    const aerialAsphalt = vec3(warmRoad.r, warmRoad.g, warmRoad.b.mul(ROAD_BLUE_DAMP)).mul(ROAD_AERIAL_GAIN).mul(gritFactor);
-    return mix(asphalt, aerialAsphalt, ground.weight).mul(wetDarkening);
+    return mix(asphalt, roadBase(ground.colour, surface.surface).mul(shade).mul(warmthTint(look.w)), ground.weight).mul(wetDarkening);
   })();
 
   mat.roughnessNode = Fn(() => {
     const px = float(pixelSize).toVar();
     const microRough = fadedDetail(px.lessThan(0.08), 0.04, () =>
       mix(float(0.04), noise2D(positionWorld.xz.mul(12.0)).mul(0.08), smoothstep(0.08, 0.03, px)));
-    const dry = float(0.90).add(microRough);
+    // #2446: worn tracks, sealed cracks, iron and polished stone are smoother than the asphalt around them
+    const dry = float(0.90).add(microRough).sub(look.z);
     // The wet film only takes the edge off the mattness; real gloss is kept for damp stains and standing water
     const filmed = mix(dry, float(0.68), film.mul(0.7));
     // #2769: rain roughens the standing water where its rings are too far off to draw, so no puddle stays a still mirror
@@ -324,10 +328,10 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial =
     const wz = positionWorld.z;
     const px = float(pixelSize).toVar();
     const swell = noise2D(vec2(wx.mul(0.55), wz.mul(0.55)).add(23.0)).sub(0.5).mul(0.02);
-    const grit = fadedDetail(px.lessThan(0.12), 0.0, () =>
+    const grit = fadedDetail(px.lessThan(0.12).and(uGroundDetail.lessThan(0.5)), 0.0, () =>
       noise2D(vec2(wx.mul(8.5), wz.mul(8.5))).sub(0.5).mul(0.006).mul(smoothstep(0.12, 0.035, px)));
     // #2769: the rain's rings and splashes ride on top; without rain the term is zero and its branch is not taken
-    return bumpNormal(swell.add(grit).mul(float(1.0).sub(puddle)).add(rainRelief(px, puddle, film)));
+    return bumpNormal(swell.add(grit).add(look.y).mul(float(1.0).sub(puddle)).add(rainRelief(px, puddle, film)));
   })();
 
   // The sky the standing water mirrors, as a cheap base under the screen-space reflection, plus the warm light the
@@ -345,38 +349,105 @@ function createRoadSurfaceMaterial(wetness = cityUniforms.uRoadWetness, aerial =
 }
 
 /**
+ * #2446: an even asphalt surface painted in world coordinates -- grain only, no tracks, cracks, patches or covers: the
+ * tunnel floor, the motorway's carriageway, a portal's apron and a cutting's floor, whose meshes carry no surface rows.
+ */
+function evenAsphalt() {
+  return { surface: float(SURFACE.asphalt), plan: positionWorld.xz, ribbon: vec2(0.0, 0.0), wear: float(0.0) };
+}
+
+/**
+ * #2446: the surface of a road ribbon, from the `surf` rows of its vertices ([surface, width, seed], roadSurfaceRow):
+ * the pattern lies in ribbon coordinates (metres across from the middle, metres along), so setts, tracks and patches
+ * follow the street; a paved area (width 0) is painted in world coordinates.
+ */
+function ribbonSurface() {
+  const row = attribute('surf', 'vec3');
+  const width = row.y;
+  const across = uv().x.sub(0.5).mul(width);
+  return { surface: row.x, plan: mix(positionWorld.xz, vec2(across, uv().y), step(0.01, width)), ribbon: row.yz, wear: float(1.0) };
+}
+
+/** #2446: the road ribbons' material: the road surface, its look read from each road's own surface row. */
+function createRoadRibbonMaterial() {
+  return createRoadSurfaceMaterial(cityUniforms.uRoadWetness, true, ribbonSurface());
+}
+
+// #2446: asphalt is a neutral grey that takes its brightness from the photo; stone keeps some of the photo's own colour.
+// The grey still leans a little warm: in a canyon's shade the sky fill turns a truly neutral road blue (#1577).
+const ASPHALT_GREY = vec3(1.0, 0.975, 0.93);
+const STONE_GREY = vec3(1.0, 0.965, 0.9);
+const ASPHALT_NEUTRAL = 0.88;
+const STONE_NEUTRAL = 0.6;
+// The photo shows sunlit asphalt nearly as pale as the paving beside it. The road takes the photo's light and dark
+// stretches at half their contrast around ASPHALT_LEVEL instead: the photo's usual asphalt (ASPHALT_PHOTO, after the
+// road's gain) lands on it, so a street is a mid grey from the seat and from the air.
+const ASPHALT_PHOTO = 0.3;
+const ASPHALT_LEVEL = 0.12;
+const STONE_GAIN = 0.85;
+
+/** #2446: the colour a road's surface has before its look: the damped aerial colour, greyed by what the surface is. */
+function roadBase(aerialColour, surface) {
+  const warm = warmRoadColour(aerialColour);
+  const photo = vec3(warm.r, warm.g, warm.b.mul(ROAD_BLUE_DAMP)).mul(ROAD_AERIAL_GAIN);
+  const kind = floor(surface.add(0.5));
+  const stone = kind.greaterThan(0.5).and(kind.lessThan(2.5));
+  const brightness = luminanceOf(photo);
+  const asphalt = sqrt(max(brightness, 0.0001).div(ASPHALT_PHOTO)).mul(ASPHALT_LEVEL);
+  const grey = select(stone, STONE_GREY.mul(brightness).mul(STONE_GAIN), ASPHALT_GREY.mul(asphalt));
+  const neutral = select(kind.lessThan(0.5), float(ASPHALT_NEUTRAL), select(stone, float(STONE_NEUTRAL), float(0.0)));
+  return mix(photo, grey, neutral);
+}
+
+// #2446: which surface a square's vertex is, read from its flat vertex colour (zuerich-squares.js: one colour a tone,
+// the kerb band lighter than all of them) -- the mesh carries no other signal, and a new attribute would be a buffer more.
+const linearRed = (hex) => { const c = ((hex >> 16) & 255) / 255; return c < 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const between = (a, b) => (linearRed(a) + linearRed(b)) / 2;
+function squareSurface(vertexColour) {
+  const red = vertexColour.r;
+  return select(red.lessThan(between(SQUARE_COLOURS.asphalt, SQUARE_COLOURS.sett)), float(SURFACE.asphalt),
+    select(red.lessThan(between(SQUARE_COLOURS.sett, SQUARE_COLOURS.slabs)), float(SURFACE.sett),
+      select(red.lessThan(between(SQUARE_COLOURS.slabs, KERB_STONE_HEX)), float(SURFACE.slab), float(SURFACE.kerb))));
+}
+
+/**
  * #1634: the paving slab and kerb stone of a sidewalk or traffic island -- the walk mesh's own vertex colour (paving
- * grey, kerb stone), 0.5 m joint lines scored a touch darker into it, and the same wet darkening as the road so a
- * rained-on sidewalk reads as wet too.
+ * grey, kerb stone) and the same wet darkening as the road so a rained-on sidewalk reads as wet too. #2446: the slabs
+ * and the kerb stones are drawn by groundLook (rows of long slabs, metre-long kerb stones) in place of the 0.5 m grid.
  */
 function createWalkSurfaceMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0.0, vertexColors: true });
+  // #2446: slabs in rows on the walk's top; its upright faces are the kerb stones, jointed along the edge
+  const upright = step(abs(normalWorldGeometry.y), 0.5);
+  const alongKerb = vec2(positionWorld.x.add(positionWorld.z).mul(0.7071), positionWorld.y);
+  const look = groundLook(mix(float(SURFACE.slab), float(SURFACE.kerb), upright), mix(positionWorld.xz, alongKerb, upright), vec2(0.0, 0.0), float(0.0));
   mat.colorNode = Fn(() => {
     const vertex = attribute('color', 'vec3');
     const wetDarkening = mix(float(1.0), float(0.75), smoothstep(0.2, 0.8, cityUniforms.uRoadWetness));
-    const fw = fwidth(positionWorld.xz.div(0.5)).toVar();
-    const joint = gridLine(positionWorld.xz.div(0.5), fw).mul(0.12);
-    return vertex.mul(wetDarkening).sub(joint);
+    return vertex.mul(wetDarkening).mul(look.x).mul(warmthTint(look.w));
   })();
+  mat.normalNode = bumpNormal(look.y);
   return mat;
 }
 
 /**
  * #1719: the paving and kerb-stone band of a square or pedestrian area -- the mesh's own vertex colour (tone, kerb
- * stone), 0.6 m joint lines scored a touch darker into it (the finer sett joint spacing the design left to the
- * builder is not drawn: the mesh carries no per-vertex tone signal beyond colour), the same wet darkening as the
- * road, pushed behind the road ribbon by a small polygon offset so a street crossing a square never z-fights with
+ * stone), the same wet darkening as the road, and (#2446) the surface its tone names drawn by groundLook -- slabs,
+ * setts or asphalt, told apart by that flat colour -- pushed behind the road ribbon by a small polygon offset so a street crossing a square never z-fights with
  * its own paving.
  */
 function createSquareSurfaceMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0.0, vertexColors: true });
+  // #2446: slabs, setts or asphalt by the square's tone; the kerb band is plain stone (its direction is not known here)
+  const surface = squareSurface(attribute('color', 'vec3'));
+  const plan = mix(positionWorld.xz, vec2(0.5, 0.0), step(SURFACE.kerb - 0.5, surface));
+  const look = groundLook(surface, plan, vec2(0.0, 0.0), float(1.0));
   mat.colorNode = Fn(() => {
     const vertex = attribute('color', 'vec3');
     const wetDarkening = mix(float(1.0), float(0.75), smoothstep(0.2, 0.8, cityUniforms.uRoadWetness));
-    const fw = fwidth(positionWorld.xz.div(0.6)).toVar();
-    const joint = gridLine(positionWorld.xz.div(0.6), fw).mul(0.1);
-    return vertex.mul(wetDarkening).sub(joint);
+    return vertex.mul(wetDarkening).mul(look.x).mul(warmthTint(look.w));
   })();
+  mat.normalNode = bumpNormal(look.y);
   // a positive offset pushes away from the eye (the repo's paint, trees and facades use -2 to come forward)
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = 1;
@@ -669,7 +740,23 @@ function groundSample(grid) {
   const outside = (p, o) => max(o.sub(p), p.sub(o.add(grid.size)));
   const dist = max(outside(positionWorld.x, ox), outside(positionWorld.z, oz));
   const weight = sample.a.mul(clamp(float(1.0).sub(dist.div(EDGE_FADE_M)), 0.0, 1.0));
-  return { colour: sample.rgb, weight };
+  return { colour: sample.rgb, weight, uv: uvNode };
+}
+
+// m: how far the material lookup wanders, so the map's metre-wide texels do not show as steps
+const MATERIAL_WARP = 1.3;
+
+/**
+ * #2446: the surface of the terrain at this fragment, from the tile's material map (mesh.userData.groundMaterial, a
+ * byte a metre: the bake's material id, 255 for a building or water) -- swapped in per object like the colour map,
+ * looked up nearest and a little off by noise. Without a map the stand-in answers 255: no surface, no detail.
+ */
+function terrainSurface(mapUv, grid) {
+  const placeholder = materialPlaceholder();
+  const warp = vec2(noise2D(positionWorld.xz.mul(0.9)), noise2D(positionWorld.xz.mul(0.9).add(31.0))).sub(0.5).mul(MATERIAL_WARP / grid.size);
+  const byte = texture(placeholder, mapUv.add(warp))
+    .onObjectUpdate(({ object }) => object.userData.groundMaterial ?? placeholder).r.mul(255.0);
+  return select(byte.lessThan(SURFACE.soil + 0.5), byte, float(SURFACE.none));
 }
 
 /**
@@ -681,13 +768,16 @@ function groundSample(grid) {
 function createTerrainMaterial(grid = TILE) {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0.0, vertexColors: true });
   const ground = groundSample(grid);
+  // #2446: what the ground is there, and its look up close (an asphalt yard gets the grain, not a road's wear)
+  const look = groundLook(terrainSurface(ground.uv, grid), positionWorld.xz, vec2(0.0, 0.0), float(0.0));
   mat.colorNode = Fn(() => {
     const furrow = noise2D(positionWorld.xz.mul(1.1)).mul(0.12).add(0.94);
     // #1494: paved ground darkens when wet, like the road ribbons
     const wetPavement = mix(float(1.0), float(0.7), attribute('paved', 'float').mul(smoothstep(0.2, 0.8, cityUniforms.uRoadWetness)));
     const vertex = attribute('color', 'vec3').mul(furrow).mul(wetPavement);
-    return mix(vertex, ground.colour.mul(GROUND_AERIAL_GAIN), ground.weight);
+    return mix(vertex, ground.colour.mul(GROUND_AERIAL_GAIN), ground.weight).mul(look.x).mul(warmthTint(look.w));
   })();
+  mat.normalNode = bumpNormal(look.y);
   mat.emissiveNode = metreGridEmissive();
   return mat;
 }
@@ -833,6 +923,7 @@ export {
   rainUniforms,
   rainReaches,
   createRoadSurfaceMaterial,
+  createRoadRibbonMaterial,
   createWalkSurfaceMaterial,
   createSquareSurfaceMaterial,
   createTunnelFloorMaterial,
