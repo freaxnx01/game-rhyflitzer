@@ -254,6 +254,24 @@ tube's collision walls, the shapes the ground is cut along, and how much of a po
 A road tube is drawn with a floor ribbon, a lining (ceiling, side walls, light strips every 12 m) and an apron in front of a
 portal (`js/zuerich-tunnel-mesh.js`); a rail tunnel has no tube at all, only its wall and an unlit black plane behind it.
 
+**The inside of a road tube is drawn by its material, not built** (#2858, `js/zuerich-tunnel-lining.js`, the measures in
+`js/zuerich-tunnel-look.js`). The lining stays a box of flat quads; every vertex carries `depth` (m from the nearest daylight end),
+`lining` (arc length, height over the floor, offset from the axis, half width) and `look` (the tube's look and the surface), and the
+shader draws from them a dark kerb, pale panels with their joints up to 3.4 m, bare concrete above, a band of luminaires along the
+crown with a lamp on either side every 12 m, marker lights on the kerb every 24 m, an exit door with its sign every 96 m on one wall
+and an SOS niche every 192 m on the other (both signs come from one small canvas atlas, no image file). No lamp is a light: the
+lining, the floor and the motorway's lane lines **glow at the level the lamps would light them to** (`tunnelLamp`), the same at
+midday and at midnight, and by day brighter over the first 70 m behind a mouth, as a real tunnel's entry lighting is. The sky's
+ambient light is shut out behind the mouth (`tunnelSky`, an occlusion factor), while the sun and the car's headlights still fall on
+the true colours.
+What is built is little, and it lies in one more mesh per tile (`tunnel-trim`, the lining's material): a **haunch**, a quarter
+circle of up to 1.6 m in each upper corner of a lined tube, inside the box of its section, which stays what it was for the car,
+the cuts and the collision; and at a motorway tube's hill portal a **frame** of light concrete standing up to 6 m out of the face,
+cut back towards its crown. The **lane signals** over a motorway tube's entry (its first end: TLM draws a one-way tube the way it is
+driven) are plates in the light strips' mesh with a green arrow drawn from their uv. A tube's look follows its tunnel: `lined` for
+every road tube, `plain` for an underpass (bare concrete, its lamp row, no entry lighting, no signals), `bare` for a footpath's tube,
+which stays as dark as it was.
+
 **A portal is a group of tunnel ends, not one end** (#1940, `js/zuerich-portals.js`, baked into `data/portals.json` PRT1).
 TLM files a twin tube as two lines 5.7 m apart, so a head wall per end put a pier of each wall into the other carriageway — the
 Ulmbergtunnel read as a white block on three legs. Mouths of the same kind that lie within `hwA + hwB + 2 · pier` of each other

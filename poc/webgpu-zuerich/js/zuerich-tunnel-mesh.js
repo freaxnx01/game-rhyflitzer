@@ -4,18 +4,23 @@
 // sill and the apron of the cutting; an open portal one closing wall per group; a buried mouth nothing. The lining starts at the
 // face, so nothing stands between the mouth and the wall, and a piece of side wall inside the other carriageway of a twin is left
 // out, the rule the collision walls already use.
+// #2858: the inside of a road tube is drawn by the lining's material (zuerich-tunnel-lining.js) from what every vertex carries
+// (addLiningQuad); built for it are only a haunch in the upper corners of a lined tube and a motorway portal's frame (`trim`) and
+// the lane signals over a motorway tube's entry (in `lights`).
 // Built per tile from the index's tunnels: a piece belongs to every tile whose box its footprint meets (see `meets`), so the hole
 // the ground has over a tube is always filled.
 // The geometry is plain positions/indices (tunnelGeometry, pure); three.js is not installed in node: the node tests inject fakes
 // through the trailing `lib`.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { offsetPolyline } from '../../../world.js';
-import { runPast, floorAlong, placeAlong, isDeadEnd, ceilingAt, clearAlong, forecourtAt, mouthOf, MOUTH, SMEAR } from './zuerich-tunnels.js';
+import { runPast, floorAlong, placeAlong, isDeadEnd, ceilingAt, clearAlong, forecourtAt, mouthOf, depthAlong, MOUTH, SMEAR } from './zuerich-tunnels.js';
 import { PORTAL, toWorld, toLocal } from './zuerich-portals.js';
 import { surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { startStep, spend } from './zuerich-step-work.js';
+import { LINING, LOOK, SURFACE, lookOf, isMotorway, haunchRadius, haunchOutline, hoodOutline, hoodReach, signalLats } from './zuerich-tunnel-look.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
+const lining = await import('./zuerich-tunnel-lining.js').catch(nullInNode);
 
 export const TUBE = Object.freeze({
   reach: 2,      // m past the tile box a piece still belongs to the tile
@@ -37,15 +42,15 @@ export const TUBE = Object.freeze({
   endStep: 0.1
 });
 
-const LIGHT_COLOUR = 0xfff0cc;
-const LIGHT_GLOW = 0.6;
-const NO_DAYLIGHT = 99;   // the `depth` of a tube no daylight reaches: its lining is at its darkest everywhere
 const LANE_STEP = 0.05;   // m: lanes whose floors differ by less than this need no riser between them
 
 const at = (p, y) => [p[0], y, p[1]];
 const newPart = () => ({ positions: [], indices: [] });
-const newParts = () => ({ floor: newPart(), apron: newPart(), walls: { ...newPart(), depth: [] },
-  lights: newPart(), portals: newPart(), voids: newPart() });
+const newLining = () => ({ ...newPart(), depth: [], lining: [], look: [] });
+// `trim` is what #2858 added to a tube's lining and is drawn with its material: the haunches and a motorway portal's frame
+const newParts = () => ({ floor: { ...newPart(), depth: [] }, apron: newPart(), walls: newLining(), trim: newLining(),
+  lights: { ...newPart(), uvs: [] }, portals: newPart(), voids: newPart() });
+const LAMP_UV = Object.freeze([2, 0, 2, 0, 2, 0, 2, 0]);   // the uv of a light strip's four corners: u > 1 is a lamp, not a signal's plate
 
 /** The rise of the flat arch over an opening `width` m wide. */
 const archRise = (width) => Math.min(TUBE.portal.archMax, Math.max(TUBE.portal.arch, TUBE.portal.rate * width));
@@ -57,11 +62,23 @@ function addQuad(out, a, b, c, d) {
   out.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
 }
 
-// A quad of the lining, with the `depth` of each of its four corners -- the metres from the nearest daylight end (see the material).
-function addLiningQuad(out, quad, depths) {
+/**
+ * A quad of the lining, with what the material draws it from at each of its four corners: `depths`, the metres from the nearest
+ * daylight end, and `marks`, each `[s, h, lat, surface]` -- the arc length along the tube, the height over its floor, the offset
+ * from its axis and what the corner belongs to (SURFACE). `tube` gives the look and the half width, null for a portal's own lining.
+ */
+function addLiningQuad(out, quad, depths, marks, tube = null) {
   addQuad(out, ...quad);
-  for (const depth of depths) out.depth.push(depth);
+  const [look, hw] = tube ? [lookOf(tube.tunnel), tube.hw] : [LOOK.lined, 0];
+  for (let corner = 0; corner < 4; corner++) {
+    const [s, h, lat, surface] = marks[corner];
+    out.depth.push(depths[corner]);
+    out.lining.push(s, h, lat, hw);
+    out.look.push(look, surface);
+  }
 }
+
+const same = (value) => [value, value, value, value];
 
 const downward = (quad) => [quad[3], quad[2], quad[1], quad[0]];
 
@@ -99,14 +116,6 @@ function portalMeets(box, portal) {
   const [x0, x1] = span(0);
   const [z0, z1] = span(1);
   return meets(box, 0, x0, z0, x1, z1);
-}
-
-/** How far a point of the lining at arc length `s` is from the nearest end of the tube that is open to daylight. */
-function depthAlong(tube, s) {
-  const reaches = [];
-  if (tube.daylight[0]) reaches.push(Math.max(0, s - tube.shell[0]));
-  if (tube.daylight[1]) reaches.push(Math.max(0, tube.shell[1] - s));
-  return reaches.length === 0 ? NO_DAYLIGHT : Math.min(...reaches);
 }
 
 // The arc lengths the shell is drawn at: shell[0], shell[1] and the tube's own vertices between them, with intermediate samples so
@@ -176,13 +185,21 @@ function shellSides(tube, run) {
   });
 }
 
-// The quads of a ribbon as wide as the tube along `pts` at `ys` + `dy`, one per segment meeting the box, each wound to face up.
+// The arc lengths of the points of a run (runPast): the tube's own, and MOUTH m past them where a lip was added.
+function runLengths(tube, run) {
+  const total = tube.lengths[tube.lengths.length - 1];
+  const before = run.pts.length > tube.line.length && run.pts[1][0] === tube.line[0][0] && run.pts[1][1] === tube.line[0][1];
+  const ss = before ? [-MOUTH, ...tube.lengths] : [...tube.lengths];
+  return ss.length < run.pts.length ? [...ss, total + MOUTH] : ss;
+}
+
+// The quads of a ribbon as wide as the tube along `pts` at `ys` + `dy`, `[i, quad]` per segment i - 1 .. i meeting the box, each wound to face up.
 function* ribbonQuads(box, tube, pts, ys, dy) {
   const left = offsetPolyline(pts, -tube.hw);
   const right = offsetPolyline(pts, tube.hw);
   for (let i = 1; i < pts.length; i++) {
     if (!segmentMeets(box, tube, pts[i - 1], pts[i])) continue;
-    yield [at(left[i - 1], ys[i - 1] + dy), at(right[i - 1], ys[i - 1] + dy), at(right[i], ys[i] + dy), at(left[i], ys[i] + dy)];
+    yield [i, [at(left[i - 1], ys[i - 1] + dy), at(right[i - 1], ys[i - 1] + dy), at(right[i], ys[i] + dy), at(left[i], ys[i] + dy)]];
   }
 }
 
@@ -191,13 +208,16 @@ function* ribbonQuads(box, tube, pts, ys, dy) {
  * line: a piece whose middle lies in the footprint of another tube of the same name is left out -- TLM draws a twin tube as two
  * lines, and a wall between them would stand in the other carriageway.
  */
-function* addSideWalls(out, box, tube, run, sides, insideTwin) {
-  for (const side of sides) {
+function* addSideWalls(out, trim, box, tube, run, sides, insideTwin) {
+  for (const [which, side] of sides.entries()) {
+    const across = sides[1 - which];
+    const lat = which === 0 ? -tube.hw : tube.hw;
     for (let i = 1; i < run.pts.length; i++) {
       const chunks = Math.max(1, Math.ceil((run.ss[i] - run.ss[i - 1]) / TUBE.chunk));
       for (let c = 0; c < chunks; c++) {
         const along = (u) => ({
           p: [side[i - 1][0] + (side[i][0] - side[i - 1][0]) * u, side[i - 1][1] + (side[i][1] - side[i - 1][1]) * u],
+          across: [across[i - 1][0] + (across[i][0] - across[i - 1][0]) * u, across[i - 1][1] + (across[i][1] - across[i - 1][1]) * u],
           y: run.ys[i - 1] + (run.ys[i] - run.ys[i - 1]) * u, s: run.ss[i - 1] + (run.ss[i] - run.ss[i - 1]) * u,
           top: run.tops[i - 1] + (run.tops[i] - run.tops[i - 1]) * u
         });
@@ -205,10 +225,38 @@ function* addSideWalls(out, box, tube, run, sides, insideTwin) {
         if (!segmentMeets(box, tube, a.p, b.p)) continue;
         if (spend('shell', 0.5)) yield;
         if (insideTwin(mid.p[0], mid.p[1], tube)) continue;
-        addLiningQuad(out, [at(a.p, a.y), at(b.p, b.y), at(b.p, b.top), at(a.p, a.top)],
-          [depthAlong(tube, a.s), depthAlong(tube, b.s), depthAlong(tube, b.s), depthAlong(tube, a.s)]);
+        // walked so that the wall faces into the tube on either side: its back, seen where a tube stands free, is bare concrete (#2858)
+        const [from, to] = which === 0 ? [a, b] : [b, a];
+        const depths = [depthAlong(tube, from.s), depthAlong(tube, to.s), depthAlong(tube, to.s), depthAlong(tube, from.s)];
+        addLiningQuad(out, [at(from.p, from.y), at(to.p, to.y), at(to.p, to.top), at(from.p, from.top)], depths,
+          [[from.s, 0, lat, SURFACE.wall], [to.s, 0, lat, SURFACE.wall], [to.s, to.top - to.y, lat, SURFACE.wall], [from.s, from.top - from.y, lat, SURFACE.wall]], tube);
+        addHaunch(trim, tube, from, to, lat, depths);
       }
     }
+  }
+}
+
+// A point of the haunch over the wall's foot `place` (see addSideWalls' `along`): `inset` m in from the wall, `drop` m under the ceiling.
+function haunchCorner(tube, place, lat, { inset, drop, turn }) {
+  // towards the wall across the tube: at a portal both walls end in the plane of its face, and so does the haunch then
+  const [dx, dz] = [place.across[0] - place.p[0], place.across[1] - place.p[1]];
+  const reach = Math.hypot(dx, dz) || 1;
+  return { at: at([place.p[0] + (dx / reach) * inset, place.p[1] + (dz / reach) * inset], place.top - drop),
+    mark: [place.s, place.top - drop - place.y, lat - Math.sign(lat) * inset, SURFACE.haunch + turn] };
+}
+
+/**
+ * The haunch over one piece of side wall from `a` to `b`: the rounding between the wall and the ceiling (haunchRadius), drawn
+ * inside the corner the two keep -- the tube's clear section is the box it was, the haunch only hides its upper corners.
+ */
+function addHaunch(out, tube, a, b, lat, depths) {
+  const look = lookOf(tube.tunnel);
+  const [outlineA, outlineB] = [a, b].map((place) => haunchOutline(haunchRadius(look, place.top - place.y)));
+  if (outlineA[0].drop === 0 && outlineB[0].drop === 0) return;
+  for (let k = 1; k < outlineA.length; k++) {
+    const corners = [haunchCorner(tube, a, lat, outlineA[k - 1]), haunchCorner(tube, b, lat, outlineB[k - 1]),
+      haunchCorner(tube, b, lat, outlineB[k]), haunchCorner(tube, a, lat, outlineA[k])];
+    addLiningQuad(out, corners.map((corner) => corner.at), depths, corners.map((corner) => corner.mark), tube);
   }
 }
 
@@ -229,6 +277,7 @@ function* addLights(out, box, tube, heightAt) {
     const quad = [at(corner(-length / 2, -width / 2), y), at(corner(-length / 2, width / 2), y),
       at(corner(length / 2, width / 2), y), at(corner(length / 2, -width / 2), y)];
     addQuad(out, ...downward(quad));
+    out.uvs.push(...LAMP_UV);
     if (spend('shell', 3)) yield;
   }
 }
@@ -253,7 +302,9 @@ function addEndWall(out, tube, end, insideTwin, heightAt) {
   const [from, to] = [side(endWallReach(tube, place, -1, insideTwin)), side(endWallReach(tube, place, 1, insideTwin))];
   const depth = depthAlong(tube, s);
   const top = floor + shellClear(tube, s, heightAt);
-  addLiningQuad(out, [at(from, floor), at(to, floor), at(to, top), at(from, top)], [depth, depth, depth, depth]);
+  const mark = (h, lat) => [s, h, lat, SURFACE.closing];
+  addLiningQuad(out, [at(from, floor), at(to, floor), at(to, top), at(from, top)], same(depth),
+    [mark(0, -tube.hw), mark(0, tube.hw), mark(top - floor, tube.hw), mark(top - floor, -tube.hw)], tube);
 }
 
 /**
@@ -281,7 +332,11 @@ function addForecourt(out, box, tube, end, heightAt) {
 // A road tube: the floor ribbon out to its mouths, the lining of the part the hill covers and a wall across every dead end.
 function* addTube(parts, box, tube, shell, insideTwin, heightAt) {
   const run = runPast(tube, (end) => tube.daylight[end]);
-  for (const quad of ribbonQuads(box, tube, run.pts, run.ys, TUBE.lift)) addQuad(parts.floor, ...quad);
+  const ss = runLengths(tube, run);
+  for (const [i, quad] of ribbonQuads(box, tube, run.pts, run.ys, TUBE.lift)) {
+    addQuad(parts.floor, ...quad);
+    parts.floor.depth.push(depthAlong(tube, ss[i - 1]), depthAlong(tube, ss[i - 1]), depthAlong(tube, ss[i]), depthAlong(tube, ss[i]));
+  }
   for (const end of [0, 1]) if (tube.smeared[end]) addForecourt(parts.apron, box, tube, end, heightAt);
   const sides = shellSides(tube, shell);
   const [left, right] = sides;
@@ -289,10 +344,11 @@ function* addTube(parts, box, tube, shell, insideTwin, heightAt) {
     if (!segmentMeets(box, tube, shell.pts[i - 1], shell.pts[i])) continue;
     const [y0, y1] = [shell.tops[i - 1], shell.tops[i]];
     const [d0, d1] = [depthAlong(tube, shell.ss[i - 1]), depthAlong(tube, shell.ss[i])];
-    addLiningQuad(parts.walls, downward([at(left[i - 1], y0), at(right[i - 1], y0), at(right[i], y1), at(left[i], y1)]),
-      [d1, d1, d0, d0]);
+    const [s0, s1, h0, h1] = [shell.ss[i - 1], shell.ss[i], y0 - shell.ys[i - 1], y1 - shell.ys[i]];
+    addLiningQuad(parts.walls, downward([at(left[i - 1], y0), at(right[i - 1], y0), at(right[i], y1), at(left[i], y1)]), [d1, d1, d0, d0],
+      [[s1, h1, -tube.hw, SURFACE.ceiling], [s1, h1, tube.hw, SURFACE.ceiling], [s0, h0, tube.hw, SURFACE.ceiling], [s0, h0, -tube.hw, SURFACE.ceiling]], tube);
   }
-  yield* addSideWalls(parts.walls, box, tube, shell, sides, insideTwin);
+  yield* addSideWalls(parts.walls, parts.trim, box, tube, shell, sides, insideTwin);
   yield* addLights(parts.lights, box, tube, heightAt);
   for (const end of [0, 1]) {
     if (isDeadEnd(tube, end) && pointMeets(box, tube, ...placeEnd(tube, end))) addEndWall(parts.walls, tube, end, insideTwin, heightAt);
@@ -340,10 +396,10 @@ function* addTwinCeilingGap(out, box, a, b, shellA, heightAt) {
     const edgeB = [foot.x + nx * b.hw, foot.z + nz * b.hw];
     const floorB = floorAlong(b, foot.s);
     const here = { edgeA, edgeB, topA: shellA.tops[i], topB: floorB + shellClear(b, foot.s, heightAt),
-      depth: depthAlong(a, shellA.ss[i]) };
+      depth: depthAlong(a, shellA.ss[i]), mark: [shellA.ss[i], shellA.tops[i] - shellA.ys[i], a.hw, SURFACE.ceiling] };
     if (prev) {
       addLiningQuad(out, downward([at(prev.edgeA, prev.topA), at(prev.edgeB, prev.topB), at(here.edgeB, here.topB), at(here.edgeA, here.topA)]),
-        [here.depth, here.depth, prev.depth, prev.depth]);
+        [here.depth, here.depth, prev.depth, prev.depth], [here.mark, here.mark, prev.mark, prev.mark], a);
     }
     prev = here;
     if (spend('shell', 1)) yield;
@@ -546,7 +602,8 @@ function latSteps(lo, hi) {
 function addJambs(out, portal, index) {
   const behindFace = (lat) => toWorld(portal, portal.face + TUBE.jamb, lat);
   const closed = (from, to, foot, top) => addLiningQuad(out,
-    [at(behindFace(from), foot), at(behindFace(to), foot), at(behindFace(to), top), at(behindFace(from), top)], [0, 0, 0, 0]);
+    [at(behindFace(from), foot), at(behindFace(to), foot), at(behindFace(to), top), at(behindFace(from), top)], same(0),
+    [[0, 0, from, SURFACE.closing], [0, 0, to, SURFACE.closing], [0, top - foot, to, SURFACE.closing], [0, top - foot, from, SURFACE.closing]]);
   for (const [from, to] of openSpans(portal, index)) closed(from, to, portal.floor - TUBE.skirt, portal.crown);
   // the lintel: the arch stands at the crown of the highest carriageway, and a lower one's ceiling ends short of it
   const ceiling = portal.crown - Math.max(...portal.ends.map((end) => end.floor));
@@ -557,11 +614,68 @@ function addJambs(out, portal, index) {
   }
 }
 
+// The tubes that end at a portal, in the order of its ends.
+const tubesAt = (portal, index) => portal.ends.map((end) => index.tubes.find((tube) => tube.tunnel.id === end.tunnel));
+/** Whether a portal is a motorway's: every tube that ends at it is one (isMotorway). Such a portal gets a frame and lane signals. */
+const isMotorwayPortal = (portal, index) => portal.kind === 'road' && tubesAt(portal, index).every((tube) => tube && isMotorway(tube.tunnel));
+
+/**
+ * The frame of a motorway tube's hill portal (#2858): a band of light concrete around every opening, standing out of the face
+ * into the cutting and cut back towards its crown. Its inner outline lies LINING.hood.gap m outside the opening, so it takes
+ * nothing of the clear section. Drawn with the lining's material (SURFACE.hood), so it is seen from both sides.
+ */
+function addHood(out, portal) {
+  const reach = hoodReach(portal);
+  if (reach === 0) return;
+  const { gap, rise, thick, lean } = LINING.hood;
+  for (const [lo, hi] of portal.openings) {
+    const [centre, half, height] = [(lo + hi) / 2, (hi - lo) / 2 + gap, portal.crown - portal.floor + rise];
+    const [inner, outer] = [hoodOutline(half, height), hoodOutline(half + thick, height + thick)];
+    // a corner of the frame: a point of an outline at the face (`share` 0) or at its front edge (1), which leans back with the height
+    const corner = ([lat, up], share) => {
+      const d = portal.face + TUBE.jamb - share * reach * (1 - (1 - lean) * (up / (height + thick)));
+      const foot = up === 0 ? TUBE.skirt : 0;
+      return { at: at(toWorld(portal, d, centre + lat), portal.floor + up - foot), mark: [0, up, lat, SURFACE.hood] };
+    };
+    const quad = (...corners) => addLiningQuad(out, corners.map((one) => one.at), same(0), corners.map((one) => one.mark));
+    for (let k = 1; k < inner.length; k++) {
+      quad(corner(outer[k - 1], 0), corner(outer[k], 0), corner(outer[k], 1), corner(outer[k - 1], 1));
+      quad(corner(inner[k], 0), corner(inner[k - 1], 0), corner(inner[k - 1], 1), corner(inner[k], 1));
+      quad(corner(inner[k - 1], 1), corner(inner[k], 1), corner(outer[k], 1), corner(outer[k - 1], 1));
+    }
+  }
+}
+
+/**
+ * The lane signals of a motorway tube's entry (#2858): a plate over the middle of every lane, hanging under the arch a hand's
+ * breadth before the wall and facing the road -- the lights' material draws the green arrow on it from its uv (0..1; a light
+ * strip's is LAMP_UV). A tube's first end is its entry: TLM draws a one-way tube in the direction it is driven.
+ */
+function addSignals(out, portal, index) {
+  const { size, drop, out: before } = LINING.signal;
+  const d = (portal.cls === 'hill' ? portal.face : 0) - before;
+  tubesAt(portal, index).forEach((tube, k) => {
+    const end = portal.ends[k];
+    if (end.end !== 0) return;
+    for (const lat of signalLats(end.lat - tube.hw, end.lat + tube.hw)) {
+      const top = Math.min(columnFoot(portal, lat - size / 2, portal.crown), columnFoot(portal, lat + size / 2, portal.crown),
+        end.floor + tube.ceiling) - drop;
+      const [a, b] = [toWorld(portal, d, lat - size / 2), toWorld(portal, d, lat + size / 2)];
+      addUpright(out, a, b, [top - size, top - size], [top, top]);
+      out.uvs.push(1, 0, 0, 0, 0, 1, 1, 1);
+    }
+  });
+}
+
 // What a portal adds: a hill portal its head wall, jambs, wings, sill and apron; an open one its closing wall (a rail portal the void
-// behind it as well); a buried mouth nothing at all -- the hill has closed over it.
+// behind it as well); a buried mouth nothing at all -- the hill has closed over it. A motorway's portal gets its lane signals, and
+// in a hill its frame as well (#2858).
 function addPortal(parts, portal, index) {
   if (portal.cls === 'buried') return;
+  const motorway = isMotorwayPortal(portal, index);
+  if (motorway) addSignals(parts.lights, portal, index);
   if (portal.cls === 'hill') {
+    if (motorway) addHood(parts.trim, portal);
     addHeadWall(parts.portals, portal);
     addJambs(parts.walls, portal, index);
     addWingWalls(parts.portals, portal);
@@ -578,7 +692,7 @@ function addPortal(parts, portal, index) {
 const NO_GROUND = () => Infinity;
 
 /**
- * The surfaces of the tunnels of `index` (zuerich-tunnels.js) that meet `box` (+ TUBE.reach): { floor, apron, walls, lights,
+ * The surfaces of the tunnels of `index` (zuerich-tunnels.js) that meet `box` (+ TUBE.reach): { floor, apron, walls, trim, lights,
  * portals, voids }, each { positions, indices }; `walls` also carries `depth`, one value per vertex (see the lining material).
  * `heightAt(x, z)` is the ground the shell has to stay under where the street is kept over a shallow tube (#1984).
  * A generator that yields between bounded steps (#1551: the streamer may stop between them) and returns them.
@@ -609,13 +723,6 @@ export function* tunnelGeometrySteps(index, box, heightAt = NO_GROUND) {
 
 export const tunnelGeometry = (index, box, heightAt) => finish(tunnelGeometrySteps(index, box, heightAt));
 
-// A light strip: dark concrete by itself, always glowing -- a tunnel is night at every time of day.
-function createLightMaterial(lib) {
-  const material = new lib.THREE.MeshStandardNodeMaterial({ color: 0x15150f, roughness: 0.4, metalness: 0 });
-  material.emissiveNode = lib.tsl.color(LIGHT_COLOUR).mul(LIGHT_GLOW);
-  return material;
-}
-
 // The nothing one sees through a rail portal: unlit black, so no sun and no bounce ever lifts it off black.
 const createVoidMaterial = (lib) => new lib.THREE.MeshBasicNodeMaterial({ color: 0x000000, side: lib.THREE.DoubleSide });
 
@@ -623,6 +730,7 @@ const roadSurface = (materials) => materials.get('roadSurface', 'detail', () => 
 // #1983: the floor inside a tube is sheltered from the rain, unlike the apron in front of a hill portal's cutting -- its own
 // material, fixed at zero wetness, so Shift+R and "trocken" never put a puddle on it.
 const tunnelFloor = (materials) => materials.get('tunnel/floor', 'detail', () => city.createTunnelFloorMaterial());
+const liningMaterial = (materials) => materials.get('tunnel/lining', 'detail', () => lining.createTunnelLiningMaterial());
 const portalConcrete = (materials) => materials.get('tunnel/concrete', 'detail', () => city.createPortalConcreteMaterial());
 
 // One mesh per part that has any geometry, in the order they are drawn; `casts` marks the parts that stand in the sun -- the shell
@@ -630,14 +738,18 @@ const portalConcrete = (materials) => materials.get('tunnel/concrete', 'detail',
 export const PARTS = Object.freeze([
   { name: 'tunnel-apron', part: 'apron', material: roadSurface },
   { name: 'tunnel-floor', part: 'floor', material: tunnelFloor },
-  { name: 'tunnel-shell', part: 'walls', casts: true,
-    material: (materials) => materials.get('tunnel/lining', 'detail', () => city.createTunnelLiningMaterial()) },
+  { name: 'tunnel-shell', part: 'walls', casts: true, material: liningMaterial },
   { name: 'tunnel-portals', part: 'portals', material: portalConcrete, casts: true },
-  { name: 'tunnel-lights', part: 'lights', material: (materials, lib) => materials.get('tunnel/light', 'detail', () => createLightMaterial(lib)) },
+  // inside the shell, or (a portal's frame) in a cutting the head wall already shades: no shadow of its own, which spares a draw a tile
+  { name: 'tunnel-trim', part: 'trim', material: liningMaterial },
+  { name: 'tunnel-lights', part: 'lights', material: (materials) => materials.get('tunnel/light', 'detail', () => lining.createTunnelLightMaterial()) },
   { name: 'tunnel-voids', part: 'voids', material: (materials, lib) => materials.get('tunnel/void', 'detail', () => createVoidMaterial(lib)) }
 ]);
 
-const attributesOf = (part) => (part.depth ? { depth: [Float32Array.from(part.depth), 1] } : {});
+// What a part's vertices carry beside their position, as `{ name: [array, itemSize] }` (see addLiningQuad).
+const EXTRAS = Object.freeze({ depth: 1, lining: 4, look: 2 });
+const attributesOf = (part) => Object.fromEntries(Object.entries(EXTRAS)
+  .filter(([name]) => part[name]).map(([name, itemSize]) => [name, [Float32Array.from(part[name]), itemSize]]));
 
 /**
  * The tunnels of one tile as a Group named `tunnels` (empty where the tile has none): the apron and the floor on the road material
