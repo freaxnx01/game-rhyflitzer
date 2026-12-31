@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   leafAtlas, crownShape, streetTreeLook, parkTreeLook, forestTreeLook, isColumnar,
-  LEAF, CROWN_SET, KIND, KIND_SET_STEP, ATLAS_CELL, CROWN_TIERS, SMALL_TREE_HEIGHT
+  LEAF, CROWN_SET, KIND, KIND_SET_STEP, ATLAS_CELL, CROWN_TIERS, SMALL_TREE_HEIGHT, NEAR_CROWNS, NEAR_CROWNS_LIGHT
 } from '../poc/webgpu-zuerich/js/zuerich-foliage.js';
 import { streetTreeShape, COLUMNAR_CROWN_BASE } from '../poc/webgpu-zuerich/js/zuerich-street-trees.js';
 import { buildTreesForTile, showNearCrowns, setLightFoliage, NEAR_CROWN_MARGIN } from '../poc/webgpu-zuerich/js/zuerich-trees.js';
@@ -90,11 +90,14 @@ for (const tier of Object.keys(CROWN_TIERS)) {
     }
   });
 
-  test(`crownShape_${tier}_cardsKeepTheirUvInTheCell_andTheirNormalsPointOutOfTheCrown`, () => {
+  test(`crownShape_${tier}_cardsShowWholeLeafPictures_andTheirNormalsPointOutOfTheCrown`, () => {
     const crown = crownShape(tier);
     const cards = verticesOf(crown, CROWN_SET.broadleaf).filter((vertex) => vertex.kind === KIND.card);
     assert.equal(cards.length, (CROWN_TIERS[tier].cards + CROWN_TIERS[tier].inner) * 4, 'the shell and the inner cards, four corners each');
-    for (const card of cards) assert.ok(card.u >= 0 && card.u <= 1 && card.v >= 0 && card.v <= 1);
+    // a card's corners lie on whole pictures (a coarse card shows two each way since the stretch fix): a picture's clear
+    // border is the card's edge, so no leaf is cut off straight
+    const cells = CROWN_TIERS[tier].cardCells;
+    for (const card of cards) assert.ok([0, cells].includes(card.u) && [0, cells].includes(card.v), `uv ${card.u}, ${card.v}`);
     // bent normals: away from the crown's middle (0, 0.5, 0), so the crown is lit as one round body
     const outward = cards.filter((card) => card.normal[0] * card.position[0] + card.normal[1] * (card.position[1] - 0.5) + card.normal[2] * card.position[2] > 0);
     assert.ok(outward.length >= cards.length * 0.9, `${outward.length} of ${cards.length} card corners look outwards`);
@@ -259,17 +262,61 @@ test('showNearCrowns_showsAMeshOnlyWhileTheEyeIsNearItsTrees', () => {
   assert.ok(NEAR_CROWN_MARGIN > 0);
 });
 
-test('setLightFoliage_theLightProfileDrawsTheCoarseCrownsAlone', () => {
+// PR after #2863: the light profile used to draw the coarse crowns alone; close by their few big cards read as blades, so
+// it draws the fine crowns too, over a shorter range.
+test('setLightFoliage_theLightProfileShowsTheFineCrownsOverAShorterRange', () => {
+  assert.ok(NEAR_CROWNS_LIGHT.to < NEAR_CROWNS.from, 'the light range ends before the normal one starts to fade');
+  const eye = (away) => ({ x: 180 + away, y: 402, z: 110 });
   setLightFoliage(true);
   try {
     const group = build();
-    assert.equal(meshNamed(group, 'street-tree-leaves'), undefined);
-    assert.equal(meshNamed(group, 'park-tree-leaves'), undefined);
-    assert.equal(meshNamed(group, 'trees-leaves'), undefined);
-    assert.equal(meshNamed(group, 'street-tree-crowns').count, 3);
-    assert.deepEqual(group.userData.nearCrowns, []);
+    const street = group.userData.nearCrowns.find((entry) => entry.mesh.name === 'street-tree-leaves');
+    assert.equal(street.mesh.count, 3);
+    showNearCrowns(group.userData.nearCrowns, eye(NEAR_CROWNS_LIGHT.to + NEAR_CROWN_MARGIN - 1));
+    assert.equal(street.mesh.visible, true);
+    showNearCrowns(group.userData.nearCrowns, eye(NEAR_CROWNS_LIGHT.to + NEAR_CROWN_MARGIN + 1));
+    assert.equal(street.mesh.visible, false);
   } finally {
     setLightFoliage(false);
   }
-  assert.ok(meshNamed(build(), 'street-tree-leaves'));
+  const near = build().userData.nearCrowns;
+  showNearCrowns(near, eye(NEAR_CROWNS.to + NEAR_CROWN_MARGIN - 1));
+  assert.equal(near.find((entry) => entry.mesh.name === 'street-tree-leaves').mesh.visible, true, 'the normal range again');
+});
+
+// The cards of a crown as { su, sv }: how much of the crown's radius one leaf picture covers along the card's u and v edge.
+// The unit frame squeezes a crown's height into 1; a crown as high as it is wide (height 2 on radius 1) is measured here.
+function cardScales(tier, set) {
+  const { position, leaf } = crownShape(tier);
+  const at = (k) => [position[k * 3], position[k * 3 + 1] * 2, position[k * 3 + 2]];
+  const span = (a, b) => Math.hypot(...at(a).map((value, axis) => value - at(b)[axis]));
+  const scales = [];
+  for (let k = 0; k + 3 < position.length / 3; k++) {
+    const isCard = [0, 1, 2, 3].every((corner) => leaf[(k + corner) * 4 + 2] === KIND.card + set * KIND_SET_STEP);
+    if (!isCard) continue;
+    scales.push({ su: span(k, k + 1) / Math.abs(leaf[(k + 1) * 4] - leaf[k * 4]), sv: span(k, k + 3) / Math.abs(leaf[(k + 3) * 4 + 1] - leaf[k * 4 + 1]) });
+    k += 3;
+  }
+  return scales;
+}
+
+test('crownShape_noCardStretchesItsLeafPicture', () => {
+  for (const tier of ['fine', 'coarse']) {
+    for (const set of [CROWN_SET.broadleaf, CROWN_SET.conifer]) {
+      const scales = cardScales(tier, set);
+      assert.ok(scales.length >= 6, `${tier} ${set}: ${scales.length} cards`);
+      for (const { su, sv } of scales) {
+        assert.ok(Math.max(su, sv) / Math.min(su, sv) < 1.6, `${tier} ${set}: a card ${su.toFixed(2)} by ${sv.toFixed(2)} a picture`);
+      }
+    }
+  }
+});
+
+test('crownShape_theCoarseCrownsLeavesAreAsLargeAsTheFineOnes', () => {
+  const sizes = (tier) => cardScales(tier, CROWN_SET.broadleaf).flatMap(({ su, sv }) => [su, sv]);
+  const all = [...sizes('fine'), ...sizes('coarse')];
+  assert.ok(Math.max(...all) / Math.min(...all) < 2, `leaf pictures from ${Math.min(...all).toFixed(2)} to ${Math.max(...all).toFixed(2)} of the radius`);
+  const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
+  const ratio = mean(sizes('coarse')) / mean(sizes('fine'));
+  assert.ok(ratio > 0.7 && ratio < 1.4, `coarse leaves ${ratio.toFixed(2)} times the fine ones`);
 });
