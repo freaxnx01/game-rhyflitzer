@@ -244,7 +244,7 @@ function spreadDirections(count, lowest) {
  */
 export const CROWN_TIERS = Object.freeze({
   fine: { cards: 22, inner: 7, cardSize: [0.4, 0.56], core: 0.3, limbs: 4, coniferTiers: [[0.03, 5], [0.19, 5], [0.35, 5], [0.51, 4], [0.66, 4], [0.8, 3]] },
-  coarse: { cards: 9, inner: 0, cardSize: [0.62, 0.78], core: 0.5, limbs: 0, coniferTiers: [[0.04, 4], [0.3, 4], [0.56, 4], [0.78, 3]] }
+  coarse: { cards: 6, inner: 0, cardSize: [0.74, 0.9], core: 0.56, limbs: 0, coniferTiers: [[0.04, 4], [0.4, 4], [0.74, 3]] }
 });
 
 function broadleafShape(tier, random) {

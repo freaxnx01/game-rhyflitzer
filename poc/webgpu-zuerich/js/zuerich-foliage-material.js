@@ -12,9 +12,9 @@ import { bayerThresholdNode } from './zuerich-tile-fade.js';
 import { leafAtlas, ATLAS_CELL, KIND, KIND_SET_STEP } from './zuerich-foliage.js';
 
 /** m: nearer than `from` a tree is the fine crown alone, further than `to` the coarse one alone; between them the two are dithered into each other. */
-export const NEAR_CROWNS = Object.freeze({ from: 95, to: 125 });
+export const NEAR_CROWNS = Object.freeze({ from: 75, to: 105 });
 /** m: the wind dies down over this stretch, so far crowns stand still (and do not shimmer). */
-const WIND_REACH = Object.freeze({ from: 70, to: 120 });
+const WIND_REACH = Object.freeze({ from: 55, to: 100 });
 
 let atlas = null;
 
@@ -42,8 +42,9 @@ export function prepareLeafTexture(light = false) {
  */
 export function createLeafMaterial(range = 'all') {
   const { map, means } = prepareLeafTexture();
-  // no mirror light at all (specularIntensity 0): a card seen edge-on would else turn as pale as the sky it mirrors
-  const mat = new THREE.MeshPhysicalNodeMaterial({ roughness: 1.0, metalness: 0.0, specularIntensity: 0.0, side: THREE.DoubleSide });
+  // Lambert: no mirror light at all (a card seen edge-on would else turn as pale as the sky it mirrors), and the cheapest
+  // lit pixel there is -- the cards of a crown lie over one another, so a crown's pixels are shaded several times
+  const mat = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
   const leaf = attribute('leaf', 'vec4');
   const look = attribute('treeLook', 'vec4');
   const spot = attribute('treeSpot', 'vec3');
@@ -70,6 +71,8 @@ export function createLeafMaterial(range = 'all') {
       : range === 'far' ? treeAway.greaterThan(NEAR_CROWNS.from) : wanted;
     return wanted.and(inRange).select(positionLocal.add(wind), vec3(0));
   })();
+  // The shadow pass looks from the sun, whose distance says nothing about the viewer's: there the crown is whole and still.
+  mat.castShadowPositionNode = wanted.select(positionLocal, vec3(0));
 
   const cellX = mod(look.x, 2.0);
   const cellY = floor(look.x.div(2.0));
@@ -90,7 +93,7 @@ export function createLeafMaterial(range = 'all') {
   // each tree its own green: darker and bluer at one end, lighter and yellower at the other
   const tint = mix(vec3(0.78, 0.9, 0.86), vec3(1.2, 1.1, 0.8), look.z);
   // the core: shaded leaves on the dark of the crown's inside
-  const coreColour = mix(mean.mul(0.42), sample.rgb.mul(0.8), sample.a);
+  const coreColour = mix(mean.mul(0.55), sample.rgb.mul(0.8), sample.a);
   const leafColour = mix(coreColour, sample.rgb, isCard).mul(tint);
   const bark = vec3(0.16, 0.115, 0.075);
   const albedo = mix(leafColour, bark, isBark).mul(leaf.w);

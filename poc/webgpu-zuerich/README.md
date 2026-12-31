@@ -1111,10 +1111,10 @@ to 80 flat triangles, and the trees were the coarsest thing in the picture.
   cards inside, a small dark core, and in the fine tier four limbs forking off the trunk) and a conifer (skirts of hanging
   boughs around a thin stem). A tree draws one set; the shader folds the other one's vertices into a point. Broadleaves
   and conifers of a tile are therefore **one draw call** (the conifers' own mesh `street-tree-cones` is gone).
-- **Two tiers**: `coarse` (26 or 38 triangles a tree) is drawn for every tree of every loaded tile; `fine` (90 or 60) is a
+- **Two tiers**: `coarse` (20 or 30 triangles a tree) is drawn for every tree of every loaded tile; `fine` (90 or 60) is a
   second instanced mesh over the same matrices (`street-tree-leaves`, `park-tree-leaves`, `trees-leaves`), **switched on
-  only while the camera is within about 150 m of its trees** (`showNearCrowns`, once a frame; a hidden mesh is no draw
-  call). Between 95 and 125 m (`NEAR_CROWNS`) the shader dithers the fine crown out and the coarse one in, per tree (the
+  only while the camera is within about 130 m of its trees** (`showNearCrowns`, once a frame; a hidden mesh is no draw
+  call). Between 75 and 105 m (`NEAR_CROWNS`) the shader dithers the fine crown out and the coarse one in, per tree (the
   crown's middle, `treeSpot`, is what the distance is measured from), so no tree pops and no crown is cut in two.
 - **Which look** (`streetTreeLook`, `parkTreeLook`, `forestTreeLook`): the sidecar rows hold height, crown width and
   conifer-or-not, **no species**. So the shape decides: a conifer by its flag; a broadleaf under 7.5 m is a **small
@@ -1125,7 +1125,7 @@ to 80 flat triangles, and the trees were the coarsest thing in the picture.
 - **Shading** (`createLeafMaterial` in `js/zuerich-foliage-material.js`): the cards' normals point out of the crown and are
   not turned on a card's back, so the crown is lit as one round body; the inside and the underside are darker (a shade per
   vertex); a little sunlight comes through the shaded side by day; each tree has its own green (`treeLook`); no mirror
-  light. Up to 70 m the crowns sway slowly and their cards flutter; by 120 m the wind has died down. Far away a lower
+  light (a Lambert material, the cheapest lit pixel: a crown's cards lie over one another). Up to 55 m the crowns sway slowly and their cards flutter; by 100 m the wind has died down. Far away a lower
   alpha threshold keeps a card's cover when the small mip levels blur the gaps.
 - **Shadows** are as before: street and park trees have their ground blob, forest trees cast (the coarse crowns, with the
   leaves' outline). The trunks, the collision (`treeProps`) and the per-tile budgets are unchanged.
