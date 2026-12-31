@@ -1015,7 +1015,7 @@ photo's own colour; gravel, grass and soil keep all of it.
 **Budgets.** The set is 6 x 1024 x 1024 x 1 byte with mipmaps = **8.4 MB** of GPU memory and **2.2 MB** of download,
 fetched beside everything else and put in when all six are decoded (`__poc.groundDetail()`); the **light profile reads
 it at 512 px (2.1 MB)**. Until it is in, and for good if a file fails (one warning), the road keeps the old noise grit
-and everything painted is there already. The material maps add 0.26 MB per loaded tile. Rebuild the layers with
+and everything painted is there already. The material maps add 0.26 MB of GPU memory per loaded tile and about 25 kB of download per tile fetched (they were baked by #2445 and not read before). Rebuild the layers with
 `python poc/webgpu-zuerich/tools/ground_detail_textures.py <folder with the unpacked 1K-JPG sets>`.
 
 **Not done.** No painted 30 (#2850). Stones on squares, terrain and sidewalks lie on the world's north-south grid: their

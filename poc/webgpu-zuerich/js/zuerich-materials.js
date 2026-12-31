@@ -373,10 +373,11 @@ function createRoadRibbonMaterial() {
   return createRoadSurfaceMaterial(cityUniforms.uRoadWetness, true, ribbonSurface());
 }
 
-// #2446: asphalt is a neutral grey that takes its brightness from the photo; stone keeps some of the photo's own colour.
-// The grey still leans a little warm: in a canyon's shade the sky fill turns a truly neutral road blue (#1577).
-const ASPHALT_GREY = vec3(1.0, 0.975, 0.93);
-const STONE_GREY = vec3(1.0, 0.965, 0.9);
+// #2446: asphalt is a near-neutral grey that takes its brightness from the photo. Stone (sett, paving blocks) keeps the
+// warmth the road had before -- the asphalt pair's shares, blue damped (#1577, #2445): the old town's sett lanes are the
+// canyons whose shade the sky fill turns blue, and the Niederdorfstrasse check holds the carriageway to that.
+const ASPHALT_GREY = vec3(1.0, 0.97, 0.9);
+const stoneGrey = () => vec3(1.0, ROAD_WARMTH.g, ROAD_WARMTH.b * ROAD_BLUE_DAMP);
 const ASPHALT_NEUTRAL = 0.88;
 const STONE_NEUTRAL = 0.6;
 // The photo shows sunlit asphalt nearly as pale as the paving beside it. The road takes the photo's light and dark
@@ -394,7 +395,7 @@ function roadBase(aerialColour, surface) {
   const stone = kind.greaterThan(0.5).and(kind.lessThan(2.5));
   const brightness = luminanceOf(photo);
   const asphalt = sqrt(max(brightness, 0.0001).div(ASPHALT_PHOTO)).mul(ASPHALT_LEVEL);
-  const grey = select(stone, STONE_GREY.mul(brightness).mul(STONE_GAIN), ASPHALT_GREY.mul(asphalt));
+  const grey = select(stone, stoneGrey().mul(brightness).mul(STONE_GAIN), ASPHALT_GREY.mul(asphalt));
   const neutral = select(kind.lessThan(0.5), float(ASPHALT_NEUTRAL), select(stone, float(STONE_NEUTRAL), float(0.0)));
   return mix(photo, grey, neutral);
 }
