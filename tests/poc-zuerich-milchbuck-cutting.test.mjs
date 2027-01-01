@@ -27,6 +27,18 @@ const groundAt = tileHeightAt(frame, (id) => {
   return existsSync(file) ? readFileSync(file) : null;
 });
 
+// #2876: the streets beside the gallery and before portal 41 lie on their own level now (`street`), not on the slope the 4 m grid smears over them. The survey
+// (swissALTI3D 0.5 m) has a wall of 6 to 8 m right beside them, upright within 1 to 3 m; the grid holds it within one cell, 1.85 m per m at most. The
+// limit of 1:1 stays for all ground but the cells that touch such a street point.
+const STREET_WALL = 1.9;   // m per m
+const streetPoints = new Set(portals.flatMap((portal) => portal.street ?? []).map(([x, z]) => `${x} ${z}`));
+function touchesAStreet(x, z) {
+  const [i, j] = [Math.floor((x - frame.tile.x0) / frame.step), Math.floor((z - frame.tile.z0) / frame.step)];
+  return [[0, 0], [1, 0], [0, 1], [1, 1]].some(([di, dj]) => streetPoints.has(`${frame.tile.x0 + (i + di) * frame.step} ${frame.tile.z0 + (j + dj) * frame.step}`));
+}
+// How steep a place is by its limit: over 1 is too steep.
+const overLimit = (slope, limit, ...places) => slope / (places.some(([x, z]) => touchesAStreet(x, z)) ? STREET_WALL : limit);
+
 const MOUTH_SAMPLE = PORTAL.bake;   // m between the samples across a closing wall: the grid the bake walks itself
 const ROUNDING = 0.005;             // m: half the step the baked heights are rounded to (round2), so a comparison may miss by that
 
@@ -154,11 +166,11 @@ function worstStepBesideWings(portal) {
   for (const side of sidesOf(portal)) {
     let before = null;
     for (let d = portal.face; d >= portal.front - 1e-9; d -= SAMPLE) {
-      const here = drawnHeight(...toWorld(portal, d, side(d)));
-      if (here !== null && before !== null && Math.abs(here - before.y) > worst.step) {
-        worst = { step: Math.abs(here - before.y), d: d.toFixed(1), lat: side(d).toFixed(1) };
-      }
-      before = here === null ? null : { y: here };
+      const at = toWorld(portal, d, side(d));
+      const here = drawnHeight(...at);
+      const step = here !== null && before !== null ? overLimit(Math.abs(here - before.y), MAX_STEP, at, before.at) : 0;
+      if (step > worst.step) worst = { step, d: d.toFixed(1), lat: side(d).toFixed(1) };
+      before = here === null ? null : { y: here, at };
     }
   }
   return worst;
@@ -213,7 +225,7 @@ function trianglesBesideWings(portal) {
 const STREET_BANK = Object.freeze({ portal: 47, slope: 1.03 });
 test('test_hillPortalCutting_trianglesBesideWing_noShards', () => {
   const limitOf = (portal) => (portal.id === STREET_BANK.portal ? STREET_BANK.slope : MAX_SLOPE);
-  const shards = hillPortals.map((portal) => ({ portal, steepest: Math.max(0, ...trianglesBesideWings(portal).map(slopeOf)) }))
+  const shards = hillPortals.map((portal) => ({ portal, steepest: Math.max(0, ...trianglesBesideWings(portal).map((triangle) => overLimit(slopeOf(triangle), MAX_SLOPE, centroidOf(triangle)))) }))
     .filter(({ portal, steepest }) => steepest > limitOf(portal))
     .map(({ portal, steepest }) => `portal ${portal.id} (${portal.name}): a triangle ${steepest.toFixed(2)} m per m steep`);
   assert.deepEqual(shards, [], `shards beside a wing wall steeper than ${MAX_SLOPE}:1`);
@@ -305,7 +317,7 @@ function worstStepInRegion({ holds, box }) {
         if (!holds(nx, nz)) continue;
         const there = drawnHeightOnPage(nx, nz);
         if (there === null) continue;
-        const step = Math.abs(there - here);
+        const step = overLimit(Math.abs(there - here), MAX_STEP, [x, z], [nx, nz]);
         if (step > worst.step) worst = { step, at: [nx, nz] };
         if (step > MAX_STEP) count++;
       }
@@ -348,7 +360,7 @@ function steepestTriangleInRegion(region) {
   let at = null;
   for (const triangle of trianglesInRegion(region)) {
     if (planAreaOf(triangle) < NEEDLE_AREA) continue;
-    const slope = slopeOf(triangle);
+    const slope = overLimit(slopeOf(triangle), MAX_SLOPE, centroidOf(triangle));
     if (slope > steepest) {
       steepest = slope;
       at = centroidOf(triangle);

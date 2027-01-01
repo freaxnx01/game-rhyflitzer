@@ -6,7 +6,7 @@
 // yet (and only its 20 m coarse heights), so the wall would differ between loads. Pure: no three.js, no DOM.
 // zuerich-tunnels.js reads the frame math (toWorld, toLocal) back from here, which is why the two modules import each other;
 // both only ever call across at call time, so the cycle resolves.
-import { APPROACH, CEILING, KEEP, ON_THE_HILL, SMEAR, UNDERPASS, axisGap, isFootpath, prepareTube, mouthOf, lineSamples } from './zuerich-tunnels.js';
+import { APPROACH, CEILING, KEEP, ON_THE_HILL, SMEAR, UNDERPASS, axisGap, floorAlong, isFootpath, prepareTube, mouthOf, lineSamples } from './zuerich-tunnels.js';
 import { pointInRing } from './zuerich-geom.js';
 import { BATTER, batterOf, batterOfMouth, gradedHeightAt } from './zuerich-portal-batter.js';
 import { galleryStreetPoints, pointsAlong } from './zuerich-galleries.js';
@@ -44,7 +44,8 @@ const CROSSING = Object.freeze({
   depth: 3,      // m of cutting that stay at least
   beside: 24,    // m to either side of the portal its streets are laid level, and within which another mouth opens onto the same junction
   level: 1.5,    // m the floors of such mouths differ by at most
-  strip: 7.7     // m either side of a street's line: its carriageway and a 4 m cell
+  pier: 2.5,     // m beside the head wall the hill stays as well
+  strip: 5.7     // m either side of a street's line its level is set at: a 4 m cell's diagonal, the road bed levels the rest of the carriageway
 });
 const ceilingOf = (kind) => CEILING[kind] ?? CEILING.road;
 
@@ -249,7 +250,8 @@ function clearFlare(frame, side, from, face, front, clears, streets) {
  * ground with that batter, `groundAt`, which the head wall's top follows too. Where the cutting lies is found on the ground as it
  * is, so the batter never moves a portal.
  */
-function hillShape(frame, group, lanes, openings, face, ground, lattice, streets, mouths) {
+function hillShape(frame, group, mouthLanes, openings, face, ground, lattice, streets, mouths) {
+  let lanes = mouthLanes;
   const left = openings[0][0] - PORTAL.pier;
   const right = openings[openings.length - 1][1] + PORTAL.pier;
   const clearsOf = (from) => (isFootpath(group[0].tube.tunnel) ? () => true : (x, z) => ground(x, z) > laneFloor(lanes, from) + ON_THE_HILL);
@@ -262,6 +264,8 @@ function hillShape(frame, group, lanes, openings, face, ground, lattice, streets
   const open = frontAt(frame, face, left, right, Math.max(...group.map((mouth) => mouth.floor)), ground);
   const { front, street } = behindTheStreets(frame, ringFrom(open, sidesFrom(open)), lanes, face, open, ground, lattice, streets, mouths);
   const heightAt = street.length > 0 ? gradedHeightAt(ground, lattice, street) : ground;
+  // #2876: a cutting that starts behind a street lies on the tube's floor there, not on the one at TLM's mouth further out
+  if (front > 0) lanes = mouthLanes.map((lane, k) => ({ ...lane, floor: floorInwards(group[k], faceArc(group[k].tube, group[k].end, frame, front)) }));
   const [frontLeft, frontRight] = sidesFrom(front);
   const ring = ringFrom(front, [frontLeft, frontRight]);
   const batter = lattice ? batterOf(ring, heightAt, lattice) : [];
@@ -277,9 +281,13 @@ function hillShape(frame, group, lanes, openings, face, ground, lattice, streets
       batter,
       ...(street.length > 0 ? { street } : {})
     },
-    groundAt
+    groundAt,
+    lanes
   };
 }
+
+// The floor of a mouth's tube `arc` m in.
+const floorInwards = ({ tube, end }, arc) => floorAlong(tube, end === 0 ? arc : tube.lengths[tube.lengths.length - 1] - arc);
 
 /**
  * #2876: a street that crosses right in front of a hill portal on its level is no part of the cutting: the cutting starts behind it (`front`, CROSSING.clear m
@@ -301,7 +309,15 @@ function behindTheStreets(frame, ring, lanes, face, front, heightAt, lattice, st
   });
   const levelAt = levelBetween(frame, laneFloor(lanes, 0), mouths);
   const points = lattice ? pointsAlong(samples.map(({ x, z }) => ({ x, z, y: levelAt(x, z) })), CROSSING.strip, lattice) : [];
-  return { front: to, street: points.filter(([x, z, y]) => y < heightAt(x, z)) };
+  // the hill behind the cutting's front edge stays, or the tube loses its cover; beside the cutting a cell of it reaches over the carriageway
+  const [lo, hi] = [0, 1].map((k) => toLocal(frame, ...ring[k]).lat);
+  const reach = lattice ? lattice.step * Math.SQRT2 : 0;
+  const before = (x, z) => {
+    const { d, lat } = toLocal(frame, x, z);
+    return d <= to || (d <= to + reach && (lat < lo - CROSSING.pier || lat > hi + CROSSING.pier));
+  };
+  // never raised; a point that is low enough stays in the list, or the batter beside the cutting buries it
+  return { front: to, street: points.filter(([x, z]) => before(x, z)).map(([x, z, y]) => [x, z, round2(Math.min(y, heightAt(x, z)))]) };
 }
 
 // The level of the streets in front of a portal (`floor`) and of the other mouths round the same junction: each counts by its distance squared.
@@ -409,12 +425,12 @@ function underpassCrown(frame, floor, lats, heightAt) {
 function portalOf(id, group, heightAt, lattice, streets, mouths) {
   const frame = frameOf(group);
   const kind = group[0].tube.tunnel.kind;
-  const floors = group.map((mouth) => mouth.floor);
+  const mouthFloors = group.map((mouth) => mouth.floor);
   const underpass = group[0].tube.tunnel.underpass === true;   // #2773: always an open mouth, however deep the square lies over it
   const lateral = group.map((mouth) => toLocal(frame, mouth.x, mouth.z).lat);
   const openings = mergeOpenings(lateral.map((lat, k) => [lat - group[k].tube.hw, lat + group[k].tube.hw]));
   const lats = spread(openings[0][0], openings[openings.length - 1][1], PORTAL.sample);
-  const top = Math.max(...floors);
+  const top = Math.max(...mouthFloors);
   const crown = underpass ? underpassCrown(frame, top, lats, heightAt) : top + ceilingOf(kind);
   const lanes = group.map((mouth, k) => ({ lat: lateral[k], floor: mouth.floor }));
   const buried = !underpass && isBuried(frame, kind, lats, lanes, crown, heightAt);
@@ -423,10 +439,11 @@ function portalOf(id, group, heightAt, lattice, streets, mouths) {
   const hill = classOf(kind, buried, face) === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt, lattice, streets, mouths) : null;
   const closed = hill !== null && isFootpath(group[0].tube.tunnel) && takesAStreet(hill.shape.ring, streets);
   const cls = closed ? 'buried' : classOf(kind, buried, face);
+  const floors = (cls === 'hill' ? hill.lanes : lanes).map((lane) => lane.floor);
   const { shape, groundAt } = cls === 'hill' ? hill
     : { shape: cls === 'open' ? openShape(frame, openings, heightAt, lattice, kind) : NO_SHAPE, groundAt: heightAt };
   const ends = group.map((mouth, k) => ({ tunnel: mouth.tube.tunnel.id, end: mouth.end, lat: round2(lateral[k]),
-    floor: round2(mouth.floor), s: hill === null ? 0 : faceArc(mouth.tube, mouth.end, frame, face),
+    floor: round2(floors[k]), s: hill === null ? 0 : faceArc(mouth.tube, mouth.end, frame, face),
     // #2876: where the cutting starts behind a street the tube does too: in front of it the street's own ground lies
     ...(cls === 'hill' && shape.front > 0 ? { from: faceArc(mouth.tube, mouth.end, frame, shape.front) } : {}) }));
   return {

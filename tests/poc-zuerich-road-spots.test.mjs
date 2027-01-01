@@ -227,11 +227,11 @@ test('spot_2 Bucheggstrasse_theTrenchRunsDownToTheTunnel', () => {
   assert.ok(Math.abs(Math.min(...ys) - 75.25) < 0.05, `ends at ${Math.min(...ys)}`);
 });
 
-test('spot_8 Wasserwerkstrasse_acrossTheMilchbucksCutting_liesOnItsFloor', () => {
-  drawnLine(90004169, -457, -1476, 30);
-  const road = view.roadsNear(-462, -1483, 20).find((one) => one.id === 90004169);
-  assert.equal(view.tunnels.cuttingFloorAt(-462.6, -1483.8), 30.83);
-  assert.equal(view.tunnels.roadFloorAt(-462.6, -1483.8, view.heightAt(-462.6, -1483.8), road, view.heightAt), 30.83);
+// #2876: the cutting starts behind the street now, so the street lies on the junction's level (survey: 30.9 to 31.2 m) instead of on the cutting's floor
+test('spot_8 Wasserwerkstrasse_beforeTheMilchbucksCutting_liesLevelAcrossTheJunction', () => {
+  const ys = drawnLine(90004169, -457, -1476, 30);
+  assert.equal(view.tunnels.cuttingFloorAt(-462.6, -1483.8), null);
+  assert.ok(Math.min(...ys) > 30.5 && Math.max(...ys) < 31.8, ys.map((y) => y.toFixed(1)).join(' '));
 });
 
 test('spot_7 motorway link_runsDownToTheTunnel', () => {

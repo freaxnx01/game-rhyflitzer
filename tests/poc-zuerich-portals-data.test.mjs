@@ -10,6 +10,7 @@ import { terrainSurface } from '../poc/webgpu-zuerich/js/zuerich-terrain.js';
 import { parseZth } from '../poc/webgpu-zuerich/js/zuerich-zth.js';
 import { tileOf, tileId, tileBox } from '../poc/webgpu-zuerich/js/zuerich-tile-grid.js';
 import { tileHeightAt } from '../poc/webgpu-zuerich/js/zuerich-portal-heights.js';
+import { gradedHeightAt } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 
 const committed = JSON.parse(readFileSync(new URL('../poc/webgpu-zuerich/data/portals.json', import.meta.url), 'utf8'));
 const baked = bakePortals();
@@ -174,7 +175,8 @@ test('portalsJson_hillPortal_frontRingCornersAreLevelWithTheApron', () => {
     const floorTop = Math.max(...portal.ends.map((end) => end.floor));
     const [, , frontRight, frontLeft] = portal.ring;
     for (const [x, z] of [frontLeft, frontRight]) {
-      const ground = groundAt(x, z);
+      // #2876: a cutting that starts behind a street ends on that street's own level, which the portal writes into the ground
+      const ground = (portal.street ? gradedHeightAt(groundAt, { x0: frame.tile.x0, z0: frame.tile.z0, step: frame.step }, portal.street) : groundAt)(x, z);
       assert.ok(ground <= floorTop + PORTAL.toeStep + 1e-6 || portal.front === -PORTAL.toeReach,
         `portal ${portal.id}: ground ${ground} over the apron+toeStep at front corner (${x}, ${z}), front ${portal.front}`);
     }

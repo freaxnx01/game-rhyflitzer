@@ -25,7 +25,7 @@ export const GALLERY = Object.freeze({
 const halfWidth = (road) => Math.max(road.w || 4, 2.5) / 2;
 const round2 = (value) => Math.round(value * 100) / 100 + 0;
 
-// The place on a tube's axis square beside (x, z): { gap, floor, ux, uz, side } (`side` the sign of the offset to the axis direction's left), or null past its ends.
+// The place on a tube's axis square beside (x, z): { gap, floor, ux, uz }, or null past its ends.
 export function besideTube({ line, ys }, x, z) {
   let best = null;
   for (let i = 1; i < line.length; i++) {
@@ -35,14 +35,14 @@ export function besideTube({ line, ys }, x, z) {
     const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
     const along = (x - ax) * ux + (z - az) * uz;
     // in the wedge outside a bend the vertex itself is nearest: inner vertices count, the tube's ends do not
-    if ((along < 0 && i === 1) || (along > length && i === line.length - 1)) continue;
+    const past = (along < 0 && i === 1) || (along > length && i === line.length - 1);
     const at = Math.max(0, Math.min(length, along));
     const [dx, dz] = [x - (ax + ux * at), z - (az + uz * at)];
     const gap = Math.hypot(dx, dz);
     if (best && gap >= best.gap) continue;
-    best = { gap, floor: ys[i - 1] + ((ys[i] - ys[i - 1]) * at) / length, ux, uz, side: Math.sign(ux * dz - uz * dx) || 1 };
+    best = { gap, past, floor: ys[i - 1] + ((ys[i] - ys[i - 1]) * at) / length, ux, uz };
   }
-  return best;
+  return best === null || best.past ? null : best;
 }
 
 // The height of a road's surveyed profile `s` m along it, NaN without one.

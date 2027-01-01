@@ -379,6 +379,27 @@ Ulmbergtunnel's east mouth right across it). A **bridge pier** in a cutting stan
 
 A finer grid round the mouths is not built: what it would cure and cost stands in `docs/superpowers/specs/2026-12-31-zuerich-fine-ground-design.md`.
 
+**A street beside a gallery lies on the gallery's floor** (#2876, `js/zuerich-galleries.js`). Where a street runs in the open along a tube TLM draws
+as a `gallery`, and its surveyed profile (`zp` in the tiles, swissALTI3D 2 m) lies within 1.5 m of the tube's floor, the 4 m grid holds the slope
+smeared from the wall between the two, not the street. In the frame that is the Wasserwerkstrasse only (road 25956729 beside the tubes 68 and 69): it lay up to
+4.4 m too high, 0.25 to 0.3 per m askew, and the car fell from it into the tube. `tools/galleries.mjs` lays such tubes and writes them back into
+`data/tunnels.json`; TLM's own line and width stay there in `tlm`, so a second run changes nothing:
+
+- two lines that lie in each other's carriageway all along are the **lanes** of one gallery and together as wide as TLM's class (68 and 69: 8 m each on lines
+  2.8 m apart became 5.3 and 5.2 m); they reached over the street's centre line;
+- the lanes move aside until their wall stands at most `CUTTING.inner` (1.2 m) inside the street's edge, and a mouth moves on until the street that leads
+  into it ends in its middle (4.2 m at most). A tunnel joined to the gallery's end comes along (59);
+- the grid points under the street take the tube's floor (`street` of `data/portals.json`, written by `gradeTile` right over the batter), so the beds and
+  the street cuttings are baked on the street's real level, and the cutting's wall stands on the line of the tube's wall (`galleryKerb`).
+
+**A street that crosses in front of a hill portal is no part of its cutting** (#2876, `behindTheStreets` in `js/zuerich-portals.js`). The Milchbucktunnel's
+exit opens onto a level junction; its cutting reached 21 m out and its wings stood up to 2 m high across five carriageways. The cutting now starts 0.5 m behind such
+a street, the tube with it (`from` of the portal's end), and the grid points under the streets there come down to the level of the mouths round the junction. A street
+up on the hill (more than 3 m over the floor) does not count; in the frame only portal 41 has one that does.
+
+**No wall where none is drawn** (#2876): between a hill portal's mouth and its face a tube has no collision wall any more (the wings are the walls there), and
+where two joined road tubes of different names run into each other on one level (0.5 m) neither has a wall across the other.
+
 **`data/portals.json` is baked, not computed at runtime**: a tile would sample a neighbour that is not loaded yet, and only its
 20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
 `tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
@@ -1647,6 +1668,8 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Portalwand im Boden (`buriedPortalWall`, proposed) | a portal's closing or head wall in the drawn scene (any class that gets a wall) whose crown lies more than 1 m under the drawn ground across its whole opening, sampled every 2 m | wall top over the ground, crown + 1 m under it | #2777 (rail portal 16: a 15 m wall stood 0.5 m out of the Bahnhofplatz over 7 m of ground) |
   | Boden in der Tunnelröhre (`groundInTube`, proposed) | per open or hill road portal, from 8 m before the mouth to 45 m in, every 0.5 m along and across the tube: the drawn ground or a road ribbon between the tunnel's floor and the drawn ceiling (`clearAlong`) | over 0.1 m inside the clear section | #2821 (Schöneichtunnel, south mouths: a wall of road across the tube, ground hanging from the opening; 1284 such samples of terrain at 24 of the 39 road portals, 0 after) |
   | Unterführung fehlt (`missingUnderpass`, proposed) | the end of a drivable street where OSM has a `tunnel=yes` way (or TLM an `Unterführung`) going on, no road tube starting within 6 m, and the drawn ground climbing along that way's line | 2 m within 12 m | #2773 (the Bahnhofquai's ramps climbed back up to the square) |
+  | Strasse neben ihrer Höhe (`offSurvey`, proposed) | per drivable ground road every 4 m: the drawn carriageway's centre line against the road's surveyed profile (`zp` in the tiles), places on a bridge, in a cutting's or portal's run and within 8 m of a road's end left out | 1.5 m over 12 m | #2876 (the Wasserwerkstrasse lay up to 4.4 m over its level on the smeared slope beside its gallery) |
+  | Mauer quer über Kreuzung (`wallAcrossStreet`, proposed) | a collision ring of a tunnel (side wall, wing) that crosses a drivable street's centre line within the car's height | any | #2876 (the Milchbucktunnel's wings stood across five carriageways of the Wasserwerkstrasse) |
   | Gelände über Fahrbahn | drawn (cut and re-seated) terrain over the ribbon inside the carriageway | 0.5 m | #2621 |
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long; and a both-ends-free wall whose peak is over 0.4 of its length (the trapezoid the quarter fade left, #2635) | peak 6 m | #2621 (Seilergraben), #2635 |
   | Mauer hat Lücke | two walls on the same side whose ends are under 1.5 m apart, each at least 3 m tall | gap 1.5 m | #2621 |
@@ -1871,6 +1894,7 @@ node poc/webgpu-zuerich/tools/tile-world.mjs --world build/world-cw.json --terra
   --parks build/parks.json --stations build/stations.json --districts build/districts.json --places build/places.json \
   --facade-params poc/webgpu-zuerich/data/facade-params.json --meta build/meta.json \
   --tunnels poc/webgpu-zuerich/data/tunnels.json --out poc/webgpu-zuerich/data
+node poc/webgpu-zuerich/tools/galleries.mjs  # data/tunnels.json: the tubes beside an open street (#2876)
 node poc/webgpu-zuerich/tools/portals.mjs
 node poc/webgpu-zuerich/tools/cuttings.mjs
 python pipeline/tunnels_tlm.py --meta poc/webgpu-zuerich/data/meta.json --underpasses --out poc/webgpu-zuerich/data/underpass-axes.json
