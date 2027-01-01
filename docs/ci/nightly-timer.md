@@ -94,6 +94,15 @@ One fixed centre would drive the same streets every night. The nightly patrol th
     30 days are removed.
   - `~/.local/state/rhyflitzer-patrol/drives/<game>/<day>.json`: the drive history, kept for good.
   - `~/.local/state/rhyflitzer-patrol/explanations.json`: the explanations, so a finding is explained once.
+  - `~/.local/state/rhyflitzer-patrol/night.json`: what the later run needs to rebuild the last night's page.
+- **Later explanations (#2866):** at 06:00 the subscription's usage limit is often used up, so the page then has no
+  explanations. `rhyflitzer-patrol-explain.timer` (11:00, and 15:00 as second try) runs `nightly_patrol.py --explain-only`:
+  it explains only the groups the night queued and that still have no text, rebuilds that night's page in place and sends no
+  push. It drives no patrol and does not run the anomaly automation. With nothing missing it only reads two files.
+  The log names the CLI's whole reason (with the reset time) when a call fails; exit 1 means something is still missing.
+  Install (after the nightly's install line above): copy `rhyflitzer-patrol-explain.service` and `.timer` to
+  `~/.config/systemd/user/`, `systemctl --user daemon-reload && systemctl --user enable --now rhyflitzer-patrol-explain.timer`.
+  Log: `journalctl --user -u rhyflitzer-patrol-explain`.
 - **Trial of a branch:** `python3 tools/nightly-patrol/nightly_patrol.py --ref <branch> --state <scratch>/areas.json --title-prefix 'Probelauf · ' --zuerich-areas 2 --hochrhein-areas 1 -f nightly=false -f budget=5`
   reads the lists and the workflow from that branch. With its own `--state` (in a folder of its own) the history and explanations
   go beside that file and the page to `<scratch>/overview`, which is not served: the push then links the GitHub run and names the

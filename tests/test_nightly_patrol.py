@@ -724,6 +724,80 @@ def test_job_results_returnsTheTraceOfEveryFindingsJson(monkeypatch):
     assert result["trace"] == [[[2, 2], [3, 3]], [[0, 0], [1, 1]]]
 
 
+# --- the later run for missing explanations ---------------------------------------------------------------------------
+
+def out_of_credits(*_):
+    raise RuntimeError("out of usage credits")
+
+
+def night_without_explanations(tmp_path, monkeypatch, records=None):
+    night = Night(tmp_path, monkeypatch, [anomaly()] if records is None else records)
+    monkeypatch.setattr(patrol.patrol_explain, "ask_model", out_of_credits)
+    night.run()
+    monkeypatch.setattr(patrol.patrol_explain, "ask_model", answer_all)
+    monkeypatch.setattr(patrol, "STATE", night.history.parent / "areas.json")
+    for name in ("push", "start", "automation_lines"):
+        monkeypatch.setattr(patrol, name, lambda *a, _name=name, **k: pytest.fail(f"{_name} was called"))
+    return night
+
+
+def test_explainOnly_fillsTheMissingExplanations_andRebuildsTheSamePage(tmp_path, monkeypatch):
+    night = night_without_explanations(tmp_path, monkeypatch)
+    before = night.page()
+    assert "noch nicht erklärt" in before and "Erklärungen für 1 Fundgruppen" in before
+    assert patrol.main(["--explain-only"]) == 0
+    after = night.page()
+    assert "Ein Loch." in after and "noch nicht erklärt" not in after and "Erklärungen für" not in after
+    assert RUN in after and '<b class="badge">neu</b>' in after
+    assert (night.root / "2026-12-31" / "preview.jpg").is_file()
+    assert night.store()["zuerich:road:1"] == {"text": "Ein Loch.", "day": "2026-12-31"}
+
+
+def test_explainOnly_nothingMissing_asksNeitherServiceNorModel(tmp_path, monkeypatch):
+    night = night_without_explanations(tmp_path, monkeypatch)
+    assert patrol.main(["--explain-only"]) == 0
+    before = night.page()
+    monkeypatch.setattr(patrol, "reports", lambda game: pytest.fail("the service was asked"))
+    monkeypatch.setattr(patrol.patrol_explain, "ask_model", out_of_credits)
+    assert patrol.main(["--explain-only"]) == 0 and night.page() == before
+
+
+def test_explainOnly_noNightYet_doesNothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(patrol, "reports", lambda game: pytest.fail("the service was asked"))
+    assert patrol.main(["--explain-only"]) == 0
+
+
+def test_explainOnly_modelStillFails_leavesThePage_andFails(tmp_path, monkeypatch, capsys):
+    night = night_without_explanations(tmp_path, monkeypatch)
+    before = night.page()
+    monkeypatch.setattr(patrol.patrol_explain, "ask_model", out_of_credits)
+    assert patrol.main(["--explain-only"]) == 1 and night.page() == before
+    assert "out of usage credits" in capsys.readouterr().out
+
+
+def test_explainOnly_unreadableService_leavesThePage_andFails(tmp_path, monkeypatch):
+    night = night_without_explanations(tmp_path, monkeypatch)
+    before = night.page()
+    monkeypatch.setattr(patrol, "reports", lambda game: (_ for _ in ()).throw(OSError("down")))
+    assert patrol.main(["--explain-only"]) == 1 and night.page() == before
+
+
+def test_explainOnly_recordsFoundAfterTheNight_areNotAdded(tmp_path, monkeypatch):
+    night = night_without_explanations(tmp_path, monkeypatch)
+    night.records["zuerich"].append(anomaly(2, x=500.0))
+    assert patrol.main(["--explain-only"]) == 0
+    assert "Strasse 2" not in night.page() and "zuerich:road:2" not in night.store()
+
+
+def test_explainUnit_runsTheInstalledScript_afterTheNight_withoutPush():
+    folder = Path(__file__).resolve().parents[1] / "tools/nightly-patrol"
+    service = (folder / "rhyflitzer-patrol-explain.service").read_text()
+    timer = (folder / "rhyflitzer-patrol-explain.timer").read_text()
+    assert "ExecStart=/usr/bin/python3 %h/bin/nightly_patrol.py --explain-only\n" in service
+    assert "After=rhyflitzer-patrol.service" in service
+    assert re.findall(r"^OnCalendar=.* (\d\d:\d\d):00 Europe/Zurich$", timer, re.M) == ["11:00", "15:00"]
+
+
 # --- main: the push with the overview, and trials ---------------------------------------------------------------------
 
 def main_overview(monkeypatch, made, argv=(), text="Zürich: 1 neuer Fund\nGebiet 2,2: fehlgeschlagen"):

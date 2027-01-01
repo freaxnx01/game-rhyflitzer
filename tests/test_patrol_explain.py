@@ -193,6 +193,24 @@ def test_askModel_failedCall_raises(monkeypatch, tmp_path, outcome):
         pe.ask_model(tmp_path, "Frage")
 
 
+@pytest.mark.parametrize("code", [0, 1])
+def test_askModel_failedCall_namesTheWholeResultOnOneLine(monkeypatch, tmp_path, code):
+    reason = "You are out of usage credits. " + "x" * 300 + "\nresets 10:00 (Europe/Zurich)"
+    stdout = json.dumps({"is_error": True, "result": reason})
+    monkeypatch.setattr(pe.subprocess, "run", lambda *args, **options: completed(stdout, code))
+    with pytest.raises(RuntimeError) as failed:
+        pe.ask_model(tmp_path, "Frage")
+    assert " ".join(reason.split()) in str(failed.value) and "\n" not in str(failed.value)
+
+
+def test_explain_modelFails_logsTheWholeReason(capsys):
+    def run(folder, prompt):
+        raise RuntimeError("y" * 300 + " resets 10:00")
+
+    pe.explain([[record("a")]], bright, DAY, {}, run=run)
+    assert "resets 10:00" in capsys.readouterr().out
+
+
 def test_store_savedAndLoaded(tmp_path):
     path = tmp_path / "state" / "explanations.json"
     pe.save_store(path, {"a": {"text": "Lücke.", "day": DAY}})
