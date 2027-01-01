@@ -279,7 +279,7 @@ def test_kinds_everyCheckHasASentence():
 
 
 def test_kinds_hochrheinRoadGap_namesTheReportingLimit():
-    assert "0,3 m" in pg.KINDS["hochrhein"]["roadGap"]
+    assert "0.3 m" in pg.KINDS["hochrhein"]["roadGap"]
 
 
 def test_writeNight_showsReferenceAndCopyButton(tmp_path):
