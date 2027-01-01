@@ -8,11 +8,16 @@ import { makeGrid, gridAdd } from '../../../world.js';
 import { spend, startStep, STEP_WORK } from './zuerich-step-work.js';
 import { parkTreeShape } from './zuerich-parks.js';
 import { crownFor } from '../../../treegeo.js';
-import { streetTreeRows, streetTreeShape, dedupeParkTrees, STREET_TREE_TIER } from './zuerich-street-trees.js';
+import { streetTreeRows, streetTreeShape, dedupeParkTrees } from './zuerich-street-trees.js';
+import { underRoofs } from './zuerich-open-roofs.js';
+import { openRoofsOfTile } from './zuerich-open-roof-data.js';
+import { crownShape, streetTreeLook, parkTreeLook, forestTreeLook, CROWN_SET, NEAR_CROWNS, NEAR_CROWNS_LIGHT } from './zuerich-foliage.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
+const leaves = await import('./zuerich-foliage-material.js').catch(nullInNode);
 const { THREE } = threeLib ?? {};
 const { createFoliageMaterial, createStructureMaterial } = city ?? {};
+const { createLeafMaterial, prepareLeafTexture } = leaves ?? {};
 
 // Trees per square metre of a forest ring's bounding box, and the budget for the whole slice.
 const TREE_DENSITY = 0.006;
@@ -333,28 +338,108 @@ function instanced(name, geometry, material, count, cell, lib) {
   return mesh;
 }
 
+// #2847: how far from the camera the trees wear the fine crown (a second mesh); beyond it the coarse one.
+const foliage = { reach: NEAR_CROWNS };
+
+/**
+ * #2847: the light profile (a tablet, a weak machine) draws the fine crowns over a shorter range (NEAR_CROWNS_LIGHT) and
+ * the leaf pictures smaller. Call it before the first tile is built.
+ */
+export function setLightFoliage(light) {
+  foliage.reach = light ? NEAR_CROWNS_LIGHT : NEAR_CROWNS;
+  prepareLeafTexture?.(light);   // drawn here, at the page's start: a quarter of a second no tile's build step should hold
+}
+
+/**
+ * #2847: a crown of leaf cards (zuerich-foliage.js, tier 'fine' | 'coarse') for `count` trees: the shared arrays wrapped in a
+ * geometry of the tile's own, with `treeLook` (four floats a tree: atlas cell, crown set, tint, seed) and `treeSpot` (three:
+ * the crown's middle, which the shader measures the tree's distance from) over `trees.looks` and `trees.spots`.
+ */
+function leafCrownGeometry(tier, trees, lib) {
+  const { THREE } = lib;
+  const crown = crownShape(tier);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(crown.position, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(crown.normal, 3));
+  geometry.setAttribute('leaf', new THREE.BufferAttribute(crown.leaf, 4));
+  geometry.setIndex(new THREE.BufferAttribute(crown.index, 1));
+  geometry.setAttribute('treeLook', new THREE.InstancedBufferAttribute(trees.looks, 4));
+  geometry.setAttribute('treeSpot', new THREE.InstancedBufferAttribute(trees.spots, 3));
+  return geometry;
+}
+
+// The per-tree floats of `count` crowns: `looks` (four a tree) and `spots` (three a tree), filled as the trees are placed.
+const crownData = (count) => ({ looks: new Float32Array(count * 4), spots: new Float32Array(count * 3) });
+
+// The leaf materials: the coarse crowns (beyond the near crowns' range) and the fine ones (within it).
+const farLeaves = () => createLeafMaterial('far', foliage.reach);
+const nearLeaves = () => createLeafMaterial('near', foliage.reach);
+
+// The fine crowns of the trees whose matrices `far` holds: the same matrices and looks, a second instanced mesh.
+function nearCrownMesh(name, far, materials, cell, lib) {
+  const trees = { looks: far.geometry.getAttribute('treeLook').array, spots: far.geometry.getAttribute('treeSpot').array };
+  const near = instanced(name, leafCrownGeometry('fine', trees, lib), materials.get('parkTree/leaves', 'detail', nearLeaves), far.count, cell, lib);
+  near.instanceMatrix = new lib.THREE.InstancedBufferAttribute(far.instanceMatrix.array, 16);
+  near.visible = false;   // until showNearCrowns finds the camera near
+  return near;
+}
+
+// The box [x0, z0, x1, z1] around the spots a matrix array holds (16 floats a tree).
+function spotBox(array, count) {
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < count; k++) {
+    const x = array[k * 16 + 12], z = array[k * 16 + 14];
+    box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z);
+  }
+  return box;
+}
+
+/** m: a near-crown mesh is switched on this far before its first tree comes into the near range (the widest crown, and a frame's travel). */
+export const NEAR_CROWN_MARGIN = 25;
+
+/**
+ * #2847: shows the fine crowns of a tile (`near`: the list treeTileSteps reports as userData.nearCrowns, `{ mesh, box }`)
+ * while the eye is within the near range of their trees, and hides them else: a hidden mesh is no draw call. The
+ * shader dithers the fine crowns out and the coarse ones in over the profile's range, so nothing pops when a mesh is switched.
+ */
+export function showNearCrowns(near, eye, range = foliage.reach.to + NEAR_CROWN_MARGIN) {
+  for (const { mesh, box } of near) {
+    const dx = Math.max(box[0] - eye.x, 0, eye.x - box[2]);
+    const dz = Math.max(box[1] - eye.z, 0, eye.z - box[3]);
+    mesh.visible = dx * dx + dz * dz < range * range;
+  }
+}
+
+/** Where a forest tree's crown starts, as a share of its bare stem (forestTreeShape's `trunk`). */
+export const FOREST_CROWN_FOOT = Object.freeze({ conifer: 0.45, broadleaf: 0.8 });
+
 function* forestTreeSteps(spots, heightOf, materials, cell, lib) {
   if (spots.length === 0) return null;
   const { THREE } = lib;
   const trunkGeometry = new THREE.CylinderGeometry(0.16, TRUNK_RADIUS.forest, 1, 5);
   trunkGeometry.translate(0, 0.5, 0);
-  const crownCone = new THREE.ConeGeometry(1, 1, 7);
-  crownCone.translate(0, 0.5, 0);
+  const trees = crownData(spots.length);
   if (setupStep()) yield;
   const trunks = instanced('trees-trunks', trunkGeometry, materials.get('tree/trunk', 'detail', () => createStructureMaterial(0x4a3a2a, 0.95)), spots.length, cell, lib);
   if (setupStep()) yield;
-  const crowns = instanced('trees-crowns', crownCone, materials.get('tree/foliage', 'detail', () => createFoliageMaterial()), spots.length * 2, cell, lib);
+  const crowns = instanced('trees-crowns', leafCrownGeometry('coarse', trees, lib), materials.get('tree/foliage', 'detail', farLeaves), spots.length, cell, lib);
+  if (setupStep()) yield;
+  const near = nearCrownMesh('trees-leaves', crowns, materials, cell, lib);
   if (setupStep()) yield;
   trunks.castShadow = true;
-  crowns.castShadow = true;
+  crowns.castShadow = true;   // the coarse crowns cast for the fine ones too: one shadow a tree
   for (let from = 0; from < spots.length; from += TREE_BATCH) {
     for (let index = from; index < Math.min(from + TREE_BATCH, spots.length); index++) {
       const { x, z } = spots[index];
       const { height, radius, trunk } = forestTreeShape(x, z);
       const ground = heightOf(x, z);
       composeInto(trunks.instanceMatrix.array, index, [x, ground, z], IDENTITY, [1, trunk, 1]);
-      composeInto(crowns.instanceMatrix.array, index * 2, [x, ground + trunk, z], IDENTITY, [radius, height * 0.5, radius]);
-      composeInto(crowns.instanceMatrix.array, index * 2 + 1, [x, ground + trunk + height * 0.3, z], IDENTITY, [radius * 0.72, height * 0.42, radius * 0.72]);
+      const look = forestTreeLook(x, z);
+      // a conifer's boughs start low on the stem, a broadleaf's crown sits on top of it; both reach the tree's height
+      const foot = trunk * (look[1] === CROWN_SET.conifer ? FOREST_CROWN_FOOT.conifer : FOREST_CROWN_FOOT.broadleaf);
+      trees.looks.set(look, index * 4);
+      trees.spots.set([x, ground + (foot + height) / 2, z], index * 3);
+      composeInto(crowns.instanceMatrix.array, index, [x, ground + foot, z], turnAbout(look[3] * Math.PI * 2), [radius, height - foot, radius]);
     }
     batchDone(Math.min(TREE_BATCH, spots.length - from));
     yield;
@@ -362,6 +447,7 @@ function* forestTreeSteps(spots, heightOf, materials, cell, lib) {
   const group = new THREE.Group();
   group.name = 'trees';
   group.add(trunks, crowns);
+  group.add(near);
   return group;
 }
 
@@ -372,20 +458,15 @@ function* parkTreeSteps(spots, heightOf, materials, cell, lib) {
   trunkGeometry.translate(0, 0.5, 0);
   const blobGeometry = new THREE.PlaneGeometry(2, 2);
   blobGeometry.rotateX(-Math.PI / 2);
-  const crownMaterial = () => {
-    const foliage = createFoliageMaterial();
-    foliage.vertexColors = true;
-    foliage.flatShading = true;
-    return foliage;
-  };
+  const trees = crownData(spots.length);
   if (setupStep()) yield;
   const blobs = instanced('park-tree-blobs', blobGeometry, materials.get('parkTree/blob', 'detail', () => createBlobMaterial(lib)), spots.length, cell, lib);
   if (setupStep()) yield;
   const trunks = instanced('park-tree-trunks', trunkGeometry, materials.get('parkTree/trunk', 'detail', () => createStructureMaterial(0x4a3a2a, 0.95)), spots.length, cell, lib);
   if (setupStep()) yield;
-  const crownShape = crownGeometry(lib);
+  const crowns = instanced('park-tree-crowns', leafCrownGeometry('coarse', trees, lib), materials.get('parkTree/crown', 'detail', farLeaves), spots.length, cell, lib);
   if (setupStep()) yield;
-  const crowns = instanced('park-tree-crowns', crownShape, materials.get('parkTree/crown', 'detail', crownMaterial), spots.length, cell, lib);
+  const near = nearCrownMesh('park-tree-leaves', crowns, materials, cell, lib);
   if (setupStep()) yield;
   blobs.renderOrder = 1;
   const perStep = Math.floor(TREE_BATCH / TREE_WEIGHT);
@@ -395,6 +476,8 @@ function* parkTreeSteps(spots, heightOf, materials, cell, lib) {
       const shape = parkTreeShape(x, z);
       const ground = heightOf(x, z);
       const turn = turnAbout((shape.height * 7.31) % (Math.PI * 2));
+      trees.looks.set(parkTreeLook(x, z), index * 4);
+      trees.spots.set([x, ground + shape.crownBase + shape.crownHeight / 2, z], index * 3);
       composeInto(trunks.instanceMatrix.array, index, [x, ground, z], turn, [1, shape.crownBase + shape.crownHeight * 0.3, 1]);
       composeInto(crowns.instanceMatrix.array, index, [x, ground + shape.crownBase, z], turn, [shape.crownRadius, shape.crownHeight, shape.crownRadius]);
       composeInto(blobs.instanceMatrix.array, index, [x, ground + BLOB_LIFT, z], tiltTo(groundNormalAt(heightOf, x, z)), [shape.blobRadius, 1, shape.blobRadius]);
@@ -405,59 +488,47 @@ function* parkTreeSteps(spots, heightOf, materials, cell, lib) {
   const group = new THREE.Group();
   group.name = 'park-trees';
   group.add(blobs, trunks, crowns);
+  group.add(near);
   return group;
 }
 
 /**
- * #1900: the register's street trees of one tile, drawn like the park trees -- the game's own crowns
- * (treegeo.js: the lumpy `deciduous` ball, the tiered `spruce` cone, tier STREET_TREE_TIER), the
- * park-tree trunk and blob, materials `parkTree/blob|trunk|crown` (layer detail) shared with them and
- * `streetTree/cone` for the conifer crown. Trunk and crown are turned by the height's hash, like the
- * park trees'; no real-time shadow by default, the blob stands in for it. Four instanced meshes, four
- * draw calls per tile. `rows` are the sidecar rows the tile draws (streetTreeRows' budget pick).
+ * #1900: the register's street trees of one tile, drawn like the park trees -- the park-tree trunk and blob and a crown of
+ * leaf cards (#2847, zuerich-foliage.js), materials `parkTree/blob|trunk|crown|leaves` (layer detail) shared with them.
+ * Broadleaves and conifers are one mesh: the crown geometry holds both sets and a tree's look picks one. Trunk and crown
+ * are turned by the height's hash; no real-time shadow by default, the blob stands in for it. Three instanced meshes for
+ * the whole tile (blobs, trunks, the coarse crowns) and a fourth with the fine crowns of the same trees, which
+ * showNearCrowns switches on only near the camera. `rows` are the sidecar rows the tile draws (streetTreeRows' budget pick).
  */
 export function* streetTreeSteps(rows, heightOf, materials, cell, lib) {
   if (rows.length === 0) return null;
   const { THREE } = lib;
-  let broadleaves = 0, conifers = 0;
-  for (const row of rows) (row[4] === 1 ? conifers++ : broadleaves++);
   const trunkGeometry = new THREE.CylinderGeometry(0.18, TRUNK_RADIUS.park, 1, 6);
   trunkGeometry.translate(0, 0.5, 0);
   const blobGeometry = new THREE.PlaneGeometry(2, 2);
   blobGeometry.rotateX(-Math.PI / 2);
-  const crownMaterial = () => {
-    const foliage = createFoliageMaterial();
-    foliage.vertexColors = true;
-    foliage.flatShading = true;
-    return foliage;
-  };
+  const trees = crownData(rows.length);
   if (setupStep()) yield;
   const blobs = instanced('street-tree-blobs', blobGeometry, materials.get('parkTree/blob', 'detail', () => createBlobMaterial(lib)), rows.length, cell, lib);
   if (setupStep()) yield;
   const trunks = instanced('street-tree-trunks', trunkGeometry, materials.get('parkTree/trunk', 'detail', () => createStructureMaterial(0x4a3a2a, 0.95)), rows.length, cell, lib);
   if (setupStep()) yield;
-  const broadCrown = crownGeometry(lib, 'deciduous', STREET_TREE_TIER);
+  const crowns = instanced('street-tree-crowns', leafCrownGeometry('coarse', trees, lib), materials.get('parkTree/crown', 'detail', farLeaves), rows.length, cell, lib);
   if (setupStep()) yield;
-  const crowns = instanced('street-tree-crowns', broadCrown, materials.get('parkTree/crown', 'detail', crownMaterial), broadleaves, cell, lib);
-  if (setupStep()) yield;
-  const coneCrown = crownGeometry(lib, 'spruce', STREET_TREE_TIER);
-  if (setupStep()) yield;
-  const cones = instanced('street-tree-cones', coneCrown, materials.get('streetTree/cone', 'detail', crownMaterial), conifers, cell, lib);
+  const near = nearCrownMesh('street-tree-leaves', crowns, materials, cell, lib);
   if (setupStep()) yield;
   blobs.renderOrder = 1;
   const perStep = Math.floor(TREE_BATCH / TREE_WEIGHT);
-  let crownIndex = 0, coneIndex = 0;
   for (let from = 0; from < rows.length; from += perStep) {
     for (let index = from; index < Math.min(from + perStep, rows.length); index++) {
       const [x, z, height, crown, kind] = rows[index];
       const shape = streetTreeShape({ height, crown, kind });
       const ground = heightOf(x, z);
       const turn = turnAbout((height * 7.31) % (Math.PI * 2));
+      trees.looks.set(streetTreeLook({ height, crown, kind }, x, z), index * 4);
+      trees.spots.set([x, ground + shape.crownBase + shape.crownHeight / 2, z], index * 3);
       composeInto(trunks.instanceMatrix.array, index, [x, ground, z], turn, [1, shape.trunkScale, 1]);
-      const at = [x, ground + shape.crownBase, z];
-      const scale = [shape.crownRadius, shape.crownHeight, shape.crownRadius];
-      if (kind === 1) composeInto(cones.instanceMatrix.array, coneIndex++, at, turn, scale);
-      else composeInto(crowns.instanceMatrix.array, crownIndex++, at, turn, scale);
+      composeInto(crowns.instanceMatrix.array, index, [x, ground + shape.crownBase, z], turn, [shape.crownRadius, shape.crownHeight, shape.crownRadius]);
       composeInto(blobs.instanceMatrix.array, index, [x, ground + BLOB_LIFT, z], tiltTo(groundNormalAt(heightOf, x, z)), [shape.blobRadius, 1, shape.blobRadius]);
     }
     batchDone(TREE_WEIGHT * Math.min(perStep, rows.length - from));
@@ -465,7 +536,8 @@ export function* streetTreeSteps(rows, heightOf, materials, cell, lib) {
   }
   const group = new THREE.Group();
   group.name = 'street-trees';
-  group.add(blobs, trunks, crowns, cones);
+  group.add(blobs, trunks, crowns);
+  group.add(near);
   return group;
 }
 
@@ -498,37 +570,39 @@ export function treeProps(forestSpots, streetRows, parkSpots, heightOf) {
  * `tree/trunk`, `parkTree/blob|crown|trunk` (layer detail) come from `materials`; every geometry carries
  * the tile's cell. The street trees come from the tile's sidecar rows (streetTreeRows, #1900), drawn
  * before the park trees, and the park trees dedupeParkTrees keeps are the ones drawn. group.userData
- * reports forestCount, parkCount and streetCount, and setRealShadows(on) switches the street and the
- * park trees between their ground blobs (default) and real-time shadows.
+ * reports forestCount, parkCount and streetCount, `nearCrowns` (#2847: the fine crown meshes with their trees' boxes, for
+ * showNearCrowns) and setRealShadows(on) switches the street and the park trees between their ground blobs (default) and
+ * real-time shadows.
  */
 export function* treeTileSteps(tile, view, materials, lib = threeLib) {
   startStep();
   const group = new lib.THREE.Group();
   group.name = 'tile-trees';
-  const rows = streetTreeRows(tile);
+  // #2847: a tree whose trunk would stand through one of the tile's free-standing roofs (#2853) is left out, trunk and all
+  const underRoof = underRoofs(openRoofsOfTile(tile.id));
+  const rows = streetTreeRows(tile).filter((row) => !underRoof(row[0], row[1]));
   const forestSpots = yield* treeSpotSteps(tile);
-  const parkSpots = dedupeParkTrees(tile.data.parkTrees ?? [], rows);
+  const parkSpots = dedupeParkTrees(tile.data.parkTrees ?? [], rows).filter((tree) => !underRoof(tree.x, tree.z));
   const forest = yield* forestTreeSteps(forestSpots, view.heightAt, materials, tile.cell, lib);
   const street = yield* streetTreeSteps(rows, view.heightAt, materials, tile.cell, lib);
   const park = yield* parkTreeSteps(parkSpots, view.heightAt, materials, tile.cell, lib);
   for (const part of [forest, street, park]) if (part) group.add(part);
+  // #2847: the fine crowns, each with the box of its trees (showNearCrowns)
+  const nearCrowns = [forest, street, park].flatMap((part) => part?.children ?? []).filter((mesh) => mesh.name.endsWith('-leaves'))
+    .map((mesh) => ({ mesh, box: spotBox(mesh.instanceMatrix.array, mesh.count) }));
   group.userData = {
     forestCount: forest ? forest.children[0].count : 0,
     parkCount: park ? park.children[0].count : 0,
     streetCount: street ? street.children[0].count : 0,
     props: treeProps(forestSpots, rows, parkSpots, view.heightAt),   // #2780: the trunks the car cannot drive through
+    nearCrowns,
+    // the coarse crowns cast for the whole tile; the fine ones of the same trees would only cast the same shadow again
     setRealShadows: (on) => {
-      if (park) {
-        const [blobs, trunks, crowns] = park.children;
+      for (const part of [park, street]) {
+        if (!part) continue;
+        const [blobs, trunks, crowns] = part.children;
         trunks.castShadow = on;
         crowns.castShadow = on;
-        blobs.visible = !on;
-      }
-      if (street) {
-        const [blobs, trunks, crowns, cones] = street.children;
-        trunks.castShadow = on;
-        crowns.castShadow = on;
-        cones.castShadow = on;
         blobs.visible = !on;
       }
     }

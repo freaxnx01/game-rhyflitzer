@@ -87,7 +87,7 @@ export function bakeHeightAt(data = DATA) {
 
 // #2834: the ground as it ends up (`footAt`), `heightAt` with the underpasses' batter, the rail bed and the road bed written in: what a wall's foot stands
 // on; and the cuttings an underpass's ramp runs on (`onRaw`). A bed that is not baked yet leaves the ground as it is.
-function beddedGround(data, heightAt, lattice) {
+export function beddedGround(data, heightAt, lattice) {
   const read = (name) => (existsSync(join(data, name)) ? JSON.parse(readFileSync(join(data, name), 'utf8')) : {});
   const { portals = [], continues = [] } = read('underpasses.json');
   return { onRaw: continues, footAt: gradedHeightAt(heightAt, lattice, [...portals.flatMap((portal) => portal.batter ?? []),

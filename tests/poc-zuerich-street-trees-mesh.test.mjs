@@ -1,6 +1,8 @@
-// #1900 Task 5: the street trees as instanced meshes in a tile's trees stage -- four draw calls over
-// the register rows (blobs, trunks, broadleaf crowns, conifer crowns), the park trees deduplicated
-// against them, no real-time shadow by default. three.js is not installed in node: the same tiny fakes
+// #1900 Task 5: the street trees as instanced meshes in a tile's trees stage -- the register rows as
+// blobs, trunks and crowns, the park trees deduplicated against them, no real-time shadow by default.
+// #2847: the crowns are leaf cards. Broadleaves and conifers share one mesh (the conifers' own mesh,
+// `street-tree-cones`, is gone: three draw calls a tile, not four), and a fourth mesh holds the fine
+// crowns of the same trees, shown only near the camera (`street-tree-leaves`). three.js is not installed in node: the same tiny fakes
 // the tile-mesh tests use, through the trailing `lib`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -74,21 +76,23 @@ test('streetTreeSteps_fourInstancedMeshes_withTheCellsAndMaterials', () => {
   const materials = stubCache();
   const group = finish(streetTreeSteps(ROWS, () => 400, materials, 77, fakeLib));
   assert.equal(group.name, 'street-trees');
-  const [blobs, trunks, crowns, cones] = group.children;
+  const [blobs, trunks, crowns, leaves] = group.children;
   assert.equal(group.children.length, 4);
-  assert.deepEqual([blobs.name, trunks.name, crowns.name, cones.name],
-    ['street-tree-blobs', 'street-tree-trunks', 'street-tree-crowns', 'street-tree-cones']);
-  assert.deepEqual([blobs.count, trunks.count, crowns.count, cones.count], [5, 5, 3, 2]);
+  assert.deepEqual([blobs.name, trunks.name, crowns.name, leaves.name],
+    ['street-tree-blobs', 'street-tree-trunks', 'street-tree-crowns', 'street-tree-leaves']);
+  // #2847: every tree is in the one crown mesh, broadleaf or conifer, and in the fine-crown mesh
+  assert.deepEqual([blobs.count, trunks.count, crowns.count, leaves.count], [5, 5, 5, 5]);
+  assert.equal(leaves.visible, false, 'the fine crowns wait for showNearCrowns');
   for (const mesh of group.children) {
     const cell = mesh.geometry.getAttribute('tileCell');
     assert.ok(cell, mesh.name);
     assert.ok(cell.array.every((value) => value === 77), mesh.name);
     assert.equal(mesh.material.layer, 'detail', mesh.name);
   }
-  // the park trees' own materials, shared; the conifer cone is its own entry
-  assert.deepEqual([blobs.material.key, trunks.material.key, crowns.material.key, cones.material.key],
-    ['parkTree/blob', 'parkTree/trunk', 'parkTree/crown', 'streetTree/cone']);
-  assert.deepEqual(materials.keys().sort(), ['parkTree/blob', 'parkTree/crown', 'parkTree/trunk', 'streetTree/cone']);
+  // the park trees' own materials, shared; #2847: the fine crowns' leaf material is its own entry, the cone's is gone
+  assert.deepEqual([blobs.material.key, trunks.material.key, crowns.material.key, leaves.material.key],
+    ['parkTree/blob', 'parkTree/trunk', 'parkTree/crown', 'parkTree/leaves']);
+  assert.deepEqual(materials.keys().sort(), ['parkTree/blob', 'parkTree/crown', 'parkTree/leaves', 'parkTree/trunk']);
 });
 
 test('streetTreeSteps_noRows_noGroup', () => {
@@ -170,14 +174,15 @@ test('treeTileSteps_noRealTimeShadowByDefault_setRealShadowsSwitchesBoth', () =>
   const group = buildTreesForTile(tile, { heightAt: () => 400 }, stubCache(), fakeLib);
   const street = group.children.find((child) => child.name === 'street-trees');
   const park = group.children.find((child) => child.name === 'park-trees');
-  const [sBlobs, sTrunks, sCrowns, sCones] = street.children;
-  const [pBlobs, pTrunks, pCrowns] = park.children;
-  assert.deepEqual([sBlobs.visible, sTrunks.castShadow, sCrowns.castShadow, sCones.castShadow],
+  // #2847: the fourth mesh is the fine crowns of the same trees; the coarse crowns cast for them, so it never casts
+  const [sBlobs, sTrunks, sCrowns, sLeaves] = street.children;
+  const [pBlobs, pTrunks, pCrowns, pLeaves] = park.children;
+  assert.deepEqual([sBlobs.visible, sTrunks.castShadow, sCrowns.castShadow, sLeaves.castShadow],
     [true, false, false, false], 'no real-time shadow by default');
   group.userData.setRealShadows(true);
-  assert.deepEqual([sBlobs.visible, sTrunks.castShadow, sCrowns.castShadow, sCones.castShadow], [false, true, true, true]);
-  assert.deepEqual([pBlobs.visible, pTrunks.castShadow, pCrowns.castShadow], [false, true, true]);
+  assert.deepEqual([sBlobs.visible, sTrunks.castShadow, sCrowns.castShadow, sLeaves.castShadow], [false, true, true, false]);
+  assert.deepEqual([pBlobs.visible, pTrunks.castShadow, pCrowns.castShadow, pLeaves.castShadow], [false, true, true, false]);
   group.userData.setRealShadows(false);
-  assert.deepEqual([sBlobs.visible, sTrunks.castShadow, sCrowns.castShadow, sCones.castShadow], [true, false, false, false]);
-  assert.deepEqual([pBlobs.visible, pTrunks.castShadow, pCrowns.castShadow], [true, false, false]);
+  assert.deepEqual([sBlobs.visible, sTrunks.castShadow, sCrowns.castShadow, sLeaves.castShadow], [true, false, false, false]);
+  assert.deepEqual([pBlobs.visible, pTrunks.castShadow, pCrowns.castShadow, pLeaves.castShadow], [true, false, false, false]);
 });

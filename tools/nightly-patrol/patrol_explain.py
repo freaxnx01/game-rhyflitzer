@@ -116,6 +116,16 @@ def claude_binary():
     return shutil.which("claude") or str(Path.home() / ".local/bin/claude")
 
 
+def failure_reason(done):
+    """Why the CLI failed, whole and on one line: its JSON `result` (it names the reset time of a used-up limit), else its
+    output."""
+    try:
+        reason = json.loads(done.stdout)["result"]
+    except (ValueError, KeyError, TypeError):
+        reason = done.stderr or done.stdout
+    return " ".join(str(reason).split())
+
+
 def ask_model(folder, prompt):
     """The model's answer text. It can only use Read, confined to `folder`; settings files are ignored."""
     command = [claude_binary(), "-p", prompt, "--model", MODEL, "--tools", "Read", "--restricted", "--strict-mcp-config",
@@ -125,10 +135,10 @@ def ask_model(folder, prompt):
     done = subprocess.run(command, cwd=folder, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                           timeout=TIMEOUT_S)
     if done.returncode != 0:
-        raise RuntimeError(f"claude ended with {done.returncode}: {(done.stderr or done.stdout)[-200:]}")
+        raise RuntimeError(f"claude ended with {done.returncode}: {failure_reason(done)}")
     answer = json.loads(done.stdout)
     if answer.get("is_error"):
-        raise RuntimeError(f"claude reports an error: {str(answer.get('result'))[:200]}")
+        raise RuntimeError(f"claude reports an error: {failure_reason(done)}")
     return str(answer["result"])
 
 
@@ -217,7 +227,7 @@ def explain(groups, fetch_png, day, store, run=ask_model):
         try:
             explain_batch(ready[start:start + BATCH], day, store, run)
         except Exception as error:   # deliberate: whatever the model call does wrong, the night's run goes on
-            print(f"No explanations for one batch: {type(error).__name__}: {str(error)[:200]}")
+            print(f"No explanations for one batch: {type(error).__name__}: {error}")
     return store
 
 

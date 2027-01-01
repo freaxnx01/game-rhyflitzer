@@ -1,0 +1,10 @@
+[Unit]
+Description=Missing explanations of the nightly patrol at 11:00 and 15:00 Europe/Zurich
+
+[Timer]
+OnCalendar=*-*-* 11:00:00 Europe/Zurich
+OnCalendar=*-*-* 15:00:00 Europe/Zurich
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

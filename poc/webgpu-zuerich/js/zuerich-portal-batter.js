@@ -251,10 +251,12 @@ function writePoints({ hdr, data }, points, raiseOnly = false) {
  * Writes the batter of every portal into a tile's parsed heights ({ hdr, data }, zuerich-zth.js) where its grid points fall, then
  * the points lowered beside the rail tracks (#2503, `railBed`: data/rail-bed.json's points, baked over the batter, so they win),
  * then the points of the road bed (#1877, `roadBed`: data/road-bed.json's, last, so they win; the bake keeps the two apart --
- * a point the rail bed owns is never in the road bed's points).
+ * a point the rail bed owns is never in the road bed's points). #2858: the last word have the grid points in a hill portal's cutting
+ * that lie level with the road in front of it (`level`, zuerich-portal-rim.js).
  */
 export function gradeTile(heights, portals, railBed = [], roadBed = []) {
   for (const portal of portals) writePoints(heights, portal.batter ?? [], true);
   writeBed(heights, railBed);
   writeBed(heights, roadBed);
+  for (const portal of portals) if (portal.level) writePoints(heights, portal.level);
 }

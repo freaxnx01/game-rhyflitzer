@@ -9,6 +9,7 @@ repo's main branch): the ones never patrolled first, then the longest ago. What 
 repo, written only for areas that really finished, so a failed night is repeated. Zürich gets one facade mode per night, rotated by date.
 
     nightly_patrol.py                              the night's run, both games
+    nightly_patrol.py --explain-only               later: the explanations last night's page lacks; no patrol, no push
     nightly_patrol.py -f nightly=false -f budget=5 a short trial; -f goes to `gh workflow run`
     nightly_patrol.py --ref my-branch --state /tmp/areas.json --no-push --zuerich-areas 2 --hochrhein-areas 1 -f nightly=false
                                                    a trial of a branch with its own state and no push
@@ -555,6 +556,12 @@ def keep_drive(history, game, day, results):
     return None
 
 
+def road_view(game, history, day):
+    """(the map's road pieces, coverage() of the drive history over them)."""
+    pieces = patrol_coverage.split_roads(json.loads((ROADS_DIR / f"roads-{game}.json").read_text(encoding="utf-8")))
+    return pieces, patrol_coverage.coverage(pieces, patrol_coverage.load_drives(history, game), day.isoformat())
+
+
 def game_night(game, records, results, state, keys, before, start, day, history):
     """One game's GameNight; `records` None means the anomaly service could not be read."""
     missing = [keep_drive(history, game, day, results)]
@@ -564,13 +571,13 @@ def game_night(game, records, results, state, keys, before, start, day, history)
         missing.append("neue Funde unbekannt")
     if not keys:
         missing.append("Gebietsliste nicht lesbar")
-    pieces = patrol_coverage.split_roads(json.loads((ROADS_DIR / f"roads-{game}.json").read_text(encoding="utf-8")))
+    pieces, cov = road_view(game, history, day)
     drives = patrol_coverage.load_drives(history, game)
     done = state.get(game, {})
     areas_done, areas_total = coverage(keys, done, no_route_keys(state, game, keys)) if keys else (0, 0)
     tonight = found_tonight(records or [], before, start)
     regressed = {r["fingerprint"] for r in records or [] if r.get("status") == "regressed" and r["fingerprint"] in tonight}
-    return patrol_page.GameNight(game, GAMES[game], pieces, patrol_coverage.coverage(pieces, drives, day.isoformat()), [],
+    return patrol_page.GameNight(game, GAMES[game], pieces, cov, [],
                                  tonight, regressed, areas_done, areas_total,
                                  unknown_areas(done, drives, AREA_RADIUS[game]), AREA_RADIUS[game],
                                  [reason for reason in missing if reason])
@@ -610,9 +617,10 @@ class Screenshots:
 
 
 def explain_findings(nights, shots, store_path, day, missing):
-    """The night's explanations; returns what is stored, {} when the store cannot be read. A failure is named, never raised.
+    """The night's explanations; returns (what is stored, the groups queued for the model), ({}, []) when the store cannot be
+    read. A failure is named, never raised.
     The store is saved every night (queue() updates it even with nothing to explain), but only after it was read."""
-    store = {}
+    store, due = {}, []
     try:
         store = patrol_explain.load_store(store_path)
         groups = [members for night in nights for members in night.groups]
@@ -628,15 +636,23 @@ def explain_findings(nights, shots, store_path, day, missing):
         missing.append(reason)
         for night in nights:
             night.missing.append(reason)
-        return store
+        return store, due
     note_unexplained(nights, due, store, day, missing)
-    return store
+    return store, due
+
+
+def unexplained(groups, store, day):
+    """The groups (lists of fingerprints) that got no text for the night of `day`."""
+    return [members for members in groups if not any(store.get(fp, {}).get("day") == day.isoformat() for fp in members)]
+
+
+def fingerprints_of(members):
+    return [record["fingerprint"] for record in members]
 
 
 def note_unexplained(nights, due, store, day, missing):
     """Name the queued groups that got no text tonight."""
-    open_groups = [members for members in due
-                   if not any(store.get(r["fingerprint"], {}).get("day") == day.isoformat() for r in members)]
+    open_groups = [members for members in due if unexplained([fingerprints_of(members)], store, day)]
     for night in nights:
         count = sum(members[0].get("game") == night.game for members in open_groups)
         if count:
@@ -653,17 +669,107 @@ def make_readable(root, day):
             path.chmod(path.stat().st_mode | (0o755 if path.is_dir() else 0o644))
 
 
-def publish(nights, records, day, root, history, run_url, missing):
-    """Explain the findings and write the page; True when there is a preview image."""
+def assign_groups(nights, records):
     groups = patrol_explain.group([record for found in records.values() for record in found or []])
     for night in nights:
         night.groups = [members for members in groups if members[0].get("game") == night.game]
-    shots = Screenshots(nights, missing)
-    store = explain_findings(nights, shots, history.parent / "explanations.json", day, missing)
+
+
+def write_page(nights, store, shots, day, root, run_url):
+    """The page in the served folder; True when there is a preview image."""
     try:
-        previewed = patrol_page.write_night(root, day, nights, store, shots, run_url=run_url)
+        return patrol_page.write_night(root, day, nights, store, shots, run_url=run_url)
     finally:
         make_readable(root, day)
+
+
+# --- what the later run needs: <state folder>/night.json ----------------------------------------------------------------
+
+def night_inputs(night, records, missing):
+    """What of one game's page cannot be computed again later; `missing` are its reasons before the explanations."""
+    return {"records": [record["fingerprint"] for record in records or []], "tonight": sorted(night.tonight),
+            "regressed": sorted(night.regressed), "areas_done": night.areas_done, "areas_total": night.areas_total,
+            "unknown_areas": night.unknown_areas, "missing": missing}
+
+
+def save_night(path, day, root, run_url, games, due):
+    """Never raises: the page is written with or without it."""
+    document = {"day": day.isoformat(), "root": str(Path(root).resolve()), "run_url": run_url, "games": games,
+                "queued": [fingerprints_of(members) for members in due]}
+    try:
+        patrol_coverage.write_atomically(Path(path), json.dumps(document, ensure_ascii=False))
+    except (OSError, ValueError) as error:
+        print(f"The night was not saved, a later run cannot explain it: {short(error)}")
+
+
+def load_night(path):
+    """The last night, or None when there is none or it cannot be read."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        print(f"No night to explain in {path}: {type(error).__name__}")
+        return None
+
+
+def saved_night(game, saved, records, history, day):
+    pieces, cov = road_view(game, history, day)
+    return patrol_page.GameNight(game, GAMES[game], pieces, cov, [], set(saved["tonight"]), set(saved["regressed"]),
+                                 saved["areas_done"], saved["areas_total"], [tuple(area) for area in saved["unknown_areas"]],
+                                 AREA_RADIUS[game], list(saved["missing"]))
+
+
+def late_records(saved_games):
+    """The night's records as the service has them now; None when it cannot be read."""
+    records = {}
+    for game, saved in saved_games.items():
+        found, known = night_records(game), set(saved["records"])
+        if found is None:
+            return None
+        records[game] = [record for record in found if record["fingerprint"] in known]
+    return records
+
+
+def explain_late(night, waiting, store, folder):
+    """Explain the `waiting` groups of the saved night and rebuild its page when a text came in; True when none is left."""
+    day, records = date.fromisoformat(night["day"]), late_records(night["games"])
+    if records is None:
+        return False
+    nights = [saved_night(game, saved, records[game], folder / "drives", day) for game, saved in night["games"].items()]
+    assign_groups(nights, records)
+    by_fingerprint = {record["fingerprint"]: record for found in records.values() for record in found}
+    due = [members for group in waiting if (members := [by_fingerprint[fp] for fp in group if fp in by_fingerprint])]
+    shots = Screenshots(nights, [])
+    patrol_explain.explain(due, shots, day.isoformat(), store, run=patrol_explain.ask_model)
+    left = [members for members in due if unexplained([fingerprints_of(members)], store, day)]
+    if len(left) < len(due):
+        patrol_explain.save_store(folder / "explanations.json", store)
+        note_unexplained(nights, due, store, day, [])
+        write_page(nights, store, shots, day, Path(night["root"]), night["run_url"])
+    print(f"Explained {len(due) - len(left)} finding groups of {day}, {len(left)} still without explanation.")
+    return not left
+
+
+def late_explanations(folder):
+    """The run after the night (rhyflitzer-patrol-explain.timer): it asks nothing when nothing is missing. No push."""
+    night = load_night(folder / "night.json")
+    if night is None:
+        return 0
+    store = patrol_explain.load_store(folder / "explanations.json")
+    waiting = unexplained(night["queued"], store, date.fromisoformat(night["day"]))
+    if not waiting:
+        print(f"No explanation of {night['day']} is missing.")
+        return 0
+    return 0 if explain_late(night, waiting, store, folder) else 1
+
+
+def publish(nights, records, day, root, history, run_url, missing):
+    """Explain the findings and write the page; True when there is a preview image."""
+    assign_groups(nights, records)
+    inputs = {night.game: night_inputs(night, records[night.game], list(night.missing)) for night in nights}
+    shots = Screenshots(nights, missing)
+    store, due = explain_findings(nights, shots, history.parent / "explanations.json", day, missing)
+    save_night(history.parent / "night.json", day, root, run_url, inputs, due)
+    previewed = write_page(nights, store, shots, day, root, run_url)
     if any("Vorschaubild" in night.missing for night in nights):
         add_once(missing, "Vorschaubild")
     return previewed
@@ -749,6 +855,8 @@ def parse_args(argv):
     ap.add_argument("--state", type=Path, default=STATE, help=f"the state file (default {STATE})")
     ap.add_argument("--overview", type=Path, help=f"where the night's page goes (default {SERVED}; with another --state, overview/ beside it)")
     ap.add_argument("--title-prefix", default="", help='put this before the push title, e.g. "Probelauf · " (trials)')
+    ap.add_argument("--explain-only", action="store_true",
+                    help="only add the explanations the last night lacks and rebuild its page (--state names the night)")
     ap.add_argument("--no-push", action="store_true", help="print the push instead of sending it (trials)")
     for game in GAMES:
         ap.add_argument(f"--{game}-areas", type=int, default=AREAS_PER_NIGHT[game], help=f"areas of {game} tonight")
@@ -757,6 +865,8 @@ def parse_args(argv):
 
 def main(argv):
     args = parse_args(argv)
+    if args.explain_only:
+        return late_explanations(args.state.parent)
     extra = args.fields
     game = dict(pair.split("=", 1) for pair in extra).get("game", "both")
     games = list(GAMES) if game == "both" else [game]

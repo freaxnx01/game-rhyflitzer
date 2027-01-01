@@ -57,6 +57,7 @@ export const cutOf = (view) => ({
     if (tubes.length === 0) return walls;
     return [...tubes, ...walls];
   },
+  rimAt: view.tunnels.rimAt,
   liftAt: view.cuttings.liftAt,
   seatAt: view.cuttings.seatAt
 });
@@ -86,6 +87,12 @@ const roadGroundOf = (context) => {
     return road ? view.cuttings.shoulderAt(x, z, y, road, (cx, cz) => groundOf(cx, cz, road)) : y;
   };
   return context.roadGroundAt;
+};
+
+// #2858: a sidewalk up on the hill over a tunnel's mouth: the portals' cuttings it is cut along (`ringsUnder`) and the ground it lies on there.
+const hillWalksOf = ({ tile, view }) => {
+  const terrainAt = tileTerrainAt(tile, view);
+  return { ringsUnder: (ring) => view.tunnels.cuttingsUnder(ring, terrainAt), groundAt: (x, z) => view.cuttings.groundAt(x, z, terrainAt) ?? terrainAt(x, z) };
 };
 
 /**
@@ -141,7 +148,7 @@ export const STAGES = {
   // floor beside the road, not at hill height. A walk under a bridge stays on that ground, below the deck
   *walks(context) {
     const { tile, view, materials, lib, group } = context;
-    const walks = yield* walkTileSteps(tile.data.walks ?? [], roadGroundOf(context), materials, tile.cell, lib, view.cuttings);
+    const walks = yield* walkTileSteps(tile.data.walks ?? [], roadGroundOf(context), materials, tile.cell, lib, view.cuttings, hillWalksOf(context));
     if (walks) group.add(walks);
   },
   // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon the roads stage drew (on a deck
@@ -186,7 +193,9 @@ export const STAGES = {
     const { tile, view, materials, lib, group } = context;
     const { pieces, areas } = bridgesOf(context);
     yield;
-    const structures = yield* bridgeTileSteps(pieces, areas, view.heightAt, materials, tile.cell, lib);
+    // #2858: a pier in a cutting stands on its floor, not on the ground that is cut away there
+    const footAt = (x, z) => view.tunnels.cuttingFloorAt(x, z) ?? view.cuttings.floorAt(x, z) ?? view.heightAt(x, z);
+    const structures = yield* bridgeTileSteps(pieces, areas, footAt, materials, tile.cell, lib);
     group.add(structures);
     context.props.push(...(structures.userData.props ?? []));   // #2780: the pier columns
   },
@@ -199,10 +208,12 @@ export const STAGES = {
     const cuttings = yield* cuttingTileSteps(view.cuttings, tile.box, materials, tile.cell, lib);
     if (cuttings) group.add(cuttings);
   },
-  *trees({ tile, view, materials, lib, group, props }) {
+  *trees(context) {
+    const { tile, view, materials, lib, group, props } = context;
     const trees = yield* treeTileSteps(tile, view, materials, lib);
     group.add(trees);
     props.push(...trees.userData.props);   // #2780: the trunks
+    context.nearCrowns = trees.userData.nearCrowns;   // #2847: the fine crowns the page shows near the camera
   },
   // #1720: a fountain stands on the ground its own centre reaches -- a deck, a sidewalk or square slab (view.bridges.groundAt
   // includes the #1634 walk raise), or the bare terrain, so it never sinks into a raised slab.
@@ -324,7 +335,7 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   if (materialTexture) assignGroundMaterial(group, materialTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, props: context.props, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
-    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null, materialTexture };
+    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, nearCrowns: context.nearCrowns ?? null, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null, materialTexture };
   return group;
 }
 

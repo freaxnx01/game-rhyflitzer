@@ -361,6 +361,24 @@ its slope stands on the road in front and hangs into the opening behind.
   lies on the tube's floor all the way (`runFloorAt`); its ribbon used to climb onto the hill 6 m in, a wall of road across the tube. The road
   bed claims no ground on such a stretch. A street that leaves the tube's footprint again runs over the hill as before.
 
+**A hill portal is finished on the ground as it ends up** (#2858, `js/zuerich-portal-rim.js`). The walls' tops used to be baked before the road bed,
+which lifts the terrace over the Milchbucktunnel's north mouth by up to 5.7 m: the ground hung over the head wall in 4 m teeth with the sky under it.
+The last bake (`finishPortals`, order below) writes per hill portal:
+
+- `top`, `wings`: clean lines over the bedded ground, no lower than it. The head wall takes the upper hull (`hullOver`), a wing bridges teeth up to 8 m long
+  and follows the hill's own sweep (`bridgedOver`), none where a street runs within a cell of it (its carriageway would be raised);
+- `rims`: how high the ground lies along those walls. `terrainSurfaceSteps` puts the ground's cut edge there (`rimAt`), so there is no gap whatever the
+  grid holds. Where the ground is over 2 m lower beside a wing (a gallery) it stays;
+- `level`: the grid points in the cutting within a cell of its front edge, written last by `gradeTile` at the level of the road in front. The batter had
+  filled them, and their cells reached out as a ridge across the road, for the eye, the ribbon and the car;
+- `joins`: where a street cutting's wall ends within 3 m of a wing's front corner, the wing carries on to it, and the strip of ground between the two
+  cuttings lies level. That cutting has `wing` at the end, where its wall no longer fades to the ground.
+
+**A sidewalk on the hill over a cutting stays up there** (`cuttingsUnder`): it took the cutting's floor inside it and hung down through the opening (at the
+Ulmbergtunnel's east mouth right across it). A **bridge pier** in a cutting stands on its floor, each column on its own ground.
+
+A finer grid round the mouths is not built: what it would cure and cost stands in `docs/superpowers/specs/2026-12-31-zuerich-fine-ground-design.md`.
+
 **`data/portals.json` is baked, not computed at runtime**: a tile would sample a neighbour that is not loaded yet, and only its
 20 m coarse heights, so the wall would differ between loads. Re-bake it after every re-tile —
 `tests/poc-zuerich-portals-data.test.mjs` rebuilds it from the committed tiles and turns red when it is stale.
@@ -406,8 +424,8 @@ pit before a wall. Where an underpass is left out for the cutting's floor at its
 from the ground to TLM's floor, and a wall that ends at the portal, as high as the ground over the tube. A ramp whose underpass still does not
 stand is taken out again.
 
-**Order of the bakes:** portals, cuttings, underpasses, rail bed, road bed, and the **cuttings once more** (#2834): their walls' ends rise out of
-the ground the beds leave. That changes tops only. Neither bed reads them, and a cutting an underpass's ramp runs on (`continues`) keeps to the raw
+**Order of the bakes:** portals, cuttings, underpasses, rail bed, road bed, the **cuttings once more** (#2834): their walls' ends rise out of
+the ground the beds leave, and the **portals once more** (#2858): so do their walls, and a wing joins the cutting's wall beside it. That changes tops only. Neither bed reads them, and a cutting an underpass's ramp runs on (`continues`) keeps to the raw
 ground, so nothing has to be baked a third time. `tests/poc-zuerich-underpasses-data.test.mjs` rebuilds the file,
 turns red when it is stale, and drives the car through every underpass both ways.
 
@@ -1136,8 +1154,8 @@ taper's length and that it stays outside the lanes, the asphalt under it, the jo
 The city's real trees instead of scattered placeholders: the Stadt Zürich register — the **Bauminventar** (height for every
 tree, city and private, 37.8k of them TLM3D-derived without a species), joined with the **Baumkataster** for the measured crown
 width within 1 m; a kataster point with no inventory tree within 2 m is a newer planting and becomes a tree of its own. Conifers
-are told by their genus (7% of them), the rest are broadleaf trees with the game's own crowns (`treegeo.js`: the lumpy deciduous
-ball, the tiered spruce cone) on the park-tree trunk, with the soft ground blob instead of a real-time shadow. Trees on ground
+are told by their genus (7% of them), the rest are broadleaf trees; all of them wear crowns of leaf cards (#2847, *Foliage*
+below) on the park-tree trunk, with the soft ground blob instead of a real-time shadow. Trees on ground
 road ribbons, within 1 m of a house and inside OSM forests are dropped at bake time. The rows come as **baked sidecars
 `data/trees/<i>_<j>.json`** (format `TRE1`: `[[x, z, height, crown, kind], ...]`, x/z world metres at 0.1 m), one per tile (a tile without trees gets an empty one: a missing
 file is a 404 console error, which the page tests fail on),
@@ -1153,6 +1171,50 @@ Bake (the fetch needs network and about 1 GB of memory — run it under a memory
 systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 \
     pipeline/.venv/bin/python pipeline/trees_zuerich.py --fetch --build build/trees --data poc/webgpu-zuerich/data
 ```
+
+## Foliage (#2847)
+
+The crowns of all three kinds of tree (register street trees, OSM park trees, the scattered forest) are **leaf cards**: flat
+squares that show a cluster of leaves and are cut out along the leaves' outline. Before, a crown was a faceted solid of 20
+to 80 flat triangles, and the trees were the coarsest thing in the picture.
+
+- **Leaf pictures** (`leafAtlas` in `js/zuerich-foliage.js`): drawn in code, pixel by pixel, at the page's start (about
+  0.2 s) — no image file, no third-party texture. An atlas of 2 × 2 cells, one leaf cluster each: round **broadleaf**
+  leaves, **chestnut-like** hands of five leaflets, a conifer's **needle sprays**, **small light** leaves. 1024² px on the
+  normal profile, 512² on the light one. Alpha is all or nothing; between the leaves the colour is the cell's mean leaf
+  colour, so a filtered edge has no dark fringe, and a cell keeps two pixels clear at its border.
+- **Crowns** (`crownShape`): one geometry in the old crowns' unit frame (foot at y = 0, top at y = 1, radius 1), so a
+  tree's instance matrix is what it was. It holds **two sets**, a broadleaf crown (a shell of cards down to the underside,
+  cards inside, a small dark core, and in the fine tier four limbs forking off the trunk) and a conifer (skirts of hanging
+  boughs around a thin stem). A tree draws one set; the shader folds the other one's vertices into a point. Broadleaves
+  and conifers of a tile are therefore **one draw call** (the conifers' own mesh `street-tree-cones` is gone).
+- **Two tiers**: `coarse` (20 or 30 triangles a tree) is drawn for every tree of every loaded tile; `fine` (90 or 60) is a
+  second instanced mesh over the same matrices (`street-tree-leaves`, `park-tree-leaves`, `trees-leaves`), **switched on
+  only while the camera is within about 130 m of its trees** (`showNearCrowns`, once a frame; a hidden mesh is no draw
+  call). Between 75 and 105 m (`NEAR_CROWNS`) the shader dithers the fine crown out and the coarse one in, per tree (the
+  crown's middle, `treeSpot`, is what the distance is measured from), so no tree pops and no crown is cut in two.
+- **Which look** (`streetTreeLook`, `parkTreeLook`, `forestTreeLook`): the sidecar rows hold height, crown width and
+  conifer-or-not, **no species**. So the shape decides: a conifer by its flag; a broadleaf under 7.5 m is a **small
+  ornamental** tree with light leaves; one of 10 m or more and no wider than 0.3 of its height is **columnar** (a poplar:
+  its crown starts at 0.14 of the height, not at 0.30); a crown of 9 m or more on 12 m or more is **chestnut-like** for two
+  in three; the rest are the **round broadleaf**. Park trees: 65 % round, 25 % chestnut-like, 10 % light-leaved. The
+  forest is mixed in **stands** of about 45 m, a good third conifers. All of this is a guess from the shape, not botany.
+- **Shading** (`createLeafMaterial` in `js/zuerich-foliage-material.js`): the cards' normals point out of the crown and are
+  not turned on a card's back, so the crown is lit as one round body; the inside and the underside are darker (a shade per
+  vertex); a little sunlight comes through the shaded side by day; each tree has its own green (`treeLook`); no mirror
+  light (a Lambert material, the cheapest lit pixel: a crown's cards lie over one another). Up to about 50 m the crowns sway slowly and their cards flutter; where the coarse crowns stand alone the wind has died down. Far away a lower
+  alpha threshold keeps a card's cover when the small mip levels blur the gaps.
+- **Shadows** are as before: street and park trees have their ground blob, forest trees cast (the coarse crowns, with the
+  leaves' outline). The trunks, the collision (`treeProps`) and the per-tile budgets are unchanged.
+- **Light profile** (`setLightFoliage`): the fine crowns too, but only up to 46 to 60 m (`NEAR_CROWNS_LIGHT`, tiles
+  within about 85 m), and the smaller atlas. It drew the coarse crowns alone at first; seen from close their six big
+  cards read as long blades around a black core.
+- **Leaf size**: a card of the coarse crown is nearly twice as wide as a fine one, so it shows the leaf picture **twice
+  each way** (`cardCells`; the uv run to 2 and are wrapped, the picture's clear border is the seam). Its leaves are then
+  as large as the fine crown's, and nothing grows when a tree changes tier. The mip level is taken from the unwrapped uv
+  (`.grad`), or the wrap would draw a line. The core is dark green, lit a little whichever way its faces look.
+- **Draw calls per tile**: street trees 3 instead of 4; park trees 3, forest 2 as before; plus one per kind for the tiles
+  near the camera (at the Bellevue 2 to 3 in all).
 
 ## Street lamps (#1903)
 
@@ -1621,6 +1683,9 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Rampe endet blind (`blindRamp`, proposed) | an axis of `underpass-axes.json` with a drivable street into both mouths that `underpasses.json` lists under `left`, at whose mouth the street lies in a cutting | any | #2834 (the Tunnelstrasse under the Bleicherweg, the Bändlistrasse under the A1H: a pit before a wall) |
   | Grube hinter der Mauer (`benchDug`, proposed) | the graded ground against the bed-less ground behind a cutting's wall, from the wall foot to 20 m out beside the run | 1 m lower | #2834 (6.5 m behind the Beckenhofstrasse's wall) |
   | Portal schneidet Strasse (`portalCutsStreet`, proposed) | a drivable street's own ground on the floor of a hill portal's cutting (`ring`) that belongs to a tube no street runs into | over 1 m apart | #2834 (portal 36, a 3 m footpath tube at the Ulmberg: its cutting took the ground from under the Angererstrasse and paved the Tunnelstrasse 3 m too high; closed in #2837) |
+  | Boden hängt über Portalmauer (`groundOverPortalWall`, proposed) | per hill portal: the drawn ground's cut edge along the head wall and the wings over the wall's baked top there | over 0.05 m | #2858 (Milchbucktunnel north 3.1 m, portal 62 5.2 m, 58 2.4 m, 47 1.3 m: the road bed had lifted the ground after the walls were baked) |
+  | Grat vor dem Portal (`ridgeBeforePortal`, proposed) | the drawn ground within 3 m before a hill portal's cutting, as wide as the opening, over the ground 4 m further out | over 0.5 m | #2858 (6.1 m at the Milchbucktunnel's north mouth: the batter's grid points inside the cutting) |
+  | Trottoir hängt in den Tunnelmund (`walkInMouth`, proposed) | a triangle of the `walks` mesh in or 1 m behind a hill portal's cutting whose corners are more than 2 m apart in height | any | #2858 (Milchbucktunnel north, Ulmbergtunnel east) |
   | Strasse auf dem Deckel (`streetOnSlab`, proposed) | a street with OSM `covered=yes` whose ground halfway stands over the ground 8 m outside its two ends | 3 m | #2762 (the Bullingerstrasse climbs 6.8 m onto the park slab it runs under; the only one of 97 covered ways in the frame) |
 
 The proposed rows `floorPastCutting` and `groundThroughRibbon` stay proposed (the cause in the data and the ground over a ribbon's
@@ -1813,6 +1878,7 @@ node poc/webgpu-zuerich/tools/underpasses.mjs
 node poc/webgpu-zuerich/tools/rail-bed.mjs
 node poc/webgpu-zuerich/tools/road-bed.mjs
 node poc/webgpu-zuerich/tools/cuttings.mjs   # again: the walls' ends rise out of the bedded ground
+node poc/webgpu-zuerich/tools/portals.mjs    # again: so do the portals' walls (#2858)
 python pipeline/crossings_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/crossings.json
 python pipeline/traffic_osm.py --pbf build/cut.osm.pbf --meta build/meta.json --out poc/webgpu-zuerich/data/traffic.json \
   --tiles poc/webgpu-zuerich/data --crossings poc/webgpu-zuerich/data/crossings.json --no-discs
@@ -2071,10 +2137,10 @@ The CLI prints ms per roof, bytes per roof and the growth of the tiles and exits
   tag; parks default to lawn, squares to pavement) and wins over the 25 m pavement rule. The **Lindenhof** is drawn as
   gravel, as it is, although OSM tags it `unhewn_cobblestone`. Trees: a park's mapped `natural=tree` nodes where it has
   any (the Lindenhof's 55 limes), else a scatter one per 14 m cell at most, 2.5 m off paths, 2 m off road edges and 3 m
-  off walls; paved squares get only their mapped trees. Broadleaf trees with the game's own deciduous crown
-  (`treegeo.js`, 80 triangles), unlike the forests' conifers. As the game's forest trees they cast **no real-time
-  shadow**; a soft blob on the ground, turned to the slope, stands in for it. All park trees are three instanced
-  meshes (blobs, trunks, crowns), three draw calls. `__poc.parkTreeShadows(true)` switches the real shadows back on (a
+  off walls; paved squares get only their mapped trees. Broadleaf trees with crowns of leaf cards
+  (#2847, *Foliage* above). They cast **no real-time
+  shadow**; a soft blob on the ground, turned to the slope, stands in for it. All park trees of a tile are three instanced
+  meshes (blobs, trunks, crowns), three draw calls, and a fourth with the fine crowns near the camera. `__poc.parkTreeShadows(true)` switches the real shadows back on (a
   measuring hook). 88 park polygons, 880 trees (671 mapped, 209 scattered). Built from the same cut as the world
   (`pipeline/parks_osm.py`, the game's worlds are not touched):
 
@@ -2176,7 +2242,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 - Landmark models (`assets/landmarks/`): swissBUILDINGS3D 3.0 © swisstopo, Open Government Data, free use with attribution
   (see `CREDITS.md`).
 - Construction years and categories: Gebäude- und Wohnungsregister, GWR © BFS, Open Data.
-- Street trees: Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0.
+- Street trees: Stadt Zürich Open Data (Baumkataster, Bauminventar), CC0. The leaf pictures of the crowns are drawn in code (`js/zuerich-foliage.js`, own work).
 - Ground detail layers (`assets/ground/`, #2446): derived from PBR sets of ambientCG (Lennart Demes), CC0 1.0, one entry per file in `assets/ground/LICENSE.md`.
 - Sidewalks and traffic islands: Amtliche Vermessung, Bodenbedeckung © Kanton Zürich, via geodienste.ch, Freie Nutzung (OGD).
 - Street lamps: Öffentliche Beleuchtung der Stadt Zürich (`ewz_brennstelle_p`), Stadt Zürich Open Data, CC0.
