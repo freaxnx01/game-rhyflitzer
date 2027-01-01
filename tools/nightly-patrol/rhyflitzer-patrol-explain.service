@@ -1,0 +1,9 @@
+[Unit]
+Description=Missing explanations of the nightly patrol of game-rhyflitzer (no patrol, no push)
+After=rhyflitzer-patrol.service
+
+[Service]
+Type=oneshot
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 %h/bin/nightly_patrol.py --explain-only
+TimeoutStartSec=1h
