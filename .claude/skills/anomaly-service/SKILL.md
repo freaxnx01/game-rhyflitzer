@@ -26,13 +26,14 @@ Fund Buch: Status, Ursache, Fix, Link. Vertrag: `tools/anomaly-receiver/README.m
 |---|---|
 | `stats [--game]` | Anzahl pro Spiel und Status |
 | `list [--game] [--status] [--limit]` | Funde kompakt |
-| `show <fp>` / `png <fp> <out>` | ein Datensatz / sein Bild |
+| `show <fp>` / `png <fp> <out>` | ein Datensatz / sein Bild; statt `<fp>` geht die Referenz der Übersichtsseite (4 bis 16 Hex-Zeichen, auch `#f-7ef8f3ab`) |
 | `resolve <fp>... --status S [--cause] [--fix] [--link]` | Status zurückmelden (open, in-progress, verifying, fixed, wontfix, duplicate) |
 | `health` | Dienst, Token, CORS für freax.games / github.freaxnx01.ch / rhyflitzer.ch |
 | `stale [--game]` | Nachprüfung: offene Patrouillen-Funde, deren Gebiet nach dem letzten Sichten sauber abgefahren wurde |
 | `aftershot <fp> <out.jpg> [--wait 40]` | Vorher (gespeichertes Bild) und Nachher (Live-Seite am `?at=`, GPU-Browser) nebeneinander |
 
-Fingerprint = `game:kind:id`; Status `regressed` (behoben oder in Prüfung, aber wieder gesehen) zählt als offen.
+Fingerprint = `game:kind:id`. „Was ist mit Fund 7ef8f3ab?“ heisst: `show` und `png` mit dieser Referenz, dann das Bild ansehen.
+Status `regressed` (behoben oder in Prüfung, aber wieder gesehen) zählt als offen.
 `verifying` = Fix gemergt, die Patrouille hat ihn noch nicht bestätigt.
 
 ## Was automatisch läuft (Stufe A, nach jeder Nacht-Patrouille)

@@ -59,3 +59,79 @@ def test_list_line_findingWithoutText_isAnEmptyLastColumn():
     item = {**record(last="2026-12-30T04:51:30+00:00"), "seen": 2}
     assert anomaly.list_line({**item, "text": None}) == "zuerich:floating:1\topen\tseen 2\tlast 2026-12-30T04:51\t"
     assert anomaly.list_line({**item, "text": "x" * 90}).endswith("\t" + "x" * 80)
+
+
+def key_of(fingerprint):
+    import hashlib
+    return hashlib.sha256(fingerprint.encode()).hexdigest()[:16]
+
+
+def test_matches_referenceIsTheStartOfTheFingerprintHash():
+    fp = "hochrhein:floating:7"
+    everything = [fp, "zuerich:roof:2", "hochrhein:fall:3"]
+    key = key_of(fp)
+    for reference in (key[:8], key[:8].upper(), "#" + key[:8], "f-" + key[:8], "#f-" + key, key[:4]):
+        assert anomaly.matches(reference, everything) == [fp]
+
+
+def test_matches_sameKeyAsThePatrolPage():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/nightly-patrol"))
+    import patrol_page
+    fp = "zuerich:floating:1"
+    night = patrol_page.GameNight("zuerich", "Zürich", [], {}, [[{"fingerprint": fp}]], {fp}, set(), 0, 0, [], 0.0, [])
+    found = patrol_page.finding(night.groups[0], night, {}, lambda _fp: b"")
+    assert found.key == key_of(fp)
+    assert anomaly.matches(found.key, [fp]) == [fp]
+
+
+def test_matches_noHit_and_severalHits():
+    fps = [f"zuerich:a:{i}" for i in range(300)]
+    assert anomaly.matches("ffffffffffffffff", fps) == []
+    prefix = key_of(fps[0])[:3]
+    assert anomaly.matches(prefix + "0", fps) == [f for f in fps if key_of(f).startswith(prefix + "0")]
+    first = {}
+    for i in range(2000):
+        pair = (first.setdefault(key_of(f"x:y:{i}")[:4], f"x:y:{i}"), f"x:y:{i}")
+        if pair[0] != pair[1]:
+            break
+    assert pair[0] != pair[1]
+    assert anomaly.matches(key_of(pair[0])[:4], pair) == list(pair)
+
+
+def test_matches_malformedReferenceRaises():
+    import pytest
+    for bad in ("abc", "xyz123", "", "a" * 17, "12 34"):
+        with pytest.raises(ValueError):
+            anomaly.matches(bad, ["zuerich:a:1"])
+
+
+def test_resolveFingerprint_fingerprintPassesThrough_referenceIsLookedUp():
+    import pytest
+    fps = ["zuerich:a:1", "zuerich:a:2"]
+    assert anomaly.resolve_fingerprint("zuerich:a:1", lambda: pytest.fail("no list request")) == "zuerich:a:1"
+    assert anomaly.resolve_fingerprint(key_of(fps[1])[:8], lambda: fps) == fps[1]
+
+
+def test_resolveFingerprint_noHitSeveralHitsMalformed_exitWithOne(capsys):
+    import pytest
+    fps = [f"zuerich:a:{i}" for i in range(300)]
+    for bad in ("nothing", "ffffffffffffffff", "0"):
+        with pytest.raises(SystemExit) as exit_info:
+            anomaly.resolve_fingerprint(bad, lambda: fps[:2])
+        assert exit_info.value.code == 1
+    # several hits: two fingerprints sharing the first 4 digits
+    import itertools
+    seen = {}
+    for i in itertools.count():
+        f = f"x:y:{i}"
+        k = key_of(f)[:4]
+        if k in seen:
+            pair = [seen[k], f]
+            break
+        seen[k] = f
+    with pytest.raises(SystemExit) as exit_info:
+        anomaly.resolve_fingerprint(k, lambda: pair)
+    assert exit_info.value.code == 1
+    printed = capsys.readouterr().err
+    assert all(f in printed for f in pair)

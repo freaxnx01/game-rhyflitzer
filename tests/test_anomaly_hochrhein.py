@@ -296,3 +296,90 @@ def test_patrol_grid_shows_the_ground_grid_with_the_debug_panel_closed(server):
             assert page.evaluate("() => window.__mm.groundGrid().shown") is False
         finally:
             b.close()
+
+
+RED_PIXELS = """async (f) => {
+  const shot = await window.__mm.anomalyShot(f);
+  const img = new Image(); img.src = 'data:image/png;base64,' + shot.png; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data; const w = c.width, h = c.height;
+  let above = 0, below = 0, total = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] < 200 || d[i + 1] > 110 || d[i + 2] > 100) continue;   // the arrow's 0xff3b30, not fog- or tone-shifted
+    const px = (i / 4) % w, py = Math.floor(i / 4 / w);
+    total++;
+    if (Math.abs(px - w / 2) < w / 12) { if (py < h / 2) above++; else below++; }
+  }
+  return { aimed: shot.aimed, above, below, total };
+}"""
+
+
+@needs_world
+@pytest.mark.parametrize("kind", ["house", "roadGap"])
+def test_an_aimed_shot_marks_the_spot_with_a_red_arrow_and_leaves_nothing_in_the_scene(server, kind):
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
+        try:
+            cx, cz = car_pos(page)
+            finding = {"kind": kind, "id": "mark", "x": cx + 60.0, "z": cz + 10.0, "value": 1}
+            stats = page.evaluate(RED_PIXELS, finding)
+            assert stats["aimed"] and stats["above"] > 30, stats   # the column/cone stand over the centre, where the target is
+            assert page.evaluate("() => window.__mm.patrolMarkShown()") is False   # the player's scene is as before
+            plain = page.evaluate(RED_PIXELS, {**finding, "kind": "fall"})   # a car-bound kind is the chase view: no mark
+            assert not plain["aimed"] and plain["above"] == 0, plain
+        finally:
+            b.close()
+
+
+@needs_world
+def test_the_arrow_tip_stands_1m_over_the_drawn_ground_or_the_findings_own_height(server):
+    """Not over the aim point (a house is aimed 2 m up), and not lower: it would hide the grid's red post at the spot."""
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
+        try:
+            cx, cz = car_pos(page)
+            x, z = cx + 60.0, cz + 10.0
+            page.evaluate("(f) => window.__mm.anomalyShot({ kind: 'house', id: 'tip', x: f[0], z: f[1], value: 1 })", [x, z])
+            tip = page.evaluate("() => window.__mm.patrolMarkTip()")
+            ground = page.evaluate("(f) => window.__mm.ground(f[0], f[1], 1e4)", [x, z])
+            assert tip["x"] == x and tip["z"] == z and abs(tip["y"] - (ground + 1)) < 1e-6, (tip, ground)
+            page.evaluate("(f) => window.__mm.anomalyShot({ kind: 'deck', id: 'tip', x: f[0], z: f[1], y: 123.0, value: 1 })", [x, z])
+            assert abs(page.evaluate("() => window.__mm.patrolMarkTip()")["y"] - 124.0) < 1e-6
+        finally:
+            b.close()
+
+
+RED_IN_PNG = """async (png) => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0;
+  for (let y = 0; y < c.height / 2; y++) for (let px = Math.floor(c.width * 5 / 12); px < c.width * 7 / 12; px++) {
+    const i = (y * c.width + px) * 4; if (d[i] >= 200 && d[i + 1] <= 110 && d[i + 2] <= 100) n++;
+  }
+  return n;
+}"""
+
+
+@needs_world
+def test_a_manual_shot_in_the_frame_of_an_aimed_one_shows_the_players_view(server):
+    with sync_playwright() as p:
+        b, page = open_page(p, server, f"?reportservice={SERVICE}")
+        posts = []
+        service_route(page, posts)
+        try:
+            page.click("#cruisebtn")
+            cx, cz = car_pos(page)
+            with page.expect_download(timeout=120000):   # both in one task: the next frame flushes the finding and the photo
+                page.evaluate("""(f) => {
+                  window.__mm.patrolNote({ kind: 'house', id: 'both', x: f[0], z: f[1], value: 1 });
+                  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX', key: 'x', bubbles: true }));
+                }""", [cx + 60.0, cz + 10.0])
+            wait_flushed(page, 2)
+            shots = {body["kind"]: body["png"] for body in posts}
+            assert [body["kind"] for body in posts] == ["manual", "house"], [body["kind"] for body in posts]
+            assert page.evaluate(RED_IN_PNG, shots["house"]) > 30
+            assert page.evaluate(RED_IN_PNG, shots["manual"]) == 0
+        finally:
+            b.close()

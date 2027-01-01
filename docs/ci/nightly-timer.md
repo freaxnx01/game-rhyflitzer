@@ -87,6 +87,8 @@ One fixed centre would drive the same streets every night. The nightly patrol th
   night's page. Each game's line in the push ends with its progress (km driven, areas). Tapping the push opens
   `https://anomaly.home.freaxnx01.ch/overview/<day>/index.html` (LAN only); with new findings it carries `preview.jpg` of them as
   ntfy attachment, loaded from the same place. The anomaly receiver must be deployed with its `/overview/` route.
+  Every finding on the page shows an 8-character reference (copy button) and a "Geprüft wird" line naming what its check measures; the page's
+  `#f-<key>` address opens a finding directly.
   A failed step never stops the text push: the last line says `Übersicht fehlt: <reason>` (the push then links the GitHub run) or
   `In der Übersicht fehlt: ...`.
 - **What lands where:**
