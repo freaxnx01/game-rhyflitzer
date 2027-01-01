@@ -1,6 +1,8 @@
 """The anomaly-service skill's helper (.claude/skills/anomaly-service/scripts/anomaly.py): its pure parts."""
 import importlib.util
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import MagicMock
 
 SPEC = importlib.util.spec_from_file_location(
     "anomaly", Path(__file__).resolve().parents[1] / ".claude/skills/anomaly-service/scripts/anomaly.py")
@@ -135,3 +137,28 @@ def test_resolveFingerprint_noHitSeveralHitsMalformed_exitWithOne(capsys):
     assert exit_info.value.code == 1
     printed = capsys.readouterr().err
     assert all(f in printed for f in pair)
+
+
+
+def test_take_picture_usesTheLeasedBrowser_andHoldsTheLeaseUntilThePictureIsTaken(monkeypatch):
+    """#2458: a second client on a shared GPU browser gets its Chrome OOM-killed, so the lease must cover the whole shot."""
+    events = []
+
+    @contextmanager
+    def leased(env):
+        events.append("lease")
+        yield "http://free:9223"
+        events.append("release")
+
+    chromium = MagicMock()
+    page = chromium.connect_over_cdp.return_value.new_context.return_value.new_page.return_value
+    page.screenshot.side_effect = lambda path: events.append("shot")
+    monkeypatch.setattr(anomaly.gpu_browser_helper(), "leased_endpoint", leased)
+    anomaly.take_picture(chromium, "https://example.test/", Path("after.png"), 1)
+    chromium.connect_over_cdp.assert_called_once_with("http://free:9223")
+    assert events == ["lease", "shot", "release"]
+
+
+def test_script_namesNoGpuBrowserAddress():
+    """The endpoints come from direnv, never from the repo."""
+    assert "192.168." not in Path(anomaly.__file__).read_text(encoding="utf-8")

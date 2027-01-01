@@ -213,6 +213,26 @@ def cmd_stale(args):
               f"\t{public_repro(item) or ''}")
 
 
+def gpu_browser_helper():
+    """tests/gpu_browser.py of this checkout: the one way to a shared GPU browser."""
+    tests = str(Path(__file__).resolve().parents[4] / "tests")
+    if tests not in sys.path:
+        sys.path.insert(0, tests)
+    import gpu_browser
+    return gpu_browser
+
+
+def take_picture(chromium, link, path, wait_s):
+    """One screenshot on the first free GPU browser (PW_CDP_ENDPOINT, then PW_CDP_FALLBACKS), leased for the whole shot (#2458)."""
+    with gpu_browser_helper().leased_endpoint(os.environ) as endpoint:
+        browser = chromium.connect_over_cdp(endpoint)
+        page = browser.new_context(viewport={"width": 1920, "height": 1080}).new_page()
+        page.goto(link, wait_until="load", timeout=120000)
+        page.wait_for_timeout(wait_s * 1000)
+        page.screenshot(path=str(path))
+        page.context.close()
+
+
 def cmd_aftershot(args):
     """Before (the stored PNG) and after (the live site at the repro pose, GPU browser) side by side in one JPEG."""
     from playwright.sync_api import sync_playwright   # the repo's test venv; only this command needs it
@@ -226,12 +246,7 @@ def cmd_aftershot(args):
     if has_before:
         before.write_bytes(call(f"/reports/{quoted(args.fingerprint)}/png", raw=True))
     with sync_playwright() as p:
-        browser = p.chromium.connect_over_cdp(os.environ.get("PW_CDP_ENDPOINT", "http://192.168.1.120:9223"))
-        page = browser.new_context(viewport={"width": 1920, "height": 1080}).new_page()
-        page.goto(link, wait_until="load", timeout=120000)
-        page.wait_for_timeout(args.wait * 1000)
-        page.screenshot(path=str(after))
-        page.context.close()
+        take_picture(p.chromium, link, after, args.wait)
     if has_before:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(before), "-i", str(after), "-filter_complex",
                         "[0]scale=960:-1[a];[1]scale=960:-1[b];[a][b]hstack", "-q:v", "3", str(out)], check=True)
