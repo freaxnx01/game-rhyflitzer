@@ -29,6 +29,24 @@ ntfy-Screenshots? Wie kann ich einzelne Screenshots referenzieren und gezielt na
 
 Judge Hochrhein pictures only with the real terrain: the tests block `terrain_hochrhein.mmh`, and then real gaps measure as 0.
 
+## Status (2027-01-01, 12:00)
+PR#2877 merged (27f62d80), `patrol_page.py` from main installed in `~/bin`. Page of 2027-01-01 was built before that and keeps
+the old look. Address: `https://anomaly.home.freaxnx01.ch/overview/latest.html`; a night needs `/<day>/index.html` (404 without).
+The ntfy push opens the night's page on tap.
+
+## Next
+1. 2027-01-02 after 11:00: did the night's push and page come out with references, and did the explain timer fill
+   the explanations (`journalctl --user -u rhyflitzer-patrol-explain`, then the page)? "night.json: FileNotFoundError" was
+   expected up to 2027-01-01 only. Look at one Hochrhein picture with the red arrow (first real run with it).
+2. PROPOSED, not approved: Hochrhein in three parallel jobs like Zürich (12 instead of 4 areas per night). Touches
+   `.github/workflows/patrol.yml` (Hochrhein is one job, real time, up to 12 areas as input) and `AREAS_PER_NIGHT` in
+   `tools/nightly-patrol/nightly_patrol.py` (then reinstall in `~/bin`). Wait for the user's go.
+   Progress on 2027-01-01: Zürich 35 of 189 areas at 9 per night (about 18 nights, 19 January), 91 of 986 km; Hochrhein 16 of
+   285 at 4 per night (about 68 nights, 10 March), 7 of 419 km. One Hochrhein round covers only about 250 km (estimate).
+   Kilometres are recorded since 2026-12-31 only. With three jobs: about 23 nights for the round.
+3. Open issues, not started: #2826 (false "house floats": `checkHouse` measures along the rect, the walls stand on the OSM
+   ring; commented), #2867 to #2870 (`needs-enrichment`, their 86 findings are set to in-progress).
+
 ## Notes
 - Deploy: `docs/ci/nightly-timer.md`. `gh` only via `direnv exec /home/freax/repos/github/freaxnx01/public gh …`.
 - A subagent saw `tests/test_patrol_mode.py::test_findings_survive_a_reload_…` fail; cause not investigated. CI on PR#2871 was green.
