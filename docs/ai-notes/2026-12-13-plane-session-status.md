@@ -46,7 +46,7 @@ All of #2134, #2135/#2141, #2137 change `planeInput` / `PLANE_BLOCKED` (plane.js
 - A new Playwright file needs an entry in `tests/shard_durations.json` (`seconds_per_test`).
 - World fingerprint re-record only after proving every differing key belongs to the intended change.
 - `git fsck --no-reflogs --unreachable` recovers deleted local branches; never delete branches with a `docs/*` glob.
-- Screenshots / page tests on the GPU browser: `PW_CDP_ENDPOINT=http://192.168.1.120:9223`.
+- Screenshots / page tests on the GPU browser: `PW_CDP_ENDPOINT` from direnv.
 
 ## Next step
 
