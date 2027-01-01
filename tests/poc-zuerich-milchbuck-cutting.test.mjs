@@ -51,8 +51,9 @@ function groundUnderClosingWall(portal) {
   const from = portal.openings[0][0] - PORTAL.close;
   const to = portal.openings[portal.openings.length - 1][1] + PORTAL.close;
   const ys = [];
-  for (let lat = from; lat <= to + 1e-9; lat += MOUTH_SAMPLE) {
-    const y = groundAt(...toWorld(portal, 0, lat));
+  const count = Math.ceil((to - from) / MOUTH_SAMPLE);   // #2876: as the bake spreads them, both ends included: an opening need not be whole metres wide
+  for (let k = 0; k <= count; k++) {
+    const y = groundAt(...toWorld(portal, 0, from + ((to - from) * k) / count));
     if (Number.isFinite(y)) ys.push(y);
   }
   return ys;
