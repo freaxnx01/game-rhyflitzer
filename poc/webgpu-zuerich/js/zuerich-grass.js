@@ -406,8 +406,8 @@ export function createGrassField({ heightAt, greenOf, blocked, size = FIELD.size
  */
 export const GRASS_LAYERS = Object.freeze({
   normal: Object.freeze([
-    Object.freeze({ name: 'grass-near', count: 60000, box: 22, ahead: 6, fade: [7, 12] }),
-    Object.freeze({ name: 'grass-far', count: 64000, box: 88, ahead: 26, fade: [34, 56] })
+    Object.freeze({ name: 'grass-near', count: 40000, box: 20, ahead: 5.5, fade: [6.5, 11] }),
+    Object.freeze({ name: 'grass-far', count: 44000, box: 76, ahead: 22, fade: [28, 48] })
   ]),
   light: Object.freeze([
     Object.freeze({ name: 'grass-near', count: 15000, box: 18, ahead: 5, fade: [6, 10] }),
@@ -421,11 +421,12 @@ export const grassLayers = (profile) => GRASS_LAYERS[profile === 'light' ? 'ligh
 /**
  * A tuft: seven vertices, three triangles -- three blades standing side by side on a shared root line. A vertex is
  * [across (in half tuft widths), along (0 the root ... 1 the tip of the longest blade)]. The same seven as a flower: a
- * thin stalk (the first triangle), nothing (the second, folded into a line) and a small head on top (the third).
+ * thin stalk (the first triangle), nothing (the second, folded into a line) and a small head on top (the third). Every
+ * triangle winds the same way: a tuft is drawn from one side only.
  */
 export const BLADE_SHAPE = Object.freeze({
   leaf: Object.freeze([[-1, 0], [-0.3, 0], [-1.45, 0.78], [0.35, 0], [0.12, 1], [1, 0], [1.5, 0.66]]),
-  flower: Object.freeze([[-0.1, 0], [0.1, 0], [0, 0.86], [-0.85, 1], [-0.85, 1], [0.85, 1], [0, 0.8]]),
+  flower: Object.freeze([[-0.1, 0], [0.1, 0], [0, 0.86], [0.85, 1], [0.85, 1], [-0.85, 1], [0, 0.8]]),
   index: Object.freeze([0, 1, 2, 1, 3, 4, 3, 5, 6])
 });
 

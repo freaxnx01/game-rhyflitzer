@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, color, uniform, attribute, texture, varying, cameraPosition, cameraViewMatrix, time,
-  sin, cos, floor, fract, mix, clamp, smoothstep, step, max, cross, normalize, length
+  sin, cos, floor, fract, mix, clamp, smoothstep, step, max, cross, dot, normalize, length
 } from 'three/tsl';
 import { tileOf } from './zuerich-tile-grid.js';
 import { uGrass, grassColour } from './zuerich-grass-look.js';
@@ -20,14 +20,17 @@ const HEIGHT_UNITS = Object.freeze({ high: 255 * 256 / FIELD.perMetre, low: 255 
 
 // The numbers of the look (metres), tuned by eye on the GPU browser.
 const LOOK = Object.freeze({
-  lawn: 0.055, meadow: 0.34, wood: 0.15,         // a blade's length by what grows
+  lawn: 0.07, meadow: 0.34,  wood: 0.15,         // a blade's length by what grows
   halfWidth: 0.02, halfWidthMeadow: 0.028,      // half a tuft's width at its root
   flowerHead: 0.017,                             // about half a flower head's width
   flowers: 0.03,                                 // the share of a meadow's blades that are flowers
-  woodShare: 0.3,                                // the share of blades left on a wood's floor
-  root: 0.3, tip: 0.7,                          // a blade's brightness from its root to its tip
+  meadowShare: 0.6, woodShare: 0.3,              // the share of tufts left in a meadow (long blades cover more) and on a wood's floor
+  root: 0.3, tip: 0.9, tipMeadow: 0.62,          // a blade's brightness from its root to its tip (long blades shade one another)
   wind: 0.16                                     // how far a tip swings, in blade lengths
 });
+
+// Metres from the camera within which a blade shrinks to nothing.
+const LENS_CLEAR = [0.7, 1.6];
 
 // A fixed pseudo-random sequence: the blades stand where they stood at the last load (a screenshot can be compared).
 function sequence(seed) {
@@ -112,10 +115,12 @@ function createBlades(layer, map, shared, seed) {
   const isFlower = step(r3, toMeadow.mul(toMeadow).mul(float(1.0).sub(toWood)).mul(shared.flowers));
   // whether this blade stands: the field's density against the blade's own number (a thinning edge, not a cut one),
   // fewer in a wood, and all of them shrinking to nothing over the layer's far band and at the square's edge
-  const thinned = mix(float(1.0), float(LOOK.woodShare), toWood);
+  const thinned = mix(mix(float(1.0), float(LOOK.meadowShare), toMeadow), float(LOOK.woodShare), toWood);
   const stands = smoothstep(r2.mul(0.7), r2.mul(0.7).add(0.3), at.density).mul(step(r4, thinned));
   const fade = float(1.0).sub(smoothstep(layer.fade[0], layer.fade[1], away))
-    .mul(smoothstep(0.5, 0.44, max(rel.x.abs(), rel.y.abs())));
+    .mul(smoothstep(0.5, 0.44, max(rel.x.abs(), rel.y.abs())))
+    // and none right at the lens: a blade a hand away fills the picture many times over and costs the frame for it
+    .mul(smoothstep(LENS_CLEAR[0], LENS_CLEAR[1], away));
   const size = stands.mul(fade).mul(uGrass);
 
   const shape = mix(leaf.xy, attribute('flower', 'vec2'), isFlower);
@@ -129,8 +134,12 @@ function createBlades(layer, map, shared, seed) {
   const angle = r4.mul(6.2832);
   const toCamera = normalize(vec3(cameraPosition.x.sub(root.x), 0.0, cameraPosition.z.sub(root.z)).add(vec3(0.0001, 0.0, 0.0)));
   // a leaf stands turned at random and leans the way it faces; a flower's head looks at the viewer
-  const across = normalize(mix(vec3(cos(angle), 0.0, sin(angle)), cross(vec3(0.0, 1.0, 0.0), toCamera), isFlower));
-  const facing = cross(across, vec3(0.0, 1.0, 0.0));
+  const turned = vec3(cos(angle), 0.0, sin(angle));
+  const lean = cross(turned, vec3(0.0, 1.0, 0.0));
+  // ... and shows the viewer its front whichever way it is turned: one side to draw, half the pixels of a two-sided blade
+  const front = mix(float(-1.0), float(1.0), step(0.0, dot(lean, toCamera)));
+  const across = normalize(mix(turned.mul(front), cross(vec3(0.0, 1.0, 0.0), toCamera), isFlower));
+  const facing = mix(lean, toCamera, isFlower);
   const bend = mix(r3.mul(0.5).add(0.2), float(0.06), isFlower);
   const calm = float(1.0).sub(smoothstep(layer.fade[0] * 0.5, layer.fade[1], away));
   const gust = sin(time.mul(1.1).add(plan.x.mul(0.23)).add(plan.y.mul(0.31))).mul(0.6)
@@ -138,7 +147,7 @@ function createBlades(layer, map, shared, seed) {
   const wind = vec3(0.8, 0.0, 0.6).mul(gust.mul(0.55).add(0.45)).mul(LOOK.wind).mul(calm);
 
   // Lambert: no mirror light (a blade seen edge-on would turn as pale as the sky), and the cheapest lit pixel there is
-  const material = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
+  const material = new THREE.MeshLambertNodeMaterial();
   material.positionNode = root
     .add(across.mul(shape.x).mul(mix(halfWidth, headWidth, isFlower)).mul(step(0.001, size)))
     .add(vec3(0.0, 1.0, 0.0).mul(along.mul(float(1.0).sub(bend.mul(along).mul(0.3))).mul(lengthOf)))
@@ -147,9 +156,9 @@ function createBlades(layer, map, shared, seed) {
 
   const isHead = isFlower.mul(step(0.79, along));
   const head = mix(mix(color(FLOWERS[0]), color(FLOWERS[1]), step(0.45, r2)), mix(color(FLOWERS[2]), color(FLOWERS[3]), step(0.95, r2)), step(0.86, r2));
-  const straw = mix(float(0.0), float(0.35), step(0.88, r4).mul(toMeadow).mul(float(1.0).sub(toWood)));
+  const straw = mix(float(0.0), float(0.25), step(0.88, r4).mul(toMeadow).mul(float(1.0).sub(toWood)));
   const green = mix(grassColour(plan, at.growth), color(0xa39a58), straw)
-    .mul(r1.mul(0.24).add(0.88)).mul(mix(float(LOOK.root), float(LOOK.tip), along));
+    .mul(r1.mul(0.24).add(0.88)).mul(mix(float(LOOK.root), mix(float(LOOK.tip), float(LOOK.tipMeadow), toMeadow), along));
   // under a tree the ground is darkened by the tree's blob, a decal the blades stand in front of: they take its shade
   const lit = float(1.0).sub(at.shade);
   material.colorNode = varying(mix(green, head, isHead).mul(lit));
