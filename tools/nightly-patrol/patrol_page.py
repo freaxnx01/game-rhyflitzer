@@ -156,56 +156,56 @@ def findings(night, store, fetch_png):
 # games with different meanings (`road`, `water`), hence one table per game. A test compares the key sets with the JS files.
 KINDS = {
     "zuerich": {
-        "floating": "Das Haus schwebt: Der Wandfuss steht mehr als 0,5 m über dem tiefsten gezeichneten Boden unter dem Grundriss.",
-        "roof": "Das Dach schwebt: Entweder fehlen die Wände darunter ganz (Wandgruppe fehlt oder ist für WebGPU zu gross), "
-                "oder das Dach steht mehr als 0,3 m über dem obersten Rand der Wände.",
-        "buried": "Das Gelände steckt in den Fenstern: An einer Hauswand liegt der gezeichnete Boden mehr als 1,5 m über dem Punkt, "
+        "floating": "Das Haus schwebt: Der Wandfuss steht mehr als 0.5 m über dem tiefsten gezeichneten Boden entlang der Hauswände.",
+        "roof": "Das Dach schwebt: Entweder werden die Wände darunter gar nicht gezeichnet, oder der tiefste Punkt des "
+                "Dachs steht mehr als 0.3 m über der niedrigsten Wandoberkante.",
+        "buried": "Das Gelände steckt in den Fenstern: An einer Hauswand liegt der gezeichnete Boden mehr als 1.5 m über dem Punkt, "
                   "an dem die Fensterreihe beginnt (von der Strassenhöhe aus gerechnet).",
         "streetGap": "Das Erdgeschoss hängt über der Strasse: Die Höhe, von der aus die Stockwerke gezeichnet werden, "
-                     "liegt mehr als 0,5 m über dem tiefsten Boden entlang der Strassenwand.",
+                     "liegt mehr als 0.5 m über dem tiefsten Boden entlang der Strassenwand.",
         "water": "Boden ragt aus dem Wasser: An einem Punkt mindestens 3 m vom Ufer entfernt steht das gezeichnete Gelände "
-                 "mehr als 0,3 m über der Wasserfläche.",
+                 "mehr als 0.3 m über der Wasserfläche.",
         "houseInWater": "Das Haus steht im Wasser: Der Wandfuss eines Hauses, dessen Mitte im Wasser liegt, "
-                        "ist mehr als 0,2 m unter dem Wasserspiegel.",
-        "bridgeStep": "Stufe an der Brücke: Das Ende eines Brückendecks steht mehr als 0,4 m über oder unter der Strasse "
+                        "ist mehr als 0.2 m unter dem Wasserspiegel.",
+        "bridgeStep": "Stufe an der Brücke: Das Ende eines Brückendecks steht mehr als 0.4 m über oder unter der Strasse "
                       "bzw. dem nächsten Brückenstück, auf das es trifft.",
-        "road": "Strasse und Gelände passen nicht zusammen: Der Rand einer Strasse (keine Brücke) liegt mehr als 1,5 m "
+        "road": "Strasse und Gelände passen nicht zusammen: Der Rand einer Strasse (keine Brücke) liegt mehr als 1.5 m "
                 "über oder unter dem gezeichneten Gelände.",
         "tunnelRoad": "Strasse oder Gleis im Tunnel gezeichnet: Eine Linie läuft mehr als 10 m vom Tunneleingang entfernt "
                       "in einer Tunnelröhre, über der das Gelände weggeschnitten ist, und hängt dort über dem offenen Einschnitt.",
-        "lamp": "Laterne mitten auf der Strasse: Der Fuss einer Laterne steht mehr als 0,3 m tief in einer gezeichneten Fahrbahn.",
-        "fall": "Das Auto ist mehr als 1 m unter den Boden gesunken, oder es ist nach einem Flug mehr als 1 m tiefer gelandet, "
-                "als es abgehoben hat.",
+        "lamp": "Laterne mitten auf der Strasse: Der Fuss einer Laterne steht mehr als 0.3 m tief in einer gezeichneten Fahrbahn.",
+        "fall": "Das Auto ist mehr als 1 m unter den Boden gesunken, oder es ist nach einem Flug mehr als 1 m tiefer "
+                "gelandet als am höchsten Punkt des Flugs.",
         "sunk": "Das Auto steckt im Gelände: Sein Mittelpunkt liegt mehr als 1 m unter dem gezeichneten Boden "
                 "(nicht in Tunnelröhren und nicht auf grobem Gelände).",
-        "sinking": "Das Auto versinkt: Eine Ecke des Autos liegt mehr als 0,25 m unter dem gezeichneten Boden, und dabei steckt "
+        "sinking": "Das Auto versinkt: Eine Ecke des Autos liegt mehr als 0.25 m unter dem gezeichneten Boden, und dabei steckt "
                    "auch wirklich die Karosserie (mehr als 5 cm) oder ein Rad (mehr als 20 cm) im Boden.",
-        "stuck": "Das Auto kam nicht weiter: Der Autopilot fuhr, aber das Auto bewegte sich 3 Sekunden lang nicht weiter als 1,5 m. "
+        "stuck": "Das Auto kam nicht weiter: Der Autopilot fuhr, aber das Auto bewegte sich 3 Sekunden lang nicht weiter als 1.5 m. "
                  "Dafür gibt es keinen Messwert.",
-        "roadThroughBuilding": "Die Strasse läuft durch ein Haus: Die Mittellinie einer befahrbaren Strasse liegt mindestens 1 m tief "
-                               "im Grundriss eines Hauses, tiefer kann das Auto nicht folgen.",
-        "pierTilt": "Der Brückenpfeiler ist schief oder eine breite Platte: Seine Oberkante steht mehr als 0,3 m seitlich "
-                    "neben der Unterkante, oder eine Seite ist breiter als 2,5 m oder als der Pfeiler hoch ist.",
+        "roadThroughBuilding": "Die Strasse läuft durch ein Haus: Die Mittellinie einer befahrbaren Strasse liegt mindestens 1 m tief im "
+                               "Grundriss eines Hauses. Das Auto bleibt dort an der Hauswand stehen.",
+        "pierTilt": "Der Brückenpfeiler ist schief oder eine breite Platte: Seine Oberkante steht mehr als 0.3 m seitlich "
+                    "neben der Unterkante, oder eine Seite ist breiter als 2.5 m oder als der Pfeiler hoch ist.",
         "waterOverRail": "Wasser über dem Gleis: Eine Wasserfläche steht mehr als 5 cm höher als ein Gleis am Boden "
                          "(Gleise auf Platten und in Häusern zählen nicht).",
-        "terrainOverRail": "Gelände über dem Gleis: Auf mindestens zwei Messpunkten in Folge steht der Boden mehr als 0,3 m "
-                           "über der Gleismitte oder mehr als 0,5 m über einem Schwellenende.",
+        "terrainOverRail": "Gelände über dem Gleis: Auf mindestens zwei Messpunkten in Folge steht der Boden mehr als 0.3 m "
+                           "über der Gleismitte oder mehr als 0.5 m über einem Schwellenende.",
         "waterSliver": "Wasser auf trockenem Boden: Ein Dreieck der gezeichneten Wasserfläche liegt mit seinem Mittelpunkt "
                        "ausserhalb des Ufers. Dafür gibt es keine Grenze, ein einziges Dreieck genügt.",
-        "landmarkFloat": "Das Wahrzeichen schwebt: Sein Fuss steht mehr als 0,5 m über dem tiefsten gezeichneten Boden unter ihm.",
+        "landmarkFloat": "Das Wahrzeichen schwebt: Sein Fuss steht mehr als 0.5 m über dem tiefsten gezeichneten Boden unter ihm.",
         "landmarkBuried": "Das Wahrzeichen steckt im Gelände: Seine Spitze ragt weniger als 15 m über den höchsten Boden unter ihm, "
                           "oder sein Fuss liegt mehr als 20 m unter dem tiefsten (ausser im Wasser).",
         "houseInTube": "Das Haus ragt in die Tunnelröhre: Der Wandfuss liegt tiefer als die Oberkante einer Strassentunnel-Röhre "
                        "unter dem Grundriss, schon um wenige Zentimeter.",
         "cuttingEnd": "Ein Einschnitt (Strasse zwischen Stützmauern) endet mit einer Stufe: An seinem freien Ende springt die "
                       "Mauerkrone auf den ersten 12 m um mehr als 1 m pro Meter aus dem Boden.",
-        "wallMissing": "Die Stützmauer fehlt: Eine befahrbare Strasse liegt mindestens 3 m unter dem Hang neben ihr, auf mindestens "
-                       "12 m Länge ist dort keine Mauer gezeichnet und keine Tunnelröhre trägt den Boden.",
+        "wallMissing": "Die Stützmauer fehlt: Neben einer befahrbaren Strasse steigt der Boden steil um mindestens 3 m an (ein "
+                       "gewöhnlicher Hang zählt nicht), und auf mindestens 12 m Länge ist dort weder Mauer noch Tunnelröhre.",
         "terrainOverRoad": "Gelände über der Fahrbahn: Der gezeichnete Boden steht innerhalb der Fahrbahnbreite "
-                           "mehr als 0,5 m über der gezeichneten Strasse.",
-        "wallFree": "Die Mauer steht frei: Eine Stützmauer ist mindestens 6 m hoch und hat weniger als 4 m Plateau, "
-                    "oder beide Enden laufen frei aus und die Spitze ist höher als 40 % ihrer Länge.",
-        "wallGap": "Die Mauer hat eine Lücke: Die Fusspunkte zweier Stützmauern liegen weniger als 1,5 m auseinander, "
+                           "mehr als 0.5 m über der gezeichneten Strasse.",
+        "wallFree": "Die Mauer steht frei: Eine mindestens 6 m hohe Stützmauer ist auf weniger als 4 m Länge annähernd voll "
+                    "hoch, oder beide Enden laufen frei aus und sie ist höher als 40 % ihrer Länge.",
+        "wallGap": "Die Mauer hat eine Lücke: Die Fusspunkte zweier Stützmauern liegen weniger als 1.5 m auseinander, "
                    "beide sind dort mindestens 3 m hoch, und sie gehen nicht ineinander über.",
         "wallEndJump": "Das Mauerende springt: Bei einem abgeschnittenen Ende (an Haus, Tunnel oder Strassenende) steigt die "
                        "Mauerkrone auf den ersten 12 m um mehr als 2 m pro Meter aus dem Boden.",
@@ -217,15 +217,14 @@ KINDS = {
                     "6 m davor und dahinter, oder zwei Fahrbahnen liegen mehr als 1 m übereinander.",
     },
     "hochrhein": {
-        "house": "Das Haus schwebt: Sein Sockel steht mehr als 0,5 m über dem tiefsten Gelände entlang der gezeichneten Wände.",
-        "water": "Boden ragt aus dem Wasser: Das Gelände steht mehr als 0,3 m über der Wasserfläche "
+        "house": "Das Haus schwebt: Sein Sockel steht mehr als 0.5 m über dem tiefsten Gelände entlang der gezeichneten Wände.",
+        "water": "Boden ragt aus dem Wasser: Das Gelände steht mehr als 0.3 m über der Wasserfläche "
                  "(nicht unter Brücken und Dämmen).",
-        "deck": "Stufe an der Brücke: Das Ende eines Brückendecks steht mehr als 0,4 m über oder unter der Strasse, auf die es trifft.",
-        "road": "Gras über der Strasse: Die Wiese ist mehr als 0,15 m höher gezeichnet als die Strasse darunter.",
-        "roadGap": "Die Strasse hängt über dem Boden: Ihr Rand steht mehr als 0,1 m über dem Boden daneben. "
-                   "Im Dienst erscheint das erst ab mehr als 0,3 m, darunter bleibt es lokal.",
-        "fall": "Das Auto ist nach einem Flug mehr als 1,05 m tiefer gelandet, als es abgehoben hat.",
-        "sunk": "Das Auto steckt im Gelände: Eine Ecke der Karosserie liegt mehr als 0,25 m unter dem Boden.",
+        "deck": "Stufe an der Brücke: Das Ende eines Brückendecks steht mehr als 0.4 m über oder unter der Strasse, auf die es trifft.",
+        "road": "Gras über der Strasse: Die Wiese ist mehr als 0.15 m höher gezeichnet als die Strasse darunter.",
+        "roadGap": "Die Strasse hängt über dem Boden: Ihr Rand steht mehr als 0.3 m über dem Boden daneben.",
+        "fall": "Das Auto ist nach einem Flug mehr als 1 m tiefer gelandet als am höchsten Punkt des Flugs.",
+        "sunk": "Das Auto steckt im Gelände: Eine Ecke der Karosserie liegt mehr als 0.25 m unter dem Boden.",
         "stuck": "Das Auto kam nicht weiter, obwohl der Fahrer fuhr. Dafür gibt es keinen Messwert.",
     },
 }
