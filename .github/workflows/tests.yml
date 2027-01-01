@@ -244,6 +244,9 @@ jobs:
           echo "PW_CDP_ENDPOINT=http://127.0.0.1:$port" >> "$GITHUB_ENV"   # the tests' GPU-browser hook (#324)
           # the hook runs this through cmd.exe (subprocess shell=True)
           echo "PW_CDP_RESTART=powershell -NoProfile -ExecutionPolicy Bypass -File \"$script\" -Port $port" >> "$GITHUB_ENV"
+          # #2510: the headless shell composites WebGPU in session 0, so the WebGPU path runs here too (Linux runners still can't);
+          # fps and look baselines stay local (PW_GPU_LOCAL_CHECKS)
+          echo "PW_WEBGPU_CHECKS=1" >> "$GITHUB_ENV"
 
       - name: Start Chromium on the GPU
         if: env.GPU == 'true' && runner.os == 'Linux'
