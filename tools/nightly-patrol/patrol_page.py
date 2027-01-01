@@ -31,6 +31,7 @@ PREVIEW_PER_GAME = 6
 PREVIEW_MAX = 900_000       # bytes
 MIN_SPAN = 300              # m, the closest first view
 MARGIN = 0.08               # of the view's longer side
+REF_LENGTH = 8              # hex digits of a finding's key that name it: short enough to say aloud, long enough not to clash in a night
 FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf")
 
 
@@ -59,6 +60,7 @@ class Finding:
     back: bool
     explanation: str | None
     image: bytes | None = None                    # JPEG
+    game: str = ""
 
 
 def is_black(data):
@@ -138,13 +140,118 @@ def finding(members, night, store, fetch_png):
     return Finding(key=hashlib.sha256(str(record["fingerprint"]).encode("utf-8", "replace")).hexdigest()[:16],
                    record=record, fresh=record["fingerprint"] in new,
                    back=any(r["fingerprint"] in night.regressed for r in shown),
-                   explanation=explanation, image=screenshot(shown, fetch_png))
+                   explanation=explanation, image=screenshot(shown, fetch_png), game=night.game)
 
 
 def findings(night, store, fetch_png):
     """Returned findings first, then tonight's new ones, then the older open ones."""
     found = (finding(members, night, store, fetch_png) for members in night.groups)
     return sorted((f for f in found if f), key=lambda f: (not f.fresh, not f.back))
+
+
+# --- what each check looks at ---------------------------------------------------------------------------------------------
+
+# One sentence per kind: what the check measures and from which limit it reports (the limits are those of
+# poc/webgpu-zuerich/js/zuerich-patrol-checks.js THRESHOLDS and patrolchecks.js PATROL_LIMITS). The kinds share names across the
+# games with different meanings (`road`, `water`), hence one table per game. A test compares the key sets with the JS files.
+KINDS = {
+    "zuerich": {
+        "floating": "Das Haus schwebt: Der Wandfuss steht mehr als 0,5 m über dem tiefsten gezeichneten Boden unter dem Grundriss.",
+        "roof": "Das Dach schwebt: Entweder fehlen die Wände darunter ganz (Wandgruppe fehlt oder ist für WebGPU zu gross), "
+                "oder das Dach steht mehr als 0,3 m über dem obersten Rand der Wände.",
+        "buried": "Das Gelände steckt in den Fenstern: An einer Hauswand liegt der gezeichnete Boden mehr als 1,5 m über dem Punkt, "
+                  "an dem die Fensterreihe beginnt (von der Strassenhöhe aus gerechnet).",
+        "streetGap": "Das Erdgeschoss hängt über der Strasse: Die Höhe, von der aus die Stockwerke gezeichnet werden, "
+                     "liegt mehr als 0,5 m über dem tiefsten Boden entlang der Strassenwand.",
+        "water": "Boden ragt aus dem Wasser: An einem Punkt mindestens 3 m vom Ufer entfernt steht das gezeichnete Gelände "
+                 "mehr als 0,3 m über der Wasserfläche.",
+        "houseInWater": "Das Haus steht im Wasser: Der Wandfuss eines Hauses, dessen Mitte im Wasser liegt, "
+                        "ist mehr als 0,2 m unter dem Wasserspiegel.",
+        "bridgeStep": "Stufe an der Brücke: Das Ende eines Brückendecks steht mehr als 0,4 m über oder unter der Strasse "
+                      "bzw. dem nächsten Brückenstück, auf das es trifft.",
+        "road": "Strasse und Gelände passen nicht zusammen: Der Rand einer Strasse (keine Brücke) liegt mehr als 1,5 m "
+                "über oder unter dem gezeichneten Gelände.",
+        "tunnelRoad": "Strasse oder Gleis im Tunnel gezeichnet: Eine Linie läuft mehr als 10 m vom Tunneleingang entfernt "
+                      "in einer Tunnelröhre, über der das Gelände weggeschnitten ist, und hängt dort über dem offenen Einschnitt.",
+        "lamp": "Laterne mitten auf der Strasse: Der Fuss einer Laterne steht mehr als 0,3 m tief in einer gezeichneten Fahrbahn.",
+        "fall": "Das Auto ist mehr als 1 m unter den Boden gesunken, oder es ist nach einem Flug mehr als 1 m tiefer gelandet, "
+                "als es abgehoben hat.",
+        "sunk": "Das Auto steckt im Gelände: Sein Mittelpunkt liegt mehr als 1 m unter dem gezeichneten Boden "
+                "(nicht in Tunnelröhren und nicht auf grobem Gelände).",
+        "sinking": "Das Auto versinkt: Eine Ecke des Autos liegt mehr als 0,25 m unter dem gezeichneten Boden, und dabei steckt "
+                   "auch wirklich die Karosserie (mehr als 5 cm) oder ein Rad (mehr als 20 cm) im Boden.",
+        "stuck": "Das Auto kam nicht weiter: Der Autopilot fuhr, aber das Auto bewegte sich 3 Sekunden lang nicht weiter als 1,5 m. "
+                 "Dafür gibt es keinen Messwert.",
+        "roadThroughBuilding": "Die Strasse läuft durch ein Haus: Die Mittellinie einer befahrbaren Strasse liegt mindestens 1 m tief "
+                               "im Grundriss eines Hauses, tiefer kann das Auto nicht folgen.",
+        "pierTilt": "Der Brückenpfeiler ist schief oder eine breite Platte: Seine Oberkante steht mehr als 0,3 m seitlich "
+                    "neben der Unterkante, oder eine Seite ist breiter als 2,5 m oder als der Pfeiler hoch ist.",
+        "waterOverRail": "Wasser über dem Gleis: Eine Wasserfläche steht mehr als 5 cm höher als ein Gleis am Boden "
+                         "(Gleise auf Platten und in Häusern zählen nicht).",
+        "terrainOverRail": "Gelände über dem Gleis: Auf mindestens zwei Messpunkten in Folge steht der Boden mehr als 0,3 m "
+                           "über der Gleismitte oder mehr als 0,5 m über einem Schwellenende.",
+        "waterSliver": "Wasser auf trockenem Boden: Ein Dreieck der gezeichneten Wasserfläche liegt mit seinem Mittelpunkt "
+                       "ausserhalb des Ufers. Dafür gibt es keine Grenze, ein einziges Dreieck genügt.",
+        "landmarkFloat": "Das Wahrzeichen schwebt: Sein Fuss steht mehr als 0,5 m über dem tiefsten gezeichneten Boden unter ihm.",
+        "landmarkBuried": "Das Wahrzeichen steckt im Gelände: Seine Spitze ragt weniger als 15 m über den höchsten Boden unter ihm, "
+                          "oder sein Fuss liegt mehr als 20 m unter dem tiefsten (ausser im Wasser).",
+        "houseInTube": "Das Haus ragt in die Tunnelröhre: Der Wandfuss liegt tiefer als die Oberkante einer Strassentunnel-Röhre "
+                       "unter dem Grundriss, schon um wenige Zentimeter.",
+        "cuttingEnd": "Ein Einschnitt (Strasse zwischen Stützmauern) endet mit einer Stufe: An seinem freien Ende springt die "
+                      "Mauerkrone auf den ersten 12 m um mehr als 1 m pro Meter aus dem Boden.",
+        "wallMissing": "Die Stützmauer fehlt: Eine befahrbare Strasse liegt mindestens 3 m unter dem Hang neben ihr, auf mindestens "
+                       "12 m Länge ist dort keine Mauer gezeichnet und keine Tunnelröhre trägt den Boden.",
+        "terrainOverRoad": "Gelände über der Fahrbahn: Der gezeichnete Boden steht innerhalb der Fahrbahnbreite "
+                           "mehr als 0,5 m über der gezeichneten Strasse.",
+        "wallFree": "Die Mauer steht frei: Eine Stützmauer ist mindestens 6 m hoch und hat weniger als 4 m Plateau, "
+                    "oder beide Enden laufen frei aus und die Spitze ist höher als 40 % ihrer Länge.",
+        "wallGap": "Die Mauer hat eine Lücke: Die Fusspunkte zweier Stützmauern liegen weniger als 1,5 m auseinander, "
+                   "beide sind dort mindestens 3 m hoch, und sie gehen nicht ineinander über.",
+        "wallEndJump": "Das Mauerende springt: Bei einem abgeschnittenen Ende (an Haus, Tunnel oder Strassenende) steigt die "
+                       "Mauerkrone auf den ersten 12 m um mehr als 2 m pro Meter aus dem Boden.",
+        "roadCrossfall": "Die Strasse hängt quer: Die beiden Fahrbahnränder liegen um mehr als 10 cm pro Meter Breite "
+                         "verschieden hoch, auf mindestens 6 m Länge.",
+        "roadEdge": "Der Strassenrand passt nicht zum Boden: Der gezeichnete Rand steht mehr als 1 m über dem Boden daneben "
+                    "und ebenso über dem Boden direkt darunter.",
+        "roadBump": "Buckel in der Fahrbahn: Die Mittellinie steht mehr als 2 m über oder unter der Verbindung der Punkte "
+                    "6 m davor und dahinter, oder zwei Fahrbahnen liegen mehr als 1 m übereinander.",
+    },
+    "hochrhein": {
+        "house": "Das Haus schwebt: Sein Sockel steht mehr als 0,5 m über dem tiefsten Gelände entlang der gezeichneten Wände.",
+        "water": "Boden ragt aus dem Wasser: Das Gelände steht mehr als 0,3 m über der Wasserfläche "
+                 "(nicht unter Brücken und Dämmen).",
+        "deck": "Stufe an der Brücke: Das Ende eines Brückendecks steht mehr als 0,4 m über oder unter der Strasse, auf die es trifft.",
+        "road": "Gras über der Strasse: Die Wiese ist mehr als 0,15 m höher gezeichnet als die Strasse darunter.",
+        "roadGap": "Die Strasse hängt über dem Boden: Ihr Rand steht mehr als 0,1 m über dem Boden daneben. "
+                   "Im Dienst erscheint das erst ab mehr als 0,3 m, darunter bleibt es lokal.",
+        "fall": "Das Auto ist nach einem Flug mehr als 1,05 m tiefer gelandet, als es abgehoben hat.",
+        "sunk": "Das Auto steckt im Gelände: Eine Ecke der Karosserie liegt mehr als 0,25 m unter dem Boden.",
+        "stuck": "Das Auto kam nicht weiter, obwohl der Fahrer fuhr. Dafür gibt es keinen Messwert.",
+    },
+}
+
+# The German line of a Hochrhein finding, whose own text is English. `{v}` is the value with one decimal.
+HOCHRHEIN_LINES = {
+    "house": "Haus schwebt: Wand endet {v} m über dem Boden",
+    "water": "Boden ragt {v} m aus dem Wasser",
+    "deck": "Stufe von {v} m zwischen Brücke und Strasse",
+    "road": "Gras liegt {v} m über der Strasse",
+    "roadGap": "Strassenrand hängt {v} m über dem Boden daneben",
+    "fall": "Auto stürzte {v} m",
+    "sunk": "Auto steckt {v} m im Boden",
+    "stuck": "Auto kommt nicht weiter",
+}
+
+
+def finding_text(found):
+    """What the finding says: Hochrhein's line from kind and value, else the record's own text (Zürich's is German already)."""
+    record = found.record
+    line = HOCHRHEIN_LINES.get(record.get("kind")) if found.game == "hochrhein" else None
+    value = record.get("value")
+    usable = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if line is None or not (usable or "{v}" not in line):
+        return str(record.get("text") or "")
+    return line.format(v=f"{abs(value):.1f}" if usable else "")
 
 
 # --- the map ------------------------------------------------------------------------------------------------------------
@@ -198,7 +305,7 @@ def spot(found):
     if where is None:
         return ""
     kind = "older" if not found.fresh else "back" if found.back else "new"
-    title = escape(f"{found.record.get('kind')}: {found.record.get('text')}")
+    title = escape(f"{found.record.get('kind')}: {finding_text(found)}")
     return (f'<a href="#f-{found.key}"><circle class="spot {kind}" cx="{where[0]:.0f}" cy="{where[1]:.0f}" r="20">'
             f"<title>{title}</title></circle></a>")
 
@@ -224,14 +331,19 @@ def map_svg(night, found):
 def article(found):
     record = found.record
     badge = '<b class="badge back">wieder da</b>' if found.back else '<b class="badge">neu</b>' if found.fresh else ""
-    patrol_text = escape(str(record.get("text") or ""))
+    patrol_text = escape(finding_text(found))
+    ref = found.key[:REF_LENGTH]
     picture = (f'<img src="{found.key}.jpg" loading="lazy" alt="Screenshot zum Fund">' if found.image
                else '<p class="note">kein Bild</p>')
     explanation = (f"<p>{escape(found.explanation)}</p>" if found.explanation
-                   else f'<p>{patrol_text}</p><p class="note">noch nicht erklärt</p>')
+                   else '<p class="note">noch nicht erklärt</p>')      # the summary already has the patrol's line
+    check = KINDS.get(found.game, {}).get(record.get("kind"))
+    checked = f'<p class="note">Geprüft wird: {escape(check)}</p>' if check else ""
     classes = "finding" if found.fresh else "finding older"
     return (f'<details class="{classes}" id="f-{found.key}"><summary>{badge}<span class="kind">'
-            f'{escape(str(record.get("kind")))}</span> {patrol_text}</summary>{picture}{explanation}</details>')
+            f'{escape(str(record.get("kind")))}</span> {patrol_text} <code class="ref">{ref}</code>'
+            f'<button type="button" class="copy" data-ref="{ref}">kopieren</button></summary>'
+            f"{picture}{explanation}{checked}</details>")
 
 
 def legend(night):
@@ -274,6 +386,7 @@ details{background:#1e212b;border-radius:8px;padding:8px 10px;margin-bottom:8px;
 details:target{outline:2px solid #22e0ff}summary{cursor:pointer}img{display:block;max-width:100%;height:auto;margin-top:8px}
 .kind{color:#9aa0ae}.badge{background:#ff4d5e;color:#fff;border-radius:4px;padding:0 6px;margin-right:6px;font-size:.8rem}
 .badge.back{background:#ff9f1c;color:#1b1e27}.note{color:#9aa0ae;font-style:italic}.missing{color:#ff9f1c}
+.ref{color:#8fd8e8;margin-left:6px}button.copy{padding:0 8px;margin:0 0 0 6px;font-size:.8rem}
 .older{display:none}
 body:has(#show-older:checked) .older{display:revert}
 """
@@ -288,7 +401,30 @@ SCRIPT = """
   if (at >= 0 && at < days.length - 1) link("nächste Nacht ›", "../" + days[at + 1] + "/index.html");
   link("neuste Nacht", "../latest.html");
 
-  function reveal(link) { var entry = document.getElementById(link.getAttribute("href").slice(1)); if (entry) entry.open = true; }
+  // Opens the finding with this id, shows the older ones when it is one, and scrolls to it; an unknown id does nothing.
+  function reveal(id) {
+    var entry = document.getElementById(id);
+    if (!entry || entry.tagName !== "DETAILS") return;
+    entry.open = true;
+    if (entry.classList.contains("older")) document.getElementById("show-older").checked = true;
+    entry.scrollIntoView({ block: "nearest" });
+  }
+  function revealHash() {
+    var id;
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }   // a malformed escape is no finding
+    if (/^f-[0-9a-f]{16}$/.test(id)) reveal(id);
+  }
+  window.addEventListener("hashchange", revealHash);
+  revealHash();
+
+  document.addEventListener("click", function (e) {
+    var button = e.target.closest && e.target.closest("button.copy");
+    if (!button) return;
+    e.preventDefault();             // a click in a summary would toggle the entry
+    function say(text) { button.textContent = text; setTimeout(function () { button.textContent = "kopieren"; }, 1500); }
+    if (!navigator.clipboard) return say("ging nicht");
+    navigator.clipboard.writeText(button.dataset.ref).then(function () { say("kopiert"); }, function () { say("ging nicht"); });
+  });
 
   document.querySelectorAll("svg").forEach(function (svg) {
     var box, pointers = new Map(), moved = 0;
@@ -337,7 +473,7 @@ SCRIPT = """
     svg.addEventListener("click", function (e) {
       var spot = e.target.closest("a");
       if (moved >= 4) e.preventDefault();
-      else if (spot) reveal(spot);
+      else if (spot) reveal(spot.getAttribute("href").slice(1));
     });
     svg.closest(".map").querySelectorAll("button[data-view]").forEach(function (button) {
       button.addEventListener("click", function () { view(button.dataset.view); });
