@@ -2,11 +2,13 @@
 """The anomaly service from the command line: stats, list, show, png, resolve, health, stale, aftershot.
 
 The token is read from ~/services/anomaly-receiver/.env (or $ANOMALY_TOKEN) into memory only and never printed.
-Pure parts (area_of, stats, stale, list_line, public_repro) are tested in tests/test_anomaly_skill.py.
+Pure parts (area_of, matches, stats, stale, list_line, public_repro) are tested in tests/test_anomaly_skill.py.
 """
 import argparse
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -63,6 +65,15 @@ def stale(records, areas_by_game, state):
         if patrolled and patrolled > item["last_seen"][:10]:
             found.append({**item, "area": area, "patrolled": patrolled})
     return found
+
+
+def matches(reference, fingerprints):
+    """The fingerprints whose sha256 hex starts with the reference, the 8-hex "Fund" key of the patrol page (its first 16 hex).
+    A leading `#` and `f-` are dropped, case is ignored. ValueError unless 4 to 16 hex digits remain."""
+    digits = re.sub(r"^#?(f-)?", "", reference.strip().lower())
+    if not re.fullmatch(r"[0-9a-f]{4,16}", digits):
+        raise ValueError(f"'{reference}' is neither a fingerprint nor a reference of 4 to 16 hex digits")
+    return [f for f in fingerprints if hashlib.sha256(f.encode("utf-8", "replace")).hexdigest().startswith(digits)]
 
 
 def list_line(item):
@@ -136,12 +147,36 @@ def cmd_list(args):
         print(list_line(item))
 
 
+def fail(message):
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+
+def resolve_fingerprint(given, list_fingerprints):
+    """A fingerprint (contains `:`) as it is, a reference looked up in list_fingerprints(); else a message and exit 1."""
+    if ":" in given:
+        return given
+    try:
+        found = matches(given, list_fingerprints())
+    except ValueError as error:
+        fail(str(error))
+    if not found:
+        fail(f"No finding matches {given}.")
+    if len(found) > 1:
+        fail(f"{given} is ambiguous, {len(found)} findings match:\n" + "\n".join(found))
+    return found[0]
+
+
+def fingerprint_arg(args):
+    return resolve_fingerprint(args.fingerprint, lambda: [item["fingerprint"] for item in records()])
+
+
 def cmd_show(args):
-    print(json.dumps(call(f"/reports/{quoted(args.fingerprint)}"), indent=2, ensure_ascii=False))
+    print(json.dumps(call(f"/reports/{quoted(fingerprint_arg(args))}"), indent=2, ensure_ascii=False))
 
 
 def cmd_png(args):
-    Path(args.out).write_bytes(call(f"/reports/{quoted(args.fingerprint)}/png", raw=True))
+    Path(args.out).write_bytes(call(f"/reports/{quoted(fingerprint_arg(args))}/png", raw=True))
     print(args.out)
 
 
@@ -203,8 +238,8 @@ def main(argv):
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("stats"); s.add_argument("--game"); s.set_defaults(run=cmd_stats)
     s = sub.add_parser("list"); s.add_argument("--game"); s.add_argument("--status"); s.add_argument("--limit", type=int, default=50); s.set_defaults(run=cmd_list)
-    s = sub.add_parser("show"); s.add_argument("fingerprint"); s.set_defaults(run=cmd_show)
-    s = sub.add_parser("png"); s.add_argument("fingerprint"); s.add_argument("out"); s.set_defaults(run=cmd_png)
+    s = sub.add_parser("show"); s.add_argument("fingerprint", help="fingerprint or 4-16 hex reference"); s.set_defaults(run=cmd_show)
+    s = sub.add_parser("png"); s.add_argument("fingerprint", help="fingerprint or 4-16 hex reference"); s.add_argument("out"); s.set_defaults(run=cmd_png)
     s = sub.add_parser("resolve"); s.add_argument("fingerprints", nargs="+"); s.add_argument("--status", required=True, choices=STATUSES)
     s.add_argument("--cause"); s.add_argument("--fix"); s.add_argument("--link"); s.set_defaults(run=cmd_resolve)
     s = sub.add_parser("health"); s.set_defaults(run=cmd_health)
