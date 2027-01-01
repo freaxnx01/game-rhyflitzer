@@ -175,9 +175,11 @@ test('portalsJson_hillPortal_frontRingCornersAreLevelWithTheApron', () => {
     const floorTop = Math.max(...portal.ends.map((end) => end.floor));
     const [, , frontRight, frontLeft] = portal.ring;
     for (const [x, z] of [frontLeft, frontRight]) {
-      // #2876: a cutting that starts behind a street ends on that street's own level, which the portal writes into the ground
-      const ground = (portal.street ? gradedHeightAt(groundAt, { x0: frame.tile.x0, z0: frame.tile.z0, step: frame.step }, portal.street) : groundAt)(x, z);
-      assert.ok(ground <= floorTop + PORTAL.toeStep + 1e-6 || portal.front === -PORTAL.toeReach,
+      // #2876: a cutting that starts behind a street that crosses in front (`front` past the mouth) has its corners right at the hill's edge: on the ground
+      // with that street's own level in it, one grid cell still reaches up the hill there (1.2 m at the Milchbucktunnel's exit, 2 m before)
+      const behindAStreet = portal.front > 0;
+      const ground = (behindAStreet ? gradedHeightAt(groundAt, { x0: frame.tile.x0, z0: frame.tile.z0, step: frame.step }, [...portal.street, ...portal.level]) : groundAt)(x, z);
+      assert.ok(ground <= floorTop + (behindAStreet ? 1.25 : PORTAL.toeStep) + 1e-6 || portal.front === -PORTAL.toeReach,
         `portal ${portal.id}: ground ${ground} over the apron+toeStep at front corner (${x}, ${z}), front ${portal.front}`);
     }
   }

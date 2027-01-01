@@ -234,17 +234,19 @@ test('cuttingsData_raemistrasse_isOneWallOverTheRailTube', () => {
 // (#1775: re-recorded over the re-cut frame: the terrain under it moved by up to 5 cm; the fade is the same formula.)
 // The listed Wasserwerkstrasse cutting's ends, as PR#2387 baked them (before #2404 widened the run-in): its both ends
 // are dead, the fade is the same formula with D = 12, so the widening must not move a byte of it. (#2834: 33.39 to 33.4, its end rises out of the bedded ground.)
+// #2876: re-recorded: the street lies on the gallery's floor now (24 to 31.5 m, it read 27.8 to 35.4 m off the smeared slope), its wall runs on to the gallery's east
+// mouth, whose west end is free.
 const WASSERWERKSTRASSE_ENDS = [
-  [-451.99, -1464.47, 33.23, 35.27], [-450.31, -1463.38, 34.08, 36.59], [-448.64, -1462.29, 34.76, 37.76],
-  [-446.96, -1461.2, 35.21, 38.62], [-445.28, -1460.11, 35.41, 38.71], [-443.61, -1459.02, 35.44, 38.6],
-  [-441.93, -1457.93, 35.33, 38.66], [-333.16, -1373.42, 28.86, 33.56], [-331.7, -1372.05, 28.57, 33.4],
-  [-330.24, -1370.69, 28.22, 33.13], [-328.77, -1369.33, 28, 32.98], [-327.31, -1367.96, 27.83, 33.04],
-  [-325.85, -1366.6, 27.71, 32.36], [-324.39, -1365.23, 27.77, 32.56]
+  [-451.99, -1464.47, 31.54, 31.54], [-450.31, -1463.38, 31.55, 32.43], [-448.64, -1462.29, 31.55, 35.4],
+  [-446.96, -1461.2, 31.56, 34.82], [-445.28, -1460.11, 31.56, 36.67], [-443.61, -1459.02, 31.57, 38.05],
+  [-441.93, -1457.93, 31.57, 37.5], [-278.74, -1307.29, 23.55, 29.05], [-277.5, -1305.72, 23.47, 28.61],
+  [-276.27, -1304.14, 23.39, 28.98], [-275.03, -1302.57, 23.28, 27.07], [-273.8, -1301, 23.16, 26.26],
+  [-272.56, -1299.42, 23.06, 26.33], [-271.33, -1297.85, 22.98, 23.21]
 ];
 
-test('cuttingsData_wasserwerkstrasseCutting_keepsItsPR2387Bake', () => {
+test('cuttingsData_wasserwerkstrasseCutting_keepsItsBake', () => {
   const cutting = committed.cuttings.find((c) => c.id === '25956729:-1:0');
-  assert.deepEqual(cutting.free, [false, false]);
+  assert.deepEqual(cutting.free, [true, false]);
   assert.deepEqual([...cutting.pts.slice(0, 7), ...cutting.pts.slice(-7)], WASSERWERKSTRASSE_ENDS);
 });
 

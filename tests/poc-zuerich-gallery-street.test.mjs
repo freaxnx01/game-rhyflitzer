@@ -163,8 +163,8 @@ const WAYS = {
   galleryFarLane: [...CITY, ...tube(69).line, ...WEST],
   milchbuckEntry: [[-523, -1522.4], [-478.5, -1483.5], [-465.4, -1473.2], ...tube(59).line],
   milchbuckEntryBack: reversed([[-523, -1522.4], [-478.5, -1483.5], [-465.4, -1473.2], ...tube(59).line]),
-  milchbuckExit: [...tube(60).line, [-488.6, -1505.1], [-523.2, -1532]],
-  milchbuckExitBack: reversed([...tube(60).line, [-488.6, -1505.1], [-523.2, -1532]]),
+  milchbuckExit: [...tube(60).line, [-465.9, -1487.2], [-488.6, -1505.1], [-523.2, -1532]],
+  milchbuckExitBack: reversed([...tube(60).line, [-465.9, -1487.2], [-488.6, -1505.1], [-523.2, -1532]]),
   junction: [[-451.9, -1474.8], [-459.4, -1480.4], [-465.9, -1487.2], [-488.6, -1505.1], [-520, -1533]]
 };
 for (const [name, line] of Object.entries(WAYS)) {
