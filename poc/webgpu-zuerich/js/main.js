@@ -78,6 +78,9 @@ import { isDebugKey } from '../../../debug.js';
 import { backendName, hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
 import { nextTimePreset, roadWetness, isLookKey, nextWeather, weatherOf, lookOfWeather, WEATHER_LABELS } from './poc-look.js';
 import { createRain } from './zuerich-rain.js';
+import { grassWanted } from './zuerich-grass.js';
+import { setGrassEnabled, GREEN_BYTES } from './zuerich-grass-look.js';
+import { createGrass } from './zuerich-grass-mesh.js';
 import { tramFronts } from './zuerich-weather.js';
 import { isNightPreset } from './poc-car.js';
 import { createCarTraffic } from './zuerich-car-traffic.js';
@@ -421,6 +424,8 @@ async function initApp() {
   // first (a tile with a motorway, the car traffic, ?lanes=1), and the tiles built before it arrived get their motorway then.
   const deviceProfile = trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory });
   setLightFoliage(deviceProfile === 'light');   // #2847: before the first tile is built
+  const grassOn = grassWanted(location.search);   // #2846: `?grass=0` leaves the grass out, for a comparison
+  setGrassEnabled(grassOn);   // before the terrain material is made
   // #2446: the ground's grain layers load beside everything else and are put in once they are all there; the light
   // profile takes them at half size. Until then, and if a file fails, the ground is drawn without them.
   const groundDetail = { size: deviceProfile === 'light' ? DETAIL_SIZE_LIGHT : DETAIL_SIZE, loaded: false };
@@ -505,6 +510,8 @@ async function initApp() {
     scene, camera, view, lighting, lamps: lampLights.lights, headlights, car,
     tramFronts: () => (isNightPreset(look.time) ? tramFronts(trams.modules) : [])
   });
+  // #2846: the blades of grass around the camera; the ground's green tint is the terrain material's
+  const grass = grassOn ? createGrass({ scene, camera, world, grid, profile: deviceProfile }) : null;
   const elTime = document.getElementById('hud-time');
   const elWet = document.getElementById('hud-wet');
   const elFps = document.getElementById('hud-fps');
@@ -1391,6 +1398,17 @@ async function initApp() {
     /** #2769: the rain as drawn -- { on, amount (0 ... 1, fading), shown, inScene (its meshes in the scene), updates (frames it
      * worked), streaks, spray (live puffs), shelter }; `settle()` skips the fade, `tune()` is the look's debug knobs. */
     rain: { stats: rain.stats, settle: rain.settle, tune: rain.tune },
+    /** #2846: the grass. `on` is false with `?grass=0`; `stats()` -> { shown, inReach, profile, layers, blades, draws, bladeBytes, fieldBytes, greenBytes (the loaded tiles' green maps),
+     * field }; `show(on)` hides or shows the blades and the ground's tint on a live page; `cellAt(x, z)` is the field's cell as the blades read it, `greenAt(x, z)` the tile's green map
+     * there ([green, growth] or null); `tune()` the look's debug knobs. */
+    grass: {
+      on: grassOn,
+      stats: () => (grass ? { ...grass.stats(), greenBytes: world.loadedIds().filter((id) => world.tile(id)?.green).length * GREEN_BYTES } : null),
+      show: (on) => grass?.show(on),
+      cellAt: (x, z) => grass?.cellAt(x, z) ?? null,
+      greenAt: (x, z) => grass?.greenAt(x, z) ?? null,
+      tune: (values) => grass?.tune(values) ?? null
+    },
     /** #2769: what the lighting applied last, for the presets-unchanged check: sun, hemisphere, sky and cloud values. */
     lightingState: () => ({
       overcast: lighting.appliedOvercast, sunIntensity: lighting.sunLight.intensity, sunColor: lighting.sunLight.color.getHex(),
@@ -1862,6 +1880,7 @@ async function initApp() {
     laneView?.update(car.root.position);   // #2783
     lighting.update(flight.on ? flightShadowRange(flight.eye.agl) : driveShadowRange(car.root.position.y));
     rain.update(dt, flight.on);   // #2769: nothing but a test while it does not rain
+    grass?.update();   // #2846: where the blades' squares lie, and some cells of their field
     for (const group of layers.detail.values()) {
       group.userData.rail?.update(camera.position);
       if (group.userData.nearCrowns) showNearCrowns(group.userData.nearCrowns, camera.position);   // #2847

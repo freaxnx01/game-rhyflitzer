@@ -26,6 +26,7 @@ import { treeTileSteps } from './zuerich-trees.js';
 import { fountainTileSteps } from './zuerich-fountain-mesh.js';
 import { makeGroundTexture } from './zuerich-ground-texture.js';
 import { makeMaterialTexture } from './zuerich-ground-detail.js';
+import { greenMapSteps } from './zuerich-grass.js';
 import { coarseWeight } from './zuerich-ground-map.js';
 import { motorwayTileSteps } from './zuerich-motorway-mesh.js';
 import { openRoofTileSteps } from './zuerich-open-roof-mesh.js';
@@ -33,6 +34,7 @@ import { openRoofsOfTile } from './zuerich-open-roof-data.js';
 import { lampsClearOfRoofs } from './zuerich-open-roofs.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
+const grassLook = await import('./zuerich-grass-look.js').catch(nullInNode);
 
 export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'signals', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
 
@@ -303,6 +305,22 @@ function assignGroundMaterial(group, material, materials) {
 }
 
 /**
+ * #2846: the tile's green map -- where something grows and what -- worked out from its material map, heights and OSM
+ * areas, as a texture for the terrain mesh; its bytes stay on the record for the blades' field. Null without the grass
+ * (`?grass=0`, a node test) or without a material map.
+ */
+function* greenTextureSteps(tile, group, materials) {
+  if (!grassLook?.grassEnabled() || !tile.material) return null;
+  tile.green = yield* greenMapSteps(tile);
+  const texture = grassLook.makeGreenTexture(tile.green);
+  const terrain = materials.get('terrain', 'detail', () => city.createTerrainMaterial());
+  for (const mesh of meshesOf(group)) {
+    if (mesh.material === terrain) mesh.userData.groundGreen = texture;
+  }
+  return texture;
+}
+
+/**
  * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields (undefined) between the bounded steps inside
  * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
  * the shared cache. group.userData = { id, props (#2780: the solid props the stages drew -- lamp posts and masts, tree trunks, signal masts, pier columns -- for the car's obstacles, zuerich-props.js), lampSpots (the lamp spots with y, for the 16 lamp lights), lamps (#1903:
@@ -333,9 +351,10 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const materialTexture = tile.material ? makeMaterialTexture(tile.material, lib) : null;
   if (materialTexture) assignGroundMaterial(group, materialTexture, materials);
+  const greenTexture = stages.includes('terrain') ? yield* greenTextureSteps(tile, group, materials) : null;
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, props: context.props, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
-    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, nearCrowns: context.nearCrowns ?? null, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null, materialTexture };
+    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, nearCrowns: context.nearCrowns ?? null, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null, materialTexture, greenTexture };
   return group;
 }
 
@@ -354,6 +373,7 @@ export function disposeTile(group) {
   // #2445: the ground colour map leaves with the tile -- its texture disposed exactly once, its bitmap closed.
   group.userData?.groundTexture?.dispose();
   group.userData?.materialTexture?.dispose();
+  group.userData?.greenTexture?.dispose();
   group.userData?.groundBitmap?.close();
 }
 

@@ -8,6 +8,7 @@ import { MAP_PX, EDGE_FADE_M, ASPHALT_DARK, ASPHALT_LIGHT, ROAD_WARMTH } from '.
 import { groundPlaceholder } from './zuerich-ground-texture.js';
 import { SURFACE, materialPlaceholder } from './zuerich-ground-detail.js';
 import { groundLook, warmthTint, luminanceOf, uGroundDetail } from './zuerich-ground-look.js';
+import { uGrass, grassEnabled, greenGround, greenPlaceholder, greenUv } from './zuerich-grass-look.js';
 import { SQUARE_COLOURS, KERB_STONE_HEX } from './zuerich-paving-colours.js';
 import { SHELTER } from './zuerich-weather.js';
 import { LINING } from './zuerich-tunnel-look.js';
@@ -734,14 +735,14 @@ function groundSample(grid) {
   const i = cell.sub(j.mul(grid.cols));
   const ox = float(grid.x0).add(i.mul(grid.size));
   const oz = float(grid.z0).add(j.mul(grid.size));
-  const tileUv = (p, o) => clamp(p.sub(o).div(grid.size), 0.0, 1.0).mul(MAP_PX - 1).add(0.5).div(MAP_PX);
-  const uvNode = vec2(tileUv(positionWorld.x, ox), tileUv(positionWorld.z, oz));
+  const unit = vec2(clamp(positionWorld.x.sub(ox).div(grid.size), 0.0, 1.0), clamp(positionWorld.z.sub(oz).div(grid.size), 0.0, 1.0));
+  const uvNode = unit.mul(MAP_PX - 1).add(0.5).div(MAP_PX);
   const sample = texture(placeholder, uvNode)
     .onObjectUpdate(({ object }) => object.userData.groundColour ?? placeholder);
   const outside = (p, o) => max(o.sub(p), p.sub(o.add(grid.size)));
   const dist = max(outside(positionWorld.x, ox), outside(positionWorld.z, oz));
   const weight = sample.a.mul(clamp(float(1.0).sub(dist.div(EDGE_FADE_M)), 0.0, 1.0));
-  return { colour: sample.rgb, weight, uv: uvNode };
+  return { colour: sample.rgb, weight, uv: uvNode, unit };
 }
 
 // m: how far the material lookup wanders, so the map's metre-wide texels do not show as steps
@@ -761,6 +762,21 @@ function terrainSurface(mapUv, grid) {
 }
 
 /**
+ * #2846: the tile's green map at this fragment (mesh.userData.groundGreen, zuerich-grass.js): .r how green the ground
+ * is, .g what grows. Swapped in per object like the other two ground maps; the stand-in answers nothing green.
+ */
+function greenSample(unit) {
+  const placeholder = greenPlaceholder();
+  return texture(placeholder, greenUv(unit)).onObjectUpdate(({ object }) => object.userData.groundGreen ?? placeholder).rg;
+}
+
+// #2846: ground the map calls green has the grass's grain and clumps, whatever the photo made of it; the edge wanders by noise
+function grownSurface(surface, green) {
+  const edge = noise2D(positionWorld.xz.mul(0.8).add(23.0)).sub(0.5).mul(0.3);
+  return select(green.r.mul(uGrass).add(edge).greaterThan(0.5), float(SURFACE.grass), surface);
+}
+
+/**
  * The one ground mesh: the farmland parcels and the forest floor are painted into its vertex colours rather than
  * laid over it as separate meshes, so no decal can z-fight with the terrain or cut into a slope.
  * #2445: the damped aerial colour replaces the vertex colour by the map's weight; the patch noise went with it, the
@@ -769,14 +785,18 @@ function terrainSurface(mapUv, grid) {
 function createTerrainMaterial(grid = TILE) {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0.0, vertexColors: true });
   const ground = groundSample(grid);
+  // #2846: what grows there (the tile's green map); without the grass the shader holds none of it
+  const green = grassEnabled() ? greenSample(ground.unit) : null;
   // #2446: what the ground is there, and its look up close (an asphalt yard gets the grain, not a road's wear)
-  const look = groundLook(terrainSurface(ground.uv, grid), positionWorld.xz, vec2(0.0, 0.0), float(0.0));
+  const surface = terrainSurface(ground.uv, grid);
+  const look = groundLook(green ? grownSurface(surface, green) : surface, positionWorld.xz, vec2(0.0, 0.0), float(0.0));
   mat.colorNode = Fn(() => {
     const furrow = noise2D(positionWorld.xz.mul(1.1)).mul(0.12).add(0.94);
     // #1494: paved ground darkens when wet, like the road ribbons
     const wetPavement = mix(float(1.0), float(0.7), attribute('paved', 'float').mul(smoothstep(0.2, 0.8, cityUniforms.uRoadWetness)));
     const vertex = attribute('color', 'vec3').mul(furrow).mul(wetPavement);
-    return mix(vertex, ground.colour.mul(GROUND_AERIAL_GAIN), ground.weight).mul(look.x).mul(warmthTint(look.w));
+    const aerial = ground.colour.mul(GROUND_AERIAL_GAIN);
+    return mix(vertex, green ? greenGround(aerial, green, positionWorld.xz) : aerial, ground.weight).mul(look.x).mul(warmthTint(look.w));
   })();
   mat.normalNode = bumpNormal(look.y);
   mat.emissiveNode = metreGridEmissive();
