@@ -2,7 +2,7 @@
 // hand-made slope.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROAD_BED, bedBankedSegments, roadBedPoints, roadBedSkipped } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
+import { ownShare, ROAD_BED, bedBankedSegments, roadBedPoints, roadBedSkipped } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
 import { gradedHeightAt, gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 
 // a straight residential street along x at z = 0, 5 m wide, on a ground that climbs 0.5 m per m in z
@@ -357,4 +357,39 @@ test('roadBedPoints_motorwayBesideARampFourMetresUp_keepsItsLevel', () => {
   for (let x = -60; x <= 60; x += 2) {
     assert.ok(Math.abs(graded(x, 2) - ground(x, 2)) < 0.5, `${(graded(x, 2) - ground(x, 2)).toFixed(2)} m off its ground at x ${x}`);
   }
+});
+
+// --- #2868: a level stretch between two banked ones keeps its own height ---
+
+test('ownShare_onItsOwnCarriageway_whole_onABankedStreets_none', () => {
+  const street = { id: 1, distance: 2.5, half: 2.5 };
+  const away = { id: 1, distance: 30, half: 2.5 };
+  assert.equal(ownShare({ id: 2, distance: 1, half: 2 }, away), 1);
+  assert.equal(ownShare({ id: 2, distance: 0, half: 2 }, street), 0, 'at the mouth the banked street has the point, however near the other line');
+  assert.equal(ownShare({ id: 2, distance: 1, half: 2 }, away, street), 0, 'the second claim counts as well');
+  assert.equal(ownShare({ id: 2, distance: 2 + ROAD_BED.guard + ROAD_BED.keepFade, half: 2 }, away), 0, 'and it ends without a step');
+  assert.equal(ownShare({ id: 1, distance: 1, half: 2.5 }, street), 1, 'the same street takes nothing from itself');
+  // Chapfstrasse (-6628, -152): the street's banked sample 0.9 m away has 213.1 m, its level stretch 7.9 m along 214.4 m
+  assert.equal(ownShare({ id: 1, distance: 7.9, half: 2.75 }, { id: 1, distance: 0.9, half: 2.75 }), 0, 'of one street the nearer stretch has the point');
+  assert.equal(ownShare(undefined, away), 0);
+});
+
+test('roadBedPoints_levelStretchBetweenTwoBankedOnes_isNotPulledByTheirFades', () => {
+  // a bend of one street up a hill: both legs bank and are bedded, the middle lies level across and claimed nothing, so the ends of the two
+  // beds met under it in a step (Kurhausstrasse (1876, -268): 142.3 against 144.5 m)
+  const climb = (x) => 0.1 * x;
+  const ground = (x, z) => climb(x) + (Math.abs(x) > 22 ? 0.3 * z : 0);
+  const street = { id: 1, cls: 'residential', w: 5.5, pts: [[-70, 0], [70, 0]] };
+  const graded = gradedHeightAt(ground, LATTICE, roadBedPoints([street], ground, LATTICE));
+  for (let x = -12; x <= 12; x += 2) {
+    assert.ok(Math.abs(graded(x, 0) - climb(x)) <= 0.25, `at x ${x} the street is ${(graded(x, 0) - climb(x)).toFixed(2)} m off its own height`);
+  }
+});
+
+test('roadBedPoints_levelStreetUnderANeighboursFade_keepsItsOwnHeight', () => {
+  const banked = { id: 1, cls: 'residential', w: 5.5, pts: [[-60, 0], [60, 0]] };
+  const level = { id: 2, cls: 'residential', w: 5.5, pts: [[-60, 20], [60, 20]] };
+  const ground = (x, z) => (z <= 4 ? 0.3 * z : 1.2);   // the street at z 20 lies level, 1.2 m over the banked one
+  const graded = gradedHeightAt(ground, LATTICE, roadBedPoints([banked, level], ground, LATTICE));
+  for (const x of [-20, 0, 20]) assert.ok(Math.abs(graded(x, 20) - 1.2) <= 0.25, `at x ${x}: ${graded(x, 20).toFixed(2)} m`);
 });

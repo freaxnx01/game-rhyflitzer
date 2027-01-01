@@ -800,6 +800,22 @@ test('scanEntries_lampsStage_lampOnASpanWire_isSilentButItsMastOnTheCarriagewayI
   assert.deepEqual(findings.map((finding) => finding.id), ['lamp:20.0,-1.0'], 'the mast, not the lamp');
 });
 
+// #2870: a way below ground is no carriageway up here (the Stadthausanlage's lamps stand on the lawn over one), its open ramp is (Giesshübelstrasse).
+const lampOverASunkenRoad = (cuttings) => {
+  const roads = [{ id: 107, cls: 'pedestrian', w: 7, layer: -1, pts: [[0, 0], [60, 0]] }];
+  const tile = { id: 'x', box: { x0: -10, x1: 70, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] }, lamps: [[20, 1, 0, 0, 0]] } };
+  return scanEntriesForTile(tile, { ...handMadeView(roads), cuttings }, []).flatMap((entry) => entry.check()).filter((finding) => finding?.kind === 'lamp');
+};
+
+test('scanEntries_lampsStage_lampOnTheGroundOverASunkenWay_isSilent', () => {
+  assert.deepEqual(lampOverASunkenRoad(createCuttingIndex([])), []);
+});
+
+test('scanEntries_lampsStage_lampOnAnOpenRamp_isReported', () => {
+  const findings = lampOverASunkenRoad({ ...createCuttingIndex([]), floorAt: () => -3 });
+  assert.deepEqual(findings.map((finding) => finding.id), ['lamp:20.0,1.0']);
+});
+
 // #2057 acceptance: every fixture tile's placed lamps -- the same lampSpots the scan and the roads stage run, with
 // the view's roadsNear as blockers -- stand clear of every drivable road around them, across tile edges too. One
 // finding remains, by design (A3): the Sihlstrasse deck lamp over the service road below its deck. pickLampLights

@@ -594,8 +594,17 @@ Three places a road's bed keeps away from (#2834, #2822):
   `liftKeep` (0.4 m) only, not by `lift` (1.2 m), before the street keeps its level as above. The Ottikerweg made a step of 1.3 m beside the
   Ottikerstrasse's wall end. A street on the hill over a tunnel's mouth keeps its level altogether (`hillsUnder`).
 
+**A level stretch claims its own height where others move it** (#2868). The bed claims only the stretches the ground banks across. A street that
+lies level in between claimed nothing, so the beds around it -- of its neighbours, or of its own two legs in a bend -- ran out under it and met in a
+step along the street: at the Kurhausstrasse (1876, -268) 142.3 against 144.5 m, and the car sank 1.9 m. After a first pass `drawnRoads` finds the
+streets whose own centre line the claims move by more than `ROAD_BED.drawn` (0.25 m); there the street claims its own height too, whole on its own
+carriageway and none on a banked neighbour's; of one street's own stretches the nearer has the point (`ownShare`). A street #2762 kept on its
+level before stays kept where the own claim does not bring it home (`stillLifted`). Service ways and old town lanes stay out. Measured on 2027-01-01 over the patrol's 63
+`sinking` findings, on the drawn ground: 53 left before, 36 after; `roadCrossfall` 48 to 41 of 57. What is left sits mostly at bridge ends over the
+railway cutting and on ground that is steep by itself.
+
 **`data/road-bed.json` is baked** like the rail bed: `node poc/webgpu-zuerich/tools/road-bed.mjs` after every re-tile, after re-baking
-the portals, the cuttings, the underpasses and the rail bed. It takes ten minutes or more; bake the cuttings again after it (#2834).
+the portals, the cuttings, the underpasses and the rail bed. It takes ten minutes or more; bake the cuttings again after it (#2834), and the portals after those (#2858).
 `tests/poc-zuerich-road-bed-data.test.mjs` rebuilds the file and turns red when it is stale; the rule itself is node-tested in
 `tests/poc-zuerich-road-bed.test.mjs` over a synthetic slope. Without the file the ground stays as it was.
 
@@ -1673,6 +1682,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Boden in der Tunnelröhre (`groundInTube`, proposed) | per open or hill road portal, from 8 m before the mouth to 45 m in, every 0.5 m along and across the tube: the drawn ground or a road ribbon between the tunnel's floor and the drawn ceiling (`clearAlong`) | over 0.1 m inside the clear section | #2821 (Schöneichtunnel, south mouths: a wall of road across the tube, ground hanging from the opening; 1284 such samples of terrain at 24 of the 39 road portals, 0 after) |
   | Unterführung fehlt (`missingUnderpass`, proposed) | the end of a drivable street where OSM has a `tunnel=yes` way (or TLM an `Unterführung`) going on, no road tube starting within 6 m, and the drawn ground climbing along that way's line | 2 m within 12 m | #2773 (the Bahnhofquai's ramps climbed back up to the square) |
   | Strasse neben ihrer Höhe (`offSurvey`, proposed) | per drivable ground road every 4 m: the drawn carriageway's centre line against the road's surveyed profile (`zp` in the tiles), places on a bridge, in a cutting's or portal's run and within 8 m of a road's end left out | 1.5 m over 12 m | #2876 (the Wasserwerkstrasse lay up to 4.4 m over its level on the smeared slope beside its gallery) |
+  | Knick im Strassenbett (`bedCrease`, proposed) | per drivable ground road every 2 m: how far the road bed moves the centre line off the ungraded ground, against the same 4 m further on, off every bridge and cutting run | 0.5 m | #2868 (Kurhausstrasse (1876, -268): two beds met under a level stretch in a step of 2.2 m) |
   | Mauer quer über Kreuzung (`wallAcrossStreet`, proposed) | a collision ring of a tunnel (side wall, wing) that crosses a drivable street's centre line within the car's height | any | #2876 (the Milchbucktunnel's wings stood across five carriageways of the Wasserwerkstrasse) |
   | Gelände über Fahrbahn | drawn (cut and re-seated) terrain over the ribbon inside the carriageway | 0.5 m | #2621 |
   | Mauer steht frei | a cutting wall's peak over its higher end, where the part at 90 % of the peak or more is under 4 m long; and a both-ends-free wall whose peak is over 0.4 of its length (the trapezoid the quarter fade left, #2635) | peak 6 m | #2621 (Seilergraben), #2635 |

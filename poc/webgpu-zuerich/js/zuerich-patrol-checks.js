@@ -1333,8 +1333,10 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   const nearRoads = (x, z) => view.roadsNear(x, z, 12);
   const drawnLamps = tileLampSpots(data.roads, { bridges: view.bridges, nearRoads, hidden: new Set(data.squareRoads ?? []),
     realLamps: lampsClearOfRoofs(data.lamps ?? null, openRoofsOfTile(tile.id)) });
+  // #2870: a way below ground (`layer` < 0) is a carriageway only where its ramp lies open; elsewhere the lamp stands on the ground over it
+  const openRoads = (x, z) => (view.cuttings?.floorAt(x, z) ?? null) !== null ? nearRoads(x, z) : nearRoads(x, z).filter((road) => (road.layer ?? 0) >= 0);
   for (const spot of lampFeet(drawnLamps)) {
-    entries.push({ x: spot.x, z: spot.z, check: () => [checkLamp(spot, nearRoads(spot.x, spot.z))] });
+    entries.push({ x: spot.x, z: spot.z, check: () => [checkLamp(spot, openRoads(spot.x, spot.z))] });
     if (count()) yield flush('lamps');
   }
   yield flush('lamps');
