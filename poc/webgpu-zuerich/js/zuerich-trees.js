@@ -119,14 +119,24 @@ function createBlobMaterial(lib = threeLib) {
   const { color, smoothstep, uv } = lib.tsl;
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   material.colorNode = color(0x0b0e08);
-  material.opacityNode = smoothstep(1.0, 0.45, uv().sub(0.5).length().mul(2)).mul(BLOB_OPACITY);
+  material.opacityNode = smoothstep(1.0, BLOB_CORE, uv().sub(0.5).length().mul(2)).mul(BLOB_OPACITY);
   material.polygonOffset = true;
   material.polygonOffsetFactor = -2;
   material.polygonOffsetUnits = -2;
   return material;
 }
 
-const BLOB_OPACITY = 0.6;
+/** A tree's ground blob: how dark its middle is, and the share of its radius that is fully dark (#2846: the grass under it takes the same shade). */
+export const BLOB_OPACITY = 0.6;
+export const BLOB_CORE = 0.45;
+
+/** #2846: the ground blobs a tile's street `rows` and park `spots` draw, as [x, z, radius] each. */
+export function treeBlobs(rows, parkSpots) {
+  return [
+    ...rows.map(([x, z, height, crown, kind]) => [x, z, streetTreeShape({ height, crown, kind }).blobRadius]),
+    ...parkSpots.map(({ x, z }) => [x, z, parkTreeShape(x, z).blobRadius])
+  ];
+}
 const BLOB_LIFT = 0.06;
 const UP = THREE ? new THREE.Vector3(0, 1, 0) : null;
 
@@ -596,6 +606,7 @@ export function* treeTileSteps(tile, view, materials, lib = threeLib) {
     streetCount: street ? street.children[0].count : 0,
     props: treeProps(forestSpots, rows, parkSpots, view.heightAt),   // #2780: the trunks the car cannot drive through
     nearCrowns,
+    blobs: treeBlobs(street ? rows : [], park ? parkSpots : []),   // #2846
     // the coarse crowns cast for the whole tile; the fine ones of the same trees would only cast the same shadow again
     setRealShadows: (on) => {
       for (const part of [park, street]) {

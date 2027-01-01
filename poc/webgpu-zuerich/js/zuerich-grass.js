@@ -206,6 +206,36 @@ export function* greenMapSteps(tile, px = GREEN_PX) {
   return out;
 }
 
+/**
+ * The shade of a tile's tree blobs (`blobs`: [x, z, radius] each, as zuerich-trees.js draws them on the ground): a byte
+ * every texel of a `px` map over `box`, 0 open ground ... 255 black. A blob is `opacity` dark out to `core` of its radius
+ * and fades to its edge; blobs over one another darken as their decals do.
+ */
+export function shadeMap(blobs, box, { opacity, core }, px = GREEN_PX) {
+  const light = new Float32Array(px * px).fill(1);
+  const pitch = (box.x1 - box.x0) / (px - 1);
+  for (const [x, z, radius] of blobs) {
+    const row0 = Math.max(0, Math.ceil((z - radius - box.z0) / pitch)), row1 = Math.min(px - 1, Math.floor((z + radius - box.z0) / pitch));
+    const column0 = Math.max(0, Math.ceil((x - radius - box.x0) / pitch)), column1 = Math.min(px - 1, Math.floor((x + radius - box.x0) / pitch));
+    for (let row = row0; row <= row1; row++) {
+      for (let column = column0; column <= column1; column++) {
+        const away = Math.hypot(box.x0 + column * pitch - x, box.z0 + row * pitch - z) / radius;
+        light[row * px + column] *= 1 - opacity * smoothstep(1, core, away);
+      }
+    }
+  }
+  const out = new Uint8Array(px * px);
+  for (let at = 0; at < out.length; at++) out[at] = Math.round((1 - light[at]) * 255);
+  return out;
+}
+
+/** The shade (0 ... 1) of a shade map `bytes` over `box` at (x, z): the nearest texel (the field smooths it). */
+export function shadeAt(bytes, box, x, z, px = GREEN_PX) {
+  const column = Math.min(px - 1, Math.max(0, Math.round(((x - box.x0) / (box.x1 - box.x0)) * (px - 1))));
+  const row = Math.min(px - 1, Math.max(0, Math.round(((z - box.z0) / (box.z1 - box.z0)) * (px - 1))));
+  return bytes[row * px + column] / 255;
+}
+
 /** greenMapSteps run to its end. */
 export function greenMap(tile, px = GREEN_PX) {
   const steps = greenMapSteps(tile, px);
@@ -236,8 +266,11 @@ export function greenAt(bytes, box, x, z, out = [0, 0], px = GREEN_PX) {
 
 // ---- the field around the camera
 
-/** The field: cells a side (a power of two), metres a cell, and how a height becomes two bytes (centimetres over `low`). */
-export const FIELD = Object.freeze({ size: 128, cell: 1, low: -50, perMetre: 100 });
+/**
+ * The field: cells a side (a power of two), metres a cell, how a height becomes two bytes (centimetres over `low`), and
+ * the steps the growth and the shade are kept in (four bits each, in one byte).
+ */
+export const FIELD = Object.freeze({ size: 128, cell: 1, low: -50, perMetre: 100, steps: 15 });
 
 /** The share of green from which blades stand at all, and from which they stand at full density. */
 export const BLADES = Object.freeze({ from: 0.55, full: 0.9 });
@@ -264,9 +297,9 @@ function fillOrder(size) {
 /**
  * The field of cells around the viewer. Cell (x, z) -- whole metres -- lives in texel (x mod size, z mod size), so a
  * window that moves fills only the rows and columns that come in; the texture wraps (RepeatWrapping) and the shader
- * needs no origin. A texel is [height high, height low, density, growth].
+ * needs no origin. A texel is [height high, height low, density, growth * 16 + shade].
  * - `heightAt(x, z)`: the drawn ground;
- * - `greenOf(x, z, out)`: [green, growth] there, or null where no green map is loaded;
+ * - `greenOf(x, z, out)`: [green, growth, shade] there, or null where no green map is loaded;
  * - `blocked(x, z)`: true where no blade may stand whatever the map says (a road, a sidewalk, a cutting).
  * `aim(x, z)` moves the window's middle; `step(cells)` fills up to that many cells that are due and returns true when
  * the data changed; `refresh()` has every cell read again (tiles came or went) without emptying any; `data` is the
@@ -277,7 +310,7 @@ export function createGrassField({ heightAt, greenOf, blocked, size = FIELD.size
   const due = new Uint8Array(size * size).fill(1);
   const order = fillOrder(size);
   const origin = { x: 0, z: 0 };
-  const pair = [0, 0];
+  const pair = [0, 0, 0];
   let pending = size * size;
   let placed = false;
   let filled = 0;
@@ -315,7 +348,7 @@ export function createGrassField({ heightAt, greenOf, blocked, size = FIELD.size
     data[texel * 4] = height[0];
     data[texel * 4 + 1] = height[1];
     data[texel * 4 + 2] = Math.round(Math.min(1, Math.max(0, (share - BLADES.from) / (BLADES.full - BLADES.from))) * 255);
-    data[texel * 4 + 3] = green === null ? 0 : Math.round(green[1] * 255);
+    data[texel * 4 + 3] = green === null ? 0 : Math.round(green[1] * FIELD.steps) * 16 + Math.round(Math.min(1, green[2] ?? 0) * FIELD.steps);
   }
 
   return {
@@ -356,10 +389,10 @@ export function createGrassField({ heightAt, greenOf, blocked, size = FIELD.size
       filled += done;
       return done > 0;
     },
-    /** Debug and tests: { height, density, growth } of the cell at whole metres (x, z), as the texture holds it. */
+    /** Debug and tests: { height, density, growth, shade } of the cell at whole metres (x, z), as the texture holds it. */
     cellAt(x, z) {
       const texel = (wrap(Math.round(z), size) * size + wrap(Math.round(x), size)) * 4;
-      return { height: decodeHeight(data[texel], data[texel + 1]), density: data[texel + 2] / 255, growth: data[texel + 3] / 255 };
+      return { height: decodeHeight(data[texel], data[texel + 1]), density: data[texel + 2] / 255, growth: (data[texel + 3] >> 4) / FIELD.steps, shade: (data[texel + 3] & 15) / FIELD.steps };
     }
   };
 }
@@ -367,13 +400,13 @@ export function createGrassField({ heightAt, greenOf, blocked, size = FIELD.size
 // ---- the blades
 
 /**
- * The two layers of blades on each device profile: `count` blades whose seeds wrap in a square of `box` m that lies
+ * The two layers of blades on each device profile: `count` tufts of three blades whose seeds wrap in a square of `box` m that lies
  * `ahead` of the camera, and the distance band over which they shrink to nothing (`fade`: from, to). The near layer is
  * the dense grass at the viewer's feet, the far one the thin cover that carries the meadow's outline on.
  */
 export const GRASS_LAYERS = Object.freeze({
   normal: Object.freeze([
-    Object.freeze({ name: 'grass-near', count: 52000, box: 26, ahead: 7, fade: [8, 14] }),
+    Object.freeze({ name: 'grass-near', count: 60000, box: 22, ahead: 6, fade: [7, 12] }),
     Object.freeze({ name: 'grass-far', count: 64000, box: 88, ahead: 26, fade: [34, 56] })
   ]),
   light: Object.freeze([
@@ -386,16 +419,17 @@ export const GRASS_LAYERS = Object.freeze({
 export const grassLayers = (profile) => GRASS_LAYERS[profile === 'light' ? 'light' : 'normal'];
 
 /**
- * A blade as a strip of seven vertices: [across (-1 ... 1, times the blade's half width), along (0 the root ... 1 the
- * tip)] for a leaf, and the same seven as a flower -- a thin stalk with a small head on top. Five triangles.
+ * A tuft: seven vertices, three triangles -- three blades standing side by side on a shared root line. A vertex is
+ * [across (in half tuft widths), along (0 the root ... 1 the tip of the longest blade)]. The same seven as a flower: a
+ * thin stalk (the first triangle), nothing (the second, folded into a line) and a small head on top (the third).
  */
 export const BLADE_SHAPE = Object.freeze({
-  leaf: Object.freeze([[-1, 0], [1, 0], [-0.82, 0.38], [0.82, 0.38], [-0.5, 0.72], [0.5, 0.72], [0, 1]]),
-  flower: Object.freeze([[-0.22, 0], [0.22, 0], [-0.2, 0.78], [0.2, 0.78], [-1.9, 0.9], [1.9, 0.9], [0, 1.02]]),
-  index: Object.freeze([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6])
+  leaf: Object.freeze([[-1, 0], [-0.3, 0], [-1.45, 0.78], [0.35, 0], [0.12, 1], [1, 0], [1.5, 0.66]]),
+  flower: Object.freeze([[-0.1, 0], [0.1, 0], [0, 0.86], [-0.85, 1], [-0.85, 1], [0.85, 1], [0, 0.8]]),
+  index: Object.freeze([0, 1, 2, 1, 3, 4, 3, 5, 6])
 });
 
-/** Bytes a layer's instances take on the GPU: four floats a blade. */
+/** Bytes a layer's instances take on the GPU: four floats a tuft. */
 export const bladeBytes = (layers) => layers.reduce((sum, layer) => sum + layer.count * 16, 0);
 
 /** Where a layer's lattice of seeds lies for a box centre `centre`, per axis in 0 ... 1: the shader's `fract(seed + offset)`. */

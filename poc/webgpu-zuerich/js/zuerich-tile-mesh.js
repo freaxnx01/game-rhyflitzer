@@ -22,11 +22,11 @@ import { signalTileSteps } from './zuerich-signal-mesh.js';
 import { WALK_TOP } from './zuerich-walks.js';
 import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
 import { tramTileSteps } from './zuerich-tram-mesh.js';
-import { treeTileSteps } from './zuerich-trees.js';
+import { treeTileSteps, BLOB_OPACITY, BLOB_CORE } from './zuerich-trees.js';
 import { fountainTileSteps } from './zuerich-fountain-mesh.js';
 import { makeGroundTexture } from './zuerich-ground-texture.js';
 import { makeMaterialTexture } from './zuerich-ground-detail.js';
-import { greenMapSteps } from './zuerich-grass.js';
+import { greenMapSteps, shadeMap } from './zuerich-grass.js';
 import { coarseWeight } from './zuerich-ground-map.js';
 import { motorwayTileSteps } from './zuerich-motorway-mesh.js';
 import { openRoofTileSteps } from './zuerich-open-roof-mesh.js';
@@ -216,6 +216,7 @@ export const STAGES = {
     group.add(trees);
     props.push(...trees.userData.props);   // #2780: the trunks
     context.nearCrowns = trees.userData.nearCrowns;   // #2847: the fine crowns the page shows near the camera
+    context.blobs = trees.userData.blobs;   // #2846: the trees' ground blobs, whose shade the grass under them takes
   },
   // #1720: a fountain stands on the ground its own centre reaches -- a deck, a sidewalk or square slab (view.bridges.groundAt
   // includes the #1634 walk raise), or the bare terrain, so it never sinks into a raised slab.
@@ -306,12 +307,14 @@ function assignGroundMaterial(group, material, materials) {
 
 /**
  * #2846: the tile's green map -- where something grows and what -- worked out from its material map, heights and OSM
- * areas, as a texture for the terrain mesh; its bytes stay on the record for the blades' field. Null without the grass
+ * areas, as a texture for the terrain mesh; its bytes stay on the record for the blades' field, with the shade of the
+ * trees' ground blobs (the blades under a tree are as dark as the ground there). Null without the grass
  * (`?grass=0`, a node test) or without a material map.
  */
-function* greenTextureSteps(tile, group, materials) {
+function* greenTextureSteps(tile, group, materials, blobs) {
   if (!grassLook?.grassEnabled() || !tile.material) return null;
   tile.green = yield* greenMapSteps(tile);
+  tile.shade = shadeMap(blobs, tile.box, { opacity: BLOB_OPACITY, core: BLOB_CORE });
   const texture = grassLook.makeGreenTexture(tile.green);
   const terrain = materials.get('terrain', 'detail', () => city.createTerrainMaterial());
   for (const mesh of meshesOf(group)) {
@@ -351,7 +354,7 @@ export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = 
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
   const materialTexture = tile.material ? makeMaterialTexture(tile.material, lib) : null;
   if (materialTexture) assignGroundMaterial(group, materialTexture, materials);
-  const greenTexture = stages.includes('terrain') ? yield* greenTextureSteps(tile, group, materials) : null;
+  const greenTexture = stages.includes('terrain') ? yield* greenTextureSteps(tile, group, materials, context.blobs ?? []) : null;
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
   group.userData = { id: tile.id, props: context.props, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
     fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, nearCrowns: context.nearCrowns ?? null, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null, materialTexture, greenTexture };

@@ -21,9 +21,9 @@ export function setGrassEnabled(on) {
 export const grassEnabled = () => enabled;
 
 // The greens, as sRGB hex (three converts): two of each kind, mixed by slow noise so no meadow is one colour.
-const LAWN = [0x4f7a33, 0x668d3c];
-const MEADOW = [0x66803a, 0x8a9448];
-const WOOD = [0x34432a, 0x4a4a2e];
+const LAWN = [0x557a3e, 0x668840];
+const MEADOW = [0x6a7f40, 0x86904c];
+const WOOD = [0x3c4a2e, 0x4c4c32];
 // the photo's mean brightness over grass (linear): a texel that bright keeps the palette's own brightness
 const PHOTO_LEVEL = 0.19;
 // how much of the palette replaces the photo where the map says fully green: the rest keeps the photo's own patches
@@ -49,8 +49,8 @@ export const grassColour = Fn(([plan, growth]) => {
  * green map's sample `green` (.r how green, .g what grows). The photo's light and dark stay, at a lower contrast.
  */
 export const greenGround = Fn(([photo, green, plan]) => {
-  const level = clamp(luminanceOf(photo).div(PHOTO_LEVEL), 0.45, 1.7);
-  const grown = grassColour(plan, green.g).mul(pow(level, 0.6));
+  const level = clamp(luminanceOf(photo).div(PHOTO_LEVEL), 0.6, 1.5);
+  const grown = grassColour(plan, green.g).mul(pow(level, 0.5));
   return mix(photo, grown, green.r.mul(TINT).mul(uGrass));
 });
 

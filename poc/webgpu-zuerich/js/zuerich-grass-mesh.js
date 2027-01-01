@@ -10,9 +10,9 @@ import {
   sin, cos, floor, fract, mix, clamp, smoothstep, step, max, cross, normalize, length
 } from 'three/tsl';
 import { tileOf } from './zuerich-tile-grid.js';
-import { cityUniforms } from './zuerich-materials.js';
 import { uGrass, grassColour } from './zuerich-grass-look.js';
-import { FIELD, BLADE_SHAPE, grassLayers, bladeBytes, latticeOffset, createGrassField, greenAt } from './zuerich-grass.js';
+import { pointInRing } from './zuerich-geom.js';
+import { FIELD, BLADE_SHAPE, grassLayers, bladeBytes, latticeOffset, createGrassField, greenAt, shadeAt } from './zuerich-grass.js';
 
 const FILL_CELLS = 420;       // field cells read a frame while any are due (16 384 in all; a drive brings in some tens a frame)
 const ROAD_CLEAR = 0.7;       // m: no blade this close to a road's edge
@@ -21,11 +21,11 @@ const HEIGHT_UNITS = Object.freeze({ high: 255 * 256 / FIELD.perMetre, low: 255 
 // The numbers of the look (metres), tuned by eye on the GPU browser.
 const LOOK = Object.freeze({
   lawn: 0.055, meadow: 0.34, wood: 0.15,         // a blade's length by what grows
-  halfWidth: 0.011, halfWidthMeadow: 0.014,     // half a blade's width at its root
-  flowerHead: 0.017,                             // half a flower head's width is 1.9 times this
-  flowers: 0.075,                                // the share of a meadow's blades that are flowers
+  halfWidth: 0.02, halfWidthMeadow: 0.028,      // half a tuft's width at its root
+  flowerHead: 0.017,                             // about half a flower head's width
+  flowers: 0.03,                                 // the share of a meadow's blades that are flowers
   woodShare: 0.3,                                // the share of blades left on a wood's floor
-  root: 0.42, tip: 1.14,                         // a blade's brightness from its root to its tip
+  root: 0.3, tip: 0.7,                          // a blade's brightness from its root to its tip
   wind: 0.16                                     // how far a tip swings, in blade lengths
 });
 
@@ -40,7 +40,7 @@ function sequence(seed) {
   };
 }
 
-// One blade's seven vertices (as a leaf in `position`, as a flower in `flower`), and a seed a blade: its place in the
+// One tuft's seven vertices (as leaves in `position`, as a flower in `flower`), and a seed a tuft: its place in the
 // unit square and two random numbers.
 function bladeGeometry(count, seed) {
   const geometry = new THREE.InstancedBufferGeometry();
@@ -69,8 +69,8 @@ function fieldTexture(field) {
 }
 
 /**
- * The field at the world point `plan` (x, z), bilinear between its four cells: { height, density, growth, normal (the
- * ground's, from the four heights) }. The heights are decoded per cell before they are mixed (two bytes each).
+ * The field at the world point `plan` (x, z), bilinear between its four cells: { height, density, growth, shade,
+ * normal (the ground's, from the four heights) }. The heights are decoded per cell before they are mixed (two bytes each).
  */
 function fieldAt(map, plan) {
   const cell = floor(plan);
@@ -80,10 +80,15 @@ function fieldAt(map, plan) {
   const heightOf = (c) => c.r.mul(HEIGHT_UNITS.high).add(c.g.mul(HEIGHT_UNITS.low)).add(FIELD.low);
   const h00 = heightOf(c00), h10 = heightOf(c10), h01 = heightOf(c01), h11 = heightOf(c11);
   const blend = (a, b, c, d) => mix(mix(a, b, share.x), mix(c, d, share.x), share.y);
+  // the fourth byte is the growth in its high four bits and the shade in its low four
+  const packed = [c00, c10, c01, c11].map((c) => c.a.mul(255.0).add(0.5));
+  const growthOf = (byte) => floor(byte.div(16.0)).div(FIELD.steps);
+  const shadeOf = (byte) => floor(byte.sub(floor(byte.div(16.0)).mul(16.0))).div(FIELD.steps);
   return {
     height: blend(h00, h10, h01, h11),
     density: blend(c00.b, c10.b, c01.b, c11.b),
-    growth: blend(c00.a, c10.a, c01.a, c11.a),
+    growth: blend(...packed.map(growthOf)),
+    shade: blend(...packed.map(shadeOf)),
     normal: normalize(vec3(h00.add(h01).sub(h10).sub(h11).mul(0.5), 1.0, h00.add(h10).sub(h01).sub(h11).mul(0.5)))
   };
 }
@@ -119,8 +124,8 @@ function createBlades(layer, map, shared, seed) {
     .mul(r1.mul(0.9).add(0.55)).mul(mix(float(1.0), float(1.15), isFlower)).mul(shared.length).mul(size);
   // never thinner than a pixel: further away a blade stands for the tuft around it
   const pixel = away.mul(shared.pixel);
-  const halfWidth = max(mix(float(LOOK.halfWidth), float(LOOK.halfWidthMeadow), toMeadow), pixel.mul(0.55));
-  const headWidth = max(float(LOOK.flowerHead), pixel.mul(0.5));
+  const halfWidth = max(mix(float(LOOK.halfWidth), float(LOOK.halfWidthMeadow), toMeadow), pixel.mul(1.1));
+  const headWidth = max(float(LOOK.flowerHead), pixel.mul(0.6));
   const angle = r4.mul(6.2832);
   const toCamera = normalize(vec3(cameraPosition.x.sub(root.x), 0.0, cameraPosition.z.sub(root.z)).add(vec3(0.0001, 0.0, 0.0)));
   // a leaf stands turned at random and leans the way it faces; a flower's head looks at the viewer
@@ -132,6 +137,7 @@ function createBlades(layer, map, shared, seed) {
     .add(sin(time.mul(2.3).add(plan.x.mul(0.71)).sub(plan.y.mul(0.53)).add(r1.mul(6.2832))).mul(0.4));
   const wind = vec3(0.8, 0.0, 0.6).mul(gust.mul(0.55).add(0.45)).mul(LOOK.wind).mul(calm);
 
+  // Lambert: no mirror light (a blade seen edge-on would turn as pale as the sky), and the cheapest lit pixel there is
   const material = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
   material.positionNode = root
     .add(across.mul(shape.x).mul(mix(halfWidth, headWidth, isFlower)).mul(step(0.001, size)))
@@ -139,18 +145,17 @@ function createBlades(layer, map, shared, seed) {
     .add(facing.mul(bend).add(wind).mul(along.mul(along)).mul(lengthOf))
     .sub(vec3(0.0, 0.02, 0.0));   // the root a little in the ground: the field's bilinear height is a centimetre off the drawn triangles
 
-  const isHead = isFlower.mul(step(0.85, along));
+  const isHead = isFlower.mul(step(0.79, along));
   const head = mix(mix(color(FLOWERS[0]), color(FLOWERS[1]), step(0.45, r2)), mix(color(FLOWERS[2]), color(FLOWERS[3]), step(0.95, r2)), step(0.86, r2));
-  const straw = mix(float(0.0), float(0.55), step(0.82, r4).mul(toMeadow).mul(float(1.0).sub(toWood)));
+  const straw = mix(float(0.0), float(0.35), step(0.88, r4).mul(toMeadow).mul(float(1.0).sub(toWood)));
   const green = mix(grassColour(plan, at.growth), color(0xa39a58), straw)
-    .mul(r1.mul(0.3).add(0.86)).mul(mix(float(LOOK.root), float(LOOK.tip), along));
-  material.colorNode = varying(mix(green, head, isHead));
+    .mul(r1.mul(0.24).add(0.88)).mul(mix(float(LOOK.root), float(LOOK.tip), along));
+  // under a tree the ground is darkened by the tree's blob, a decal the blades stand in front of: they take its shade
+  const lit = float(1.0).sub(at.shade);
+  material.colorNode = varying(mix(green, head, isHead).mul(lit));
   // lit as the ground it stands on, leaning a little the way the blade faces: a meadow is one surface, not a thousand mirrors
   const normal = normalize(at.normal.add(facing.mul(0.22)));
   material.normalNode = normalize(varying(cameraViewMatrix.mul(vec4(normal, 0.0)).xyz));
-  // a little sunlight through the blades by day, as through the leaves
-  const day = float(1.0).sub(smoothstep(0.6, 1.3, cityUniforms.uInteriorGlow));
-  material.emissiveNode = varying(mix(green, head, isHead).mul(cityUniforms.uSunColor).mul(day).mul(0.06));
 
   const mesh = new THREE.Mesh(bladeGeometry(layer.count, seed), material);
   mesh.name = layer.name;
@@ -158,6 +163,12 @@ function createBlades(layer, map, shared, seed) {
   mesh.receiveShadow = true;
   mesh.castShadow = false;
   return { mesh, u, layer };
+}
+
+// Whether (x, z) lies in one of the shapes the terrain is cut along there (a tunnel's mouth, a street cutting): no ground, no grass.
+function inCut(shapes, x, z) {
+  for (let k = 0; k < shapes.length; k++) if (pointInRing(x, z, shapes[k].ring)) return true;
+  return false;
 }
 
 /**
@@ -180,10 +191,12 @@ export function createGrass({ scene, camera, world, grid, profile }) {
     heightAt: world.heightAt,
     greenOf(x, z, out) {
       const record = recordAt(x, z);
-      return record?.green ? greenAt(record.green, record.box, x, z, out) : null;
+      if (!record?.green) return null;
+      greenAt(record.green, record.box, x, z, out);
+      out[2] = record.shade ? shadeAt(record.shade, record.box, x, z) : 0;
+      return out;
     },
-    blocked: (x, z) => world.nearestRoad(x, z).gap < ROAD_CLEAR || world.walkAt(x, z)
-      || world.tunnels.shapesAt(x, z).length > 0 || world.cuttings.shapesAt(x, z).length > 0
+    blocked: (x, z) => world.nearestRoad(x, z).gap < ROAD_CLEAR || world.walkAt(x, z) || inCut(world.tunnels.shapesAt(x, z), x, z) || inCut(world.cuttings.shapesAt(x, z), x, z)
   });
   const map = fieldTexture(field);
   const shared = { pixel: uniform(0.001), flowers: uniform(LOOK.flowers), length: uniform(1) };
@@ -257,7 +270,7 @@ export function createGrass({ scene, camera, world, grid, profile }) {
       bladeBytes: bladeBytes(layers), fieldBytes: field.data.length,
       field: { x: field.origin.x, z: field.origin.z, size: field.size, pending: field.pending, filled: field.filled, uploads }
     }),
-    /** Debug only: the field's cell at (x, z) -- { height, density, growth } -- as the blades read it. */
+    /** Debug only: the field's cell at (x, z) -- { height, density, growth, shade } -- as the blades read it. */
     cellAt: (x, z) => field.cellAt(x, z),
     /** Debug only: [green, growth] of the loaded tile's green map at (x, z), or null without one. */
     greenAt(x, z) {
