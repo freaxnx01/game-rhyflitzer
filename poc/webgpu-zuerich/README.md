@@ -389,7 +389,7 @@ smeared from the wall between the two, not the street. In the frame that is the 
   2.8 m apart became 5.3 and 5.2 m); they reached over the street's centre line;
 - the lanes move aside until their wall stands at most `CUTTING.inner` (1.2 m) inside the street's edge, and a mouth moves on until the street that leads
   into it ends in its middle (4.2 m at most). A tunnel joined to the gallery's end comes along (59);
-- the grid points under the street take the tube's floor (`street` of `data/portals.json`, written by `gradeTile` right over the batter), so the beds and
+- the grid points under the street, and under its next way as far as that runs beside the tube, take the tube's floor (`street` of `data/portals.json`, written by `gradeTile` right over the batter), so the beds and
   the street cuttings are baked on the street's real level, and the cutting's wall stands on the line of the tube's wall (`galleryKerb`).
 
 **A street that crosses in front of a hill portal is no part of its cutting** (#2876, `behindTheStreets` in `js/zuerich-portals.js`). The Milchbucktunnel's

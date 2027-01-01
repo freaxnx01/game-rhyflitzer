@@ -187,6 +187,21 @@ export function pointsAlong(samples, reach, lattice) {
   return [...nearest.values()].map(({ point }) => point).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 }
 
+const endsOf = ({ pts }) => [pts[0], pts[pts.length - 1]];
+const touch = (one, other) => endsOf(one).some(([x, z]) => endsOf(other).some(([u, w]) => Math.hypot(x - u, z - w) < 0.1));
+
+// The m of a gallery's street as samples: its own way, and the next one where the street goes on under another id as long as it runs beside the tube (the
+// Wasserwerkstrasse's first way ends 12 m before the gallery's east mouth: the hill beside that mouth stood in the rest of it).
+function streetSamples(id, own, roads) {
+  const ways = roads.filter((road) => road.id === id);
+  const next = roads.filter((road) => road.id !== id && ways.some((way) => touch(way, road)));
+  const beside = (road, reach) => lineSamples(road.pts, GALLERY.step / 2).flatMap(({ x, z, ux, uz }) => {
+    const near = own.map((tube) => ({ tube, at: besideTube(tube, x, z) })).filter(({ at }) => at !== null).sort((a, b) => a.at.gap - b.at.gap)[0];
+    return near && Math.abs(ux * near.at.ux + uz * near.at.uz) >= GALLERY.parallel && near.at.gap <= near.tube.hw + reach ? [{ x, z, y: near.at.floor }] : [];
+  });
+  return [...ways.flatMap((road) => beside(road, Infinity)), ...next.flatMap((road) => beside(road, 2 * halfWidth(road)))];
+}
+
 /** Per tunnel id of a gallery, the grid points under its streets at the tube's floor; of two tubes beside one street the nearer one has it. */
 export function galleryStreetPoints(tunnels, roads, lattice) {
   const laid = tunnels.filter((tunnel) => tunnel.streets?.length > 0);
@@ -194,11 +209,7 @@ export function galleryStreetPoints(tunnels, roads, lattice) {
   const out = new Map();
   for (const id of new Set(laid.flatMap(({ streets }) => streets))) {
     const own = tubes.filter(({ tunnel }) => tunnel.streets.includes(id));
-    const samples = roads.filter((road) => road.id === id).flatMap((road) => lineSamples(road.pts, GALLERY.step / 2)).flatMap(({ x, z }) => {
-      const near = own.map((tube) => besideTube(tube, x, z)).filter(Boolean).sort((a, b) => a.gap - b.gap)[0];
-      return near ? [{ x, z, y: near.floor }] : [];
-    });
-    out.set(own[0].tunnel.id, [...(out.get(own[0].tunnel.id) ?? []), ...pointsAlong(samples, GALLERY.strip, lattice)]);
+    out.set(own[0].tunnel.id, [...(out.get(own[0].tunnel.id) ?? []), ...pointsAlong(streetSamples(id, own, roads), GALLERY.strip, lattice)]);
   }
   return out;
 }

@@ -55,6 +55,14 @@ test('galleryStreetPoints_gridPointsUnderTheStreet_lieOnTheTubesFloor', () => {
   assert.equal(at(-12, 0), undefined, 'past the gallery the ground stays');
 });
 
+test('galleryStreetPoints_streetGoesOnUnderAnotherId_keepsTheLevelUpToTheMouth', () => {
+  const ways = [street(9, 0, 10, { pts: [[40, 0], [120, 0]] }), street(7, 0, 10, { pts: [[-20, 0], [40, 0]] }), street(6, 0, 10, { pts: [[40, 0], [40, -60]] })];
+  const laid = [{ ...lane(1, 5.5), w: 5, streets: [9] }];
+  const points = [...galleryStreetPoints(laid, ways, LATTICE).values()].flat();
+  assert.ok(points.some(([x, z, y]) => x === 12 && z === 0 && Math.abs(y - 10.24) < 0.011));
+  assert.ok(!points.some(([, z]) => z < -8), 'the side street keeps its ground');
+});
+
 // ---- a hill portal whose tube runs along +x, the grid's hill edge smeared out to x -6, a street across in front of it at x -2 ----
 
 const TUBE = { id: 1, kind: 'road', name: '', w: 7, portals: [true, 'edge'], pts: [[-4, 0, 10], [100, 0, 10]] };
