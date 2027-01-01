@@ -23,6 +23,10 @@ Since #1551 the page covers **Zürich from the city boundary at Schlieren to the
 - `O` switches the car traffic (#2787, see Car traffic): on at a first visit, remembered; `?traffic=0|1` wins
 - `R` resets the car (#1547): upright and stopped on the nearest drivable road point, heading along the road the way it was going; nothing while flying
 - `V` camera (Verfolgung, Nah, Vogelschau), `B` held looks back (chase and near views only, as in the game), `H` hides the overlay
+- `Shift+V` switches the **speed effect** of the chase and near views (`speedview.js`): from 50 km/h the field of view widens from 55° by up to 10°
+  (complete at about 150 km/h), nitro adds a push of up to 7° that settles, and the camera stays closer so the car keeps its size. Remembered
+  (`zh-speed-view`); `?fov=0|1` wins. Off by default where the device asks for less motion and in an automated browser; an autopilot never pushes it,
+  and flying, held views and finding pictures keep 55°. Debug: `__poc.speedView`
 - `Shift+F` cycles the Limmatquai facades Foto, Abgeleitet, Prozedural and back (#1504); it starts on Abgeleitet. The top-right status ends in "Foto", "Abgeleitet" or "Prozedural", and the spot label shows e.g. "Fassaden: Abgeleitet (21 Häuser am Limmatquai)" for two seconds
 - `F` flies (#1536): the game's helicopter (`heli.js`: `W`/`S` speed, `A`/`D` turn, `Q`/`E` slide sideways, `Space` climbs, `Alt` or `Shift` sinks, `N` nitro, the take-off
   climb to 30 m above ground, `FLY_TAKEOFF_AGL`, the chase camera). The car stays parked where it was; `F` again lands back in its chase view. The flight

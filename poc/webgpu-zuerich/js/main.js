@@ -20,7 +20,7 @@ import { churchLook, churchStyle } from './zuerich-church-look.js';
 import { churchesOfTile, churchTileFetch, homeTile, settleChurchTile, failChurchTile } from './zuerich-church-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { createFacadeSwitch } from './zuerich-facade-switch.js';
-import { createCar } from './zuerich-car.js';
+import { createCar, setFov, CAMERA_FOV } from './zuerich-car.js';
 import { createDriveInput } from './zuerich-drive-input.js';
 import { createTouchControls, NO_TOUCH, touchStrings } from './zuerich-touch.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
@@ -82,6 +82,7 @@ import { tramFronts } from './zuerich-weather.js';
 import { isNightPreset } from './poc-car.js';
 import { createCarTraffic } from './zuerich-car-traffic.js';
 import { stopHolds } from './zuerich-stop-points.js';
+import { isSpeedViewKey, saveSpeedView, speedViewStrings, speedViewWanted } from './zuerich-speed-view-settings.js';
 import { isTrafficKey, trafficStrings, trafficWanted, trafficProfile, trafficCount, saveTraffic } from './zuerich-car-traffic-settings.js';
 import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
 import { buildFingerprint } from './zuerich-poc-fingerprint.js';
@@ -485,7 +486,7 @@ async function initApp() {
   const carLoaded = await car.load();
   const input = createDriveInput();
 
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 6000);
+  const camera = new THREE.PerspectiveCamera(CAMERA_FOV, window.innerWidth / window.innerHeight, 0.3, 6000);
   car.applyCamera(camera, 1);
 
   setStatus('Spiegelungen und Bloom …');
@@ -766,6 +767,25 @@ async function initApp() {
   }
   const freshTraffic = () => trafficWanted({ search: location.search, storage: window.localStorage, webdriver: navigator.webdriver });
   setTraffic(freshTraffic(), { silent: true });
+  // The speed effect of the chase camera (speedview.js): Shift+V switches it, `?fov=0|1` wins, the choice is remembered
+  const speedHint = document.getElementById('hint-speed-view');
+  function setSpeedEffect(on, { silent = false } = {}) {
+    car.speedEffect = on;
+    speedHint?.classList.toggle('off', !on);
+    if (silent) return;
+    saveSpeedView(window.localStorage, on);
+    showSpotLabel(speedViewStrings(currentLang())[on ? 'on' : 'off']);
+  }
+  const freshSpeedEffect = () => speedViewWanted({
+    search: location.search, storage: window.localStorage, webdriver: navigator.webdriver,
+    reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  });
+  setSpeedEffect(freshSpeedEffect(), { silent: true });
+  function applySpeedViewStrings() {
+    if (speedHint) speedHint.querySelector('span').textContent = speedViewStrings(currentLang()).hint;
+  }
+  applySpeedViewStrings();
+  window.addEventListener('gg-langchange', applySpeedViewStrings);
   const trafficHint = document.getElementById('hint-traffic');
   function applyTrafficStrings() {
     if (trafficHint) trafficHint.querySelector('span').textContent = trafficStrings(currentLang()).hint;
@@ -1113,6 +1133,7 @@ async function initApp() {
       anomalyPending = true;
       return;
     }
+    else if (isSpeedViewKey(event)) return setSpeedEffect(!car.speedEffect);
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
       return;
@@ -1256,6 +1277,7 @@ async function initApp() {
     hunt.reset();   // #2686: before the zh- key wipe below, so a restore() just after never sees stale state
     for (const key of Object.keys(window.localStorage)) if (key.startsWith('zh-')) window.localStorage.removeItem(key);
     signals.freeze(null);   // #1578: no pinned signal clock carried into the next test
+    setSpeedEffect(freshSpeedEffect(), { silent: true });
     setTraffic(freshTraffic(), { silent: true });   // #2787: the fresh load's traffic (off in an automated browser)
     streamer.resetMaxBuildMs();
   }
@@ -1622,6 +1644,12 @@ async function initApp() {
      * lit lamps of that tile's head as drawn ('red', 'red+amber', 'amber', 'green'), null if not loaded; `mastFoot(index, tileId)` -> { x, y, z } where that head's mast stands; `nearest(x, z, reach)` -> the
      * nearest set { id, kind, distance, phase }; `heads(tileId)` -> the loaded tile's heads in instance order.
      */
+    /** The chase camera's speed effect: `set(on)`, `on`, and the field of view now (degrees). */
+    speedView: {
+      set: (on) => setSpeedEffect(on, { silent: true }),
+      get on() { return car.speedEffect; },
+      get fov() { return camera.fov; }
+    },
     /** #2787: the car traffic -- `set(on)` (a promise: resolves when the network is loaded), `on`, `stats()`, `snapshot()` (every car: pose,
      * size, level, speed, lane, why it waits), `sim()` (the pure simulation, for the checks), `net()`, `clear()`. */
     traffic: {
@@ -1791,9 +1819,12 @@ async function initApp() {
     if (car.tramHits > shownTramHits) showSpotLabel(tramHitText(currentLang(), car.tramHits));   // #2685
     shownTramHits = car.tramHits;
     patrol.observe(dt);
-    if (flight.on) flight.applyCamera(camera, dt, input);
-    else car.applyCamera(camera, dt);
+    if (flight.on) {
+      setFov(camera, CAMERA_FOV);   // the speed effect belongs to the car
+      flight.applyCamera(camera, dt, input);
+    } else car.applyCamera(camera, dt);
     if (heldView) {
+      setFov(camera, CAMERA_FOV);
       camera.position.set(heldView.eye.x, heldView.eye.y, heldView.eye.z);
       camera.lookAt(heldView.target.x, heldView.target.y, heldView.target.z);
     }
@@ -1804,6 +1835,7 @@ async function initApp() {
     // they share the snapshot.
     const findingShot = patrolPending.length > 0 ? patrolPending.find((queued) => queued.shot) : null;
     if (findingShot) {
+      setFov(camera, CAMERA_FOV);
       camera.position.set(findingShot.shot.eye.x, findingShot.shot.eye.y, findingShot.shot.eye.z);
       camera.lookAt(findingShot.shot.target.x, findingShot.shot.target.y, findingShot.shot.target.z);
     }
