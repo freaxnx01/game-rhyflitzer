@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GREEN_PX, GROWTH, GREEN_SHARE, FIELD, BLADE_SHAPE, GRASS_LAYERS,
+  GREEN_PX, GROWTH, GREEN_SHARE, FIELD, BLADE_SHAPE, FLOWER_HEAD, GRASS_LAYERS,
   steepness, fillRings, greenMap, greenMapSteps, greenAt, shadeMap, shadeAt,
   encodeHeight, decodeHeight, createGrassField, grassLayers, bladeBytes, latticeOffset, grassWanted,
 } from '../poc/webgpu-zuerich/js/zuerich-grass.js';
@@ -265,6 +265,17 @@ test('layers: the light profile draws fewer blades over a shorter reach, in as m
     assert.ok(layer.fade[0] < layer.fade[1]);
   }
   assert.equal(bladeBytes(normal), (normal[0].count + normal[1].count) * 16);
+});
+
+test('flowerShape_stalkAndHead_stalkIsGreenAndHeadIsWiderThanHigh', () => {
+  const [stalk, ...head] = [0, 3, 6].map((k) => BLADE_SHAPE.index.slice(k, k + 3));
+  const at = (vertex) => BLADE_SHAPE.flower[vertex];
+  assert.ok(stalk.every((vertex) => at(vertex)[1] < FLOWER_HEAD), 'no part of the stalk takes the flower colour');
+  const coloured = [...new Set(head.flat())].filter((vertex) => at(vertex)[1] >= FLOWER_HEAD);
+  assert.ok(coloured.length >= 3, 'the head has the flower colour');
+  const halfWidth = 0.017, length = 0.4;   // m: LOOK.flowerHead and about a meadow flower's length
+  const across = head.flat().map((vertex) => at(vertex)[0] * halfWidth), up = head.flat().map((vertex) => at(vertex)[1] * length);
+  assert.ok(Math.max(...across) - Math.min(...across) > (Math.max(...up) - Math.min(...up)) * 0.8, 'a head, not a cone');
 });
 
 test('blade shape: seven vertices, three triangles, all wound the same way, leaf and flower alike', () => {

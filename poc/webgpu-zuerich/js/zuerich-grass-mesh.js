@@ -12,7 +12,7 @@ import {
 import { tileOf } from './zuerich-tile-grid.js';
 import { uGrass, grassColour } from './zuerich-grass-look.js';
 import { pointInRing } from './zuerich-geom.js';
-import { FIELD, BLADE_SHAPE, grassLayers, bladeBytes, latticeOffset, createGrassField, greenAt, shadeAt } from './zuerich-grass.js';
+import { FIELD, BLADE_SHAPE, FLOWER_HEAD, grassLayers, bladeBytes, latticeOffset, createGrassField, greenAt, shadeAt } from './zuerich-grass.js';
 
 const FILL_CELLS = 420;       // field cells read a frame while any are due (16 384 in all; a drive brings in some tens a frame)
 const ROAD_CLEAR = 0.7;       // m: no blade this close to a road's edge
@@ -96,7 +96,7 @@ function fieldAt(map, plan) {
   };
 }
 
-const FLOWERS = [0xf4f1e6, 0xf2cf3a, 0x8c6bc2, 0xd8483a];   // daisy white, buttercup yellow, violet, poppy red
+const FLOWERS = [0xd6d3c6, 0xd9b52c, 0x7d5fb0, 0xbf3d30];   // daisy white, buttercup yellow, violet, poppy red
 
 function createBlades(layer, map, shared, seed) {
   const u = { centre: uniform(new THREE.Vector2()), offset: uniform(new THREE.Vector2()) };
@@ -154,7 +154,7 @@ function createBlades(layer, map, shared, seed) {
     .add(facing.mul(bend).add(wind).mul(along.mul(along)).mul(lengthOf))
     .sub(vec3(0.0, 0.02, 0.0));   // the root a little in the ground: the field's bilinear height is a centimetre off the drawn triangles
 
-  const isHead = isFlower.mul(step(0.79, along));
+  const isHead = isFlower.mul(step(FLOWER_HEAD, along));
   const head = mix(mix(color(FLOWERS[0]), color(FLOWERS[1]), step(0.45, r2)), mix(color(FLOWERS[2]), color(FLOWERS[3]), step(0.95, r2)), step(0.86, r2));
   const straw = mix(float(0.0), float(0.25), step(0.88, r4).mul(toMeadow).mul(float(1.0).sub(toWood)));
   const green = mix(grassColour(plan, at.growth), color(0xa39a58), straw)

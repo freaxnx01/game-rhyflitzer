@@ -421,14 +421,18 @@ export const grassLayers = (profile) => GRASS_LAYERS[profile === 'light' ? 'ligh
 /**
  * A tuft: seven vertices, three triangles -- three blades standing side by side on a shared root line. A vertex is
  * [across (in half tuft widths), along (0 the root ... 1 the tip of the longest blade)]. The same seven as a flower: a
- * thin stalk (the first triangle), nothing (the second, folded into a line) and a small head on top (the third). Every
- * triangle winds the same way: a tuft is drawn from one side only.
+ * thin stalk up to the head's foot (the first triangle) and a small kite of a head, wider than high (the other two). The
+ * foot is below FLOWER_HEAD, so it takes the leaves' green and the head greens towards its stalk. Every triangle winds
+ * the same way: a tuft is drawn from one side only.
  */
 export const BLADE_SHAPE = Object.freeze({
   leaf: Object.freeze([[-1, 0], [-0.3, 0], [-1.45, 0.78], [0.35, 0], [0.12, 1], [1, 0], [1.5, 0.66]]),
-  flower: Object.freeze([[-0.1, 0], [0.1, 0], [0, 0.86], [0.85, 1], [0.85, 1], [-0.85, 1], [0, 0.8]]),
+  flower: Object.freeze([[0.1, 0], [0, 0.9], [-0.1, 0], [1, 0.965], [-1, 0.965], [0, 1], [-1, 0.965]]),
   index: Object.freeze([0, 1, 2, 1, 3, 4, 3, 5, 6])
 });
+
+/** The share of a flower's length from which a vertex belongs to its head and takes the flower's colour. */
+export const FLOWER_HEAD = 0.95;
 
 /** Bytes a layer's instances take on the GPU: four floats a tuft. */
 export const bladeBytes = (layers) => layers.reduce((sum, layer) => sum + layer.count * 16, 0);
