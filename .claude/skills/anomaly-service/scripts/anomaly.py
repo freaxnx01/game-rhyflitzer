@@ -176,7 +176,14 @@ def cmd_show(args):
 
 
 def cmd_png(args):
-    Path(args.out).write_bytes(call(f"/reports/{quoted(fingerprint_arg(args))}/png", raw=True))
+    fingerprint = fingerprint_arg(args)
+    try:
+        data = call(f"/reports/{quoted(fingerprint)}/png", raw=True)
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        sys.exit(f"no picture stored for {fingerprint}")
+    Path(args.out).write_bytes(data)
     print(args.out)
 
 

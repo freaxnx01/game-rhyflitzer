@@ -428,6 +428,7 @@ def test_browser_hash_opensOlderFindingTicksCheckboxAndScrolls(overview):
         assert page.evaluate('document.getElementById("show-older").checked')
         assert page.locator(f'#f-{keys["old2"]}').is_visible()
         assert not page.evaluate(f'document.getElementById("f-{keys["old1"]}").open')
+        page.wait_for_function("(id) => { const top = document.getElementById('f-' + id).getBoundingClientRect().top; return scrollY > 0 && top >= -1 && top < innerHeight; }", arg=keys["old2"])
         browser.close()
     assert errors == []
 

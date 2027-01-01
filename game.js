@@ -6032,9 +6032,9 @@ function snapshotBase64() {
     photoCanvas().toBlob((b) => { if (!b) resolve(undefined); else blobToDataUrl(b).then((url) => resolve(url.slice(url.indexOf(',') + 1)), () => resolve(undefined)); }, 'image/png');
   });
 }
-// A red arrow over the spot for the aimed snapshot only (like Zürich's patrol mark): a cone, tip 0.3 m over the drawn ground at the finding, and a thin
+// A red arrow over the spot for the aimed snapshot only (like Zürich's patrol mark): a cone, tip SNAPSHOT_TIP over the drawn ground at the finding (clear of the ground grid's posts, whose colour is the evidence), and a thin
 // column above it, seen through everything, no fog, no tone. Built on first use; it is in the scene just for that one frame.
-const SNAPSHOT_MARK = { group: null, tip: null };
+const SNAPSHOT_TIP = 1, SNAPSHOT_MARK = { group: null, tip: null };
 function snapshotMark() {
   if (SNAPSHOT_MARK.group) return SNAPSHOT_MARK.group;
   const material = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
@@ -6049,7 +6049,7 @@ function snapshotAimedAt(shot, finding) {
   try {
     camera.position.set(shot.eye.x, shot.eye.y, shot.eye.z); camera.lookAt(shot.target.x, shot.target.y, shot.target.z);
     buildGroundGrid(finding.x, finding.z);
-    SNAPSHOT_MARK.tip = { x: finding.x, y: (Number.isFinite(finding.y) ? finding.y : WV.groundAt(finding.x, finding.z, 1e4)) + 0.3, z: finding.z };   // not the aim point: a house is aimed 2 m up
+    SNAPSHOT_MARK.tip = { x: finding.x, y: (Number.isFinite(finding.y) ? finding.y : WV.groundAt(finding.x, finding.z, 1e4)) + SNAPSHOT_TIP, z: finding.z };   // not the aim point: a house is aimed 2 m up
     snapshotMark().position.set(SNAPSHOT_MARK.tip.x, SNAPSHOT_MARK.tip.y, SNAPSHOT_MARK.tip.z); scene.add(snapshotMark());
     renderer.render(scene, camera);
     return snapshotBase64();   // toBlob reads the canvas now, before the restore below
@@ -6073,11 +6073,13 @@ const anomalySnapshot = ({ finding, shot }) => (shot ? snapshotAimedAt(shot, fin
 async function flushAnomalies() {
   if (!ANOMALY.reporter || !ANOMALY.queue.length) return;
   const entries = ANOMALY.queue.splice(0, ANOMALY.queue.length);
-  const batch = entries.map(({ finding, source, car }) => anomalyEntry(finding, source, car));
-  await reportShots(ANOMALY.reporter, batch, anomalySnapshot, ({ source }, answer) => {
+  const batch = entries.map(({ finding, source, car }) => anomalyEntry(finding, source, car)).sort((a, b) => !!a.shot - !!b.shot);   // the shots of the player's own frame first: an aimed one draws over it
+  const sent = reportShots(ANOMALY.reporter, batch, anomalySnapshot, ({ source }, answer) => {
     ANOMALY.results[answer] = (ANOMALY.results[answer] || 0) + 1;
     if (source === 'manual') { const key = answer === 'sent' ? 'anomalySent' : 'anomalyFailed'; toast(tr(key)); }   // a manual report says whether it reached the service
   });
+  if (batch.some((entry) => entry.shot)) renderer.render(scene, camera);   // every shot is taken by now: give the player's view back before the frame is shown
+  await sent;
 }
 
 // Starts a patrol around ({ cx, cz }, the car's own spot by default) out to `r`. The findings of earlier runs stay.

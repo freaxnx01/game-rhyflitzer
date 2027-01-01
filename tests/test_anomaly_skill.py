@@ -90,7 +90,13 @@ def test_matches_noHit_and_severalHits():
     assert anomaly.matches("ffffffffffffffff", fps) == []
     prefix = key_of(fps[0])[:3]
     assert anomaly.matches(prefix + "0", fps) == [f for f in fps if key_of(f).startswith(prefix + "0")]
-    assert len(anomaly.matches(prefix[:1] + "0" * 3, fps)) <= len(fps)
+    first = {}
+    for i in range(2000):
+        pair = (first.setdefault(key_of(f"x:y:{i}")[:4], f"x:y:{i}"), f"x:y:{i}")
+        if pair[0] != pair[1]:
+            break
+    assert pair[0] != pair[1]
+    assert anomaly.matches(key_of(pair[0])[:4], pair) == list(pair)
 
 
 def test_matches_malformedReferenceRaises():

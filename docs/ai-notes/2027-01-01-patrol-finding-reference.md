@@ -17,16 +17,17 @@ ntfy-Screenshots? Wie kann ich einzelne Screenshots referenzieren und gezielt na
 - Each finding shows kind (e.g. `bridgeStep`) and the measured reason ("Deck 7.4 m über der Strasse"). The model's
   plain-language explanation is missing for 2026-12-31 and 2027-01-01 (usage limit).
 - Each finding has a key = first 16 hex of sha256(fingerprint) (`Finding.key`, `patrol_page.py`); it is the image name
-  `<key>.jpg` and the anchor `#f-<key>`. The page does not show it, and `anomaly.py show` only takes the fingerprint.
-- The page script opens a finding from a map dot (`reveal`); no handling of the URL hash on load was found.
+  `<key>.jpg` and the anchor `#f-<key>`. Its first 8 hex are the reference.
 
-## Proposal (NOT approved by the user yet)
-1. Show a short reference on every finding (first 6 to 8 hex of the key) with a copy button.
-2. Opening `…/index.html#f-<key>` opens that finding and scrolls to it, also when it is an older, hidden one.
-3. `anomaly.py show|png` accept the reference (unique prefix of the key), so "was ist mit Fund 7ef8f3?" works in a session.
-4. Explain in the page what each kind checks (one line of German per kind).
+## Built (PR#2877, all four points approved by the user)
+1. Every finding shows its reference with a copy button.
+2. Opening `…/index.html#f-<key>` opens that finding and scrolls to it, also an older, hidden one.
+3. `anomaly.py show|png` accept the reference (4 to 16 hex).
+4. The page explains in German what each check measures.
+5. Hochrhein findings get plain German lines, and a red arrow marks the spot in the aimed snapshot. Its tip stands 1 m over
+   the ground so the ground grid's post stays visible (red = the road floats more than 0.3 m).
 
-Until then, resolve a reference by hashing the fingerprints of `~/anomaly-reports/<game>/*.json`.
+Judge Hochrhein pictures only with the real terrain: the tests block `terrain_hochrhein.mmh`, and then real gaps measure as 0.
 
 ## Notes
 - Deploy: `docs/ci/nightly-timer.md`. `gh` only via `direnv exec /home/freax/repos/github/freaxnx01/public gh …`.
