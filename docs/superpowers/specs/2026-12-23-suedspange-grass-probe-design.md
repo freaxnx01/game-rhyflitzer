@@ -54,7 +54,15 @@ whatever layer is shown. Roles, probe points, the 5 mm limit and the returned fi
 
 `test_smoke.py::test_grass_and_fields_stay_below_the_road[osm]` (#1292, red on `main`) calls the same hook for all roads:
 
-- It now also reaches modern roads. One of them, Leimatt at -3747.1 / 945.1, has grass 0.0101 m over the road, just past the
-  test's 0.01 m limit. #1292 has to deal with that spot too.
+- It now also reaches modern roads: 1,383 of the sample's probes sit on them, where the MESH-only set found no road at all.
+  One of them, Leimatt at -3747.1 / 945.1, has grass 0.0101 m over the road, just past the test's 0.01 m limit. #1292 has
+  to deal with that spot too.
+- Measured with the widened set (2026-12-22, [run 51197495369](https://github.com/freaxnx01/game-rhyflitzer/actions/runs/51197495369),
+  era off, the same sample the smoke test takes): 3,999 probes, 3,995 done, 2 bad, worst 0.019 m — Leimatt and an unnamed
+  non-modern road at -2183.0 / -536.6, 1.9 cm over. The test's nightly failure on `main` measures 6 bad and 0.258 m worst
+  (#1292), so the widened scan leaves that test no redder, and whatever still fails it is #1292's to clear. The PR's test
+  runs this unfiltered sample too and fences it at that state (`bad <= 2`, `worst < 0.03`), so the PR's `Tests` run
+  demonstrates the widened scan over the full map; the smoke test itself stays #1292's — red on `main`, and a `game.js`
+  diff does not select it, only the full run does.
 - Points that found no road before now count the markings there, so `marksSeen` can rise. `marksBelow` can rise where a modern
   road lies over an older road's marking. Not measured.
