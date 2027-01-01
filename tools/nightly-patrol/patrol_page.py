@@ -217,7 +217,7 @@ KINDS = {
                     "6 m davor und dahinter, oder zwei Fahrbahnen liegen mehr als 1 m übereinander.",
     },
     "hochrhein": {
-        "house": "Das Haus schwebt: Sein Sockel steht mehr als 0.5 m über dem tiefsten Gelände entlang der gezeichneten Wände.",
+        "house": "Das Haus schwebt: Sein Sockel steht mehr als 0.5 m über dem tiefsten Gelände entlang des Rechtecks um das Haus.",
         "water": "Boden ragt aus dem Wasser: Das Gelände steht mehr als 0.3 m über der Wasserfläche "
                  "(nicht unter Brücken und Dämmen).",
         "deck": "Stufe an der Brücke: Das Ende eines Brückendecks steht mehr als 0.4 m über oder unter der Strasse, auf die es trifft.",
