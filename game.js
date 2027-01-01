@@ -6032,14 +6032,29 @@ function snapshotBase64() {
     photoCanvas().toBlob((b) => { if (!b) resolve(undefined); else blobToDataUrl(b).then((url) => resolve(url.slice(url.indexOf(',') + 1)), () => resolve(undefined)); }, 'image/png');
   });
 }
+// A red arrow over the spot for the aimed snapshot only (like Zürich's patrol mark): a cone, tip 0.3 m over the drawn ground at the finding, and a thin
+// column above it, seen through everything, no fog, no tone. Built on first use; it is in the scene just for that one frame.
+const SNAPSHOT_MARK = { group: null, tip: null };
+function snapshotMark() {
+  if (SNAPSHOT_MARK.group) return SNAPSHOT_MARK.group;
+  const material = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.5, 12), material), column = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 30, 6), material);
+  cone.rotation.x = Math.PI; cone.position.y = 1.25; column.position.y = 2.5 + 15;   // the cone's tip is the group's origin
+  cone.renderOrder = column.renderOrder = 999;
+  SNAPSHOT_MARK.group = new THREE.Group(); SNAPSHOT_MARK.group.name = 'snapshot-mark'; SNAPSHOT_MARK.group.add(cone, column);
+  return SNAPSHOT_MARK.group;
+}
 function snapshotAimedAt(shot, finding) {
   const keep = { pos: camera.position.clone(), quat: camera.quaternion.clone(), gx: GGRID.x, gz: GGRID.z, gridOn: GGRID.on };
   try {
     camera.position.set(shot.eye.x, shot.eye.y, shot.eye.z); camera.lookAt(shot.target.x, shot.target.y, shot.target.z);
     buildGroundGrid(finding.x, finding.z);
+    SNAPSHOT_MARK.tip = { x: finding.x, y: (Number.isFinite(finding.y) ? finding.y : WV.groundAt(finding.x, finding.z, 1e4)) + 0.3, z: finding.z };   // not the aim point: a house is aimed 2 m up
+    snapshotMark().position.set(SNAPSHOT_MARK.tip.x, SNAPSHOT_MARK.tip.y, SNAPSHOT_MARK.tip.z); scene.add(snapshotMark());
     renderer.render(scene, camera);
     return snapshotBase64();   // toBlob reads the canvas now, before the restore below
   } finally {
+    if (SNAPSHOT_MARK.group) scene.remove(SNAPSHOT_MARK.group);
     camera.position.copy(keep.pos); camera.quaternion.copy(keep.quat);
     if (keep.gridOn && Number.isFinite(keep.gx)) buildGroundGrid(keep.gx, keep.gz); else hideGroundGrid();
   }
@@ -13063,6 +13078,8 @@ window.__mm.patrol = {
   report: () => patrolReportText(), copy: () => copyPatrol(), clear: () => clearPatrol(),
 };
 window.__mm.patrolNote = (finding) => addFinding(finding);   // #2633 tests: a finding through the real path, queue and list both
+window.__mm.patrolMarkShown = () => !!SNAPSHOT_MARK.group && SNAPSHOT_MARK.group.parent !== null;   // tests: the snapshot's arrow is only in the scene while it is drawn
+window.__mm.patrolMarkTip = () => SNAPSHOT_MARK.tip;   // tests: where the arrow's tip stood in the last aimed snapshot
 window.__mm.anomalyShot = async (finding) => { const entry = anomalyEntry(finding, 'patrol', { x: P.x, z: P.z, th: P.th, y: P.y }); if (!entry.shot) renderer.render(scene, camera);   /* the chase view needs a frame drawn in this task: with no preserveDrawingBuffer the canvas is blank by now */ return { png: await anomalySnapshot(entry), pose: entry.opts.pose, repro: entry.opts.repro, aimed: !!entry.shot }; };   // patrol tooling: the report a finding would send (shot, pose, repro), nothing posted
 window.__mm.anomaly = () => ({ on: !!ANOMALY.reporter, queued: ANOMALY.queue.length, results: { ...ANOMALY.results } });   // #2633: never the token, never the service URL
 window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
