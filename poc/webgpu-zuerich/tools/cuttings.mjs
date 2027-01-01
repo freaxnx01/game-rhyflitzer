@@ -15,7 +15,7 @@ import { buildCuttings } from '../js/zuerich-cuttings.js';
 import { buildUnderpasses, underpassRamps, isRampReason } from '../js/zuerich-underpasses.js';
 import { createTunnelIndex } from '../js/zuerich-tunnels.js';
 import { tileHeightAt } from '../js/zuerich-portal-heights.js';
-import { gradedHeightAt } from '../js/zuerich-portal-batter.js';
+import { gradedHeightAt, portalPoints } from '../js/zuerich-portal-batter.js';
 import { tileId } from '../js/zuerich-tile-grid.js';
 
 const DATA = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
@@ -82,7 +82,7 @@ export function bakeHeightAt(data = DATA) {
     return existsSync(file) ? readFileSync(file) : null;
   };
   const lattice = { x0: index.tile.x0, z0: index.tile.z0, step: index.step };
-  return gradedHeightAt(tileHeightAt(index, readTile), lattice, portals.flatMap((portal) => portal.batter ?? []));
+  return gradedHeightAt(tileHeightAt(index, readTile), lattice, portalPoints(portals));
 }
 
 // #2834: the ground as it ends up (`footAt`), `heightAt` with the underpasses' batter, the rail bed and the road bed written in: what a wall's foot stands

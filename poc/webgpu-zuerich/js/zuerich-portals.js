@@ -9,6 +9,7 @@
 import { APPROACH, CEILING, KEEP, ON_THE_HILL, SMEAR, UNDERPASS, axisGap, isFootpath, prepareTube, mouthOf, lineSamples } from './zuerich-tunnels.js';
 import { pointInRing } from './zuerich-geom.js';
 import { BATTER, batterOf, batterOfMouth, gradedHeightAt } from './zuerich-portal-batter.js';
+import { galleryStreetPoints, pointsAlong } from './zuerich-galleries.js';
 
 export const PORTAL = Object.freeze({
   pier: 1.2,        // m of head wall beside the outermost opening
@@ -35,6 +36,16 @@ export const PORTAL = Object.freeze({
 const round2 = (value) => Math.round(value * 100) / 100 + 0;
 const round6 = (value) => Math.round(value * 1e6) / 1e6 + 0;
 const point2 = ([x, z]) => [round2(x), round2(z)];
+
+// #2876: the streets in front of a hill portal (behindTheStreets)
+const CROSSING = Object.freeze({
+  across: 0.5,   // |cos| between a street and the portal's direction under which it crosses in front of it
+  clear: 0.5,    // m between such a street's carriageway and the cutting behind it
+  depth: 3,      // m of cutting that stay at least
+  beside: 24,    // m to either side of the portal its streets are laid level, and within which another mouth opens onto the same junction
+  level: 1.5,    // m the floors of such mouths differ by at most
+  strip: 7.7     // m either side of a street's line: its carriageway and a 4 m cell
+});
 const ceilingOf = (kind) => CEILING[kind] ?? CEILING.road;
 
 /** The world point of the portal frame's (`d`, `lat`): `d` metres into the hill from the mouth line, `lat` across it. */
@@ -238,17 +249,23 @@ function clearFlare(frame, side, from, face, front, clears, streets) {
  * ground with that batter, `groundAt`, which the head wall's top follows too. Where the cutting lies is found on the ground as it
  * is, so the batter never moves a portal.
  */
-function hillShape(frame, group, lanes, openings, face, heightAt, lattice, streets) {
+function hillShape(frame, group, lanes, openings, face, ground, lattice, streets, mouths) {
   const left = openings[0][0] - PORTAL.pier;
   const right = openings[openings.length - 1][1] + PORTAL.pier;
-  const front = frontAt(frame, face, left, right, Math.max(...group.map((mouth) => mouth.floor)), heightAt);
-  const clearsOf = (from) => (isFootpath(group[0].tube.tunnel) ? () => true : (x, z) => heightAt(x, z) > laneFloor(lanes, from) + ON_THE_HILL);
-  const flareAt = (side, from) => clearFlare(frame, side, from, face, front, clearsOf(from), streets) * (face - front);
-  const [frontLeft, frontRight] = [left - flareAt(-1, left), right + flareAt(1, right)];
-  const ring = [toWorld(frame, face, left), toWorld(frame, face, right),
+  const clearsOf = (from) => (isFootpath(group[0].tube.tunnel) ? () => true : (x, z) => ground(x, z) > laneFloor(lanes, from) + ON_THE_HILL);
+  const sidesFrom = (front) => {
+    const flareAt = (side, from) => clearFlare(frame, side, from, face, front, clearsOf(from), streets) * (face - front);
+    return [left - flareAt(-1, left), right + flareAt(1, right)];
+  };
+  const ringFrom = (front, [frontLeft, frontRight]) => [toWorld(frame, face, left), toWorld(frame, face, right),
     toWorld(frame, front, frontRight), toWorld(frame, front, frontLeft)].map(point2);
+  const open = frontAt(frame, face, left, right, Math.max(...group.map((mouth) => mouth.floor)), ground);
+  const { front, street } = behindTheStreets(frame, ringFrom(open, sidesFrom(open)), lanes, face, open, ground, lattice, streets, mouths);
+  const heightAt = street.length > 0 ? gradedHeightAt(ground, lattice, street) : ground;
+  const [frontLeft, frontRight] = sidesFrom(front);
+  const ring = ringFrom(front, [frontLeft, frontRight]);
   const batter = lattice ? batterOf(ring, heightAt, lattice) : [];
-  const groundAt = lattice ? gradedHeightAt(heightAt, lattice, batter) : heightAt;
+  const groundAt = lattice ? gradedHeightAt(ground, lattice, [...batter, ...street]) : ground;
   return {
     shape: {
       face,
@@ -257,9 +274,48 @@ function hillShape(frame, group, lanes, openings, face, heightAt, lattice, stree
       wings: [wingLine(frame, lanes, face, front, left, frontLeft, groundAt),
         wingLine(frame, lanes, face, front, right, frontRight, groundAt)],
       sill: sillLine(frame, front, frontLeft, frontRight, groundAt),
-      batter
+      batter,
+      ...(street.length > 0 ? { street } : {})
     },
     groundAt
+  };
+}
+
+/**
+ * #2876: a street that crosses right in front of a hill portal on its level is no part of the cutting: the cutting starts behind it (`front`, CROSSING.clear m
+ * past its carriageway), and the grid points under the streets there, where the 4 m grid smears the hill's edge over them, come down to the
+ * portal's floor (`street`). The Milchbucktunnel's exit to the Wasserwerkstrasse opens onto a level junction: its cutting was 21 m deep and its wings
+ * stood 2 m high across five carriageways. Without such a street `front` stays and there are no points.
+ */
+function behindTheStreets(frame, ring, lanes, face, front, heightAt, lattice, streets, mouths) {
+  const level = ({ x, z }) => heightAt(x, z) <= laneFloor(lanes, toLocal(frame, x, z).lat) + ON_THE_HILL;
+  const inside = streets.filter((street) => pointInRing(street.x, street.z, ring) && level(street));
+  const crossing = inside.filter(({ ux, uz }) => Math.abs(ux * frame.out[0] + uz * frame.out[1]) < CROSSING.across);
+  if (crossing.length === 0) return { front, street: [] };
+  const behind = Math.max(...crossing.map(({ x, z, hw }) => toLocal(frame, x, z).d + hw)) + CROSSING.clear;
+  const to = round2(Math.max(front, Math.min(face - CROSSING.depth, behind)));
+  const roads = new Set(inside.map(({ road }) => road));
+  const samples = streets.filter(({ x, z, road }) => {
+    const { d, lat } = toLocal(frame, x, z);
+    return roads.has(road) && d >= -PORTAL.toeReach && d <= to && Math.abs(lat) <= CROSSING.beside;
+  });
+  const levelAt = levelBetween(frame, laneFloor(lanes, 0), mouths);
+  const points = lattice ? pointsAlong(samples.map(({ x, z }) => ({ x, z, y: levelAt(x, z) })), CROSSING.strip, lattice) : [];
+  return { front: to, street: points.filter(([x, z, y]) => y < heightAt(x, z)) };
+}
+
+// The level of the streets in front of a portal (`floor`) and of the other mouths round the same junction: each counts by its distance squared.
+function levelBetween(frame, floor, mouths) {
+  const near = mouths.filter((mouth) => mouth.tube.tunnel.kind === 'road' && Math.hypot(mouth.x - frame.origin[0], mouth.z - frame.origin[1]) <= CROSSING.beside
+    && Math.abs(mouth.floor - floor) <= CROSSING.level);
+  return (x, z) => {
+    let [sum, weights] = [0, 0];
+    for (const mouth of near) {
+      const weight = 1 / Math.max(1, (mouth.x - x) ** 2 + (mouth.z - z) ** 2);
+      sum += mouth.floor * weight;
+      weights += weight;
+    }
+    return sum / weights;
   };
 }
 
@@ -350,7 +406,7 @@ function underpassCrown(frame, floor, lats, heightAt) {
   return floor + Math.min(CEILING.road, Math.max(UNDERPASS.clear, over - floor - UNDERPASS.slab));
 }
 
-function portalOf(id, group, heightAt, lattice, streets) {
+function portalOf(id, group, heightAt, lattice, streets, mouths) {
   const frame = frameOf(group);
   const kind = group[0].tube.tunnel.kind;
   const floors = group.map((mouth) => mouth.floor);
@@ -364,13 +420,15 @@ function portalOf(id, group, heightAt, lattice, streets) {
   const buried = !underpass && isBuried(frame, kind, lats, lanes, crown, heightAt);
   const found = kind === 'rail' || underpass || buried ? null : faceAt(frame, group, lats, crown, heightAt);
   const face = found !== null && opensKeptGround(frame, group, lats, found, heightAt) ? null : found;
-  const hill = classOf(kind, buried, face) === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt, lattice, streets) : null;
+  const hill = classOf(kind, buried, face) === 'hill' ? hillShape(frame, group, lanes, openings, face, heightAt, lattice, streets, mouths) : null;
   const closed = hill !== null && isFootpath(group[0].tube.tunnel) && takesAStreet(hill.shape.ring, streets);
   const cls = closed ? 'buried' : classOf(kind, buried, face);
   const { shape, groundAt } = cls === 'hill' ? hill
     : { shape: cls === 'open' ? openShape(frame, openings, heightAt, lattice, kind) : NO_SHAPE, groundAt: heightAt };
   const ends = group.map((mouth, k) => ({ tunnel: mouth.tube.tunnel.id, end: mouth.end, lat: round2(lateral[k]),
-    floor: round2(mouth.floor), s: hill === null ? 0 : faceArc(mouth.tube, mouth.end, frame, face) }));
+    floor: round2(mouth.floor), s: hill === null ? 0 : faceArc(mouth.tube, mouth.end, frame, face),
+    // #2876: where the cutting starts behind a street the tube does too: in front of it the street's own ground lies
+    ...(cls === 'hill' && shape.front > 0 ? { from: faceArc(mouth.tube, mouth.end, frame, shape.front) } : {}) }));
   return {
     id,
     kind,
@@ -394,10 +452,37 @@ function portalOf(id, group, heightAt, lattice, streets) {
  * ({ x0, z0, step }, the grid `heightAt` interpolates) lets a hill portal bake the batter beside its wings (#2073); without it
  * there is none. `roads` ({ pts, w }) are the streets a hill portal's wings keep clear of where they run on the hill (#2762).
  */
-export function buildPortals(tunnels, heightAt, lattice = null, roads = []) {
-  const streets = roads.flatMap((road) => lineSamples(road.pts, PORTAL.bake).map(({ x, z }) => ({ x, z, hw: Math.max(road.w || 4, 2.5) / 2 })));
-  const portals = groupMouths(portalMouths(tunnels)).map((group, id) => portalOf(id, group, heightAt, lattice, streets));
-  return portals.map((portal) => (portal.batter?.length ? { ...portal, batter: clearOfMouths(portal, portals, streets, heightAt, lattice) } : portal));
+export function buildPortals(tunnels, rawHeightAt, lattice = null, roads = []) {
+  // #2876: the street beside a gallery lies on the tube's floor before anything is read off the ground; the points go to the gallery's portal
+  const galleries = lattice ? galleryStreetPoints(tunnels, roads, lattice) : new Map();
+  const beside = [...galleries.values()].flat();
+  const heightAt = gradedNear(rawHeightAt, lattice, beside);
+  const streets = roads.flatMap((road) => lineSamples(road.pts, PORTAL.bake).map((at) => ({ ...at, road, hw: Math.max(road.w || 4, 2.5) / 2 })));
+  const mouths = portalMouths(tunnels);
+  const portals = groupMouths(mouths).map((group, id) => portalOf(id, group, heightAt, lattice, streets, mouths));
+  return withStreets(portals, galleries)
+    .map((portal) => (portal.batter?.length ? { ...portal, batter: clearOfMouths(portal, portals, streets, heightAt, lattice) } : portal));
+}
+
+// gradedHeightAt within a cell of `points`, the ground itself everywhere else: on the frame's very edge a cell has no four corners.
+function gradedNear(heightAt, lattice, points) {
+  if (points.length === 0) return heightAt;
+  const [xs, zs] = [points.map(([x]) => x), points.map(([, z]) => z)];
+  const [x0, x1, z0, z1] = [Math.min(...xs) - lattice.step, Math.max(...xs) + lattice.step, Math.min(...zs) - lattice.step, Math.max(...zs) + lattice.step];
+  const graded = gradedHeightAt(heightAt, lattice, points);
+  return (x, z) => (x > x0 && x < x1 && z > z0 && z < z1 ? graded : heightAt)(x, z);
+}
+
+// #2876: the portals with the grid points of their gallery's street in `street`; where two streets meet the gallery's has the point.
+function withStreets(portals, galleries) {
+  if (galleries.size === 0) return portals;
+  const taken = new Set([...galleries.values()].flat().map(([x, z]) => `${x} ${z}`));
+  const left = new Map(galleries);
+  return portals.map((portal) => {
+    const own = portal.ends.flatMap(({ tunnel }) => { const points = left.get(tunnel) ?? []; left.delete(tunnel); return points; });
+    const street = [...(portal.street ?? []).filter(([x, z]) => !taken.has(`${x} ${z}`)), ...own];
+    return street.length > 0 ? { ...portal, street } : portal;
+  });
 }
 
 // #2762: a portal's batter without the grid points that lie on a road into a mouth, for the grid has that road's own level: the ones in
