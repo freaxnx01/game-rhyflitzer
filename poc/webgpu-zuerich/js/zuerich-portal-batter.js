@@ -173,6 +173,9 @@ export function batterOfMouth(portal, heightAt, lattice, clearCorridor = false) 
   });
 }
 
+/** What the `portals` write into the ground before any bed is baked: their batter and, over it, their streets' level (#2876). */
+export const portalPoints = (portals) => [...portals.flatMap((portal) => portal.batter ?? []), ...portals.flatMap((portal) => portal.street ?? [])];
+
 /**
  * `heightAt` with the grid points of `batter` ([x, z, y]) taking their graded height: the 4 m triangles over the lattice
  * interpolated the way zuerich-geom.js's heightAt does it (split along the cell's i + j diagonal), so what the bake reads is what
@@ -249,6 +252,7 @@ function writePoints({ hdr, data }, points, raiseOnly = false) {
 
 /**
  * Writes the batter of every portal into a tile's parsed heights ({ hdr, data }, zuerich-zth.js) where its grid points fall, then
+ * the streets beside a gallery and before a portal on their own level (#2876, `street`), then
  * the points lowered beside the rail tracks (#2503, `railBed`: data/rail-bed.json's points, baked over the batter, so they win),
  * then the points of the road bed (#1877, `roadBed`: data/road-bed.json's, last, so they win; the bake keeps the two apart --
  * a point the rail bed owns is never in the road bed's points). #2858: the last word have the grid points in a hill portal's cutting
@@ -256,6 +260,7 @@ function writePoints({ hdr, data }, points, raiseOnly = false) {
  */
 export function gradeTile(heights, portals, railBed = [], roadBed = []) {
   for (const portal of portals) writePoints(heights, portal.batter ?? [], true);
+  for (const portal of portals) if (portal.street) writePoints(heights, portal.street);
   writeBed(heights, railBed);
   writeBed(heights, roadBed);
   for (const portal of portals) if (portal.level) writePoints(heights, portal.level);

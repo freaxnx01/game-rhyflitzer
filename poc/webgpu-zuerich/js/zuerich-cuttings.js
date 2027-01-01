@@ -6,7 +6,7 @@
 // Pure: no three.js, no DOM, so node --test can load it.
 import { makeGrid, gridAdd, gridAddSegment, gridQuery, offsetPolyline } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
-import { BELOW, CEILING, KEEP, UNDERPASS, lineSamples } from './zuerich-tunnels.js';
+import { BELOW, CEILING, KEEP, UNDERPASS, WALL_THICK, lineSamples } from './zuerich-tunnels.js';
 import { note } from './zuerich-step-work.js';
 import { isDrivable as carFits } from './zuerich-patrol-route.js';
 
@@ -198,11 +198,23 @@ function levelsBeside({ centres, heightAt }, own, wall, probe, floor) {
     .map((segment) => heightAt(...nearestOn(segment.a, segment.b, wall[0], wall[1])) - floor);
 }
 
+// #2876: m past the carriageway's edge the wall stands beside a gallery: on the line of the tube's own wall, which layGalleries keeps within CUTTING.inner.
+function galleryKerb(tunnels, own, sample, wall) {
+  let kerb = Infinity;
+  for (const tube of tunnels?.tubes ?? []) {
+    if (!tube.tunnel.streets?.includes(own.road)) continue;
+    const { gap, at } = nearestOnLine(tube.line, ...sample);
+    if ((at[0] - sample[0]) * (wall[0] - sample[0]) + (at[1] - sample[1]) * (wall[1] - sample[1]) <= 0) continue;
+    kerb = Math.min(kerb, Math.max(-CUTTING.inner, gap - tube.hw - WALL_THICK - own.hw));
+  }
+  return kerb;
+}
+
 // #2762: m past the carriageway's edge the wall stands at a sample: CUTTING.kerb, or nearer where a street up on the bench (more than
 // CUTTING.keep over the floor, so levelsBeside lets the wall stand) reaches over that line -- its carriageway was cut away and
 // dropped to the cutting's floor (the Bucheggstrasse's side lane, 5.7 m beside a trench 4 m deeper).
-function kerbBeside({ centres, heightAt }, own, sample, wall, floor) {
-  let kerb = CUTTING.kerb;
+function kerbBeside({ centres, heightAt, tunnels }, own, sample, wall, floor) {
+  let kerb = Math.min(CUTTING.kerb, galleryKerb(tunnels, own, sample, wall));
   const reach = Math.hypot(wall[0] - sample[0], wall[1] - sample[1]);
   for (const segment of gridQuery(centres, sample[0], sample[1], reach)) {
     if (segment.lane === own) continue;

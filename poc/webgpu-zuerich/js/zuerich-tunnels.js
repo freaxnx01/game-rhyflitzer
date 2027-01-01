@@ -54,6 +54,8 @@ const NO_SHAPES = Object.freeze([]);
 const WING_THICK = 0.4;     // m: the collision ring of a portal's wing wall
 const WALL_CHUNK = 4;       // m: wall pieces are this long, so the piece inside a twin tube can be left out on its own
 const JOIN_PROBE = 1;       // m past its own edge an end is probed at for the tube it runs into (see withJoins)
+const TWIN_LEVEL = 0.5;     // m the floors of two joined road tubes of different names differ by at most where no wall stands between them (#2876)
+const JOINT = 0.5;          // m between two joined ends (pipeline/tunnels_tlm.py)
 const JOIN_LEVEL = 1.5;     // m the two floors may differ by where an end runs into another tube
 const SHARE_STEP = 2;       // m between the samples undergroundShare counts
 const SHARE_SLACK = 2;      // m a polyline may run beside a tube's edge and still count as inside it
@@ -227,20 +229,31 @@ export function withJoins(tunnels) {
 /**
  * #2837: the tunnels without the stretch behind a mouth a street has closed (a `buried` portal whose end carries an `s`, the footpath tubes
  * of zuerich-portals.js): the tube starts under the hill, `s` m in, so that nothing is cut, walled or lined where the ground over it is
- * too low to cover it. The input is not mutated.
+ * too low to cover it. #2876: and without the stretch in front of a hill portal whose cutting starts behind the streets that cross there (`from`).
+ * The input is not mutated.
  */
 function startUnderTheHill(tunnels, portals) {
-  const closed = portals.filter((portal) => portal.cls === 'buried').flatMap((portal) => portal.ends).filter((end) => end.s > 0);
+  const closed = [...portals.filter((portal) => portal.cls === 'buried').flatMap((portal) => portal.ends).filter((end) => end.s > 0),
+    ...portals.filter((portal) => portal.cls === 'hill').flatMap((portal) => portal.ends).filter((end) => end.from > 0).map((end) => ({ ...end, s: end.from, street: true }))];
   return closed.length === 0 ? tunnels : tunnels.map((tunnel) => closed.filter((end) => end.tunnel === tunnel.id).reduce(shortened, tunnel));
 }
 
 // `tunnel` without its first (`end` 0) or last (1) `s` m.
-function shortened(tunnel, { end, s }) {
+function shortened(tunnel, { end, s, street = false }) {
   const pts = end === 0 ? tunnel.pts : [...tunnel.pts].reverse();
   const tube = prepareTube({ ...tunnel, pts });
   const { x, z } = placeAlong(tube, s);
   const rest = [[x, z, floorAlong(tube, s)], ...pts.filter((_, k) => tube.lengths[k] > s)];
-  return { ...tunnel, pts: end === 0 ? rest : rest.reverse() };
+  const behind = street ? { behind: [0, 1].map((k) => k === end || Boolean(tunnel.behind?.[k])) } : {};
+  return { ...tunnel, pts: end === 0 ? rest : rest.reverse(), ...behind };
+}
+
+// #2876: the pairs of names, as "one|other", of road tubes that are joined: an end of each that is no mouth (`portals` false) at one place.
+function joinedNames(tubes) {
+  const ends = tubes.filter((tube) => tube.tunnel.kind === 'road' && tube.tunnel.name)
+    .flatMap((tube) => [0, 1].filter((end) => tube.tunnel.portals[end] === false).map((end) => ({ name: tube.tunnel.name, tube, mouth: mouthOf(tube, end) })));
+  return new Set(ends.flatMap((one) => ends.filter((other) => other.tube !== one.tube && Math.hypot(other.mouth.x - one.mouth.x, other.mouth.z - one.mouth.z) <= JOINT)
+    .map((other) => `${one.name}|${other.name}`)));
 }
 
 function segmentGrid(tubes) {
@@ -257,9 +270,12 @@ function segmentGrid(tubes) {
 }
 
 
-// Whether a place `along` a segment lies past the end of an underpass: its ramp's floor counts there, not the tube's.
-const pastTheMouth = ({ tube, i }, along) => tube.tunnel.underpass === true
-  && ((i === 1 && along < 0) || (i === tube.line.length - 1 && along > 1));
+// Whether a place `along` a segment lies past the end of an underpass: its ramp's floor counts there, not the tube's. #2876: so does the street's ground
+// before a tube that starts behind the streets in front of it (`behind` per end, startUnderTheHill).
+const pastTheMouth = ({ tube, i }, along) => {
+  const { underpass, behind } = tube.tunnel;
+  return (i === 1 && along < 0 && Boolean(underpass || behind?.[0])) || (i === tube.line.length - 1 && along > 1 && Boolean(underpass || behind?.[1]));
+};
 
 // Where (x, z) lies on an axis segment: `gap` from the axis, `s` along the tunnel, the `floor` and the signed `edge` offset
 // (positive left of the axis direction).
@@ -319,7 +335,7 @@ function endWall(tube, end) {
 
 /**
  * The collision walls of one road tube: both sides in chunks of about WALL_CHUNK, plus an end wall where the tube leads nowhere
- * (isDeadEnd). A chunk whose middle lies in the footprint of another tube of the same name is left out -- TLM draws a twin tube as two
+ * (isDeadEnd). A chunk whose middle lies in the footprint of another tube of the same name, or of one joined to it on the same level (#2876), is left out -- TLM draws a twin tube as two
  * lines, and a wall between them would stand in the other carriageway.
  */
 function tubeWalls(tube, insideTwin) {
@@ -331,6 +347,8 @@ function tubeWalls(tube, insideTwin) {
     for (let c = 0; c < chunks; c++) {
       const s0 = tube.lengths[i - 1] + (length * c) / chunks;
       const s1 = tube.lengths[i - 1] + (length * (c + 1)) / chunks;
+      // #2876: between a hill portal's mouth and its face the road runs in the open cutting, where the wings are the walls (hillRange)
+      if (tube.shell && ((s0 + s1) / 2 < tube.shell[0] || (s0 + s1) / 2 > tube.shell[1])) continue;
       for (const sign of [1, -1]) {
         const wall = sideWall(tube, i, s0, s1, sign);
         if (!insideTwin(wall.mid[0], wall.mid[1], tube)) walls.push(wall);
@@ -433,7 +451,8 @@ function hillRange(tube, byEnd) {
     if (found.portal.underpass) faces[end] = { ...found.portal, face: 0 };
     smeared[end] = found.portal.cls === 'open' && found.portal.kind === 'road' && !found.portal.underpass;
     if (found.portal.cls !== 'hill') continue;
-    shell[end] = end === 0 ? found.end.s : total - found.end.s;
+    const arc = found.end.s - (found.end.from ?? 0);
+    shell[end] = end === 0 ? arc : total - arc;
     faces[end] = found.portal;
   }
   return { shell, daylight, faces, smeared };
@@ -595,8 +614,11 @@ export function createTunnelIndex(given = [], portals = []) {
   const tubes = tunnels.filter((tunnel) => tunnel.pts && tunnel.pts.length >= 2).map(prepareTube);
   for (const tube of tubes) Object.assign(tube, hillRange(tube, byEnd));
   const grid = segmentGrid(tubes);
-  const insideTwin = (x, z, own) => hitsAt(grid, x, z).some(
-    (hit) => hit.tube !== own && hit.tunnel.name && hit.tunnel.name === own.tunnel.name);
+  // #2876: or of a tube that is joined to one of that name, on the same level: where the Milchbucktunnel's entry leaves the gallery of the Wasserwerkstrasse,
+  // the walls of each stood across the other
+  const joined = joinedNames(tubes);
+  const insideTwin = (x, z, own) => hitsAt(grid, x, z).some((hit) => hit.tube !== own
+    && ((hit.tunnel.name && hit.tunnel.name === own.tunnel.name) || (joined.has(`${own.tunnel.name}|${hit.tunnel.name}`) && hit.tunnel.kind === own.tunnel.kind && Math.abs(hit.floor - floorBeside(own, x, z)) <= TWIN_LEVEL)));
   const wallGrid = makeGrid(CELL);
   for (const tube of tubes.filter((t) => t.tunnel.kind === 'road')) {
     for (const wall of tubeWalls(tube, insideTwin)) gridAdd(wallGrid, ...ringBox(wall.ring), wall);

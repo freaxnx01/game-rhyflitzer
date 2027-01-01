@@ -123,7 +123,8 @@ function levelPoints(portal, groundAt, lattice, besideStreet) {
       if (besideStreet(x, z)) continue;   // the edge of the street up there reads the same cells
       const over = groundAt(...toWorld(portal, portal.front - lattice.step, lat)) - floor;
       if (over < -RIM.level) continue;   // the cutting stands proud of the ground before it: its sill closes that step
-      const y = round2(floor + (Math.abs(over) <= RIM.level ? -over : over));
+      // #2876: behind a street that crosses right in front (`front` past the mouth) they lie on the floor: that street is on its level already
+      const y = round2(floor + (portal.front > 0 ? 0 : Math.abs(over) <= RIM.level ? -over : over));
       if (y < groundAt(x, z) - 0.005) out.push([x, z, y]);
     }
   }

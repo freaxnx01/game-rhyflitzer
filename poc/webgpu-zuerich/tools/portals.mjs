@@ -15,7 +15,7 @@ import { ON_THE_HILL, axisGap, lineSamples, withJoins } from '../js/zuerich-tunn
 import { tileHeightAt } from '../js/zuerich-portal-heights.js';
 import { isDrivable } from '../js/zuerich-patrol-route.js';
 import { finishPortals } from '../js/zuerich-portal-rim.js';
-import { gradedHeightAt } from '../js/zuerich-portal-batter.js';
+import { gradedHeightAt, portalPoints } from '../js/zuerich-portal-batter.js';
 import { beddedGround, joinedRoads } from './cuttings.mjs';
 
 const DATA = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
@@ -54,7 +54,7 @@ export function bakePortals(data = DATA, { finished = true } = {}) {
   const portals = buildPortals(withJoins(tunnels), tileHeightAt(index, readTile), lattice, roads);
   if (!finished) return { format: FORMAT, portals };
   // #2858: finished on the ground with every bed in it, as far as they are baked
-  const { footAt } = beddedGround(data, gradedHeightAt(tileHeightAt(index, readTile), lattice, portals.flatMap((portal) => portal.batter ?? [])), lattice);
+  const { footAt } = beddedGround(data, gradedHeightAt(tileHeightAt(index, readTile), lattice, portalPoints(portals)), lattice);
   const file = join(data, 'cuttings.json');
   const cuttings = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).cuttings : [];
   return { format: FORMAT, portals: finishPortals(portals, footAt, lattice, cuttings, streetsOverOf(roads, footAt, lattice.step), (points) => gradedHeightAt(footAt, lattice, points)) };
