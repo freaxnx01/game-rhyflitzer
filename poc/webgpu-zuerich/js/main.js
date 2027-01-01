@@ -8,6 +8,8 @@ import { LightingSystem, TIME_PRESETS } from './lighting.js';
 import { driveShadowRange, flightShadowRange } from './zuerich-shadow-range.js';
 import { createPostProcessing, RAIN_GRADE } from './post-processing.js';
 import { cityUniforms } from './zuerich-materials.js';
+import { loadGroundDetail, detailBytes, DETAIL_SIZE, DETAIL_SIZE_LIGHT, DETAIL_LAYERS } from './zuerich-ground-detail.js';
+import { setGroundDetailTexture } from './zuerich-ground-look.js';
 import { buildGlobalWater } from './zuerich-ground.js';
 import { createLampLights } from './zuerich-roads.js';
 import { waterLevelAt } from './zuerich-water.js';
@@ -418,6 +420,14 @@ async function initApp() {
   // first (a tile with a motorway, the car traffic, ?lanes=1), and the tiles built before it arrived get their motorway then.
   const deviceProfile = trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory });
   setLightFoliage(deviceProfile === 'light');   // #2847: before the first tile is built
+  // #2446: the ground's grain layers load beside everything else and are put in once they are all there; the light
+  // profile takes them at half size. Until then, and if a file fails, the ground is drawn without them.
+  const groundDetail = { size: deviceProfile === 'light' ? DETAIL_SIZE_LIGHT : DETAIL_SIZE, loaded: false };
+  loadGroundDetail({ size: groundDetail.size }).then((detail) => {
+    if (!detail) return;
+    setGroundDetailTexture(detail);
+    groundDetail.loaded = true;
+  });
   let laneNet = null;
   const loadLaneNet = () => (laneNet ??= (async () => {
     const net = (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), [...((await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []), ...((await loadOptionalJson(`${DATA_URL}lane-facade-closures.json`))?.closures ?? [])]);   // #2803: the facade closures are the tool's output, the others are by hand
@@ -1348,6 +1358,8 @@ async function initApp() {
       look.rain = false;
       applyLook();
     },
+    /** #2446: the ground's grain layers -- whether they are in, their edge in px, how many, and their GPU bytes with mips. */
+    groundDetail: () => ({ loaded: groundDetail.loaded, size: groundDetail.size, layers: DETAIL_LAYERS.length, bytes: detailBytes(groundDetail.size) }),
     /** #2769: rain on (which makes the roads wet) or off (the roads stay as wet as they are). */
     setRain: (on) => {
       look.rain = Boolean(on);

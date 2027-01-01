@@ -7,6 +7,7 @@ import { clipToColumn, clipToRow } from './zuerich-slice.js';
 import { linearColour } from './zuerich-ground.js';
 import { ROAD_LIFT } from './zuerich-roads.js';
 import { WALK_TOP } from './zuerich-walks.js';
+import { KERB_STONE_HEX } from './zuerich-paving-colours.js';
 import { surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { splitTriangle, loopsOverlap } from './zuerich-clip.js';
 import { pointInRing } from './zuerich-geom.js';
@@ -18,7 +19,7 @@ export const WALK_CELL = 4;
 const KERB_EDGE = 2;
 
 export const PAVING = linearColour(0xa19d95);
-export const KERB_STONE = linearColour(0xcfcbc2);
+export const KERB_STONE = linearColour(KERB_STONE_HEX);
 
 function ringBounds(ring) {
   const xs = ring.map((p) => p[0]);

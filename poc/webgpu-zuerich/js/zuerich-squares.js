@@ -8,6 +8,7 @@ import { finish } from './zuerich-surface.js';
 import { spend, spendPair } from './zuerich-step-work.js';
 import { linearColour } from './zuerich-ground.js';
 import { ROAD_LIFT } from './zuerich-roads.js';
+import { SQUARE_COLOURS, KERB_STONE_HEX } from './zuerich-paving-colours.js';
 
 export const SQUARE_TONES = ['slabs', 'sett', 'asphalt'];
 
@@ -16,8 +17,8 @@ export const SQUARE_TONES = ['slabs', 'sett', 'asphalt'];
 export const SQUARE_LIFT = 0.04;
 
 // A4/A7, start values (sRGB hex): the paving surface's tone and the flat kerb-stone band along a drivable edge.
-export const SQUARE_COLOURS = { slabs: 0xa7a39b, sett: 0x8a857c, asphalt: 0x5a5c60 };
-export const KERB_STONE = linearColour(0xcfcbc2);
+export { SQUARE_COLOURS };
+export const KERB_STONE = linearColour(KERB_STONE_HEX);
 
 // m: how far the kerb-stone band reaches in from the outline, and how long a world-aligned lattice cell's side is.
 export const KERB_WIDTH = 0.15;

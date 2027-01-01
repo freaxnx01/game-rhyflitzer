@@ -11,6 +11,7 @@ import { ribbonJoins } from './zuerich-carriageways.js';
 import { emptySurface, appendSurface, capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
 import { spend, startStep } from './zuerich-step-work.js';
 import { memoCache } from './zuerich-ground.js';
+import { roadSurfaceRow, pushSurfaceRows } from './zuerich-ground-detail.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -70,12 +71,14 @@ export function* roadSurfaceSteps(roads, groundAt, bridges, lib = threeLib, hidd
 }
 
 // One road onto `surface`; a half-lifted ribbon is never appended, so the surface always holds whole roads.
+// #2446: every vertex of it gets the road's surface row (`surface.surf`: [surface, width, seed], width 0 for a paved area).
 function* addRoadSteps(surface, road, groundAt, bridges, lib, joins) {
+  const before = surface.positions.length / 3;
   const area = bridges.areaFor(road);
   if (area) {
-    const before = surface.positions.length;
     appendSurface(surface, capSurface(area.ring, (x, z) => area.heightAt(x, z) + ROAD_LIFT, lib));
-    if (spend('sample', (surface.positions.length - before) / 3)) yield;
+    pushSurfaceRows(surface.surf ??= [], roadSurfaceRow(road, 0), surface.positions.length / 3 - before);
+    if (spend('sample', surface.positions.length / 3 - before)) yield;
     return;
   }
   const piece = bridges.pieceFor(road);
@@ -84,13 +87,15 @@ function* addRoadSteps(surface, road, groundAt, bridges, lib, joins) {
   if (ribbon.indices.length === 0) return;
   yield* liftRibbonSteps(ribbon, piece, (x, z) => groundAt(x, z, road));
   appendSurface(surface, ribbon);
+  pushSurfaceRows(surface.surf ??= [], roadSurfaceRow(road, width), surface.positions.length / 3 - before);
 }
 
 export const roadSurface = (roads, groundAt, bridges, lib = threeLib, hidden = new Set()) =>
   finish(roadSurfaceSteps(roads, groundAt, bridges, lib, hidden));
 
 function* roadMeshSteps(surface, material, cell, lib) {
-  const geometry = yield* surfaceGeometrySteps(surface, cell, lib);
+  // #2446: the per-vertex surface rows the ribbon material reads (one more vertex buffer: position, uv, surf, normal, tileCell)
+  const geometry = yield* surfaceGeometrySteps(surface, cell, lib, { surf: [new Float32Array(surface.surf ?? []), 3] });
   if (!geometry) return null;
   const mesh = new lib.THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
@@ -244,7 +249,7 @@ function* lampSteps(spots, groundAt, materials, cell, lib) {
 /**
  * The roads of one tile (or of the whole slice): { surface (the `roads` mesh, or null), lamps (a group, or null), spots (the lamp
  * spots with their y), ribbon (the plain surface the mesh was made from: the markings lie on it, #1902), info ({ real, posts,
- * hanging }, #1903) }. `groundAt` is the ground under a road, `bridges` answers pieceFor/areaFor/surfaceAt; materials `roadSurface`,
+ * hanging }, #1903) }. `groundAt` is the ground under a road, `bridges` answers pieceFor/areaFor/surfaceAt; materials `roadRibbon`,
  * `lamp/post`, `lamp/globe` and `lamp/wire` (layer detail) come from `materials`; `cell` stamps every geometry (null: none). #2057:
  * `nearRoads(x, z)` gives the roads lampSpots drops spots on a ribbon against (the roads stage passes the view's
  * roadsNear: a tile's own roads are cut at its box, so the neighbour's road at an edge is only reachable through the
@@ -257,7 +262,7 @@ function* lampSteps(spots, groundAt, materials, cell, lib) {
  */
 export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = threeLib, nearRoads, hidden = new Set(), realLamps = null) {
   startStep();
-  const material = materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial());
+  const material = materials.get('roadRibbon', 'detail', () => city.createRoadRibbonMaterial());
   const ribbon = yield* roadSurfaceSteps(roads, groundAt, bridges, lib, hidden);
   const surface = yield* roadMeshSteps(ribbon, material, cell, lib);
   yield;

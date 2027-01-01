@@ -173,7 +173,8 @@ test('buildTile_materialsReusedAcrossTiles', () => {
   assert.ok(after >= 6, `${after} materials`);
   build('2_0', materials);
   assert.equal(materials.all().length, after);
-  for (const key of ['terrain', 'roadSurface', 'lamp/globe', 'lamp/post']) assert.ok(materials.keys().includes(key), key);
+  // #2446: the road ribbons have a material of their own (`roadRibbon`, reading each road's surface row)
+  for (const key of ['terrain', 'roadRibbon', 'lamp/globe', 'lamp/post']) assert.ok(materials.keys().includes(key), key);
   assert.ok(materials.keys().some((key) => key.startsWith('bridge/structure')));
   for (const material of materials.all()) assert.equal(material.layer, 'detail', material.key);
 });
