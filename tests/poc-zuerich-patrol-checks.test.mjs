@@ -768,6 +768,38 @@ test('scanEntries_lampsStage_deckLampOverAGroundRoad_isStillCaught', () => {
   assert.ok(Math.abs(lamp.value - 9.3) < 1e-9, lamp.value);
 });
 
+// #2870: a tile with the city's own lamps (`lamps`, #1903) draws those, not the procedural grid: the scan judges what stands there.
+const streetWithLamps = (lamps) => {
+  const roads = [{ id: 105, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]] }, { id: 106, cls: 'residential', w: 20, pts: [[0, 12], [60, 12]] }];
+  return { roads, tile: { id: 'x', box: { x0: -10, x1: 70, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] }, lamps } } };
+};
+const lampFindingsOf = ({ roads, tile }) => scanEntriesForTile(tile, handMadeView(roads), []).flatMap((entry) => entry.check())
+  .filter((finding) => finding?.kind === 'lamp');
+
+test('scanEntries_lampsStage_cityLampsBesideTheStreet_reportsNoLampOfTheProceduralGrid', () => {
+  const beside = streetWithLamps([[20, -4, 0, 0, 0]]);
+  const entries = scanEntriesForTile(beside.tile, handMadeView(beside.roads), []);
+  assert.deepEqual(lampFindingsOf(beside), []);
+  assert.equal(entries.filter((entry) => entry.x === 20 && entry.z === -4).length, 1, 'the city lamp is judged');
+  const grid = lampSpots(lampRoads(beside.roads, { pieceFor: () => null, areaFor: () => null }), LAMP_SPACING, () => beside.roads);
+  assert.ok(grid.length > 0, 'the procedural grid would have lamps here');
+  for (const spot of grid) assert.ok(!entries.some((entry) => entry.x === spot.x && entry.z === spot.z), 'none of them is judged');
+});
+
+test('scanEntries_lampsStage_cityLampOnTheCarriageway_isReported', () => {
+  const findings = lampFindingsOf(streetWithLamps([[20, 1, 0, 0, 0]]));
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].id, 'lamp:20.0,1.0');
+});
+
+test('scanEntries_lampsStage_lampOnASpanWire_isSilentButItsMastOnTheCarriagewayIsNot', () => {
+  // the lamp hangs over the street on purpose; the wire's far end is held by a facade (h 1), the near one by a mast (h 0)
+  const wire = (e0) => streetWithLamps([[20, 0, 1, 0, 4.5, 0, e0, 0, 30, 1]]);
+  assert.deepEqual(lampFindingsOf(wire(-5)), [], 'the mast stands beside the street');
+  const findings = lampFindingsOf(wire(-1));
+  assert.deepEqual(findings.map((finding) => finding.id), ['lamp:20.0,-1.0'], 'the mast, not the lamp');
+});
+
 // #2057 acceptance: every fixture tile's placed lamps -- the same lampSpots the scan and the roads stage run, with
 // the view's roadsNear as blockers -- stand clear of every drivable road around them, across tile edges too. One
 // finding remains, by design (A3): the Sihlstrasse deck lamp over the service road below its deck. pickLampLights
