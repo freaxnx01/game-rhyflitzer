@@ -2,6 +2,7 @@
 // game's own (zuerich-drive.js, a port of stepCar), the car is the game's bulldog from the car table.
 import * as THREE from 'three/webgpu';
 import { BULLDOG } from '../../../bulldog.js';
+import { SPEED_VIEW, restView, stepSpeedView, extraFov, lagLead } from '../../../speedview.js';
 import { lookBackActive, lookBackSign } from './zuerich-lookback.js';
 import { driveInput, meshYaw, MAX_DT } from './zuerich-drive.js';
 import { createCarSim, STEP } from './zuerich-carsim.js';
@@ -24,8 +25,16 @@ const CAMERAS = [
   { id: 'near', label: 'Nah', ...BULLDOG.camera.near },
   { id: 'top', label: 'Vogelschau', back: 0.5, up: 22, look: 0.0, lag: 2.4 }
 ];
+export const CAMERA_FOV = 55;   // degrees, the camera's own field of view; the speed effect adds to it
 const CAMERA_RATE = 6;          // 1 / s, the game's chase camera easing
 const CAMERA_MIN_CLEAR = 1.2;   // m above the ground, as in stepCamera
+
+/** Sets the field of view (degrees); the projection is only rebuilt when it changed visibly. */
+export function setFov(camera, fov) {
+  if (Math.abs(camera.fov - fov) < 0.005) return;
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+}
 
 function createHeadlights(chassisPivot) {
   const spots = [-1, 1].map((side) => {
@@ -56,6 +65,9 @@ export function createCar(scene, view, startPose) {
   const cameraTarget = new THREE.Vector3();
   const cameraEye = new THREE.Vector3();
   let cameraPlaced = false;
+  let speedEffect = false;        // the speed effect (speedview.js): a wider view and a closer camera when driving fast
+  let speedView = restView();
+  let nitro = 0;                  // the player's nitro key in the last frame; an autopilot never pushes the view
   let lookBack = false;           // B held in a view that looks back; read from the key Set in update()
   const tilt = { pitch: 0, roll: 0 };   // the body's angles as last drawn (#1547: the patrol checks the body's corners with them)
 
@@ -86,6 +98,14 @@ export function createCar(scene, view, startPose) {
     chassisPivot.rotation.z = roll;
   }
 
+  // The simulation moves in steps of 1/60 s; on a faster or uneven screen the closer camera of the speed effect would show the
+  // car trembling. The body is drawn where it is in the unfinished step -- only chassisPivot moves, never P or root.
+  function drawAhead() {
+    const ahead = speedEffect ? accumulator : 0;
+    const left = P.vx * Math.sin(P.th) - P.vz * Math.cos(P.th);   // the mesh's own axes: +x is its left, +z its nose
+    chassisPivot.position.set(left * ahead, 0, forwardSpeed() * ahead);
+  }
+
   // #1535: `autopilot(P, STEP)`, when given, drives instead of the keys and is asked every fixed step; it may put the car
   // somewhere with setPose, which ends the frame's steps. `warp` runs that many simulated seconds per second (the patrol script).
   // #2217: `touch` is the touch controls' state; it drives beside the keys (driveInput mixes the two).
@@ -95,12 +115,14 @@ export function createCar(scene, view, startPose) {
     lookBack = back;
     accumulator += Math.min(dt, MAX_DT) * warp;
     const keys = driveInput(down, touch);
+    nitro = autopilot ? 0 : keys.nitro;
     while (accumulator >= STEP) {
       accumulator -= STEP;
       const input = autopilot ? autopilot(P, STEP) : keys;
       if (input) sim.step(input);
     }
     settleBody();
+    drawAhead();
   }
 
   const forwardSpeed = () => P.vx * Math.cos(P.th) + P.vz * Math.sin(P.th);
@@ -109,15 +131,23 @@ export function createCar(scene, view, startPose) {
   // growing with speed, never nearer than 1.2 m to the ground, and eases in at rate 6.
   function followCamera(preset, dt) {
     const speed = Math.hypot(P.vx, P.vz);
-    const dist = preset.dist + speed * 0.09;
-    const height = preset.h + speed * 0.03;
+    const dist = preset.dist + speed * (speedEffect ? SPEED_VIEW.back : 0.09);
+    const height = preset.h + speed * (speedEffect ? SPEED_VIEW.up : 0.03);
     const sign = lookBackSign(lookBack);   // stepCamera's s: -1 puts the view in front of the car, looking backwards
     const fx = Math.cos(P.th) * sign;
     const fz = Math.sin(P.th) * sign;
-    const wanted = new THREE.Vector3(P.x - fx * dist, P.y + height, P.z - fz * dist);
+    const ahead = speedEffect ? accumulator : 0;   // as drawn, see drawAhead
+    const x = P.x + P.vx * ahead;
+    const z = P.z + P.vz * ahead;
+    const wanted = new THREE.Vector3(x - fx * dist, P.y + height, z - fz * dist);
     wanted.y = Math.max(wanted.y, bridges.groundAt(wanted.x, wanted.z, P.y) + CAMERA_MIN_CLEAR);
+    if (speedEffect && cameraPlaced) {   // the easing alone trails by speed / rate (12 m at full nitro), which would shrink the car
+      const lead = lagLead(CAMERA_RATE, dt);
+      wanted.x += P.vx * lead;
+      wanted.z += P.vz * lead;
+    }
     cameraEye.lerp(wanted, cameraPlaced ? 1 - Math.exp(-CAMERA_RATE * dt) : 1);
-    cameraTarget.set(P.x + fx * 6, P.y + 1.2, P.z + fz * 6);
+    cameraTarget.set(x + fx * 6, P.y + 1.2, z + fz * 6);
   }
 
   // Sisseln's top view: glides in behind the car.
@@ -133,8 +163,16 @@ export function createCar(scene, view, startPose) {
     cameraTarget.lerp(root.position.clone().setY(root.position.y + preset.look), blend);
   }
 
+  // The degrees the speed effect adds this frame; the top view keeps its field of view.
+  function speedFov(preset, dt) {
+    if (!speedEffect || preset.id === 'top') speedView = restView();
+    else speedView = stepSpeedView(speedView, { speed: Math.hypot(P.vx, P.vz), nitro }, dt);
+    return extraFov(speedView);
+  }
+
   function applyCamera(camera, dt) {
     const preset = CAMERAS[cameraIndex];
+    setFov(camera, CAMERA_FOV + speedFov(preset, dt));
     if (preset.id === 'top') topCamera(preset, dt);
     else followCamera(preset, dt);
     cameraPlaced = true;
@@ -147,6 +185,7 @@ export function createCar(scene, view, startPose) {
     sim.setPose({ x, z, th });
     accumulator = 0;
     cameraPlaced = false;
+    speedView = restView();
     settleBody();
   }
 
@@ -189,6 +228,13 @@ export function createCar(scene, view, startPose) {
     /** #1536: the next applyCamera cuts to the chase view instead of gliding from where the camera was (after a flight). */
     snapCamera() {
       cameraPlaced = false;
+    },
+    /** The speed effect: a wider view and a closer camera when driving fast, a push on nitro. */
+    get speedEffect() {
+      return speedEffect;
+    },
+    set speedEffect(on) {
+      speedEffect = on;
     },
     cycleCamera() {
       cameraIndex = (cameraIndex + 1) % CAMERAS.length;
