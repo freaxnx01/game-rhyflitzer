@@ -249,6 +249,66 @@ The third step of `Shift+R` (`__poc.setRain(true)`, `?rain=1`). `look.rain` impl
 - **Hooks**: `__poc.setRain(on)`, `__poc.state().rain`, `__poc.rain.stats()` ({ on, amount, shown, inScene, updates, streaks,
   spray, shelter }), `__poc.rain.settle()` (skips the fade), `__poc.rain.tune()` (the scatter gains, debug).
 
+## Grass (#2846)
+
+Two things, both on by default; `?grass=0` turns both off (the page is then as before), `__poc.grass` is the debug entry.
+
+**Green ground.** The aerial photo is a winter flight: meadows are dull, banks and verges grey or brown, and the material
+map calls everything the photo does not show green "asphalt". When a tile is built, `greenMapSteps`
+(`js/zuerich-grass.js`, pure, in bounded steps like the rest of the build) works out a **green map** of 256 x 256 texels,
+two bytes each: how green the ground is and what grows there (`GROWTH`: mown lawn, garden, meadow, bank, wood floor). It
+reads the tile's material map (`gm.png`: grass is green, soil a wood floor, gravel half green, buildings, water, sett and
+paving never), the **slope** of the height grid (steeper than about 10 to 18 degrees is a bank, green though the photo
+calls it asphalt: the slopes beside the Wasserwerkstrasse, the motorway verges), and the OSM areas of the tile: a grass
+park is a mown lawn, a paved park and a square stay bare, a meadow field is long and green, and a strip of 3.2 m along
+every rail track stays bare. Both bytes are blurred once so no edge is hard. The terrain material
+(`createTerrainMaterial`) reads the map per mesh (`userData.groundGreen`) and mixes the photo towards a grass colour
+(`greenGround` in `js/zuerich-grass-look.js`: three muted palettes for lawn, meadow and wood, moved by a slow noise, at
+the photo's own brightness within bounds, so shade and light in the photo survive), and gives the ground there the grass
+grain of #2446. Roads, sidewalks, squares and bridges have their own meshes and are not touched.
+
+**Blades.** `js/zuerich-grass-mesh.js` draws two instanced meshes of tufts (three blades in seven vertices, or a flower:
+a stalk and a head) round the camera: a dense near square and a thin far one (`GRASS_LAYERS`). As in the rain a tuft is a
+seed in the unit square that the vertex shader wraps round the square's centre (`latticeOffset`), so it stays where it
+is in the world while the square follows the camera, pushed ahead along the view. What stands where comes from the
+**field**, a 128 x 128 texture of one-metre cells round the camera that wraps (a cell lives at its coordinates modulo
+128): the drawn terrain height in 16 bits, the density, and the growth and the tree shade in four bits each. The CPU
+fills at most 420 cells a frame, nearest first, from the loaded tiles' green maps, `world.heightAt` (the drawn, graded
+ground) and a check that blocks a cell within 0.7 m of a road ribbon, on a sidewalk, or inside the ring of a tunnel
+mouth or street cutting. A row that comes in is empty until it is filled, and tiles that come or go have every cell
+read again; an unloaded tile has no grass. The vertex shader reads four cells and blends them itself: height, ground
+normal (a blade is lit like the ground it stands on), length by growth (7 cm on a lawn, 34 cm in a meadow, thinner on a
+wood floor), a few flowers in meadows only, a gust that runs over the field, and a shade: tree shadows on the ground
+are blob decals (#1900), which a blade in front of them would not take, so the tile records its blobs (`treeBlobs`) and
+the field carries their darkness. Blades shrink to nothing over the far band of each layer and at its edge (no
+popping), turn their one drawn side to the viewer, are never thinner than a pixel, receive the sun's shadows and cast
+none. Both meshes are hidden when the camera is higher above the ground than the far reach.
+
+| | normal | light (`?light=1`) |
+|---|---|---|
+| near layer | 40 000 tufts, 20 m square, gone at 11 m | 15 000, 18 m, gone at 10 m |
+| far layer | 44 000 tufts, 76 m square, gone at 48 m | 14 000, 52 m, gone at 32 m |
+| instance buffers | 1.34 MB | 0.46 MB |
+
+**Cost** (GPU browser, `__poc.traffic.renderBench(30)`, six interleaved pairs on/off at a held view, medians): normal
++0.3 to +0.7 ms from the driver's seat and standing on a lawn, meadow or bank, +1.1 to +1.5 ms with the eye 0.9 m over a
+meadow (every pixel of the lower half is blades); light within the noise from the seat, +0.8 ms in the meadow. Two
+draw calls more. GPU memory: the instance buffers above, 64 kB for the field, 131 kB of green map per loaded tile
+(about 6 MB with 46 tiles). No download: everything is worked out from files the page loads anyway, and no asset is
+added. The green map costs a tile's build some 10 to 30 ms, spread over steps; the longest step of a load did not grow.
+The WebGL 2 fallback draws the same.
+
+`__poc.grass`: `on`, `stats()` (layers, blades, draws, bytes, the field's window and cells due), `show(false)` (hides
+blades and tint without a reload, for a before/after), `cellAt(x, z)` (the field's cell), `greenAt(x, z)` (the green
+map), `tune({ flowers, length })`.
+
+**Not done.** The blades do not bend under the car and are not cut by fences or walls inside a green area (only what
+the material map and OSM know is bare). Lawn blades are short and only show close up; from a few metres a lawn is its
+tint and grain. A blade takes the tree blobs' shade but not the ground's fine grain, so near and far can differ a
+little in tone, most in meadows at golden hour. The grass colour follows each tile's photo brightness, so a seam
+between two photo tiles of different exposure stays visible. Gardens in the suburbs are as good as the material map,
+which is coarse there.
+
 ## Tunnels (#1590, #1940)
 
 The road and rail tunnels of swissTLM3D (`data/tunnels.json` TUN1, `pipeline/tunnels_tlm.py`) are the frame's tunnels: an axis
@@ -2282,6 +2342,7 @@ Beyond the frame the world no longer ends in haze: a ring of real terrain surrou
 
 ## Tests
 
+- Grass (#2846): `tests/poc-zuerich-grass.test.mjs` (the green map from material, slope, parks, meadows, squares and rails, its soft edges, the same bytes in steps, the blob shade, the field's window: nearest first, only the column that comes in, empty until filled, refresh; the layers of both profiles, the tuft's winding, the lattice, the link switch).
 - `node --test tests/poc-zuerich-*.test.mjs`: facade rules (era, category, bay fitting, the storey layout, photo or procedural), the ground storey's layout (shops of whole bays, door and panes, the house door; #1572), facade params (parsing, validation, bay fitting, the street wall's bays, the Shift+F cycle), the flight (keys, take-off, terrain floor, slice bounds), the recording's file name,
   start pose, the spot table, the car body angles, the German GWR names, the map transform, the engine input, the building facts, the gable roof maths, the roof colours (one style per id, the mix on the slice, the OSM roof colour first), the pavement rule, the ported drive step, the drive world helpers, the bridges, the untagged crossings (#1545), the water bed, a drive across every Limmat road bridge and the Rathausbrücke, the building plan (derived houses, wall sets per facade mode, the wall meshes' vertex buffers), the patrol's route, autopilot and checks, and the drawn terrain against `heightAt` (#1541), the parks (parsing, ground under a point, the slice cut, #1555), and the railway tracks on the real polylines (underground rule, seat, sleepers, rails, bed, slabs; #1553), and the street trees (the sidecar fetch with the tile, the record data, the shape, the budget, the park dedupe, the instanced meshes; #1900), the Uetliberg road inside the frame, the ZHR1 format round-trip and sampling, the horizon's geometry, haze, depth window and colours, the rim against `coarse.zth` (once `horizon.zhr` is built) and the frame-boundary skirts (#1657), and the street lamps (the frame transform, the post/hanging classification against roads and buildings, the per-tile cut across a tile edge, the posts/heads/wires meshes and the procedural fallback; #1903).
 - Free-standing roofs (#2853): `tests/poc-zuerich-open-roofs.test.mjs` (area, samples, the bounding rectangle, the inset ring, the height rule, the posts' places, what is left out and why, the tile of a roof, the lamps under a roof), `tests/poc-zuerich-open-roof-shape.test.mjs` (top, underside and edge, the winding, the hole, the posts as obstacles, the Herter look), `tests/poc-zuerich-open-roof-mesh.test.mjs` (one mesh and one material per tile, built in steps), `tests/poc-zuerich-open-roofs-data.test.mjs` (the committed file: the four Bellevue roofs, every roof in its tile, no post in a hole) and `pipeline/tests/test_roofs_osm.py` (kind, underground, the measured height, the raw row).

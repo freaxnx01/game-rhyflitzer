@@ -24,7 +24,7 @@ const LOOK = Object.freeze({
   halfWidth: 0.02, halfWidthMeadow: 0.028,      // half a tuft's width at its root
   flowerHead: 0.017,                             // about half a flower head's width
   flowers: 0.03,                                 // the share of a meadow's blades that are flowers
-  meadowShare: 0.6, woodShare: 0.3,              // the share of tufts left in a meadow (long blades cover more) and on a wood's floor
+  meadowShare: 0.5, woodShare: 0.3,              // the share of tufts left in a meadow (long blades cover more) and on a wood's floor
   root: 0.3, tip: 0.9, tipMeadow: 0.62,          // a blade's brightness from its root to its tip (long blades shade one another)
   wind: 0.16                                     // how far a tip swings, in blade lengths
 });
