@@ -8,7 +8,7 @@ import { MAP_PX, EDGE_FADE_M, ASPHALT_DARK, ASPHALT_LIGHT, ROAD_WARMTH } from '.
 import { groundPlaceholder } from './zuerich-ground-texture.js';
 import { SURFACE, materialPlaceholder } from './zuerich-ground-detail.js';
 import { groundLook, warmthTint, luminanceOf, uGroundDetail } from './zuerich-ground-look.js';
-import { SQUARE_COLOURS, KERB_STONE_HEX } from './zuerich-paving-colours.js';
+import { SQUARE_COLOURS, KERB_STONE_HEX, QUARTZITE_COURSE } from './zuerich-paving-colours.js';
 import { SHELTER } from './zuerich-weather.js';
 import { LINING } from './zuerich-tunnel-look.js';
 import * as THREE from 'three/webgpu';
@@ -407,9 +407,16 @@ const between = (a, b) => (linearRed(a) + linearRed(b)) / 2;
 function squareSurface(vertexColour) {
   const red = vertexColour.r;
   return select(red.lessThan(between(SQUARE_COLOURS.asphalt, SQUARE_COLOURS.sett)), float(SURFACE.asphalt),
-    select(red.lessThan(between(SQUARE_COLOURS.sett, SQUARE_COLOURS.slabs)), float(SURFACE.sett),
-      select(red.lessThan(between(SQUARE_COLOURS.slabs, KERB_STONE_HEX)), float(SURFACE.slab), float(SURFACE.kerb))));
+    select(red.lessThan(between(SQUARE_COLOURS.sett, SQUARE_COLOURS.quartzite)), float(SURFACE.sett),
+      select(red.lessThan(between(SQUARE_COLOURS.quartzite, SQUARE_COLOURS.slabs)), float(SURFACE.quartzite),
+        select(red.lessThan(between(SQUARE_COLOURS.slabs, KERB_STONE_HEX)), float(SURFACE.slab), float(SURFACE.kerb)))));
 }
+
+// The ground plane turned so that x runs along the quartzite's courses and y across them.
+const quartzitePlan = (world) => vec2(
+  world.x.mul(QUARTZITE_COURSE[0]).add(world.y.mul(QUARTZITE_COURSE[1])),
+  world.y.mul(QUARTZITE_COURSE[0]).sub(world.x.mul(QUARTZITE_COURSE[1]))
+);
 
 /**
  * #1634: the paving slab and kerb stone of a sidewalk or traffic island -- the walk mesh's own vertex colour (paving
@@ -434,14 +441,14 @@ function createWalkSurfaceMaterial() {
 /**
  * #1719: the paving and kerb-stone band of a square or pedestrian area -- the mesh's own vertex colour (tone, kerb
  * stone), the same wet darkening as the road, and (#2446) the surface its tone names drawn by groundLook -- slabs,
- * setts or asphalt, told apart by that flat colour -- pushed behind the road ribbon by a small polygon offset so a street crossing a square never z-fights with
- * its own paving.
+ * setts, asphalt or quartzite, told apart by that flat colour.
  */
 function createSquareSurfaceMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0.0, vertexColors: true });
   // #2446: slabs, setts or asphalt by the square's tone; the kerb band is plain stone (its direction is not known here)
   const surface = squareSurface(attribute('color', 'vec3'));
-  const plan = mix(positionWorld.xz, vec2(0.5, 0.0), step(SURFACE.kerb - 0.5, surface));
+  const stones = select(surface.greaterThan(SURFACE.quartzite - 0.5), quartzitePlan(positionWorld.xz), positionWorld.xz);
+  const plan = select(abs(surface.sub(SURFACE.kerb)).lessThan(0.5), vec2(0.5, 0.0), stones);
   const look = groundLook(surface, plan, vec2(0.0, 0.0), float(1.0));
   mat.colorNode = Fn(() => {
     const vertex = attribute('color', 'vec3');
@@ -449,10 +456,8 @@ function createSquareSurfaceMaterial() {
     return vertex.mul(wetDarkening).mul(look.x).mul(warmthTint(look.w));
   })();
   mat.normalNode = bumpNormal(look.y);
-  // a positive offset pushes away from the eye (the repo's paint, trees and facades use -2 to come forward)
-  mat.polygonOffset = true;
-  mat.polygonOffsetFactor = 1;
-  mat.polygonOffsetUnits = 1;
+  // No polygon offset: pushed back by even one step, the paving loses to the terrain 4 cm below it from about 35 m on, and
+  // its edge runs ahead of the car. SQUARE_LIFT under ROAD_LIFT is what keeps a crossing street on top.
   return mat;
 }
 

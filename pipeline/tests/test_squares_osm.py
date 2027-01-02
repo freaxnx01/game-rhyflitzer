@@ -80,6 +80,11 @@ def test_classify_sources_tones_and_skips():
     assert S.classify({"place": "square", "bridge": "no", "layer": "0"}) == ("square", "slabs")
 
 
+def test_records_sechselaeutenplatz_isPavedInQuartzite():
+    assert S.records([relation_with_hole(id_=15900079)], FRAME, [])[0]["tone"] == "quartzite"
+    assert S.records([relation_with_hole()], FRAME, [])[0]["tone"] == "slabs"
+
+
 def test_relation_keeps_its_inner_ring_as_a_hole():
     rec = S.records([relation_with_hole()], FRAME, [])[0]
     assert len(rec["holes"]) == 1
