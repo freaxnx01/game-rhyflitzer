@@ -6,7 +6,7 @@
 // angles mixed by slow noise. three.js is imported here, so only the browser loads this module.
 import {
   Fn, If, float, vec2, vec3, vec4, uniform, texture, positionWorld,
-  abs, clamp, dot, floor, fract, fwidth, inverseSqrt, length, max, min, mix, select, sin, smoothstep, step
+  abs, clamp, dot, exp2, floor, fract, fwidth, inverseSqrt, length, log2, max, min, mix, select, sin, smoothstep, step
 } from 'three/tsl';
 import { hash2D, noise2D } from './zuerich-materials.js';
 import { DETAIL_LAYERS, DETAIL_MEAN, SURFACE, detailPlaceholder } from './zuerich-ground-detail.js';
@@ -26,7 +26,7 @@ export function setGroundDetailTexture(detail) {
 export const groundDetailTexture = () => detailNode.value;
 
 // ---- the numbers of the look (metres unless said otherwise)
-const GRAIN = Object.freeze({ far: 0.3, near: 0.04, mixMetres: 4.3, secondScale: 1.37 });
+const GRAIN = Object.freeze({ far: 1.2, near: 0.03, mixMetres: 4.3, secondScale: 1.37 });
 const TRACK = Object.freeze({ lane: 3.3, minWidth: 4.6, offset: 0.78, inner: 0.1, outer: 0.42, dark: 0.075 });
 const CRACK = Object.freeze({ width: 0.03, dark: 0.5, sway: 1.6, stretch: 0.035, from: 0.56, to: 0.66, pitch: 11, share: 0.3, areaLane: 14 });
 const PATCH = Object.freeze({ pitch: 13, share: 0.34, seal: 0.022 });
@@ -36,6 +36,14 @@ const SETT = Object.freeze({ stone: 0.15, row: 0.1, joint: 0.013, tone: 0.44, do
 const BLOCK = Object.freeze({ stone: 0.3, row: 0.2, joint: 0.008, tone: 0.2, dome: 0.002 });
 const SLAB = Object.freeze({ stone: 0.8, row: 0.4, joint: 0.01, tone: 0.2, dome: 0.0015 });
 const KERB = Object.freeze({ stone: 1.0, joint: 0.012 });
+// Vals quartzite (Sechseläutenplatz): a pair of courses is `pair` wide and split between `split` and 1 - `split` of it, a
+// course's stones are `shortest` to `longest`; the shares are of all stones.
+const QUARTZITE = Object.freeze({
+  pair: 0.33, split: 0.37, joint: 0.007, shortest: 0.55, longest: 1.15, tone: 0.24,
+  slate: 0.15, slateDark: 0.26, slateCool: 0.24, pale: 0.008, paleLight: 0.5, rust: 0.09, rustWarm: 0.15, veined: 0.4, far: 0.36
+});
+// Beyond the single stones: the ground's tones go on as ever larger flecks, each octave FLECK.fall times as strong.
+const FLECK = Object.freeze({ tone: 1.7, fall: 0.9, octaves: 7 });
 
 const hash1 = (n, salt) => hash2D(vec2(n, salt));
 
@@ -47,6 +55,29 @@ const stoneShare = (x, j, w) => {
   const integral = (t) => floor(t).mul(hi.sub(lo)).add(clamp(fract(t), lo, hi).sub(lo));
   return integral(x.add(hw)).sub(integral(x.sub(hw))).div(hw.mul(2.0));
 };
+
+// 1 up to `near`, 0 from `far` on, even over the doublings between: what fades with the pixel's width `px` must fade like
+// this. A short fade is a line on the ground at a fixed distance, and it runs ahead of the car.
+const fadeOut = (px, near, far) => clamp(log2(max(px, 0.0001).div(near)).div(Math.log2(far / near)).oneMinus(), 0.0, 1.0);
+
+/**
+ * The brightness (around 0) of ground whose stones, `cell` = [along, across] metres big, are smaller than a pixel (`fw` its
+ * footprint on both axes): flecks about two pixels wide, cross-faded from one octave to the next as the pixel grows, each
+ * axis by itself -- seen flat, a pixel is long but still narrow. So the distance keeps a structure of the same kind as the
+ * stones up close, instead of an even grey whose edge runs ahead of the car.
+ */
+function fleck(p, fw, cell) {
+  const size = vec2(...cell);
+  const level = clamp(log2(max(fw, 0.0001).div(size.mul(0.5))), 0.0, FLECK.octaves);
+  const octave = floor(level);
+  const share = fract(level);
+  const at = (dx, dy) => {
+    const k = octave.add(vec2(dx, dy));
+    return noise2D(p.div(exp2(k).mul(size)).add(k.mul(17.3)).add(k.yx.mul(5.9)));
+  };
+  const flecks = mix(mix(at(0, 0), at(1, 0), share.x), mix(at(0, 1), at(1, 1), share.x), share.y);
+  return flecks.sub(0.5).mul(FLECK.tone).mul(exp2(level.x.add(level.y).mul(Math.log2(FLECK.fall))));
+}
 
 /**
  * Stones in rows across the first coordinate of `p`: vec4(tone, warmth, joint, dome) of the stone at `p` -- its own
@@ -64,14 +95,58 @@ function bond(p, fw, px, look, jitter) {
   const joint = float(1.0).sub(stoneShare(x, float(look.joint / look.stone), fw.x.div(look.stone))
     .mul(stoneShare(y, float(look.joint / look.row), fw.y.div(look.row))));
   const edge = min(float(0.5).sub(abs(fract(x).sub(0.5))).mul(look.stone), float(0.5).sub(abs(fract(y).sub(0.5))).mul(look.row));
-  const single = smoothstep(look.row * 1.6, look.row * 0.35, px);
+  const single = fadeOut(px, look.row * 0.3, look.row * 2);
   // a few stones are much darker than their neighbours (basalt among the granite)
-  const dark = step(0.93, warmth).mul(0.5);
+  const dark = step(0.93, warmth).sub(0.07).mul(0.5);
   return vec4(
-    float(1.0).add(tone.sub(0.5).sub(dark).mul(look.tone).mul(single)),
+    float(1.0).add(mix(fleck(p, fw, [look.stone, look.row]), tone.sub(0.5).sub(dark), single).mul(look.tone)),
     warmth.sub(0.5).mul(single),
     joint,
-    smoothstep(look.joint * 0.5, look.joint * 0.5 + look.row * 0.22, edge).mul(smoothstep(0.08, 0.02, px))
+    smoothstep(look.joint * 0.5, look.joint * 0.5 + look.row * 0.22, edge).mul(fadeOut(px, 0.015, 0.12))
+  );
+}
+
+// The share of a `w`-wide pixel a joint `joint` wide takes whose middle is `distance` away.
+const jointShare = (distance, joint, w) => clamp(float(joint * 0.5).sub(distance).div(max(w, 0.0001)).add(0.5), 0.0, min(float(joint).div(max(w, 0.0001)), 1.0));
+
+/**
+ * The quartzite courses at `p` (metres along the courses, metres across them): vec4(tone, warmth, joint, dome) as `bond`.
+ * Courses of changing width, stones of changing length; most are silver grey, some a darker blue-green, a few rusty, one in
+ * a hundred nearly white, and many are streaked along their grain.
+ */
+function quartzite(p, fw, px) {
+  const q = QUARTZITE;
+  const pair = floor(p.y.div(q.pair));
+  const across = fract(p.y.div(q.pair)).mul(q.pair);
+  const seam = mix(float(q.split), float(1 - q.split), hash1(pair, 5.1)).mul(q.pair);
+  const second = step(seam, across);
+  const course = pair.mul(2.0).add(second);
+  const edgeAcross = min(across.sub(seam.mul(second)), mix(seam, float(q.pair), second).sub(across));
+  const stoneLength = mix(float(q.shortest), float(q.longest), hash1(course, 2.7));
+  const x = p.x.div(stoneLength).add(hash1(course, 9.1).mul(17.0));
+  const edgeAlong = float(0.5).sub(abs(fract(x).sub(0.5))).mul(stoneLength);
+  const id = vec2(floor(x), course);
+  const [tone, kind, own] = [hash2D(id), hash2D(id.add(vec2(37.2, 11.9))), hash2D(id.add(vec2(5.7, 61.3)))];
+  const slate = step(kind, q.slate);
+  const rust = step(kind, q.slate + q.rust).sub(slate);
+  const pale = step(1 - q.pale, kind);
+
+  // streaks along the grain, on some stones broken up into light flecks
+  const sway = noise2D(vec2(p.x.mul(2.1).add(own.mul(90.0)), p.y.mul(5.0))).mul(1.6);
+  const streak = noise2D(vec2(p.x.mul(5.0).add(own.mul(70.0)), p.y.mul(38.0).add(sway.mul(3.0)))).sub(0.5);
+  const flecks = smoothstep(0.56, 0.8, noise2D(vec2(p.x.mul(13.0).add(own.mul(50.0)), p.y.mul(44.0).add(sway.mul(5.0)))));
+  const veins = streak.mul(0.16).add(flecks.sub(0.16).mul(step(own, q.veined)).mul(0.34)).mul(fadeOut(px, 0.008, 0.09));
+
+  const stone = tone.sub(0.5).mul(q.tone).sub(slate.sub(q.slate).mul(q.slateDark)).add(pale.sub(q.pale).mul(q.paleLight)).add(veins);
+  const stoneWarmth = own.sub(0.5).mul(0.1).sub(slate.mul(q.slateCool)).add(rust.mul(q.rustWarm));
+  const single = fadeOut(px, q.pair * 0.15, q.pair);
+  const far = fleck(p, fw, [(q.shortest + q.longest) / 2, q.pair * 0.5]).mul(q.far);
+  const nearest = min(edgeAcross, edgeAlong);
+  return vec4(
+    float(1.0).add(mix(far, stone, single)),
+    mix(float(q.rust * q.rustWarm - q.slate * q.slateCool), stoneWarmth, single),
+    max(jointShare(edgeAcross, q.joint, fw.y), jointShare(edgeAlong, q.joint, fw.x)),
+    smoothstep(q.joint * 0.5, q.joint * 0.5 + 0.012, nearest).mul(fadeOut(px, 0.01, 0.08))
   );
 }
 
@@ -104,7 +179,7 @@ export const groundLook = Fn(([surface, plan, ribbon, wear]) => {
   const seed = ribbon.y;
 
   // -- the grain: two samples of the surface's layer, mixed by slow noise and brought back to the layer's contrast
-  const layer = select(kind.lessThan(5.5), kind, select(kind.lessThan(6.5), float(2), select(kind.lessThan(7.5), float(1), float(0))));
+  const layer = select(kind.lessThan(5.5), kind, select(kind.lessThan(6.5), float(2), select(kind.lessThan(7.5), float(1), select(kind.lessThan(8.5), float(0), float(1)))));
   const metres = float(DETAIL_LAYERS[0].metres).toVar();
   DETAIL_LAYERS.forEach((entry, index) => {
     if (index > 0) metres.assign(select(layer.greaterThan(index - 0.5), float(entry.metres), metres));
@@ -115,7 +190,7 @@ export const groundLook = Fn(([surface, plan, ribbon, wear]) => {
   const share = smoothstep(0.3, 0.7, noise2D(world.div(GRAIN.mixMetres)));
   const contrast = inverseSqrt(share.mul(share).add(float(1.0).sub(share).mul(float(1.0).sub(share))));
   const mean = DETAIL_MEAN / 255;
-  const grain = mix(first, second, share).sub(mean).mul(contrast).div(mean).mul(smoothstep(GRAIN.far, GRAIN.near, px)).toVar();
+  const grain = mix(first, second, share).sub(mean).mul(contrast).div(mean).mul(fadeOut(px, GRAIN.near, GRAIN.far)).toVar();
 
   const shade = float(1.0).toVar();
   const height = float(0.0).toVar();
@@ -254,6 +329,13 @@ export const groundLook = Fn(([surface, plan, ribbon, wear]) => {
     const stone = floor(plan.x.div(KERB.stone));
     // (little grain: on the kerb's upright face the layers, laid out on the ground plane, would smear into streaks)
     shade.assign(hash1(stone, 3.3).sub(0.5).mul(0.12).add(1.0).mul(mix(float(1.0), float(0.55), joint)).mul(grain.mul(0.12).add(1.0)));
+  }).ElseIf(kind.greaterThan(8.5), () => {
+    // Vals quartzite: long narrow stones in courses, dark open joints
+    const stones = quartzite(plan, fw, px);
+    shade.assign(stones.x.mul(mix(float(1.0), float(0.4), stones.z)).mul(grain.mul(0.3).add(1.0)));
+    warmth.assign(stones.y);
+    height.assign(stones.w.mul(0.0015).add(grain.mul(0.0005)));
+    gloss.assign(float(1.0).sub(stones.z).mul(0.08));
   });
 
   return vec4(shade, height, gloss, warmth);

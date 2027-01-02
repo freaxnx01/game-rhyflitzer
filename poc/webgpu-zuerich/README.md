@@ -1049,6 +1049,16 @@ fragment shader (`js/zuerich-ground-look.js`, `groundLook`), no new mesh:
   in a half bond; **slabs** in rows on sidewalks and squares; metre-long **kerb stones** on a sidewalk's upright faces;
   clumps and yellower patches in **grass**, slow light and dark stretches in **gravel** and **soil**.
 
+**Vals quartzite** (`quartzite()`, the Sechseläutenplatz alone): long narrow stones in courses 12 to 21 cm wide, 55 to 115 cm
+long, laid along the opera's front (`QUARTZITE_COURSE`, `js/zuerich-paving-colours.js`); mostly silver grey, about one in
+seven darker and blue-green, a few rusty, one in 125 nearly white, many streaked along the grain. Courses, lengths and
+shares were read off a photo panorama of the square (Daniel Kraft, Wikimedia Commons; nothing of the photo is in the game).
+
+**No edge that runs ahead of the car.** A pattern that fades out over a short span of pixel sizes ends in a line at a fixed
+distance, and that line moves with the car. So everything fades evenly over the doublings of the pixel's width (`fadeOut`),
+and where stones get smaller than a pixel their tones go on as flecks about two pixels wide (`fleck`: octaves cross-faded, along
+and across by themselves). This holds for setts, paving blocks, slabs and quartzite.
+
 **Which surface.** A road ribbon reads its road's `sf` (0 asphalt, 1 sett, 2 paving, 3 gravel, 4 grass, 5 soil; absent =
 asphalt) from a per-vertex row `surf` = [surface, ribbon width, seed] (`roadSurfaceRow`): one more vertex buffer on the
 `roads` mesh (position, uv, surf, normal, tileCell = 5 of WebGPU's 8). The pattern lies in **ribbon coordinates** (metres
@@ -1682,6 +1692,7 @@ outermost loop (default 600 m; at most the tile load distance minus 200 m, so th
   | Boden in der Tunnelröhre (`groundInTube`, proposed) | per open or hill road portal, from 8 m before the mouth to 45 m in, every 0.5 m along and across the tube: the drawn ground or a road ribbon between the tunnel's floor and the drawn ceiling (`clearAlong`) | over 0.1 m inside the clear section | #2821 (Schöneichtunnel, south mouths: a wall of road across the tube, ground hanging from the opening; 1284 such samples of terrain at 24 of the 39 road portals, 0 after) |
   | Unterführung fehlt (`missingUnderpass`, proposed) | the end of a drivable street where OSM has a `tunnel=yes` way (or TLM an `Unterführung`) going on, no road tube starting within 6 m, and the drawn ground climbing along that way's line | 2 m within 12 m | #2773 (the Bahnhofquai's ramps climbed back up to the square) |
   | Strasse neben ihrer Höhe (`offSurvey`, proposed) | per drivable ground road every 4 m: the drawn carriageway's centre line against the road's surveyed profile (`zp` in the tiles), places on a bridge, in a cutting's or portal's run and within 8 m of a road's end left out | 1.5 m over 12 m | #2876 (the Wasserwerkstrasse lay up to 4.4 m over its level on the smeared slope beside its gallery) |
+  | Belag vom Gelände verdeckt (`pavingUnderTerrain`, proposed) | per square, its paving's picture from driver height against the same picture with the terrain hidden, 20 m to 80 m ahead | over 2 % of the paving's pixels differ | Sechseläutenplatz (the paving's polygon offset let the terrain win from about 35 m on, an edge that ran ahead of the car) |
   | Knick im Strassenbett (`bedCrease`, proposed) | per drivable ground road every 2 m: how far the road bed moves the centre line off the ungraded ground, against the same 4 m further on, off every bridge and cutting run | 0.5 m | #2868 (Kurhausstrasse (1876, -268): two beds met under a level stretch in a step of 2.2 m) |
   | Mauer quer über Kreuzung (`wallAcrossStreet`, proposed) | a collision ring of a tunnel (side wall, wing) that crosses a drivable street's centre line within the car's height | any | #2876 (the Milchbucktunnel's wings stood across five carriageways of the Wasserwerkstrasse) |
   | Gelände über Fahrbahn | drawn (cut and re-seated) terrain over the ribbon inside the carriageway | 0.5 m | #2621 |
@@ -2167,7 +2178,10 @@ The CLI prints ms per roof, bytes per roof and the growth of the tiles and exits
   relation and is drawn too. Drawn **flush with the street** — paving at the road's own ground plus 0.04 m, under the
   road ribbon's 0.06 m — on a 4 m world-aligned lattice so it follows a slope, with a 0.15 m kerb-stone band only along
   the outline beside a drivable street (#1634's sidewalks are not raised to meet it yet, a follow-up once that lands
-  everywhere). The outline ribbon and any pedestrian/footway/path ribbon lying wholly inside a square are no longer
+  everywhere). The lattice's cells are split along the terrain's own diagonals, so no ground shows through between their
+  corners, and the material has **no polygon offset**: pushed back by one step, the paving lost to the terrain 4 cm below it
+  from about 35 m on, and that edge ran ahead of the car. The **Sechseläutenplatz** has a tone of its own, `quartzite`
+  (`TONE_BY_ID`, its OSM tags do not name the stone): see *The ground up close*. The outline ribbon and any pedestrian/footway/path ribbon lying wholly inside a square are no longer
   drawn; a street crossing a square still is. Re-run both commands below after every `tile-world.mjs` run.
 - **Paved ground** (#1494, `js/zuerich-pavement.js`): until real OSM areas come (#1488) the ground is grey cobble wherever a vertex lies within 25 m of a building footprint or a road centreline (darker when wet), grass only further away (river banks, bigger green), forest floor as before.
 - **Parks and squares** (#1555, `tests/fixtures/poc-zuerich/parks.json`, `js/zuerich-parks.js`): the OSM `leisure=park`, public

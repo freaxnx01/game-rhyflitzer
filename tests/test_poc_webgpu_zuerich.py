@@ -1116,6 +1116,38 @@ def luminance(rgb):
     return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 
 
+PAVING_EYE = (280, 9, 660)               # x, metres over the ground, z: on the Sechseläutenplatz, looking at the opera house
+PAVING_SPOTS = ((292, 685), (306, 714))    # 28 m and 60 m off
+PAVING_HUE = 8   # blue over red: the stone measures 1, the terrain under it 16 to 18
+
+
+@fresh_page
+def test_square_paving_reaches_as_far_as_the_square(poc_page):
+    """The terrain 4 cm under a square's paving covered it from about 35 m on, and that edge ran ahead of the car."""
+    if not os.environ.get("PW_CDP_ENDPOINT"):
+        pytest.skip("needs the GPU browser (set PW_CDP_ENDPOINT): SwiftShader needs minutes per frame at this resolution")
+    from PIL import Image
+
+    open_rendered_page(poc_page)
+    poc_page.evaluate("() => window.__poc.setTime('midday')")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": 262, "z": 650, "th": 0})
+    poc_page.evaluate("() => window.__poc.waitTiles()")
+
+    def ground(x, z):
+        return [x, poc_page.evaluate("([x, z]) => window.__poc.groundAt(x, z)", [x, z]), z]
+
+    eye, target = ground(PAVING_EYE[0], PAVING_EYE[2]), ground(*PAVING_SPOTS[1])
+    eye[1] += PAVING_EYE[1]
+    poc_page.evaluate("([e, t]) => window.__poc.lookFrom({x: e[0], y: e[1], z: e[2]}, {x: t[0], y: t[1], z: t[2]})", [eye, target])
+    poc_page.wait_for_timeout(SETTLE_MS)
+    image = Image.open(io.BytesIO(poc_page.screenshot())).convert("RGB")
+    colours = [patch_colour(poc_page, image, ground(*spot), f"the paving at {spot}") for spot in PAVING_SPOTS]
+    poc_page.evaluate("() => window.__poc.lookFrom(null, null)")
+    print(f"\nSQUARE PAVING: {colours}")
+    for red, _, blue in colours:
+        assert blue - red < PAVING_HUE, f"the paving reads at {colours}: the terrain covers it"
+
+
 @fresh_page
 def test_ulmberg_portal_reads_as_a_lit_opening(poc_page):
     if not os.environ.get("PW_CDP_ENDPOINT"):
