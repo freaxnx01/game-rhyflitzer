@@ -874,7 +874,7 @@ def test_documentedInstall_givesAWorkingScript(tmp_path):
     script = tmp_path / "nightly_patrol.py"
     assert subprocess.run([sys.executable, "-I", str(script), "--help"], cwd=tmp_path, capture_output=True).returncode == 0
     probe = ("import sys; sys.path.insert(0, sys.argv[1]); import nightly_patrol, anomaly_automation\n"
-             "for game in nightly_patrol.GAMES: assert (nightly_patrol.ROADS_DIR / f'roads-{game}.json').is_file()\n"
+             "for game in nightly_patrol.GAMES: assert (nightly_patrol.ROADS_DIR / f'roads-{game}.json').is_file() and nightly_patrol.ground(game)['water']\n"
              "assert all(m.__file__.startswith(sys.argv[1]) for n, m in sys.modules.items() if n.startswith(('patrol_', 'anomaly_')))")
     done = subprocess.run([sys.executable, "-I", "-c", probe, str(tmp_path)], cwd=tmp_path, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr

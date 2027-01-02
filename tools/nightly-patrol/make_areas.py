@@ -11,6 +11,8 @@ sorted by distance from the game's usual start, so the first nights patrol where
 
 Each run also writes roads-<game>.json next to this script: the drivable roads as flat [x0, z0, x1, z1, ...] lists in whole
 metres. The nightly job fetches it (it has no checkout) to count the km of road a patrol has driven.
+And it writes ground-<game>.json: the water, woods, meadows and fields the overview's map draws below the roads, as flat rings
+with few points (an outer ring runs the other way round than a hole), and the streams as flat lines.
 """
 import json
 import math
@@ -34,6 +36,18 @@ def zuerich_roads():
 
 def hochrhein_roads():
     return json.loads(HOCHRHEIN_WORLD.read_text(encoding="utf-8"))["roads"]
+
+
+def zuerich_world():
+    """The land use as in Hochrhein's world file; the city's parks count as meadows."""
+    world = json.loads((ZUERICH_DATA / "global.json").read_text(encoding="utf-8"))
+    parks = json.loads((ZUERICH_DATA / "map.json").read_text(encoding="utf-8"))["green"]["park"]
+    green = [{"kind": "meadow", "ring": list(zip(rings[0][::2], rings[0][1::2]))} for rings in parks]
+    return {**world, "fields": world["fields"] + green}
+
+
+def hochrhein_world():
+    return json.loads(HOCHRHEIN_WORLD.read_text(encoding="utf-8"))
 
 
 def drivable(road, config):
@@ -97,6 +111,60 @@ def write_roads(game, roads, config):
     (Path(__file__).parent / f"roads-{game}.json").write_text(text + "\n", encoding="utf-8")
 
 
+# --- the ground below the roads on the overview's map ---------------------------------------------------------------------
+
+GREEN = {"meadow", "meadowDry", "pasture", "orchard", "fallow"}     # every other kind of field is a crop
+TOLERANCE = 4               # m a simplified line may lie beside the real one
+MIN_RING = {"water": 200, "forest": 1500, "meadow": 1500, "crop": 1500}   # m2, smaller ones cannot be seen on the map
+
+
+def simplify(pts, tolerance=TOLERANCE):
+    """Douglas-Peucker: the points that keep the line within `tolerance` of the real one."""
+    keep, spans = {0, len(pts) - 1}, [(0, len(pts) - 1)]
+    while spans:
+        first, last = spans.pop()
+        far, at = tolerance, None
+        for i in range(first + 1, last):
+            away = math.dist(pts[i], nearest_on_segment(pts[first], pts[last], pts[i]))
+            if away > far:
+                far, at = away, i
+        if at is not None:
+            keep.add(at)
+            spans += [(first, at), (at, last)]
+    return [pts[i] for i in sorted(keep)]
+
+
+def ring_area(ring):
+    """Signed: the sign tells which way round the ring runs."""
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])) / 2
+
+
+def simple_ring(ring, hole=False):
+    """The ring as [(x, z), ...] with few points, an outer one with a positive area and a hole with a negative one."""
+    points = [(x, z) for x, z, *_ in ring]
+    half = max(range(len(points)), key=lambda i: math.dist(points[0], points[i]))
+    simple = simplify(points[:half + 1])[:-1] + simplify(points[half:] + points[:1])[:-1]
+    return simple if (ring_area(simple) < 0) == hole else simple[::-1]
+
+
+def ground_document(game, world):
+    shapes = {"water": [body["rings"] for body in world["water"]], "forest": [[wood["ring"]] for wood in world["forests"]],
+              "meadow": [[field["ring"]] for field in world["fields"] if field["kind"] in GREEN],
+              "crop": [[field["ring"]] for field in world["fields"] if field["kind"] not in GREEN]}
+    layers = {}
+    for name, bodies in shapes.items():
+        rings = (simple_ring(ring, hole=i > 0) for body in bodies for i, ring in enumerate(body) if len(ring) >= 3)
+        flat = (flatten(ring) for ring in rings if abs(ring_area(ring)) >= MIN_RING[name])
+        layers[name] = [ring for ring in flat if len(ring) >= 6]
+    streams = (flatten(simplify([(x, z) for x, z, *_ in stream["pts"]])) for stream in world["streams"])
+    return {"game": game, **layers, "stream": [line for line in streams if len(line) >= 4]}
+
+
+def write_ground(game, world):
+    text = json.dumps(ground_document(game, world), separators=(",", ":"))
+    (Path(__file__).parent / f"ground-{game}.json").write_text(text + "\n", encoding="utf-8")
+
+
 def document(game, roads):
     config = ZUERICH if game == "zuerich" else HOCHRHEIN
     return {"game": game, "cell_m": config["cell"], "radius_m": config["radius"], "areas": build_areas(roads, config)}
@@ -117,6 +185,7 @@ def main(argv):
     result = document(argv[1], roads)
     print(render(result))
     write_roads(argv[1], roads, ZUERICH if argv[1] == "zuerich" else HOCHRHEIN)
+    write_ground(argv[1], zuerich_world() if argv[1] == "zuerich" else hochrhein_world())
     print(f"{argv[1]}: {len(result['areas'])} areas, {sum(a['metres'] for a in result['areas']) / 1000:.0f} km of road", file=sys.stderr)
     return 0
 

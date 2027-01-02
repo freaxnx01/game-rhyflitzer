@@ -15,7 +15,7 @@ import hashlib
 import math
 import re
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from html import escape
 from io import BytesIO
@@ -30,6 +30,7 @@ TILE_W, TILE_H, HEADING_H, COLUMNS = 400, 225, 40, 3
 PREVIEW_PER_GAME = 6
 PREVIEW_MAX = 900_000       # bytes
 MIN_SPAN = 300              # m, the closest first view
+GROUND = {"meadow": "Wiese, Park", "crop": "Acker", "forest": "Wald", "water": "Wasser"}     # the map's areas, the top one last
 MARGIN = 0.08               # of the view's longer side
 REF_LENGTH = 8              # hex digits of a finding's key that name it: short enough to say aloud, long enough not to clash in a night
 FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf")
@@ -49,6 +50,7 @@ class GameNight:
     unknown_areas: list[tuple[float, float]]      # visited before there was a trace
     radius: float
     missing: list[str]
+    ground: dict = field(default_factory=dict)    # ground-<game>.json: flat rings per GROUND layer, streams as flat lines
 
 
 @dataclass
@@ -280,6 +282,17 @@ def path_data(pieces, indices):
     return "".join("M" + "L".join(f"{round(x)} {round(z)}" for x, z in line) for line in polylines(pieces, indices))
 
 
+def flat_path(lines, close=""):
+    return "".join("M" + "L".join(f"{x} {z}" for x, z in zip(line[::2], line[1::2])) + close for line in lines)
+
+
+def ground_paths(ground):
+    """The coloured areas below the roads, and the streams."""
+    areas = "".join(f'<path class="ground {name}" d="{flat_path(ground[name], "Z")}"/>' for name in GROUND if ground.get(name))
+    streams = f'<path class="stream" d="{flat_path(ground["stream"])}"/>' if ground.get("stream") else ""
+    return areas + streams
+
+
 def view_box(points):
     """"x y w h" around the points, with a margin."""
     xs, zs = [x for x, _ in points] or [0], [z for _, z in points] or [0]
@@ -322,7 +335,8 @@ def map_svg(night, found):
     spots = "".join(spot(f) for f in reversed(found))     # tonight's on top
     fit, whole = view_box(first), view_box(everything)
     return (f'<svg viewBox="{fit}" data-fit="{fit}" data-all="{whole}" role="img" '
-            f'aria-label="Karte {escape(night.name)}">{paths}{areas}{spots}</svg>')
+            f'aria-label="Karte {escape(night.name)}">{ground_paths(night.ground)}{paths}{areas}{spots}'
+            '<g class="mark"></g></svg>')
 
 
 # --- the page -----------------------------------------------------------------------------------------------------------
@@ -347,8 +361,9 @@ def article(found):
 
 def legend(night):
     unknown = '<span class="key unknown">besucht, Spur unbekannt</span>' if night.unknown_areas else ""
+    ground = "".join(f'<span class="key area {name}">{label}</span>' for name, label in GROUND.items() if night.ground.get(name))
     return ('<p class="legend"><span class="key tonight">diese Nacht</span><span class="key earlier">früher gefahren</span>'
-            f'<span class="key rest">offen</span>{unknown}</p>')
+            f'<span class="key rest">offen</span>{unknown}{ground}</p>')
 
 
 def section(night, found):
@@ -363,26 +378,32 @@ def section(night, found):
 
 
 STYLE = """
-:root{color-scheme:dark}
+:root{color-scheme:dark;--land:#343a3c;--meadow:#46603d;--crop:#6d6238;--forest:#1f4a2e;--water:#1f6fb5;
+--rest:#aab0ba;--earlier:#ff9be0;--tonight:#22e0ff;--mark:#ffe14d}
 body{margin:0;padding:16px;background:#14161c;color:#e8e9ee;font:15px/1.45 system-ui,sans-serif}
 h1{font-size:1.4rem;margin:0 0 8px}h2{margin:24px 0 4px}p{margin:6px 0}a{color:#8fd8e8}
 nav{display:flex;gap:16px;flex-wrap:wrap}label{display:inline-block;margin-top:8px;cursor:pointer}
 .columns{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 @media (min-width:1000px){.columns{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.list{max-height:85vh;overflow:auto}}
-svg{display:block;width:100%;height:70vh;background:#1b1e27;border-radius:8px;touch-action:none;cursor:grab}
+svg{display:block;width:100%;height:70vh;background:var(--land);border-radius:8px;touch-action:none;cursor:grab}
 path,circle{vector-effect:non-scaling-stroke}
 path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-path.rest{stroke:#4a4f5c;stroke-width:1}path.earlier{stroke:#4f8793;stroke-width:2}path.tonight{stroke:#22e0ff;stroke-width:3.5}
+path.rest{stroke:var(--rest);stroke-width:1}path.earlier{stroke:var(--earlier);stroke-width:2}path.tonight{stroke:var(--tonight);stroke-width:3.5}
+.meadow{--c:var(--meadow)}.crop{--c:var(--crop)}.forest{--c:var(--forest)}.water{--c:var(--water)}
+path.ground{fill:var(--c);stroke:var(--c);stroke-width:.7}path.stream{stroke:var(--water);stroke-width:1.5}
 @media (max-width:600px){path.earlier{stroke-width:1.5}path.tonight{stroke-width:2.2}}
 circle.unknown{fill:none;stroke:#c9b458;stroke-width:1.5;stroke-dasharray:6 5}
 circle.spot{stroke:#fff;stroke-width:2;fill:#ff4d5e;cursor:pointer}circle.spot.back{fill:#ff9f1c}circle.spot.older{fill:#8a7fb8}
+.mark{pointer-events:none}.mark .ring{fill:none;stroke:var(--mark);stroke-width:4}.mark .spot{stroke:var(--mark)}
+@media (prefers-reduced-motion:no-preference){.mark .ring{animation:blink .35s 4 alternate}}@keyframes blink{to{opacity:.15}}
 button{font:inherit;color:inherit;background:#262a35;border:1px solid #444a5a;border-radius:6px;padding:4px 12px;margin-right:8px}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.85rem}
 .key::before{content:"";display:inline-block;width:18px;height:4px;margin-right:6px;vertical-align:middle}
-.key.tonight::before{background:#22e0ff}.key.earlier::before{background:#4f8793}.key.rest::before{background:#4a4f5c}
+.key.tonight::before{background:var(--tonight)}.key.earlier::before{background:var(--earlier)}.key.rest::before{background:var(--rest)}
+.key.area::before{height:12px;border-radius:3px;background:var(--c)}
 .key.unknown::before{height:0;border-top:2px dashed #c9b458}
 details{background:#1e212b;border-radius:8px;padding:8px 10px;margin-bottom:8px;overflow-wrap:anywhere}
-details:target{outline:2px solid #22e0ff}summary{cursor:pointer}img{display:block;max-width:100%;height:auto;margin-top:8px}
+details:target{outline:2px solid var(--tonight)}details.selected{outline:2px solid var(--mark)}summary{cursor:pointer}img{display:block;max-width:100%;height:auto;margin-top:8px}
 .kind{color:#9aa0ae}.badge{background:#ff4d5e;color:#fff;border-radius:4px;padding:0 6px;margin-right:6px;font-size:.8rem}
 .badge.back{background:#ff9f1c;color:#1b1e27}.note{color:#9aa0ae;font-style:italic}.missing{color:#ff9f1c}
 .ref{color:#8fd8e8;margin-left:6px}button.copy{padding:0 8px;margin:0 0 0 6px;font-size:.8rem}
@@ -400,6 +421,14 @@ SCRIPT = """
   if (at >= 0 && at < days.length - 1) link("nächste Nacht ›", "../" + days[at + 1] + "/index.html");
   link("neuste Nacht", "../latest.html");
 
+  var maps = [];                    // one function per map: marks this finding's dot, or none
+
+  function select(entry) {
+    document.querySelectorAll("details.selected").forEach(function (other) { other.classList.remove("selected"); });
+    if (entry) entry.classList.add("selected");
+    maps.forEach(function (mark) { mark(entry && entry.id); });
+  }
+
   // Opens the finding with this id, shows the older ones when it is one, and scrolls to it; an unknown id does nothing.
   function reveal(id) {
     var entry = document.getElementById(id);
@@ -407,6 +436,7 @@ SCRIPT = """
     entry.open = true;
     if (entry.classList.contains("older")) document.getElementById("show-older").checked = true;
     entry.scrollIntoView({ block: "nearest" });
+    select(entry);
   }
   function revealHash() {
     var id;
@@ -414,7 +444,14 @@ SCRIPT = """
     if (/^f-[0-9a-f]{16}$/.test(id)) reveal(id);
   }
   window.addEventListener("hashchange", revealHash);
-  revealHash();
+
+  // A click on a finding marks its dot; closing the finding takes the mark away. The entry toggles only after the click.
+  document.addEventListener("click", function (e) {
+    var entry = e.target.closest && e.target.closest("details.finding");
+    if (!entry || e.target.closest("button.copy")) return;
+    if (!(e.target.closest("summary") && entry.open)) select(entry);
+    else if (entry.classList.contains("selected")) select(null);
+  });
 
   document.addEventListener("click", function (e) {
     var button = e.target.closest && e.target.closest("button.copy");
@@ -426,13 +463,27 @@ SCRIPT = """
   });
 
   document.querySelectorAll("svg").forEach(function (svg) {
-    var box, pointers = new Map(), moved = 0;
+    var box, pointers = new Map(), moved = 0, mark = svg.querySelector(".mark");
     function show(next) {
       box = next;
       svg.setAttribute("viewBox", box.join(" "));
       var size = svg.getBoundingClientRect(), metres = Math.max(box[2] / size.width, box[3] / size.height);
       svg.querySelectorAll("circle.spot").forEach(function (c) { c.setAttribute("r", 8 * metres); });
+      svg.querySelectorAll("circle.ring").forEach(function (c) { c.setAttribute("r", 17 * metres); });
     }
+    // Puts a ringed copy of the finding's dot on top of the others, and moves the map there when the dot is out of sight.
+    maps.push(function (id) {
+      var dot = id && svg.querySelector('a[href="#' + id + '"] circle'), ring;
+      mark.replaceChildren();
+      if (!dot) return;
+      ring = dot.cloneNode(false);
+      ring.setAttribute("class", "ring");
+      mark.append(ring, dot.cloneNode(true));
+      var x = Number(dot.getAttribute("cx")), y = Number(dot.getAttribute("cy"));
+      var at = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()), frame = svg.getBoundingClientRect(), edge = 24;
+      var seen = at.x > frame.left + edge && at.x < frame.right - edge && at.y > frame.top + edge && at.y < frame.bottom - edge;
+      show(seen ? box : [x - box[2] / 2, y - box[3] / 2, box[2], box[3]]);
+    });
     function view(name) { show(svg.dataset[name].split(" ").map(Number)); }
     function world(x, y) { return new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse()); }
     function zoom(factor, x, y) {
@@ -480,6 +531,7 @@ SCRIPT = """
     window.addEventListener("resize", function () { show(box); });
     view("fit");
   });
+  revealHash();                     // last: it marks the dot on a map that is set up
 })();
 """
 

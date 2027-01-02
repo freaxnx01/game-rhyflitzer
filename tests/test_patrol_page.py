@@ -140,6 +140,14 @@ def test_writeNight_map_threePathsUnknownAreasAndCircleLinks(tmp_path):
     assert "ganze Welt" in html
 
 
+def test_writeNight_ground_isDrawnBelowTheRoads_andNamedInTheLegend(tmp_path):
+    one = night()
+    one.ground = {"game": "zuerich", "water": [[0, 0, 9, 0, 9, 9]], "forest": [], "stream": [[1, 2, 3, 4]]}
+    _, html = write(tmp_path, [one])
+    assert '<path class="ground water" d="M0 0L9 0L9 9Z"/><path class="stream" d="M1 2L3 4"/><path class="rest"' in html
+    assert '<span class="key area water">Wasser</span>' in html and ">Wald<" not in html
+
+
 def test_writeNight_missingIsNamed(tmp_path):
     _, html = write(tmp_path, [night(missing=["keine Spur <job>"])])
     assert "keine Spur &lt;job&gt;" in html
@@ -462,5 +470,56 @@ def test_browser_dotOfOlderFinding_opensItAndTicksTheCheckbox(overview):
         page.locator(f'svg a[href="#f-{keys["old1"]}"] circle').dispatch_event("click")
         assert page.evaluate(f'document.getElementById("f-{keys["old1"]}").open')
         assert page.evaluate('document.getElementById("show-older").checked')
+        browser.close()
+    assert errors == []
+
+
+MARKED = "[...document.querySelectorAll('.mark .spot')].map((c) => c.getAttribute('cx'))"
+# the marked dot's place on the screen lies inside the map
+IN_SIGHT = """() => { const dot = document.querySelector('.mark .spot').getBoundingClientRect(), map = document.querySelector('svg').getBoundingClientRect();
+  return dot.left > map.left && dot.right < map.right && dot.top > map.top && dot.bottom < map.bottom; }"""
+
+
+def test_browser_clickOnAFinding_marksItsDot_andClosingItTakesTheMarkAway(overview):
+    url, keys = overview
+    with sync_playwright() as p:
+        browser, page, errors = open_overview(p, url)
+        summary = page.locator(f'#f-{keys["new1"]} summary .kind')
+        assert page.evaluate(MARKED) == []
+        summary.click()
+        assert page.evaluate(MARKED) == ["5"] and page.locator(".mark .ring").count() == 1
+        page.locator("#show-older").check()
+        page.locator(f'#f-{keys["old1"]} summary .kind').click()
+        assert page.evaluate(MARKED) == ["25"] and page.locator("details.selected").count() == 1
+        summary.click()             # closes an entry that is not the marked one
+        assert page.evaluate(MARKED) == ["25"]
+        page.locator(f'#f-{keys["old1"]} summary .kind').click()
+        assert page.evaluate(MARKED) == [] and page.locator("details.selected").count() == 0
+        browser.close()
+    assert errors == []
+
+
+def test_browser_clickOnAFindingOutOfSight_movesTheMapToIt(overview):
+    url, keys = overview
+    with sync_playwright() as p:
+        browser, page, errors = open_overview(p, url)
+        frame = page.locator("svg").bounding_box()
+        x, y = frame["x"] + frame["width"] / 2, frame["y"] + frame["height"] / 2
+        for _ in range(3):          # drag the map until the dot has left it
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + frame["width"] * 0.45, y, steps=4)
+            page.mouse.up()
+        page.locator(f'#f-{keys["new1"]} summary .kind').click()
+        assert page.evaluate(IN_SIGHT)
+        browser.close()
+    assert errors == []
+
+
+def test_browser_hash_marksTheDotOfTheFinding(overview):
+    url, keys = overview
+    with sync_playwright() as p:
+        browser, page, errors = open_overview(p, url + f"#f-{keys['old2']}")
+        assert page.evaluate(MARKED) == ["26"]
         browser.close()
     assert errors == []

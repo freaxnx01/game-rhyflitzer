@@ -30,9 +30,9 @@ or after the timer's run). Only a dispatch with `nightly=true` counts as the nig
   games, waits for the end and sends one push to the ntfy topic `pipeline-alerts`: new findings per game (against the anomaly
   service's state before the run), "nichts Neues", or a warning when a run failed, hung or did not start. It uses the direnv
   GitHub PAT and the Passbolt login of the ntfy user `pipeline`, both read at runtime.
-  Install: `install -m 755 tools/nightly-patrol/nightly_patrol.py tools/nightly-patrol/anomaly_automation.py tools/nightly-patrol/patrol_coverage.py tools/nightly-patrol/patrol_explain.py tools/nightly-patrol/patrol_page.py tools/nightly-patrol/roads-zuerich.json tools/nightly-patrol/roads-hochrhein.json ~/bin/`
-  (the script imports its modules and reads the road files from its own folder; reinstall when one of them changes, after the
-  road data changed too), copy the two units to `~/.config/systemd/user/`,
+  Install: `install -m 755 tools/nightly-patrol/nightly_patrol.py tools/nightly-patrol/anomaly_automation.py tools/nightly-patrol/patrol_coverage.py tools/nightly-patrol/patrol_explain.py tools/nightly-patrol/patrol_page.py tools/nightly-patrol/roads-zuerich.json tools/nightly-patrol/roads-hochrhein.json tools/nightly-patrol/ground-zuerich.json tools/nightly-patrol/ground-hochrhein.json ~/bin/`
+  (the script imports its modules and reads the road and ground files from its own folder; reinstall when one of them changes, after the
+  road data or the land use changed too), copy the two units to `~/.config/systemd/user/`,
   `systemctl --user daemon-reload && systemctl --user enable --now rhyflitzer-patrol.timer`.
   Log: `journalctl --user -u rhyflitzer-patrol`. If agent-dev is down, no patrol and no push happens. The page preview needs
   Pillow for `/usr/bin/python3`, the explanations the `claude` CLI logged in on the subscription.
