@@ -13,6 +13,8 @@ older entries written before this rule show unchanged in both languages.
 
 ### Changed
 
+- `2027-01-02 11:09` Die **Trams** haben durchsichtige **Scheiben** und einen **Innenraum**: Holzsitze mit blauen Polstern, gelbe Haltestangen, Lichtbänder an der Decke, Bildschirme, Durchgänge an den Gelenken und vorne der Führerstand. Nachts leuchten sie von innen. Fahrgäste steigen noch keine ein.
+  - en: The **trams** have see-through **windows** and an **interior**: wooden seats with blue cushions, yellow poles, light strips on the ceiling, screens, the way through at the joints and the driver's cab in front. At night they glow from within. No passengers get on yet.
 - `2027-01-01 23:47` An vielen **Hangstrassen**, etwa an der Kurhausstrasse und der Krönleinstrasse, sinkt das Auto nicht mehr in einen **Knick** der Fahrbahn: Wo eine ebene Strasse zwischen zwei schrägen Stücken liegt, behält sie jetzt ihre eigene Höhe. Bisher zogen die Nachbarstrassen sie bis zu 2 m hinauf oder hinunter.
   - en: On many **hillside streets**, such as the Kurhausstrasse and the Krönleinstrasse, the car no longer sinks into a **crease** in the carriageway: where a level street lies between two sloping stretches, it now keeps its own height. Its neighbours used to pull it up or down by as much as 2 m.
 - `2027-01-01 11:30` Die **Wasserwerkstrasse** liegt neben ihrem Tunnel wieder auf ihrer **richtigen Höhe**: Bisher hing sie bis zu 4 m zu hoch schief am Hang, und das Auto fiel durch sie in den Tunnel. Jetzt läuft sie eben der Stützmauer entlang, in beide Richtungen. Vor dem **Milchbucktunnel** stehen keine Mauern mehr quer über der Kreuzung, und Ein- und Ausfahrt lassen sich durchfahren.

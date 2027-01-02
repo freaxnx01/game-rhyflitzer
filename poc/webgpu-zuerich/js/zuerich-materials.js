@@ -869,22 +869,41 @@ function createFountainWaterMaterial() {
   return new THREE.MeshStandardNodeMaterial({ color: 0x3d6f86, roughness: 0.08, metalness: 0 });
 }
 
+// #2839: the cabin light on everything inside, and on the panes' own glow from afar: faint by day, bright at night.
+const TRAM_CABIN = Object.freeze({ day: 0.1, night: 1.0, afar: 0.5 });
+const tramNight = () => smoothstep(0.6, 1.2, cityUniforms.uInteriorGlow);
+
 /**
- * #2685: the tram's one material -- the mesh's own vertex colour, and per vertex `surface` = (roughness, glow): the
- * glow lights the paint itself (lamps, display dots). Glass is the only paint under roughness 0.1; the cabin behind
- * it lights up once the time preset turns the interior glow up. Not metallic (a metallic pixel costs a reflection ray).
+ * #2685: the trams' painted bodies and (#2839) their interior: `color` the paint, `surface` its roughness and glow. A positive glow
+ * lights the paint itself (lamps, screens); a negative one is the share of the cabin light it stands in.
  */
 function createTramBodyMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, metalness: 0.0 });
   const surface = attribute('surface', 'vec2');
   const paint = attribute('color', 'vec3');
-  const glass = step(surface.x, 0.1);
-  // the sky on the panes: a little everywhere, more at a grazing angle (lit colour, so it goes dark with the day)
-  const grazing = pow(float(1.0).sub(abs(dot(normalView, normalize(positionView)))), 3.0);
-  mat.colorNode = paint.add(color(0x8fb4d8).mul(glass).mul(grazing.mul(0.6).add(0.2)));
+  const cabin = max(surface.y.negate(), 0.0).mul(mix(float(TRAM_CABIN.day), float(TRAM_CABIN.night), tramNight()));
+  // three multiplies by the vertex colour once more (`vertexColors`): the livery's paints were chosen on screen with that, the
+  // interior's are plain colours
+  mat.colorNode = mix(paint, vec3(1.0, 1.0, 1.0), step(surface.y, -0.001));
   mat.roughnessNode = surface.x;
-  const cabin = glass.mul(smoothstep(0.6, 1.2, cityUniforms.uInteriorGlow)).mul(0.35);
-  mat.emissiveNode = paint.mul(surface.y).add(color(0xffe2b4).mul(cabin));
+  mat.emissiveNode = paint.mul(max(surface.y, 0.0)).add(paint.mul(color(0xffe2b4)).mul(cabin));
+  return mat;
+}
+
+const TRAM_GLASS = Object.freeze({ clear: 0.26, grazing: 0.62, near: 70, far: 240, closed: 0.95 });
+
+/**
+ * #2839: the trams' panes: a light tint one sees through, with the sky on them -- a little everywhere, more at a grazing angle (lit
+ * colour, so it goes dark with the day). From `near` to `far` metres they close to plain dark panes, lit from within at night: the
+ * seats and poles behind would be thinner than a pixel there and shimmer.
+ */
+function createTramGlassMaterial() {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.06, metalness: 0.0, transparent: true, depthWrite: false });
+  const grazing = pow(float(1.0).sub(abs(dot(normalView, normalize(positionView)))), 3.0);
+  const afar = smoothstep(TRAM_GLASS.near, TRAM_GLASS.far, length(positionView));
+  mat.colorNode = color(0x17242e).add(color(0x8fb4d8).mul(grazing.mul(0.6).add(0.2)));
+  mat.opacityNode = mix(grazing.mul(TRAM_GLASS.grazing).add(TRAM_GLASS.clear), float(TRAM_GLASS.closed), afar);
+  mat.emissiveNode = color(0xffe2b4).mul(tramNight()).mul(TRAM_CABIN.afar).mul(afar);
   return mat;
 }
 
@@ -949,5 +968,6 @@ export {
   createFountainStoneMaterial,
   createFountainWaterMaterial,
   createTramBodyMaterial,
+  createTramGlassMaterial,
   createTramDisplayMaterial
 };

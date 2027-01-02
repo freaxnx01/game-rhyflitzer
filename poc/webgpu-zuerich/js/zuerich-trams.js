@@ -1,10 +1,10 @@
 // PoC Zürich (#2685): draws the trams near the focus -- one instanced mesh per module shape (5 meshes for the 7
-// modules, `long` drawn 3 times per tram), each module's own transform computed straight from its two joints
+// modules, and 4 for their see-through panes, #2839; `long` drawn 3 times per tram), each module's own transform computed straight from its two joints
 // (zuerich-tram-line.js), so a tram bends through a curve and pitches on a slope without any per-module geometry
 // work at draw time. Their displays (line number, destination) are one more instanced mesh (zuerich-tram-displays.js,
 // #2766). `update` is called once a frame with the focus point and the tram clock's own seconds
 // (zuerich-tram-clock.js); `modules` exposes what actually got drawn for the car's own collision check (#2685 Task 5).
-import { tramModules, tramMaterial } from './zuerich-tram-model.js';
+import { tramModules, tramMaterial, tramGlassMaterial } from './zuerich-tram-model.js';
 import { TRAM } from './zuerich-tram-marks.js';
 import { ROAD_LIFT } from './zuerich-crossing-mesh.js';
 import { createLine, jointsAt, modulePoses } from './zuerich-tram-line.js';
@@ -129,24 +129,25 @@ export function createTrams({ lines, timetable = null, view, materials, scene, l
   const tram = tramModules(lib);
   const material = tramMaterial(materials);
   const lengths = tram.modules.map((module) => module.length);
-  const keyOf = tram.modules.map((module) => module.key);
-
-  const slotsByKey = new Map();
-  tram.modules.forEach((module) => {
-    if (!slotsByKey.has(module.key)) slotsByKey.set(module.key, { geometry: module.geometry, perTram: 0 });
-    slotsByKey.get(module.key).perTram += 1;
-  });
+  const keysOf = tram.modules.map((module) => [module.key, `glass-${module.glassKey}`]);
 
   const meshes = new Map();
-  for (const [key, { geometry, perTram }] of slotsByKey) {
-    const mesh = new THREE.InstancedMesh(geometry, material, TRAM_CFG.maxTrams * perTram);
+  function addMesh(key, geometry, paint, perTram) {
+    const mesh = new THREE.InstancedMesh(geometry, paint, TRAM_CFG.maxTrams * perTram);
     mesh.count = 0;
-    mesh.castShadow = true;
+    mesh.castShadow = paint === material;   // #2839: the sun shines in through the panes
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.name = `trams-${key}`;
     scene.add(mesh);
     meshes.set(key, mesh);
+  }
+  const glass = tramGlassMaterial(materials);
+  const perTram = (field, value) => tram.modules.filter((module) => module[field] === value).length;
+  for (const module of tram.modules) {
+    if (!meshes.has(module.key)) addMesh(module.key, module.geometry, material, perTram('key', module.key));
+    const glassKey = `glass-${module.glassKey}`;
+    if (!meshes.has(glassKey)) addMesh(glassKey, module.glassGeometry, glass, perTram('glassKey', module.glassKey));
   }
 
   const displays = createTramDisplays({ trams: TRAM_CFG.maxTrams, materials, lib });
@@ -214,11 +215,11 @@ export function createTrams({ lines, timetable = null, view, materials, scene, l
         const moduleLength = lengths[moduleIndex];
         writeModuleMatrix(matrix.elements, pose.front, frontY, pose.rear, rearY, moduleLength);
 
-        const key = keyOf[moduleIndex];
-        const mesh = meshes.get(key);
-        const index = counts.get(key);
-        mesh.setMatrixAt(index, matrix);
-        counts.set(key, index + 1);
+        for (const key of keysOf[moduleIndex]) {
+          const index = counts.get(key);
+          meshes.get(key).setMatrixAt(index, matrix);
+          counts.set(key, index + 1);
+        }
         displays.add(moduleIndex, matrix.elements, shown.row);
 
         const y = (frontY + rearY) / 2;

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   TRAM_MODEL, TRAM_MATERIAL_KEY, tramModuleShapes, tramDisplaySlots, tramDisplayQuad, tramModules, tramLength, tramTriangles
 } from '../poc/webgpu-zuerich/js/zuerich-tram-model.js';
+import { CABIN, CABIN_PAINT } from '../poc/webgpu-zuerich/js/zuerich-tram-interior.js';
 
 class FakeAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.count = array.length / itemSize; } }
 class FakeGeometry {
@@ -162,6 +163,61 @@ test('tramDisplayQuad_fakeLib_isOneUnitQuadWithUv', () => {
   assert.deepEqual(Object.keys(quad.attributes).sort(), ['normal', 'position', 'uv']);
   assert.equal(quad.attributes.position.count, 4);
   assert.equal(quad.index.count, 6);
+});
+
+// #2839: the panes are a shape of their own, and behind them is an interior.
+const trianglesOf = (shape) => Array.from({ length: shape.indices.length / 3 }, (_, t) => [0, 1, 2].map((k) => shape.positions.slice(shape.indices[t * 3 + k] * 3, shape.indices[t * 3 + k] * 3 + 3)));
+// How many triangles the level line across the tram at (x, y) goes through, over |z| < `reach`.
+function crossings(shape, x, y, reach = Infinity) {
+  return trianglesOf(shape).filter(([a, b, c]) => {
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (Math.abs(area) < 1e-12) return false;
+    const v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area;
+    const w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area;
+    return v >= 0 && w >= 0 && v + w <= 1 && Math.abs(a[2] + v * (b[2] - a[2]) + w * (c[2] - a[2])) < reach;
+  }).length;
+}
+
+test('tramModuleShapes_windows_areOpenInTheBodyAndClosedByPanesOnBothSides', () => {
+  const long = modules.find((module) => module.key === 'long').shape;
+  for (const x of [0.13, -0.27]) {
+    assert.equal(crossings(long, x, 1.8), 0, 'nothing but glass between the two walls');
+    assert.equal(crossings(long.glass, x, 1.8), 2, 'a pane on either side');
+  }
+  assert.ok(crossings(long, 0.13, 0.8) >= 4, 'under the window the two walls, each with a lining');
+});
+
+test('tramModuleShapes_everyModule_hasSeatsInsideAndNothingThroughTheWalls', () => {
+  for (const { key, shape } of modules) {
+    const colours = new Set();
+    for (let k = 0; k < shape.colours.length; k += 3) colours.add(shape.colours.slice(k, k + 3).map((c) => c.toFixed(4)).join());
+    for (const paint of [CABIN_PAINT.wood, CABIN_PAINT.cushion, CABIN_PAINT.pole, CABIN_PAINT.floor, CABIN_PAINT.lamp]) {
+      assert.ok(colours.has(paint.colour.map((c) => c.toFixed(4)).join()), `${key} lacks a part of its interior`);
+    }
+    for (let k = 0; k < shape.positions.length; k += 3) assert.ok(Math.abs(shape.positions[k + 2]) <= TRAM_MODEL.halfWidth + 1e-9, `${key} sticks out`);
+    assert.ok(shape.surface.every((value, k) => k % 2 === 1 || value >= 0.1), 'no glass is left in the body');
+  }
+});
+
+test('tramModuleShapes_joints_leaveTheWayThroughOpen', () => {
+  const ahead = (shape, x) => trianglesOf(shape).filter((corners) => {
+    const xs = corners.map((p) => p[0]);
+    return Math.max(...xs) - Math.min(...xs) < 1e-9 && Math.abs(xs[0] - x) < 1e-6 && corners.every((p) => Math.abs(p[2]) < CABIN.passage - 1e-6);
+  });
+  for (const { key, length, shape } of modules.filter((module) => module.pivotFront !== null && module.pivotRear !== null)) {
+    for (const end of [-1, 1]) {
+      const x = end * (length / 2 - TRAM_MODEL.bellows);
+      assert.equal(ahead(shape, x).length, 0, `${key}: a wall stands in the passage`);
+    }
+  }
+});
+
+test('tramModules_fakeLib_sharesFourPaneGeometriesWith2Buffers', () => {
+  const tram = tramModules(fakeLib);
+  assert.equal(new Set(tram.modules.map((module) => module.glassGeometry)).size, 4, 'the two short modules have the same panes');
+  const short = modules.filter((module) => module.glassKey === 'short');
+  assert.deepEqual(short[0].shape.glass, short[1].shape.glass);
+  for (const module of tram.modules) assert.deepEqual(Object.keys(module.glassGeometry.attributes).sort(), ['normal', 'position']);
 });
 
 test('tramModules_fakeLib_sharesOneGeometryPerKeyWith4Buffers', () => {

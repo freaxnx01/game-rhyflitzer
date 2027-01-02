@@ -2344,6 +2344,16 @@ directions) are in `data/tram-lines.json`, baked from OSM on 2026-12-26 (42 rela
   `#469abc` (`PAINT.blue`, `zuerich-tram-model.js`) comes out as `#1483c1` on a sunlit skirt at midday and `#003a7a` on the
   shaded side, the same on WebGL2 and WebGPU. Photos of the real cars (Wikimedia Commons) give `#1484c1` in the sun and
   `#043d6b` to `#014a73` in shade. The old paint `#2a74d8` came out as `#0034cd` (WebGL2) and `#2548de` (WebGPU), ultramarine.
+- **Windows and interior (#2839):** the panes are see-through, and behind them are a floor, a ceiling with two light strips, pairs
+  of wooden seats with blue cushions facing each other, yellow poles and rails, a screen, the way through at every joint, the
+  driver's cab in front and seats at the rear window (`zuerich-tram-interior.js`; the face, box and bar helpers are in
+  `zuerich-tram-shape.js`). No passengers and no driver yet. The interior is part of the body's mesh, so it costs **no draw
+  call**; the panes are four more instanced meshes (`trams-glass-*`, the two short modules share one), drawn without a shadow so
+  the sun shines in. Interior paints carry a negative glow: their share of the cabin light, faint by day and bright at night.
+  From 70 to 240 m the panes close to the plain dark ones of before (lit from within at night), because seats and poles are
+  thinner than a pixel there. A tram has 7,518 triangles (3,096 before; budget `TRAM_MODEL.triangleBudget` 9,000, was 6,000; doors on both sides need the most).
+  Measured at Bellevue at 08:00 with 17 trams drawn (GPU browser, WebGPU, 1600 x 900): 698 draw calls against 694 before, 4.39
+  million triangles against 4.17 million.
 - **Displays (#2766):** every tram shows its line number on the line's colour (dark digits on the light colours of 13 and 8)
   and its destination in amber LED letters: on the front, on both sides of the two heads and the two short modules, and the
   number alone on the tail. The destination is the stop the trip really ends at; a trip that runs on past the line's end in
@@ -2360,7 +2370,7 @@ directions) are in `data/tram-lines.json`, baked from OSM on 2026-12-26 (42 rela
 - **Test hook:** `__poc.trams` = `{ visible, modules(), displays(), hits, timetable, freeze(seconds | null, day) }`; `timetable`
   is true when the real timetable drives the trams, `displays()` lists what every drawn tram shows (`{ tram, line, colour,
   destination }`). `__poc.tramPreview(pose, { display: { line, colour, destination } })` stands a straight tram for look shots.
-- **Not in yet:** live delays, signals, braking for the car, overhead line, stop islands, rails on bridge decks.
+- **Not in yet:** passengers and a driver, live delays, signals, braking for the car, overhead line, stop islands, rails on bridge decks.
 
 ## Not in the PoC
 
