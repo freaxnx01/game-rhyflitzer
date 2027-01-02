@@ -7,7 +7,7 @@
 import { edgeGaps, stiltSegments, gridSegments, gapStats, gapLine } from '../../../groundgap.js';
 import { ROAD_LIFT } from './zuerich-crossing-mesh.js';
 import { threeLib } from './zuerich-tile-fade.js';
-import { roadRibbon } from './zuerich-geom.js';
+import { roadRibbon, ribbonStrips } from './zuerich-geom.js';
 import { parseTileId, tileBox, boxDistance } from './zuerich-tile-grid.js';
 
 const RADIUS = 40;          // m: the lattice and the posts reach this far round the viewpoint
@@ -46,7 +46,7 @@ function besideAt(view, x, z, top) {
   return deck === null ? groundAt(view, x, z) : deck;
 }
 
-// The road ribbons the page draws (zuerich-roads.js addRoad): roadRibbon's two vertices per 2 m, each lifted onto the ground
+// The road ribbons the page draws (zuerich-roads.js addRoad): roadRibbon's rows of vertices per 2 m, each lifted onto the ground
 // there plus ROAD_LIFT, straight in between -- NOT the ground's height at every point of the road. A hill or a kerb between two
 // vertices pokes through it, and that is what the posts must show. Bridge ribbons (their deck profile) and squares' caps
 // are not indexed: the deck lookup measures those.
@@ -54,7 +54,8 @@ function ribbonIndex(view, x, z) {
   const cells = new Map();
   const roads = view.roadsNear(x, z, RIBBON_REACH).filter((road) => !road.bridge && !view.bridges.areaFor?.(road));
   for (const road of roads) {
-    const { positions, indices } = roadRibbon(road.pts, Math.max(road.w || 4, 2.5));
+    const width = Math.max(road.w || 4, 2.5);
+    const { positions, indices } = roadRibbon(road.pts, width, ribbonStrips(width));   // the drawn rows (#2741)
     for (let v = 1; v < positions.length; v += 3) positions[v] = groundAt(view, positions[v - 1], positions[v + 1]) + ROAD_LIFT;
     for (let t = 0; t < indices.length; t += 3) addTriangle(cells, positions, indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3);
   }
@@ -111,6 +112,22 @@ export function heightsOf(view, at = null) {
       const deck = Number.isFinite(at?.y) ? view.bridges.surfaceAt(x, z, at.y + DECK_REACH) : null;
       return deck === null ? groundAt(view, x, z) : deck;
     }
+  };
+}
+
+/**
+ * #2746: the grid's measure of a road edge without the grid -- the drawn ground, what a car leaving a ribbon drives onto (a deck or
+ * the ground) and whether any road's ribbon lies at a point -- for the patrol's edge check (zuerich-patrol-uneven.js).
+ */
+export function edgeViewOf(view) {
+  return {
+    ground: (x, z) => groundAt(view, x, z),
+    beside: (x, z, top) => besideAt(view, x, z, top),
+    onRoad: (x, z) => view.nearestRoad(x, z).gap < 0,
+    // a deck over the point, a cutting or a tunnel floor under it: the road is meant to differ from the terrain there
+    excused: (x, z, top) => view.bridges.surfaceAt(x, z, top + 0.5) !== null
+      || (view.cuttings.groundAt(x, z, view.heightAt) ?? null) !== null
+      || Math.abs(view.tunnels.roadFloorAt(x, z, view.heightAt(x, z)) - view.heightAt(x, z)) > 0.01
   };
 }
 

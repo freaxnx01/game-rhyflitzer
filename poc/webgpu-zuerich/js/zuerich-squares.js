@@ -1,10 +1,14 @@
 // #1719: Zürich's squares and pedestrian areas (pipeline/squares_osm.py's build/squares.json, patched into the tiles
 // by tools/tile-squares.mjs) -- parsing the sidecar, clipping it into a tile's box, and which road ribbons it hides
 // (its own outline, and the pedestrian/footway/path ribbons that lie wholly inside it, A5). Pure: no three.js, no DOM.
-import { ringTouches, clipRing } from './zuerich-slice.js';
+import { ringTouches, clipRing, clipToColumn, clipToRow } from './zuerich-slice.js';
+import { makeGrid, gridAddSegment, gridItems } from '../../../world.js';
 import { pointInRing } from './zuerich-geom.js';
+import { finish } from './zuerich-surface.js';
+import { spend, spendPair } from './zuerich-step-work.js';
 import { linearColour } from './zuerich-ground.js';
 import { ROAD_LIFT } from './zuerich-roads.js';
+import { SQUARE_COLOURS, KERB_STONE_HEX } from './zuerich-paving-colours.js';
 
 export const SQUARE_TONES = ['slabs', 'sett', 'asphalt'];
 
@@ -13,13 +17,14 @@ export const SQUARE_TONES = ['slabs', 'sett', 'asphalt'];
 export const SQUARE_LIFT = 0.04;
 
 // A4/A7, start values (sRGB hex): the paving surface's tone and the flat kerb-stone band along a drivable edge.
-export const SQUARE_COLOURS = { slabs: 0xa7a39b, sett: 0x8a857c, asphalt: 0x5a5c60 };
-export const KERB_STONE = linearColour(0xcfcbc2);
+export { SQUARE_COLOURS };
+export const KERB_STONE = linearColour(KERB_STONE_HEX);
 
 // m: how far the kerb-stone band reaches in from the outline, and how long a world-aligned lattice cell's side is.
 export const KERB_WIDTH = 0.15;
 const LATTICE_CELL = 4;
 const KERB_EDGE_STEP = 2;
+const NEAR_CELL = 16;   // m: the cells of drivableNear's road pieces
 
 // #1719 A4/A7: the street classes a car does not drive on -- used here to tell a drivable street crossing a square
 // (kept) from a path running through it (hidden where it lies wholly inside), and by zuerich-square-mesh.js's
@@ -117,26 +122,33 @@ function ringArea(ring) {
  * `{ ring, holes }`. A cell whose centre lies inside a hole and whose clipped ring minus its clipped holes leaves no
  * area is skipped (the hole swallows it whole).
  */
-export function latticePieces(square, cell = LATTICE_CELL) {
+export const latticePieces = (square, cell = LATTICE_CELL) => [...latticeColumns(square, cell)].flatMap(({ pieces }) => pieces);
+
+/** latticePieces a column at a time, each `{ pieces, edges }` with the ring edges its cuts have tested: the build stops between two (#2845). */
+export function* latticeColumns(square, cell = LATTICE_CELL) {
   const [minX, minZ, maxX, maxZ] = ringBounds(square.ring);
   const ci0 = Math.floor(minX / cell);
   const ci1 = Math.floor((maxX - 1e-9) / cell);
   const cj0 = Math.floor(minZ / cell);
   const cj1 = Math.floor((maxZ - 1e-9) / cell);
-  const pieces = [];
+  const corners = square.holes.reduce((sum, hole) => sum + hole.length, square.ring.length);
   for (let ci = ci0; ci <= ci1; ci++) {
+    const pieces = [];
+    const column = { x0: ci * cell, x1: (ci + 1) * cell };
+    const ringPart = clipToColumn(square.ring, column);
+    const holeParts = square.holes.map((hole) => clipToColumn(hole, column));
     for (let cj = cj0; cj <= cj1; cj++) {
-      const box = { x0: ci * cell, x1: (ci + 1) * cell, z0: cj * cell, z1: (cj + 1) * cell };
-      const ring = clipRing(square.ring, box);
+      const box = { ...column, z0: cj * cell, z1: (cj + 1) * cell };
+      const ring = clipToRow(ringPart, box);
       if (ring.length < 3) continue;
-      const holes = square.holes.map((hole) => clipRing(hole, box)).filter((hole) => hole.length >= 3);
+      const holes = holeParts.map((part) => clipToRow(part, box)).filter((hole) => hole.length >= 3);
       const centreInHole = square.holes.some((hole) => pointInRing((box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2, hole));
       const net = ringArea(ring) - holes.reduce((sum, hole) => sum + ringArea(hole), 0);
       if (centreInHole && net <= 1e-6) continue;
       pieces.push({ ring, holes });
     }
+    yield { pieces, edges: 2 * corners + 2 * (cj1 - cj0 + 1) * ringPart.length };
   }
-  return pieces;
 }
 
 // The y of the normal of triangle (a, b, c) in xz, doubled: > 0 when it faces up (as zuerich-surface.js's capSurface
@@ -207,25 +219,27 @@ function inwardOffset([ax, az], [bx, bz], ring, distance) {
   return [nx * distance * sign, nz * distance * sign];
 }
 
-function distanceToPolyline(x, z, pts) {
-  let best = Infinity;
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, az] = pts[i - 1];
-    const [bx, bz] = pts[i];
-    const dx = bx - ax;
-    const dz = bz - az;
-    const len2 = dx * dx + dz * dz;
-    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
-    best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
-  }
-  return best;
+function distanceToSegment(x, z, [ax, az], [bx, bz]) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len2 = dx * dx + dz * dz;
+  const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / len2));
+  return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
 }
 
 /** `(x, z) => true` within `max(w, 2.5) / 2 + 1` m of a drivable road's centreline (every class outside
  * `NON_DRIVABLE`) of `roads`, the same ribbon half-width rule `roadRibbon` draws with. */
 export function drivableNear(roads) {
-  const drivable = roads.filter((road) => !NON_DRIVABLE.has(road.cls));
-  return (x, z) => drivable.some((road) => distanceToPolyline(x, z, road.pts) <= Math.max(road.w || 4, 2.5) / 2 + 1);
+  const near = makeGrid(NEAR_CELL);   // #2845: the road pieces by place; every kerb piece measured every road of the tile
+  for (const road of roads) {
+    if (NON_DRIVABLE.has(road.cls)) continue;
+    const reach = Math.max(road.w || 4, 2.5) / 2 + 1;
+    for (let i = 1; i < road.pts.length; i++) {
+      const [a, b] = [road.pts[i - 1], road.pts[i]];
+      gridAddSegment(near, a[0], a[1], b[0], b[1], reach + 0.01, { a, b, reach });
+    }
+  }
+  return (x, z) => gridItems(near, x, z, 0).some(({ a, b, reach }) => distanceToSegment(x, z, a, b) <= reach);
 }
 
 /**
@@ -241,7 +255,10 @@ function onBoxSide([ax, az], [bx, bz], box) {
     || (near(az, box.z0) && near(bz, box.z0)) || (near(az, box.z1) && near(bz, box.z1));
 }
 
-export function kerbBand(square, groundAt, nearDrivable, box = null) {
+export const kerbBand = (...args) => finish(kerbBandSteps(...args));
+
+/** kerbBand as a generator that yields between bounded steps (#2845). */
+export function* kerbBandSteps(square, groundAt, nearDrivable, box = null) {
   const positions = [];
   const indices = [];
   const uvs = [];
@@ -271,7 +288,9 @@ export function kerbBand(square, groundAt, nearDrivable, box = null) {
         const up = upness(positions, base + a, base + b, base + c) > 0;
         indices.push(...(up ? [base + a, base + b, base + c] : [base + a, base + c, base + b]));
       }
+      if (spendPair('sample', 4, 'edge', square.ring.length)) yield;
     }
+    if (spend('sample', pts.length)) yield;
   }
   return { positions, indices, uvs, colors };
 }

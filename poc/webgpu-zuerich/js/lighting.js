@@ -15,12 +15,14 @@ import {
   max,
   exp,
   abs,
-  select
+  select,
+  dot
 } from 'three/tsl';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { cityUniforms } from './zuerich-materials.js'; // PoC Sisseln: the trimmed material set, no Manhattan bounds
+import { overcastPreset } from './zuerich-weather.js';
 
 // Atmospheric sky, environment lighting, sunlight and time-of-day presets.
 // `fogDensity`: about 0.55 of the Sisseln PoC's value (owner, 2026-12-27). That haze hid the edge of a 2.6 km slice; here the
@@ -129,10 +131,17 @@ const TIME_PRESETS = {
   }
 };
 
+const CLEAR_NIGHT_SKY = 0x0b1528;
+// #2769: how bright the rain sky's deck is against the preset's horizon colour, and how much of the scattered sky it covers
+const CLOUD_DECK_GAIN = 1.45;
+const CLOUD_DECK_WEIGHT = 0.88;
+
 class LightingSystem {
   constructor(scene, renderer = null) {
     this.scene = scene;
     this.activePresetId = 'golden';
+    this.overcast = false;          // #2769: the rain's closed sky, laid over whichever preset is active (setOvercast)
+    this.appliedOvercast = false;
     this.presetListeners = [];   // #1657: the horizon ring and other scenery that follows the presets
 
     SunLight.registerNode(SunLightNode);
@@ -161,13 +170,23 @@ class LightingSystem {
     // Calibrate SkyMesh raw radiance (EE=1000 * 0.04) into standard exposure=1.0 HDR range
     this.uSkyExposure = uniform(0.148);
     this.uNightFactor = uniform(0.0);
-    this.uNightSkyColor = uniform(new THREE.Color(0x0b1528));
+    this.uNightSkyColor = uniform(new THREE.Color(CLEAR_NIGHT_SKY));
+    // #2769: the city's light on the underside of a rain sky at night, strongest towards the horizon; black (nothing added) otherwise
+    this.uCityGlow = uniform(new THREE.Color(0x000000));
+    this.uCloudDeck = uniform(new THREE.Color(0x000000));
+    this.uCloudDeckWeight = uniform(0.0);
     const rawSkyNode = this.sky.material.colorNode;
     this.sky.material.colorNode = Fn(() => {
       const raw = rawSkyNode;
-      const dayCol = raw.rgb.mul(this.uSkyExposure);
+      const clearCol = raw.rgb.mul(this.uSkyExposure);
+      const low = float(1.0).sub(max(normalize(positionWorld.sub(cameraPosition)).y, 0.0));
+      // #2769: a rain sky is a grey deck, a little lighter towards the horizon, with some of the clouds' own light and
+      // dark left in it; at weight 0 (no rain) the sky is exactly the scattered one
+      const clouds = vec3(dot(clearCol, vec3(0.2126, 0.7152, 0.0722)));
+      const deck = mix(this.uCloudDeck.mul(low.mul(low).mul(0.3).add(0.85)), clouds, 0.4);
+      const dayCol = mix(clearCol, deck, this.uCloudDeckWeight);
       const finalSky = mix(dayCol, this.uNightSkyColor, this.uNightFactor);
-      return vec4(finalSky, float(1.0));
+      return vec4(finalSky.add(this.uCityGlow.mul(low.mul(low).mul(0.8).add(0.2))), float(1.0));
     })();
 
     // In reversedDepthBuffer mode ([1..0]), camera.far is z = 0.0 (whereas SkyMesh defaults to z = w)
@@ -267,12 +286,25 @@ class LightingSystem {
     this.scene.add(this.sky);
   }
 
+  /** #2769: the next applyPreset lays the rain's overcast sky over the preset (or takes it off again); the presets stay as they are. */
+  setOvercast(overcast) {
+    this.overcast = Boolean(overcast);
+  }
+
+  /** The preset as it is applied right now: TIME_PRESETS' own, or its overcast copy while it rains. */
+  get activePreset() {
+    const preset = TIME_PRESETS[this.activePresetId];
+    return this.appliedOvercast ? overcastPreset(preset) : preset;
+  }
+
   applyPreset(presetId, force = false) {
-    const p = TIME_PRESETS[presetId] || TIME_PRESETS.golden;
-    if (!force && this.activePresetId === p.id && this.envRenderTarget !== null) {
+    const base = TIME_PRESETS[presetId] || TIME_PRESETS.golden;
+    if (!force && this.activePresetId === base.id && this.appliedOvercast === this.overcast && this.envRenderTarget !== null) {
       return;
     }
-    this.activePresetId = p.id;
+    this.activePresetId = base.id;
+    this.appliedOvercast = this.overcast;
+    const p = this.overcast ? overcastPreset(base) : base;
 
     this.sunLight.color.setHex(p.sunColor);
     this.sunLight.intensity = p.sunIntensity;
@@ -297,6 +329,10 @@ class LightingSystem {
     this.sky.sunPosition.value.copy(p.sunDir);
     this.uSkyExposure.value = p.skyExposure;
     this.uNightFactor.value = p.nightFactor;
+    this.uNightSkyColor.value.setHex(p.nightSky ?? CLEAR_NIGHT_SKY);
+    this.uCityGlow.value.setHex(p.cityGlow ?? 0x000000);
+    this.uCloudDeck.value.setHex(p.cloudDeck ?? 0x000000).multiplyScalar(CLOUD_DECK_GAIN);
+    this.uCloudDeckWeight.value = p.cloudDeck === undefined ? 0 : CLOUD_DECK_WEIGHT;
 
     cityUniforms.uSunColor.value.setHex(p.sunColor);
     cityUniforms.uSkyTopColor.value.setHex(p.skyTop);
@@ -308,10 +344,11 @@ class LightingSystem {
 
     this.scene.environmentIntensity = p.envIntensity;
     this.bakeEnvironmentMap();
-    for (const listener of this.presetListeners) listener(p.id);
+    for (const listener of this.presetListeners) listener(p.id, p);
   }
 
-  /** #1657: `fn(presetId)` is called whenever applyPreset applied a preset (the horizon ring follows the fog, the
+  /** #1657: `fn(presetId, preset)` is called whenever applyPreset applied a preset (#2769: `preset` is what was applied, the overcast
+   * copy while it rains) (the horizon ring follows the fog, the
    * sun and the ambient factor; the startup call happened before any listener, so a late listener sets itself up). */
   onPreset(fn) {
     this.presetListeners.push(fn);

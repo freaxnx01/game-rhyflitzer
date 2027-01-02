@@ -183,7 +183,8 @@ function addPiers(piece, groundAt, concrete, piers) {
     const slabBottom = profileAlong(piece, t) - SLAB.road;
     const bed = groundAt(here.x, here.z) - PIER.bedSink;
     if (slabBottom - bed < PIER.minDepth) continue;
-    for (const column of pierColumns(piece, t)) addColumn(column, slabBottom + 0.02, bed, concrete, piers, piece.road?.id);
+    // #2858: a column over lower ground than the deck's middle stands on that: one hung 10 m over the Milchbucktunnel's cutting
+    for (const column of pierColumns(piece, t)) addColumn(column, slabBottom + 0.02, Math.min(bed, groundAt(column.x, column.z) - PIER.bedSink), concrete, piers, piece.road?.id);
   }
 }
 
@@ -250,7 +251,7 @@ const edgeGap = (ring, x, z) => Math.min(...ring.map((p, i) => {
   return Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u);
 }));
 
-function addAreaPiers(area, groundAt, concrete) {
+function addAreaPiers(area, groundAt, concrete, piers) {
   const xs = area.ring.map((p) => p[0]);
   const zs = area.ring.map((p) => p[1]);
   const half = PIER.thick / 2;
@@ -260,7 +261,9 @@ function addAreaPiers(area, groundAt, concrete) {
       const slabBottom = area.heightAt(x, z) - SLAB.road;
       const bed = groundAt(x, z) - PIER.bedSink;
       if (slabBottom - bed < PIER.minDepth) continue;
-      addBox([[x - half, z - half], [x + half, z - half], [x + half, z + half], [x - half, z + half]], bed, slabBottom + 0.02, concrete);
+      const corners = [[x - half, z - half], [x + half, z - half], [x + half, z + half], [x - half, z + half]];
+      addBox(corners, bed, slabBottom + 0.02, concrete);
+      piers.push({ pieceId: null, top: corners.map((p) => [p[0], slabBottom + 0.02, p[1]]), bottom: corners.map((p) => [p[0], bed, p[1]]) });   // #2780: the car's obstacle too
     }
   }
 }
@@ -269,7 +272,7 @@ function addDeckArea(area, groundAt, buffers, lib) {
   addAreaSides(area, groundAt, buffers.concrete);
   addAreaUnderside(area, buffers.concrete, lib);
   addAreaParapets(area, buffers.stone);
-  addAreaPiers(area, groundAt, buffers.concrete);
+  addAreaPiers(area, groundAt, buffers.concrete, buffers.piers);
 }
 
 /**
@@ -304,6 +307,20 @@ function* addPiece(piece, groundAt, buffers) {
   addPiers(piece, groundAt, buffers.concrete, buffers.piers);
 }
 
+/**
+ * #2780: the pier columns `bridgeBuffers(...).piers` drew as car obstacles: each one's drawn corners from the bed up to the slab's
+ * underside. A pier under a deck is solid for the car at its foot only, so it has no lower limit (`below`): the deck over it is not its top.
+ */
+export function pierProps(piers) {
+  return piers.map(({ top, bottom }) => {
+    const corners = top.map(([x, , z]) => [x, z]);
+    return {
+      kind: 'pier', x: corners.reduce((sum, p) => sum + p[0], 0) / corners.length, z: corners.reduce((sum, p) => sum + p[1], 0) / corners.length,
+      corners, y0: bottom[0][1], y1: top[0][1], below: Infinity
+    };
+  });
+}
+
 export const bridgeBuffers = (pieces, areas, groundAt, lib = threeLib) => finish(bridgeBufferSteps(pieces, areas, groundAt, lib));
 
 const STRUCTURES = [
@@ -332,6 +349,7 @@ export function* bridgeTileSteps(pieces, areas, groundAt, materials, cell, lib =
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  group.userData = { props: pierProps(buffers.piers) };
   return group;
 }
 

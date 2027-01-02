@@ -14,7 +14,7 @@ export const TOURER = {
   camera: { chase: { dist: 6.9, h: 2.4 }, near: { dist: 4.6, h: 1.7 }, cockpit: { eye: [-0.25, 1.05, 0.35] }, bumper: { eye: [2.2, 0.5, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 50, 85, 125, 170, 999],
     engine: { cylinders: 6, idleRpm: 750, shiftRpm: 5500, limitRpm: 5800, topKmh: 233, harmonics: [{ mul: 0.5, gain: 0.3, detune: -7 }, { mul: 1, gain: 1, detune: 0 }, { mul: 1.5, gain: 0.4, detune: 4 }, { mul: 3, gain: 0.25, detune: -5 }, { mul: 4.5, gain: 0.1, detune: 7 }],
-      filter: { idle: 400, open: 2600, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.07, rev: 0.05, load: 0.1 }, shiftTime: 0.2, shiftDip: 0.6, nitroHiss: 0.07 },
+      filter: { idle: 400, open: 2600, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.07, rev: 0.05, load: 0.1 }, shiftTime: 0.2, shiftDip: 0.6 },
     horn: { notes: [330, 415], dur: 0.8, gain: 0.22, band: 1300, wave: 'square' },
     crash: { weight: 1.2, thump: 66, noise: 1800, gain: 1 } },   // a smooth sixties straight six: even half-orders, five well-spaced gears, a plain two-tone horn
   blinkers: [[1.83, 0.73, 0.75], [-2.42, 0.61, 0.66]],   // in the head lamps and in the tail lamps

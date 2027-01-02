@@ -188,7 +188,9 @@ def load_rendered_page(page, extra=""):
     backend = getattr(page, "backend", "webgl")
     # #2685: no trams unless the test asks for them (their time of day would change what the other tests see)
     trams_off = "" if "trams=" in extra else "&trams=0"
-    page.goto(poc_backends.page_url(backend, page.poc_server, "rt=1000&rb=1000" + extra + trams_off))
+    # #2787: no traffic unless the test asks for it (a driving crowd would change what the other tests see; a GPU browser is no webdriver)
+    traffic_off = "" if "traffic=" in extra else "&traffic=0"
+    page.goto(poc_backends.page_url(backend, page.poc_server, "rt=1000&rb=1000" + extra + trams_off + traffic_off))
     if backend == "webgpu":
         require_webgpu_adapter(page)
     page.wait_for_function(READY, timeout=READY_TIMEOUT)
@@ -350,10 +352,64 @@ def test_real_street_lamps_per_tile(poc_page):
             assert info["real"] is False, (t, info)
             continue
         assert info["real"] is True, (t, info)
+        # #2853: a light point under a free-standing roof is a ceiling light, not a post through the slab
+        rows = poc_page.evaluate("""async ([id, rows]) => {
+            const from = (name) => import(new URL(`js/${name}`, location.href).href);
+            const { lampsClearOfRoofs } = await from('zuerich-open-roofs.js');
+            const { openRoofsOfTile } = await from('zuerich-open-roof-data.js');
+            return lampsClearOfRoofs(rows, openRoofsOfTile(id));
+        }""", [t, rows])
         assert info["posts"] + info["hanging"] == len(rows), (t, info)
         assert info["hanging"] == sum(1 for r in rows if r[2] == 1), (t, info)
     if not real:
         pytest.skip("no loaded tile carries real street lamps yet (data/street-lamps.json not applied, #1903 Task 3)")
+
+
+SIGNALS = "window.__poc.signals"
+
+
+def lamp_snapshot(page, at):
+    """The lit lamps of every car head of the loaded tiles at signal time `at` (seconds), as { 'tile:index': state }."""
+    page.evaluate(f"(t) => {SIGNALS}.freeze(t)", at)
+    page.wait_for_timeout(1500)
+    return page.evaluate(
+        f"""() => {{
+          const out = {{}};
+          for (const id of {TILES}.loaded) {{
+            const heads = {SIGNALS}.heads(id) ?? [];
+            heads.forEach((h, i) => {{ if (!h.ped) out[id + ':' + i] = {SIGNALS}.lampAt(i, id); }});
+          }}
+          return out;
+        }}"""
+    )
+
+
+def test_signals_drawn_at_limmatquai(poc_page):
+    """#1578: the tiles around the start carry traffic-light heads and stop lines from data/traffic.json."""
+    open_rendered_page(poc_page)
+    count = poc_page.evaluate(f"{SIGNALS}.count()")
+    assert count["heads"] > 0 and count["stopLines"] > 0 and count["sets"] > 0, count
+
+
+def test_signals_switch_when_the_clock_moves(poc_page):
+    """#1578: with the clock pinned, the lamps follow the invented phase table: within one 70 s cycle the lit lamps of the
+    loaded heads change, and one pinned time reads the same twice."""
+    open_rendered_page(poc_page)
+    first = lamp_snapshot(poc_page, 10)
+    later = lamp_snapshot(poc_page, 40)
+    again = lamp_snapshot(poc_page, 10)
+    assert first and first == again
+    assert first != later
+    assert {"red", "green"} <= set(first.values()) | set(later.values())
+
+
+@fresh_page
+def test_page_without_traffic_data_still_loads(poc_page):
+    """#1578: without data/traffic.json the page loads and draws no signals (like crossings.json)."""
+    poc_page.route(re.compile(r".*/data/traffic\.json$"), lambda route: route.fulfill(status=404, body=""))
+    open_rendered_page(poc_page)
+    count = poc_page.evaluate(f"{SIGNALS}.count()")
+    assert count["heads"] == 0 and count["stopLines"] == 0, count
 
 
 @fresh_page
@@ -402,7 +458,8 @@ def draw_calls_after(page, frames=3):
 
 
 def test_far_city_out_of_view_is_not_drawn(poc_page):
-    # #2593: about 290 far tiles are shown around the start, about 50 of them in view
+    # #2593: about 290 far tiles are shown around the start, about 50 of them in view. #2845: they are drawn in blocks of
+    # 3 x 3 tiles, about 40 meshes for the whole city, so the difference is counted in blocks now, not in tiles
     open_rendered_page(poc_page)
     culled = draw_calls_after(poc_page)
     poc_page.evaluate(f"{TILES}.cullFar(false)")
@@ -411,7 +468,7 @@ def test_far_city_out_of_view_is_not_drawn(poc_page):
     finally:
         poc_page.evaluate(f"{TILES}.cullFar(true)")
     assert culled > 0
-    assert everything - culled >= 150, (culled, everything)
+    assert everything - culled >= 15, (culled, everything)
 
 
 def test_facade_mode_reaches_tiles_loaded_after_the_switch(poc_page):
@@ -442,7 +499,15 @@ def test_world_is_built(poc_page):
     loaded = poc_page.evaluate(f"{TILES}.loaded")
     assert state["buildings"] == sum(index["tiles"][t]["buildings"] for t in loaded), state["buildings"]
     assert state["buildings"] >= 1000, state
-    assert state["roads"] == sum(index["tiles"][t]["roads"] for t in loaded), state["roads"]
+    # #2803: the page ends a road at the facade it runs into, so a tile holds what clearRoads leaves of its file's roads
+    in_files, left = poc_page.evaluate("""async (loaded) => {
+        const { clearRoads } = await import(new URL('js/zuerich-road-facade.js', location.href).href);
+        const tiles = await Promise.all(loaded.map((id) => fetch(`data/tiles/${id}.json`).then((answer) => answer.json())));
+        const sum = (count) => tiles.reduce((total, tile) => total + count(tile), 0);
+        return [sum((tile) => tile.roads.length), sum((tile) => clearRoads(tile.roads, tile.buildings).length)];
+    }""", loaded)
+    assert in_files == sum(index["tiles"][t]["roads"] for t in loaded), in_files
+    assert state["roads"] == left, (state["roads"], left)
     assert state["roads"] >= 300, state
     assert state["car"] == "bulldog", state
     assert isinstance(state["gwrMatchRate"], (int, float)) and 0 <= state["gwrMatchRate"] <= 1, state
@@ -742,8 +807,92 @@ def test_dry_roads_have_no_standing_water_at_golden_hour(poc_page):
     assert state["time"] == "golden" and state["wet"] is False and state["roadWetness"] == 0.08
     poc_page.keyboard.press("Shift+KeyR")
     assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.9
+    poc_page.keyboard.press("Shift+KeyR")   # #2769: the second step is Regen (still wet), the third is trocken again
+    assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.9
     poc_page.keyboard.press("Shift+KeyR")
     assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.08
+    assert errors == []
+
+
+RAIN_STATS = "window.__poc.rain.stats()"
+HUD_WEATHER = "document.getElementById('hud-wet').textContent"
+LOOK_STATE = "({ lighting: window.__poc.lightingState(), fog: window.__poc.fog(), wetness: window.__poc.state().roadWetness })"
+
+
+@BOTH_BACKENDS
+def test_shift_r_steps_dry_wet_rain_and_leaves_nothing_behind(poc_page):
+    """#2769: Shift+R steps trocken -> nass -> Regen -> trocken and the HUD names the state. Rain closes the sky and puts its
+    meshes into the scene; back on trocken the lighting, the fog and the road's wetness are exactly what they were, the
+    meshes are out of the scene again and the rain does no more work per frame -- also after three rounds."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    before = poc_page.evaluate(LOOK_STATE)
+    assert before["lighting"]["overcast"] is False and poc_page.evaluate(RAIN_STATS)["inScene"] == 0
+    for _ in range(3):
+        assert poc_page.evaluate(HUD_WEATHER) == "trocken"
+        poc_page.keyboard.press("Shift+KeyR")
+        state = poc_page.evaluate("window.__poc.state()")
+        assert poc_page.evaluate(HUD_WEATHER) == "nass" and state["wet"] is True and state["rain"] is False
+        assert poc_page.evaluate(RAIN_STATS)["inScene"] == 0, "wet roads alone draw no rain"
+        poc_page.keyboard.press("Shift+KeyR")
+        state = poc_page.evaluate("window.__poc.state()")
+        assert poc_page.evaluate(HUD_WEATHER) == "Regen" and state["wet"] is True and state["rain"] is True
+        assert state["roadWetness"] == 0.9
+        poc_page.wait_for_function(f"() => {RAIN_STATS}.amount > 0 && {RAIN_STATS}.inScene === 3", timeout=60000)
+        raining = poc_page.evaluate(LOOK_STATE)["lighting"]
+        assert raining["overcast"] is True and raining["cloudCoverage"] > 0.9
+        assert raining["sunIntensity"] < before["lighting"]["sunIntensity"] * 0.4
+        assert poc_page.evaluate("window.__poc.fog().density") > before["fog"]["density"]
+        poc_page.keyboard.press("Shift+KeyR")
+        state = poc_page.evaluate("window.__poc.state()")
+        assert state["wet"] is False and state["rain"] is False
+        # the streaks fade out over a second and a half, then the meshes leave the scene
+        poc_page.wait_for_function(f"() => {RAIN_STATS}.inScene === 0 && {RAIN_STATS}.amount === 0", timeout=60000)
+        assert poc_page.evaluate(LOOK_STATE) == before
+    worked = poc_page.evaluate(RAIN_STATS)["updates"]
+    wait_frames_after(poc_page, 10)
+    assert poc_page.evaluate(RAIN_STATS)["updates"] == worked, "no rain, no work per frame"
+    assert errors == []
+
+
+def test_weather_button_steps_like_shift_r(poc_page):
+    """#2769: the HUD's weather word is a button -- the touch way to Shift+R; it does not keep the focus (Space is gas)."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    for label in ["nass", "Regen", "trocken"]:
+        poc_page.click("#hud-wet")
+        assert poc_page.evaluate(HUD_WEATHER) == label
+        assert poc_page.evaluate("document.activeElement.id") != "hud-wet"
+    assert poc_page.evaluate("window.__poc.state().rain") is False
+    assert errors == []
+
+
+def test_set_rain_hook_implies_wet_and_set_wet_stops_the_rain(poc_page):
+    """#2769: `__poc.setRain(true)` rains on wet roads; `setWet` (the older hook, used by the shot tests) ends the rain."""
+    open_rendered_page(poc_page)
+    poc_page.evaluate("window.__poc.setRain(true)")
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["rain"] is True and state["wet"] is True and state["roadWetness"] == 0.9
+    poc_page.evaluate("window.__poc.setWet(true)")
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["rain"] is False and state["wet"] is True
+    poc_page.evaluate("window.__poc.setWet(false)")
+    assert poc_page.evaluate("window.__poc.state().roadWetness") == 0.08
+
+
+@fresh_page
+def test_rain_link_starts_raining_on_wet_roads(poc_page):
+    """#2769: `&rain=1` in the repro link starts the page in the rain, which implies wet roads; nothing fails to compile."""
+    errors = watch_console_errors(poc_page)
+    pose = AT_LINK_POSE
+    poc_page.goto(poc_page.poc_url + f"?webgl=1&rt=1000&rb=1000&at={pose['x']},{pose['z']},{pose['th']}&time=midnight&rain=1&trams=0")
+    poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
+    require_hardware_gl(poc_page)
+    poc_page.wait_for_function(f"() => {RAIN_STATS}.amount === 1", timeout=60000)
+    state = poc_page.evaluate("window.__poc.state()")
+    assert state["time"] == "midnight" and state["wet"] is True and state["rain"] is True
+    assert poc_page.evaluate(HUD_WEATHER) == "Regen"
+    assert poc_page.evaluate(RAIN_STATS)["inScene"] == 3
     assert errors == []
 
 
@@ -785,6 +934,34 @@ def test_drive_keys_move_the_car(poc_page, key):
     state = poc_page.evaluate("window.__poc.state()")
     poc_page.keyboard.up(key)
     assert state["speed"] > 0 and state["speedKmh"] > 0, state
+    assert errors == []
+
+
+# #2780: where a car driven straight at a prop (found by a node run of the same car simulation on the committed tiles) stops at it:
+# a lamp post and a street tree beside the Bahnhofstrasse, a signal mast at the Limmatquai, a bridge pier at the Limmat. [pose, (prop x, prop z)]
+PROP_STOPS = {
+    "lamp post": ({"x": -271.29, "z": -289.999, "th": 2.6562}, (-281.9, -284.4)),
+    "street tree": ({"x": -296.586, "z": -285.499, "th": 2.6562}, (-307.2, -279.9)),
+    "signal mast": ({"x": 38.999, "z": -244.386, "th": 4.227}, (33.4, -255.0)),
+    "bridge pier": ({"x": -91.419, "z": -259.831, "th": 1.8708}, (-94.966, -248.367)),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PROP_STOPS))
+def test_car_is_stopped_by_a_solid_prop(poc_page, name):
+    """#2780: lamp posts, tree trunks, signal masts and pier columns are car obstacles: held at the gas, the car comes to the prop
+    and stays in front of it (the capsule's 1 m plus the prop's radius), while the prop is listed by `__poc.propsNear`."""
+    errors = watch_console_errors(poc_page)
+    open_rendered_page(poc_page)
+    pose, (px, pz) = PROP_STOPS[name]
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", pose)
+    poc_page.wait_for_function(f"() => window.__poc.propsNear({px}, {pz}, 1, window.__poc.heightAt({px}, {pz})).length > 0", timeout=120000)
+    poc_page.keyboard.down("KeyW")
+    poc_page.wait_for_function(f"() => {{ const p = window.__poc.carPose(); return Math.hypot(p.x - {px}, p.z - {pz}) < 3.6; }}", timeout=120000)
+    poc_page.wait_for_timeout(3000)
+    poc_page.keyboard.up("KeyW")
+    car = poc_page.evaluate("window.__poc.carPose()")
+    assert math.hypot(car["x"] - px, car["z"] - pz) > 1.3, (name, car)
     assert errors == []
 
 
@@ -852,13 +1029,14 @@ CUTTING_BENCH_RISE = 4     # m the ground behind the wall has to stand over the 
 
 
 def deepest_tunnelstrasse_cutting():
-    """The Tunnelstrasse cutting with the highest wall and the index of its highest sample, from data/cuttings.json."""
+    """The Tunnelstrasse cutting with the highest wall and the index of its highest sample, from data/cuttings.json. #2834: between
+    its ends, for the walls of the underpass's ramps take over at an end sample that meets them."""
     cuttings = json.loads((DATA_DIR / "cuttings.json").read_text(encoding="utf-8"))["cuttings"]
     found = [c for c in cuttings if c["road"] in TUNNELSTRASSE_WAYS]
     assert found, "Tunnelstrasse has no cutting in data/cuttings.json"
-    height = lambda cutting: max(top - floor for _, _, floor, top in cutting["pts"])
+    height = lambda cutting: max((top - floor for _, _, floor, top in cutting["pts"][1:-1]), default=0)
     cutting = max(found, key=height)
-    k = max(range(len(cutting["pts"])), key=lambda i: cutting["pts"][i][3] - cutting["pts"][i][2])
+    k = max(range(1, len(cutting["pts"]) - 1), key=lambda i: cutting["pts"][i][3] - cutting["pts"][i][2])
     return cutting, k
 
 
@@ -883,7 +1061,7 @@ def test_tunnelstrasse_runs_between_retaining_walls(poc_page):
     heading = math.atan2(ahead[1] - z, ahead[0] - x)
     poc_page.evaluate("(pose) => window.__poc.setPose(pose)", {"x": x, "z": z, "th": heading})
     poc_page.evaluate("() => window.__poc.waitTiles()")
-    wall_line = cutting["hw"] + CUTTING_KERB
+    wall_line = cutting["hw"] + cutting.get("kerbs", {k: CUTTING_KERB})[k]
     ground = lambda point: poc_page.evaluate("([px, pz]) => window.__poc.groundAt(px, pz)", point)
     inside = ground(across_cutting(cutting, k, wall_line - 1))
     behind = ground(across_cutting(cutting, k, wall_line + 3))
@@ -893,12 +1071,14 @@ def test_tunnelstrasse_runs_between_retaining_walls(poc_page):
     assert errors == []
 
 
-# #1940: the Ulmbergtunnel's west portal, seen from the road in front of it at midday. A tunnel mouth has to read as a dark arch
+# #1940: the Ulmbergtunnel's west portal, seen from the road in front of it at midday. A tunnel mouth has to read as an opening
 # in a concrete wall let into the hill -- before the fix, two head walls 11 m wide stood free in front of the slope, each with a
-# pier in the other carriageway, and the whole thing read as a white block.
+# pier in the other carriageway, and the whole thing read as a white block. #2858: the tube is lit and lined with pale yellow panels, so the
+# opening is no longer a dark arch: it is warm where the head wall is grey, less bright than that wall in the sun, and no black hole.
 PORTAL_PATCH = 24          # px: the side of the square the mean colour is taken over
-PORTAL_OPENING_LUM = 60    # the opening's mean luminance has to stay under this
-PORTAL_OPENING_SHARE = 0.45   # and under this share of the head wall's
+PORTAL_OPENING_LUM = 60    # the opening's mean luminance has to stay over this: darker is a black hole (126 measured)
+PORTAL_OPENING_SHARE = 0.85   # and under this share of the head wall's (0.70 measured)
+PORTAL_WARMTH = 15         # red minus blue: how much more the lamp-lit opening has than the head wall (33 measured)
 PORTAL_WALL_LUM = 200      # the head wall's own luminance: concrete in the sun, not white
 PORTAL_EYE = 20            # m in front of the face the camera stands
 PORTAL_EYE_HEIGHT = 2.2    # m over the tunnel floor
@@ -921,20 +1101,23 @@ def portal_point(portal, depth, lateral, y):
     return [ox - ux * depth - uz * lateral, y, oz - uz * depth + ux * lateral]
 
 
-def patch_luminance(page, image, point, what):
-    """The mean luminance of a PORTAL_PATCH square around where the world point falls on the screen."""
+def patch_colour(page, image, point, what):
+    """The mean colour (r, g, b) of a PORTAL_PATCH square around where the world point falls on the screen."""
     at = page.evaluate("([x, y, z]) => window.__poc.project(x, y, z)", point)
     assert at["ahead"], f"{what} at {point} is behind the camera: {at}"
     left, top = round(at["x"]) - PORTAL_PATCH // 2, round(at["y"]) - PORTAL_PATCH // 2
     assert 0 <= left and left + PORTAL_PATCH <= image.width, f"{what} is off screen at {at}"
     assert 0 <= top and top + PORTAL_PATCH <= image.height, f"{what} is off screen at {at}"
     pixels = list(image.crop((left, top, left + PORTAL_PATCH, top + PORTAL_PATCH)).getdata())
-    red, green, blue = (sum(p[c] for p in pixels) / len(pixels) for c in range(3))
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    return tuple(sum(p[c] for p in pixels) / len(pixels) for c in range(3))
+
+
+def luminance(rgb):
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 
 
 @fresh_page
-def test_ulmberg_portal_reads_as_a_dark_opening(poc_page):
+def test_ulmberg_portal_reads_as_a_lit_opening(poc_page):
     if not os.environ.get("PW_CDP_ENDPOINT"):
         pytest.skip("needs the GPU browser (set PW_CDP_ENDPOINT): SwiftShader needs minutes per frame at this resolution")
     from PIL import Image
@@ -954,13 +1137,15 @@ def test_ulmberg_portal_reads_as_a_dark_opening(poc_page):
     poc_page.wait_for_timeout(SETTLE_MS)
     image = Image.open(io.BytesIO(poc_page.screenshot())).convert("RGB")
 
-    opening = patch_luminance(poc_page, image, portal_point(portal, portal["face"], 0, floor + 2.5), "the opening")
-    wall = patch_luminance(poc_page, image, portal_point(portal, portal["face"], 0, portal["crown"] + 0.8), "the head wall")
+    opening = patch_colour(poc_page, image, portal_point(portal, portal["face"], 0, floor + 2.5), "the opening")
+    wall = patch_colour(poc_page, image, portal_point(portal, portal["face"], 0, portal["crown"] + 0.8), "the head wall")
     poc_page.evaluate("() => window.__poc.lookFrom(null, null)")
-    print(f"\nULMBERG PORTAL: opening {opening:.1f}, head wall {wall:.1f}, share {opening / wall:.2f}")
-    assert opening < PORTAL_OPENING_LUM, f"the opening reads at {opening}, not as a dark arch"
-    assert opening < PORTAL_OPENING_SHARE * wall, f"opening {opening} against head wall {wall}"
-    assert wall < PORTAL_WALL_LUM, f"the head wall reads at {wall}: white, not concrete"
+    print(f"\nULMBERG PORTAL: opening {opening}, head wall {wall}")
+    warmth = (opening[0] - opening[2]) - (wall[0] - wall[2])
+    assert warmth > PORTAL_WARMTH, f"the opening {opening} is no warmer than the head wall {wall}: not a lit tube"
+    assert luminance(opening) > PORTAL_OPENING_LUM, f"the opening reads at {opening}: a black hole"
+    assert luminance(opening) < PORTAL_OPENING_SHARE * luminance(wall), f"opening {opening} against head wall {wall}"
+    assert luminance(wall) < PORTAL_WALL_LUM, f"the head wall reads at {wall}: white, not concrete"
     assert errors == []
 
 
@@ -1169,6 +1354,86 @@ def test_anomaly_key_401_asks_token_once(poc_page):
     assert poc_page.evaluate("localStorage.getItem('zuerich-report-token')") == "secret"
     assert re.search(rf"Anomalie gemeldet: {ANOMALY_STEM}$", poc_page.evaluate(ANOMALY_LABEL))
     assert [e for e in errors if "401 (Unauthorized)" not in e] == [], errors   # the asking 401 is the premise
+
+
+@fresh_page
+def test_debug_window_sets_report_service_and_token(poc_page):
+    """The debug window's Meldedienst block: URL + token saved there (no ?reportservice=, no prompt), the status line checks
+    /health and the token, X then posts with the bearer token at once, and typing in the inputs drives nothing."""
+    errors = watch_console_errors(poc_page)
+    cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type"}
+    seen = {"health": 0, "check": [], "posted": []}
+
+    def answer(route):
+        request = route.request
+        if request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        path = request.url.removeprefix(ANOMALY_SERVICE)
+        if path == "/health":
+            seen["health"] += 1
+            return route.fulfill(status=200, headers=cors, content_type="application/json", body='{"ok": true}')
+        if path.startswith("/reports/check"):
+            seen["check"].append(request.headers.get("authorization"))
+            ok = request.headers.get("authorization") == "Bearer secret"
+            return route.fulfill(status=404 if ok else 401, headers=cors, content_type="application/json", body="{}")
+        seen["posted"].append(request)
+        return route.fulfill(status=201, headers=cors, content_type="application/json", body="{}")
+
+    poc_page.route(f"{ANOMALY_SERVICE}/**", answer)
+    poc_page.on("dialog", lambda dialog: dialog.dismiss())   # the prompt fallback must not be needed
+    open_rendered_page(poc_page)
+    poc_page.keyboard.press("F3")
+    poc_page.wait_for_selector("#debug-report-url", state="visible")
+    assert poc_page.text_content("#debug-report-status") == "aus"
+    # typing is not driving: W held, X F P typed in the URL field move nothing and file nothing
+    before = poc_page.evaluate("window.__poc.state().position")
+    poc_page.click("#debug-report-url")
+    poc_page.keyboard.down("KeyW")
+    poc_page.keyboard.type("xfp§")
+    poc_page.wait_for_timeout(1500)
+    poc_page.keyboard.up("KeyW")
+    after = poc_page.evaluate("window.__poc.state().position")
+    assert (before["x"], before["z"]) == (after["x"], after["z"]), (before, after)
+    assert seen["posted"] == [] and poc_page.evaluate("window.__poc.state().recording") is False
+    # a foreign address is refused and nothing is stored
+    poc_page.fill("#debug-report-url", "https://evil.example")
+    poc_page.fill("#debug-report-token", "secret")
+    poc_page.click("#debug-report-save")
+    assert poc_page.text_content("#debug-report-status") == "Adresse nicht erlaubt"
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-service')") is None
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-token')") is None
+    # a wrong token: the service is reached, the token is not
+    poc_page.fill("#debug-report-url", ANOMALY_SERVICE)
+    poc_page.fill("#debug-report-token", "wrong")
+    poc_page.click("#debug-report-save")
+    poc_page.wait_for_function("() => document.getElementById('debug-report-status').textContent === 'Token falsch'", timeout=15000)
+    # the right one
+    poc_page.fill("#debug-report-token", "secret")
+    poc_page.click("#debug-report-save")
+    poc_page.wait_for_function("() => document.getElementById('debug-report-status').textContent === 'verbunden'", timeout=15000)
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-service')") == ANOMALY_SERVICE
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-token')") == "secret"
+    assert seen["check"][-1] == "Bearer secret" and seen["health"] >= 2
+    # reopened: the token is never shown, the placeholder says one is stored; an empty token keeps it
+    poc_page.keyboard.press("F3")
+    poc_page.keyboard.press("F3")
+    assert poc_page.input_value("#debug-report-token") == ""
+    assert "gespeichert" in poc_page.get_attribute("#debug-report-token", "placeholder")
+    assert poc_page.input_value("#debug-report-url") == ANOMALY_SERVICE
+    poc_page.click("#debug-report-save")
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-token')") == "secret"
+    # X files with the saved token, without a reload and without a prompt
+    poc_page.evaluate("document.activeElement.blur()")
+    poc_page.keyboard.press("KeyX")
+    poc_page.wait_for_function(f"() => ({ANOMALY_LABEL}).includes('Anomalie gemeldet')", timeout=60000)
+    assert len(seen["posted"]) == 1 and seen["posted"][0].headers["authorization"] == "Bearer secret"
+    # an empty URL switches the service off again
+    poc_page.fill("#debug-report-url", "")
+    poc_page.click("#debug-report-save")
+    assert poc_page.evaluate("localStorage.getItem('zuerich-report-service')") is None
+    assert poc_page.text_content("#debug-report-status") == "aus"
+    # the token probe's 401 / 404 are the premise (the browser logs every non-2xx fetch)
+    assert [e for e in errors if "(Unauthorized)" not in e and "(Not Found)" not in e] == [], errors
 
 
 def test_every_wall_mesh_fits_the_webgpu_vertex_buffer_limit(poc_page):
@@ -2111,13 +2376,13 @@ def test_patrol_reports_no_regression_kinds_on_main(poc_page):
 
 @fresh_page
 def test_patrol_has_lamp_counter(poc_page):
-    """#1870: the patrol panel carries a counter for lamps standing on the road. (-600, -75) r 150, within the tiles
-    `rt=1000` loads around the start pose, measures 16 of the fixture's 748 lamp findings, so a short patrol hits one."""
+    """#1870: the patrol panel carries a counter for lamps standing on the road. Three of the city's lamps stand on the open ramp of
+    the Giesshübelstrasse (-1542, 1586); the findings at (-600, -75) this patrolled before were lamps the page never draws (#2870)."""
     errors = watch_console_errors(poc_page)
-    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&warp=8")
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&warp=8&at=-1541.8,1570,1.57")
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
     require_hardware_gl(poc_page)
-    poc_page.evaluate(f"(o) => {PATROL}.start(o)", {"cx": -600, "cz": -75, "r": 150})
+    poc_page.evaluate(f"(o) => {PATROL}.start(o)", {"cx": -1542, "cz": 1565, "r": 100})
     poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
     assert poc_page.is_visible("#patrol")
     counter = poc_page.locator('.patrol-count[data-kind="lamp"]')
@@ -2413,4 +2678,165 @@ def test_trams_follow_the_timetable(poc_page):
     assert drawn_during(29100, 2), "the 08:05 trip on a Tuesday was not drawn"
     assert not drawn_during(29100, 6), "a Tuesday trip ran on a Saturday"
     assert not drawn_during(32400, 2), "the trip ran at 09:00"
+    assert errors == [], errors
+
+
+BELLEVUE = {"x": 164, "z": 533, "th": 2.9}
+
+
+def traffic_stats(page):
+    return page.evaluate("() => window.__poc.traffic.stats()")
+
+
+def wait_for_cars(page, minimum, timeout=90000):
+    page.wait_for_function(f"() => window.__poc.traffic.stats().cars >= {minimum}", timeout=timeout)
+
+
+@fresh_page
+def test_traffic_off_by_default_in_tests_loads_and_computes_nothing(poc_page):
+    """#2787: a page without traffic does not even fetch the lane network."""
+    requests = []
+    poc_page.on("request", lambda request: requests.append(request.url))
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page)
+    poc_page.evaluate("() => new Promise((done) => setTimeout(done, 2000))")
+    stats = traffic_stats(poc_page)
+    assert poc_page.evaluate("() => window.__poc.traffic.on") is False
+    assert stats["loaded"] is False and stats["cars"] == 0 and stats["steps"] == 0, stats
+    assert not [url for url in requests if url.endswith("lanes.json")], "the lane network was fetched with traffic off"
+    assert errors == [], errors
+
+
+@fresh_page
+def test_traffic_switch_key_o_turns_cars_on_and_off_and_is_remembered(poc_page):
+    """#2787: O switches the traffic; the choice is kept in localStorage; the link parameter wins."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page)
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    poc_page.keyboard.press("KeyO")
+    wait_for_cars(poc_page, 8)
+    assert poc_page.evaluate("() => localStorage.getItem('zh-traffic')") == "1"
+    poc_page.keyboard.press("KeyO")
+    poc_page.wait_for_function("() => window.__poc.traffic.stats().cars === 0", timeout=20000)
+    assert poc_page.evaluate("() => localStorage.getItem('zh-traffic')") == "0"
+    poc_page.evaluate("() => localStorage.removeItem('zh-traffic')")
+    assert errors == [], errors
+
+
+@fresh_page
+def test_traffic_cars_appear_away_from_the_player_and_stand_on_the_ground(poc_page):
+    """#2787: cars spawn out of the player's way (45 m and more), on lanes, on the drawn ground."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&traffic=1")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    poc_page.evaluate("() => window.__poc.settle()")
+    wait_for_cars(poc_page, 10)
+    cars = poc_page.evaluate("() => window.__poc.traffic.snapshot()")
+    # where they appeared, not where they are by now: a car that appeared at 45 m may have driven up to the player since
+    assert traffic_stats(poc_page)["nearestSpawn"] >= 45, "a car appeared right beside the player"
+    for car in cars:
+        ground = poc_page.evaluate("([x, z, y]) => window.__poc.groundAt(x, z)", [car["x"], car["z"], car["y"]])
+        if car["level"] == 0:
+            assert abs(car["y"] - ground) < 0.5, f"car {car['id']} floats {car['y'] - ground:.2f} m off the ground"
+    assert errors == [], errors
+
+
+@fresh_page
+def test_traffic_car_brakes_for_the_standing_player_and_never_pushes_it(poc_page):
+    """#2787: a car put on a lane behind the standing player stops before the player's car; the player stays where it is."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&traffic=1&cars=1")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    poc_page.evaluate("() => window.__poc.settle()")
+    poc_page.wait_for_function("() => window.__poc.traffic.stats().loaded", timeout=60000)
+    placed = poc_page.evaluate("""(s) => {
+      const net = window.__poc.traffic.net();
+      for (const hit of net.lanesNear(s.x, s.z, 40, 0)) {
+        const lane = net.lane(hit.lane);
+        if (lane.length < 60 || net.nextMovements(hit.lane).length === 0 || hit.s < 22 || lane.length - hit.s < 10) continue;
+        const p = net.posAt(hit.lane, hit.s);
+        window.__poc.setPose({ x: p.x, z: p.z, th: p.th });
+        return { id: hit.lane, at: hit.s - 18, x: p.x, z: p.z };
+      }
+      return null;
+    }""", BELLEVUE)
+    assert placed is not None, "no lane passes near the pose at Bellevue"
+    car = poc_page.evaluate("([id, at]) => { const c = window.__poc.traffic.sim().spawn(id, at, 8); return c ? c.id : null; }", [placed["id"], placed["at"]])
+    assert car is not None
+    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && c.v < 0.3)", arg=car, timeout=60000)
+    poc_page.evaluate("() => new Promise((done) => setTimeout(done, 3000))")
+    after = poc_page.evaluate("() => ({ p: window.__poc.carPose(), cars: window.__poc.traffic.snapshot() })")
+    assert abs(after["p"]["x"] - placed["x"]) < 0.5 and abs(after["p"]["z"] - placed["z"]) < 0.5, "the player was pushed"
+    ours = [c for c in after["cars"] if c["id"] == car]
+    assert ours and ours[0]["v"] < 0.3, "the car does not stand behind the player"
+    gap = math.hypot(ours[0]["x"] - after["p"]["x"], ours[0]["z"] - after["p"]["z"]) - ours[0]["len"] / 2 - 2.75
+    assert gap > 0.2, f"the car touches the player's car ({gap:.2f} m)"
+    assert errors == [], errors
+
+
+@fresh_page
+def test_traffic_car_waits_before_a_standing_tram_and_drives_on_when_it_is_gone(poc_page):
+    """#2787: a tram's modules are boxes on a car's path (a tram on the car's lane, Bellevue): the car stops before them and
+    drives on when the timetable has moved the tram away."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&traffic=1&cars=1&trams=1&t=08:00&day=2")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    poc_page.evaluate("() => window.__poc.settle()")
+    poc_page.wait_for_function("() => window.__poc.traffic.stats().loaded", timeout=60000)
+    found = None
+    for seconds in range(28800, 28800 + 3600, 60):
+        poc_page.evaluate("(t) => window.__poc.trams.freeze(t, 2)", seconds)
+        poc_page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        found = poc_page.evaluate("""(at) => {
+          const net = window.__poc.traffic.net();
+          for (const m of window.__poc.trams.modules()) {
+            if (Math.hypot(m.x - at.x, m.z - at.z) > 200) continue;
+            for (const hit of net.lanesNear(m.x, m.z, 2.5, 0)) {
+              if (hit.d < 1.2 && hit.s > 30 && net.lane(hit.lane).length - hit.s > 8 && net.nextMovements(hit.lane).length > 0) return { lane: hit.lane, s: hit.s, x: m.x, z: m.z, th: m.th, seconds: m.seconds ?? null };
+            }
+          }
+          return null;
+        }""", BELLEVUE)
+        if found:
+            found["at"] = seconds
+            break
+    if found is None:
+        pytest.skip("no tram stands on a lane near Bellevue in the first hour")
+    car = poc_page.evaluate("([lane, s]) => { const c = window.__poc.traffic.sim().spawn(lane, s - 26, 8); return c ? c.id : null; }", [found["lane"], found["s"]])
+    assert car is not None
+    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && c.v < 0.3 && c.why === 6)", arg=car, timeout=60000)
+    # the gap to the tram's boxes, not the place along the lane: the car may have changed to the lane beside (#2791)
+    stopped = poc_page.evaluate("""async (id) => {
+      const { boxGap } = await import(new URL('js/zuerich-traffic-sim.js', document.baseURI).href);
+      const c = window.__poc.traffic.sim().cars.find((car) => car.id === id);
+      const gaps = window.__poc.trams.modules().map((m) => boxGap(c, { x: m.x, z: m.z, th: m.th, len: m.length, wid: 2.4 }));
+      return { lane: c.lane, gap: Math.min(...gaps) };
+    }""", car)
+    assert 0.5 < stopped["gap"] < 4, f"the car stands {stopped['gap']:.2f} m from the tram"
+    poc_page.evaluate("(t) => window.__poc.trams.freeze(t, 6)", 3 * 3600)   # the middle of the night: no tram
+    poc_page.wait_for_function("(id) => window.__poc.traffic.snapshot().some((c) => c.id === id && (c.v > 1 || c.lane !== %d))" % stopped["lane"], arg=car, timeout=60000)
+    assert errors == [], errors
+
+
+@fresh_page
+def test_traffic_follows_a_beam_and_a_flight_and_never_spawns_on_the_car(poc_page):
+    """#2787: a beam far away clears the cars and new ones appear round the new place, none on the car; in flight the traffic
+    stays round the car."""
+    errors = watch_console_errors(poc_page)
+    load_rendered_page(poc_page, "&traffic=1")
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", BELLEVUE)
+    wait_for_cars(poc_page, 10)
+    before = traffic_stats(poc_page)
+    target = {"x": -69, "z": -636, "th": 0.0}   # the Hauptbahnhof, a kilometre from Bellevue
+    poc_page.evaluate("(pose) => window.__poc.setPose(pose)", target)
+    poc_page.wait_for_function("(n) => window.__poc.traffic.stats().jumps > n", arg=before["jumps"], timeout=60000)
+    wait_for_cars(poc_page, 10)
+    cars = poc_page.evaluate("() => window.__poc.traffic.snapshot()")
+    assert traffic_stats(poc_page)["nearestSpawn"] >= 45, "a car appeared on top of the beamed car"
+    assert sum(1 for c in cars if math.hypot(c["x"] - target["x"], c["z"] - target["z"]) < 400) >= 5, "no traffic round the new place"
+    poc_page.keyboard.press("KeyF")
+    poc_page.wait_for_function("() => window.__poc.state().fly === true", timeout=30000)
+    poc_page.evaluate("() => new Promise((done) => setTimeout(done, 6000))")
+    flying = poc_page.evaluate("() => ({ cars: window.__poc.traffic.snapshot(), stats: window.__poc.traffic.stats() })")
+    assert flying["stats"]["cars"] >= 10 and flying["stats"]["drawn"] > 0, flying["stats"]
     assert errors == [], errors

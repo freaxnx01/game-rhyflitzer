@@ -12,13 +12,15 @@ Contract (see tools/anomaly-receiver/README.md and docs/superpowers/specs/2026-1
   x/z, the PNG (only sent for a fingerprint the page has not sent before) base64 with the magic bytes. A new
   fingerprint (``game:kind:id``) is answered 201 ``{fingerprint, new: true, status: "open"}``, a known one 200
   ``{fingerprint, new: false, status}`` with ``seen``/``last_seen``/``runs`` bumped -- a PNG is only stored when none
-  was, and a report for a ``fixed`` fingerprint flips it to ``regressed``.
+  was, and a report for a ``fixed`` or ``verifying`` fingerprint flips it to ``regressed``.
 - ``GET /reports?status=&game=`` lists the records (no PNG bytes), ``GET /reports/<fingerprint>`` one record,
   ``GET /reports/<fingerprint>/png`` its screenshot (the fingerprint percent-encoded),
   ``POST /reports/<fingerprint>/resolution {cause, fix, link, status}`` stores the fix agent's answer with a
-  timestamp and sets the status (one of open, in-progress, fixed, wontfix, duplicate).
+  timestamp and sets the status (one of open, in-progress, verifying, fixed, wontfix, duplicate).
 - ``GET /health`` answers 200 ``{"ok": true}``; ``OPTIONS`` answers the CORS preflight (the allowed origins only).
-- The bearer token guards everything except ``/health``. One log line per request on stdout, never a body (12-factor).
+- ``GET /overview/...`` serves the nightly patrol's static pages and images from ``<storage>/overview/``, whitelisted
+  names only (OVERVIEW_RE), to the home LAN without a token.
+- The bearer token guards everything except ``/health`` and ``/overview/``. One log line per request on stdout, never a body (12-factor).
 
 Configuration (env): ``ANOMALY_STORAGE`` (default ``/data``), ``ANOMALY_TOKEN`` (unset = open), ``ANOMALY_ORIGINS``
 (comma list of extra allowed origins), ``ANOMALY_PORT`` (default 8788), ``ANOMALY_GAMES`` (path to a JSON file
@@ -46,14 +48,17 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 BODY_LIMIT = 8 * 1024 * 1024       # the whole JSON envelope, base64 PNG included
 PNG_LIMIT = 6 * 1024 * 1024        # the decoded PNG
 REPORT_LIMIT = 64 * 1024          # the report sheet, re-serialized
-DEFAULT_HTTPS_ORIGINS = ("rhyflitzer.ch", "github.freaxnx01.ch")
+# the only paths served without a token; matched against the raw (never unquoted) request path
+OVERVIEW_RE = re.compile(r"^/overview/(\d{4}-\d{2}-\d{2}/(index\.html|[a-z0-9-]+\.jpg)|latest\.html|nights\.js)$", re.ASCII)
+OVERVIEW_TYPES = {".html": "text/html; charset=utf-8", ".jpg": "image/jpeg", ".js": "text/javascript; charset=utf-8"}
+DEFAULT_HTTPS_ORIGINS = ("rhyflitzer.ch", "github.freaxnx01.ch", "freax.games")
 RUNS_MAX = 20                      # the run ids kept per fingerprint
 MANUAL_GAME = "zuerich"            # the old #2419 envelope's game: the X key is a Zürich PoC key
 DEFAULT_GAMES = {
     "zuerich": {"repo": "freaxnx01/game-rhyflitzer", "label": "game:zuerich"},
     "hochrhein": {"repo": "freaxnx01/game-rhyflitzer", "label": "game:hochrhein"},
 }
-RESOLUTION_STATUSES = ("open", "in-progress", "fixed", "wontfix", "duplicate")
+RESOLUTION_STATUSES = ("open", "in-progress", "verifying", "fixed", "wontfix", "duplicate")
 
 
 def storage_dir():
@@ -153,7 +158,7 @@ LATEST_FACTS = ("value", "text", "pose", "repro", "version")
 
 def bump_sighting(record, envelope, now):
     """One more sighting of a known fingerprint: seen, last_seen and runs (the last 20) bump, and the envelope's facts
-    (LATEST_FACTS) replace the stored ones. A fixed defect that comes back is regressed (it counts as open for the fix
+    (LATEST_FACTS) replace the stored ones. A fixed or verifying defect that comes back is regressed (it counts as open for the fix
     agent); wontfix and duplicate count the sighting the same way."""
     record["seen"] = record.get("seen", 0) + 1
     for key in LATEST_FACTS:
@@ -165,7 +170,7 @@ def bump_sighting(record, envelope, now):
     if isinstance(run, str) and run and run not in runs:
         runs.append(run)
         del runs[:-RUNS_MAX]
-    if record.get("status") == "fixed":
+    if record.get("status") in ("fixed", "verifying"):
         record["status"] = "regressed"
     return record
 
@@ -302,6 +307,19 @@ def check_token(header, expected):
     return hmac.compare_digest((header or "").encode("utf-8"), f"Bearer {expected}".encode("utf-8"))
 
 
+def overview_file(storage, path):
+    """The file under ``<storage>/overview/`` a request path names, or None: not whitelisted, or resolving (through a
+    symlink, the overview folder itself included) to somewhere outside that folder."""
+    match = OVERVIEW_RE.fullmatch(path)
+    if not match:
+        return None
+    root = os.path.join(os.path.realpath(storage), "overview")
+    target = os.path.realpath(os.path.join(root, match.group(1)))   # unlike Path.resolve, never raises on a loop
+    if os.path.commonpath([root, target]) != root:
+        return None
+    return Path(target)
+
+
 def write_atomic(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(dir=str(path.parent))
@@ -322,6 +340,8 @@ class AnomalyHandler(BaseHTTPRequestHandler):
         parts = urlsplit(self.path)
         if parts.path == "/health":
             return self._json(200, {"ok": True})
+        if parts.path.startswith("/overview/"):
+            return self._overview(parts.path)
         if parts.path == "/reports" or parts.path.startswith("/reports/"):
             if not check_token(self.headers.get("Authorization"), token()):
                 return self._refuse(401, "unauthorized")
@@ -333,6 +353,21 @@ class AnomalyHandler(BaseHTTPRequestHandler):
                 return self._report_png(tail[:-len("/png")])
             return self._report_record(tail)
         self._json(404, {"error": "not found"})
+
+    def _overview(self, path):
+        """One file of the patrol overview; no token and no CORS headers (the LAN's browsers open it directly)."""
+        target = overview_file(storage_dir(), path)
+        try:
+            data = target.read_bytes() if target else None
+        except OSError:
+            data = None
+        if data is None:
+            return self._json(404, {"error": "not found"})
+        self.send_response(200)
+        self.send_header("Content-Type", OVERVIEW_TYPES[os.path.splitext(path)[1]])
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def _find_record(self, fp):
         """(record, storage) of a fingerprint, or (None, storage) -- the fingerprint's game must be a config key, so

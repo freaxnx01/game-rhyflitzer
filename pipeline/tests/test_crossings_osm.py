@@ -34,6 +34,8 @@ def test_crossingRecords_zebraOnARoadWay_isARecord() -> None:
     (dict(highway="crossing", crossing="traffic_signals", **{"crossing:markings": "zebra"}), C.ZEBRA),
     (dict(highway="crossing", **{"crossing:markings": "zebra"}), C.ZEBRA),
     (dict(highway="crossing", **{"crossing:markings": "yes"}), C.MARKED),
+    # #1578: signalled and no markings tag at all -- stripes (SWISSIMAGE shows them at 9 of 11 sampled nodes)
+    (dict(highway="crossing", crossing="traffic_signals"), C.MARKED),
 ])
 def test_crossingKind_zebraAndMarkedAreStripes(tags, kind) -> None:
     assert C.crossing_kind(tags) == kind
@@ -41,8 +43,8 @@ def test_crossingKind_zebraAndMarkedAreStripes(tags, kind) -> None:
 
 @pytest.mark.parametrize("tags", [
     dict(highway="crossing"),
-    dict(highway="crossing", crossing="traffic_signals"),
     dict(highway="crossing", crossing="uncontrolled"),
+    dict(highway="crossing", crossing="traffic_signals", **{"crossing:markings": "dots"}),
     dict(highway="crossing", crossing="traffic_signals", **{"crossing:markings": "no"}),
     dict(crossing="zebra"),          # not on a highway=crossing node
     dict(highway="street_lamp", crossing="zebra"),

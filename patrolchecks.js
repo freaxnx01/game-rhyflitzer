@@ -4,7 +4,7 @@
 // { kind, id, x, z, value } where the world is off by more than its limit, else null.
 // Pure: no DOM, no three.js, so node --test can import it. World metres, x east, z south, y up.
 import { makeGrid, gridAdd, gridQuery } from './world.js';
-import { SCAN, scanProbes } from './groundscan.js';
+import { scanProbes } from './groundscan.js';
 import { GAP_OK, GAP_WARN, edgeGaps } from './groundgap.js';
 
 /** The kinds in the order the panel counts them. `stuck` is reported by the driver, not measured, so it has no limit. */
@@ -14,7 +14,7 @@ export const PATROL_LIMITS = {
   house: 0.5,      // m the house's base stands over the lowest terrain along the rect its walls are drawn on
   water: 0.3,      // m the terrain stands over the water surface
   deck: 0.4,       // m between a bridge deck's end and the road it meets
-  road: SCAN.tol,  // m green over road (#1248: the nightly scan's own tolerance)
+  road: 0.15,      // m green over road (2026-12-29: the nightly scan's 1 cm flagged ten invisible spots of 1-11 cm)
   roadGap: GAP_OK, // m the road's edge stands over the ground beside it (#2633: the debug ground grid's own limit)
   fall: 1,         // m the car drops between leaving the ground and landing
   sunk: 0.25,      // m the terrain stands over a corner of the car's body

@@ -14,6 +14,13 @@ const REFRESH_MS = 250;
 const NOTE_MS = 1500;
 const BUILDING_REACH = 80;   // m: the nearest building is looked for this far round the car (the tiles' own ring index answers)
 
+const PHASE_WORDS = { red: 'rot', redAmber: 'rot-gelb', amber: 'gelb', green: 'grün' };
+
+/** The traffic-light line: the nearest set within reach with its phase, the main axis / the cross axis / the pedestrians. */
+export function signalLine({ id, distance, phase }) {
+  return `Ampel ${id} · ${distance.toFixed(0)} m · ${PHASE_WORDS[phase.axis0]} / ${PHASE_WORDS[phase.axis1]} / Fussgänger ${PHASE_WORDS[phase.ped]}`;
+}
+
 /** The tile line: the tile the car is on, what is loaded and queued, how long the last build step took, the vertices drawn. */
 export function tileLine(info) {
   const vertices = info.vertices >= 1e6 ? `${(info.vertices / 1e6).toFixed(1)} Mio.` : `${Math.round(info.vertices / 1000)} k`;
@@ -28,8 +35,11 @@ export function tileLine(info) {
  * #2472: `roadGap()` gives the metre grid's road-edge stats ({ n, mean, max, near }, or null with the grid off) -- a line
  * after the tile line when it is non-null.
  * #2735: `groundGap()` is the Bodengitter's nearest-edge stats (null while it is off), `onGroundGrid(on)` its checkbox's change.
+ * Meldedienst block: `report` is { url(), hasToken(), save(url, token) -> { error? }, check() -> Promise<{ text }> } (main.js owns the
+ * storage and the validation); null leaves the block out.
+ * #1578: `signalAt(x, z)` is the nearest traffic-light set within 60 m ({ id, distance, phase }, or null): a line with its id and phase.
  */
-export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [], onGrid = () => {}, roadGap = () => null, onGroundGrid = () => {}, groundGap = () => null }) {
+export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer, scene, camera, districts = () => null, loadDistricts = () => {}, landmarks = [], onGrid = () => {}, roadGap = () => null, onGroundGrid = () => {}, groundGap = () => null, signalAt = () => null, report = null }) {
   const panel = document.getElementById('debug');
   const text = document.getElementById('debugtext');
   const links = document.getElementById('debuglinks');
@@ -64,6 +74,12 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
     return [fpsLine(fps.value, fps.ms), ...gpu];
   }
 
+  // #1578: the nearest set's id, how far, and its phase now (Achse 0 / Achse 1 / Fussgänger)
+  function signalSection(spot) {
+    const near = signalAt(spot.x, spot.z);
+    return near ? [signalLine(near)] : [];
+  }
+
   function refresh(now) {
     lastRefresh = now;
     const spot = here();
@@ -79,6 +95,7 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
       tileLine(tileInfo()),
       ...(gap ? [roadGapLine(gap)] : []),
       ...(groundStats ? [groundGapLine(groundStats)] : []),
+      ...signalSection(spot),
       ...renderSection()
     ];
     text.replaceChildren(...lines.map((line) => {
@@ -136,9 +153,41 @@ export function createDebugPanel({ origin, view, gwrFor, tileInfo, car, renderer
   groundGridBox.closest('label').addEventListener('click', (event) => event.stopPropagation());
   groundGridBox.addEventListener('change', () => onGroundGrid(groundGridBox.checked));
 
+  // Meldedienst: the form must not copy the lines, and what is typed into it is not a drive key (nor X, F, P, ...):
+  // keydown / keyup stop at the form, as the jump search's input does
+  const reportForm = document.getElementById('debug-report');
+  const reportUrl = document.getElementById('debug-report-url');
+  const reportToken = document.getElementById('debug-report-token');
+  const reportStatusLine = document.getElementById('debug-report-status');
+  let reportCheck = 0;   // the newest check wins when two overlap
+  async function showReportStatus(text) {
+    const mine = ++reportCheck;
+    reportStatusLine.textContent = text ?? '…';
+    if (text) return;
+    const result = await report.check();
+    if (mine === reportCheck) reportStatusLine.textContent = result.text;
+  }
+  function loadReport() {
+    reportUrl.value = report.url() ?? '';
+    reportToken.value = '';   // never pre-filled with the stored token
+    reportToken.placeholder = report.hasToken() ? 'Token gespeichert (leer lassen = behalten)' : 'Token';
+    showReportStatus();
+  }
+  if (report) {
+    reportForm.addEventListener('click', (event) => event.stopPropagation());
+    for (const type of ['keydown', 'keyup']) reportForm.addEventListener(type, (event) => event.stopPropagation());
+    reportForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const { error } = report.save(reportUrl.value, reportToken.value);
+      if (error) return void showReportStatus(error);
+      loadReport();
+    });
+  } else reportForm.hidden = true;
+
   function set(value) {
     on = value;
     panel.hidden = !on;
+    if (on && report) loadReport();
     fps.frames = 0;
     lastRefresh = 0;
     if (!on) {

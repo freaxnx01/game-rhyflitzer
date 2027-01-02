@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseMmh } from '../worlds.js';
 import { sliceWorld, SLICE, MARGIN, expandBox } from '../poc/webgpu-zuerich/js/zuerich-slice.js';
-import { heightAt, lampRoads, lampSpots, lampDepth, pickLampLights, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
+import { heightAt, roadRibbon, lampRoads, lampSpots, lampDepth, pickLampLights, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 import { prepareWater, levelWaterBodies, createKeepIndex, waterLevelAt } from '../poc/webgpu-zuerich/js/zuerich-water.js';
 import { createBridges } from '../poc/webgpu-zuerich/js/zuerich-bridges.js';
 import { createCarSim, STEP } from '../poc/webgpu-zuerich/js/zuerich-carsim.js';
@@ -768,6 +768,54 @@ test('scanEntries_lampsStage_deckLampOverAGroundRoad_isStillCaught', () => {
   assert.ok(Math.abs(lamp.value - 9.3) < 1e-9, lamp.value);
 });
 
+// #2870: a tile with the city's own lamps (`lamps`, #1903) draws those, not the procedural grid: the scan judges what stands there.
+const streetWithLamps = (lamps) => {
+  const roads = [{ id: 105, cls: 'residential', w: 7, pts: [[0, 0], [60, 0]] }, { id: 106, cls: 'residential', w: 20, pts: [[0, 12], [60, 12]] }];
+  return { roads, tile: { id: 'x', box: { x0: -10, x1: 70, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] }, lamps } } };
+};
+const lampFindingsOf = ({ roads, tile }) => scanEntriesForTile(tile, handMadeView(roads), []).flatMap((entry) => entry.check())
+  .filter((finding) => finding?.kind === 'lamp');
+
+test('scanEntries_lampsStage_cityLampsBesideTheStreet_reportsNoLampOfTheProceduralGrid', () => {
+  const beside = streetWithLamps([[20, -4, 0, 0, 0]]);
+  const entries = scanEntriesForTile(beside.tile, handMadeView(beside.roads), []);
+  assert.deepEqual(lampFindingsOf(beside), []);
+  assert.equal(entries.filter((entry) => entry.x === 20 && entry.z === -4).length, 1, 'the city lamp is judged');
+  const grid = lampSpots(lampRoads(beside.roads, { pieceFor: () => null, areaFor: () => null }), LAMP_SPACING, () => beside.roads);
+  assert.ok(grid.length > 0, 'the procedural grid would have lamps here');
+  for (const spot of grid) assert.ok(!entries.some((entry) => entry.x === spot.x && entry.z === spot.z), 'none of them is judged');
+});
+
+test('scanEntries_lampsStage_cityLampOnTheCarriageway_isReported', () => {
+  const findings = lampFindingsOf(streetWithLamps([[20, 1, 0, 0, 0]]));
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].id, 'lamp:20.0,1.0');
+});
+
+test('scanEntries_lampsStage_lampOnASpanWire_isSilentButItsMastOnTheCarriagewayIsNot', () => {
+  // the lamp hangs over the street on purpose; the wire's far end is held by a facade (h 1), the near one by a mast (h 0)
+  const wire = (e0) => streetWithLamps([[20, 0, 1, 0, 4.5, 0, e0, 0, 30, 1]]);
+  assert.deepEqual(lampFindingsOf(wire(-5)), [], 'the mast stands beside the street');
+  const findings = lampFindingsOf(wire(-1));
+  assert.deepEqual(findings.map((finding) => finding.id), ['lamp:20.0,-1.0'], 'the mast, not the lamp');
+});
+
+// #2870: a way below ground is no carriageway up here (the Stadthausanlage's lamps stand on the lawn over one), its open ramp is (Giesshübelstrasse).
+const lampOverASunkenRoad = (cuttings) => {
+  const roads = [{ id: 107, cls: 'pedestrian', w: 7, layer: -1, pts: [[0, 0], [60, 0]] }];
+  const tile = { id: 'x', box: { x0: -10, x1: 70, z0: -60, z1: 60 }, data: { buildings: [], roads, rail: { tracks: [] }, lamps: [[20, 1, 0, 0, 0]] } };
+  return scanEntriesForTile(tile, { ...handMadeView(roads), cuttings }, []).flatMap((entry) => entry.check()).filter((finding) => finding?.kind === 'lamp');
+};
+
+test('scanEntries_lampsStage_lampOnTheGroundOverASunkenWay_isSilent', () => {
+  assert.deepEqual(lampOverASunkenRoad(createCuttingIndex([])), []);
+});
+
+test('scanEntries_lampsStage_lampOnAnOpenRamp_isReported', () => {
+  const findings = lampOverASunkenRoad({ ...createCuttingIndex([]), floorAt: () => -3 });
+  assert.deepEqual(findings.map((finding) => finding.id), ['lamp:20.0,1.0']);
+});
+
 // #2057 acceptance: every fixture tile's placed lamps -- the same lampSpots the scan and the roads stage run, with
 // the view's roadsNear as blockers -- stand clear of every drivable road around them, across tile edges too. One
 // finding remains, by design (A3): the Sihlstrasse deck lamp over the service road below its deck. pickLampLights
@@ -1232,10 +1280,10 @@ test('checkCuttingEnd_handMadeCuttingWithoutFreeFlags_fallsBackToTheGroundTest',
 
 test('kindLabels_cuttingEnd_isFollowedByTheWallKinds', () => {
   assert.equal(KIND_LABELS.cuttingEnd, 'Einschnitt endet mit Stufe');
-  // #2621: the five wall kinds follow cuttingEnd, wallEndJump last; #1877: the crossfall kind after them
+  // #2621: the five wall kinds follow cuttingEnd, wallEndJump last; #1877: the crossfall kind after them; #2746: the two uneven-road kinds last
   const kinds = Object.keys(KIND_LABELS);
   assert.deepEqual(kinds.slice(kinds.indexOf('cuttingEnd')),
-    ['cuttingEnd', 'wallMissing', 'terrainOverRoad', 'wallFree', 'wallGap', 'wallEndJump', 'roadCrossfall']);
+    ['cuttingEnd', 'wallMissing', 'terrainOverRoad', 'wallFree', 'wallGap', 'wallEndJump', 'roadCrossfall', 'roadEdge', 'roadBump']);
   assert.deepEqual(kinds.slice(kinds.indexOf('tunnelRoad'), kinds.indexOf('tunnelRoad') + 2), ['tunnelRoad', 'lamp']);
   assert.equal(THRESHOLDS.wallMissing, 3);
   assert.equal(THRESHOLDS.terrainOverRoad, 0.5);
@@ -1370,6 +1418,16 @@ test('checkWallGap_weinbergWayChange_flagsTheNotch', () => {
   assert.ok(checkWallGap(before('560707572:1:0'), 0, before('4687956:1:0'), 1));
 });
 
+// #2837: an underpass's ramp wall ends on the very end of the street cutting's wall that carries it on
+test('checkWallGap_endsThatMeetAtFullHeight_isNull_butNotWhereOneFallsAway', () => {
+  const wall = (id, from, step, endTop = 9) => ({ id, road: 1, hw: 3, side: Math.sign(step),
+    pts: [0, 1, 2, 3].map((k) => [from + k * step, 0, 4, k === 0 ? endTop : 9]) });
+  assert.equal(checkWallGap(wall('a', 0, 2), 0, wall('b', 0, -2), 0), null);
+  assert.ok(checkWallGap(wall('a', 0, 2), 0, wall('b', -0.6, -2), 0), 'a gap of 0.6 m');
+  assert.ok(checkWallGap(wall('a', 0, 2, 4), 0, wall('b', 0, -2, 4), 0), 'both fall to the floor: the V hole');
+  assert.ok(checkWallGap(wall('a', 0, 2), 0, wall('b', 0, -2, 6), 0), 'one falls away');
+});
+
 test('checkWallGap_apartOrOne_isNull', () => {
   // one continuous cutting has its two ends 100 m apart; the Weinberg stub and the Seilergraben triangle 20 m
   assert.equal(checkWallGap(before('560707572:1:0'), 0, before('560707572:1:0'), 1), null);
@@ -1489,4 +1547,123 @@ test('checkRoadCrossfall_scanEntries_measuresItPerRoad', () => {
   assert.ok(roadEntries.length > 0, 'the road gives entries');
   const findings = roadEntries[0].check().filter(Boolean);
   assert.ok(findings.some((f) => f.kind === 'roadCrossfall'), JSON.stringify(findings.map((f) => f.kind)));
+});
+
+// #2746: the roads stage measures the drawn ribbon the tile record keeps (`tile.ribbon`, zuerich-tile-mesh.js): a road whose
+// drawn ribbon stands over the ground beside it, and two ribbons drawn over one another, are findings of the two new kinds.
+const UNEVEN_ROAD = { id: 7, cls: 'residential', w: 6, pts: [[0, 0], [40, 0]] };
+const unevenTile = (lift, extraRoads = []) => {
+  const roads = [UNEVEN_ROAD, ...extraRoads];
+  const ribbon = { positions: [], indices: [], parts: [] };
+  for (const road of roads) {
+    const drawn = roadRibbon(road.pts, road.w, 2);
+    const base = ribbon.positions.length / 3;
+    for (let v = 0; v < drawn.positions.length; v += 3) ribbon.positions.push(drawn.positions[v], lift(drawn.positions[v], drawn.positions[v + 2], road.id), drawn.positions[v + 2]);
+    for (const index of drawn.indices) ribbon.indices.push(base + index);
+    ribbon.parts.push({ id: road.id, from: base, to: ribbon.positions.length / 3 });
+  }
+  return {
+    id: '1_1', box: { x0: -10, x1: 60, z0: -30, z1: 30 }, data: { buildings: [], roads, rail: { tracks: [] } },
+    ribbon: { positions: Float32Array.from(ribbon.positions), indices: Uint32Array.from(ribbon.indices), parts: ribbon.parts }
+  };
+};
+const unevenView = (roads) => ({
+  ...handMadeView(roads),
+  tunnels: createTunnelIndex([]),
+  cuttings: createCuttingIndex([]),
+  bridges: { pieceFor: () => null, areaFor: () => null, pieces: [], surfaceAt: () => null },
+  nearestRoad: (x, z) => ({ gap: roads.some((r) => !r.bridge && Math.abs(z - r.pts[0][1]) <= r.w / 2 && x >= r.pts[0][0] && x <= r.pts[r.pts.length - 1][0]) ? -1 : 1, bridge: false })
+});
+const unevenFindings = (tile, roads = tile.data.roads) => scanEntriesForTile(tile, unevenView(roads), [])
+  .flatMap((entry) => entry.check()).filter(Boolean).filter((f) => f.kind === 'roadEdge' || f.kind === 'roadBump');
+
+test('kindLabels_unevenKinds_followRoadCrossfall', () => {
+  const kinds = Object.keys(KIND_LABELS);
+  assert.deepEqual(kinds.slice(kinds.indexOf('roadCrossfall')), ['roadCrossfall', 'roadEdge', 'roadBump']);
+  assert.equal(KIND_LABELS.roadEdge, 'Strassenrand passt nicht zum Boden');
+  assert.equal(KIND_LABELS.roadBump, 'Buckel in der Fahrbahn');
+});
+
+test('scanEntries_roadsStage_ribbonDrawnOnTheGround_givesNoUnevenFinding', () => {
+  assert.deepEqual(unevenFindings(unevenTile(() => 0.06)), []);
+});
+
+test('scanEntries_roadsStage_ribbonEndDrawnOverTheGround_givesARoadEdgeFinding', () => {
+  const tile = unevenTile((x) => (x > 30 ? 0.06 + 0.2 * (x - 30) : 0.06));
+  const found = unevenFindings(tile).filter((f) => f.kind === 'roadEdge');
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.ok(found[0].value > THRESHOLDS.roadEdge && found[0].x > 36, `${found[0].value} m at ${found[0].x}`);
+  assert.match(found[0].text, /Strassenrand .* m über dem Boden daneben/);
+});
+
+test('scanEntries_roadsStage_ribbonWithACrest_givesARoadBumpFinding', () => {
+  const tile = unevenTile((x) => 0.06 + Math.max(0, 3 - 0.6 * Math.abs(x - 20)));
+  const found = unevenFindings(tile).filter((f) => f.kind === 'roadBump');
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.ok(Math.abs(found[0].x - 20) <= 3 && found[0].value > THRESHOLDS.roadBump, `${found[0].value} m at ${found[0].x}`);
+});
+
+test('scanEntries_roadsStage_twoRibbonsAtDifferentHeights_giveOneRoadBumpFinding', () => {
+  const side = { id: 8, cls: 'residential', w: 6, pts: [[0, 0], [40, 0]] };   // the same strip drawn a second time, 1.4 m higher
+  const found = unevenFindings(unevenTile((x, z, id) => (id === 8 ? 1.46 : 0.06), [side]), [UNEVEN_ROAD, side]).filter((f) => f.kind === 'roadBump');
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.match(found[0].text, /zwei Fahrbahnen .* m übereinander/);
+});
+
+test('scanEntries_roadsStage_noRibbonOnTheRecord_measuresNoUnevenKind', () => {
+  const { ribbon, ...bare } = unevenTile(() => 5);
+  assert.deepEqual(unevenFindings(bare), []);
+});
+
+test('scanEntries_roadsStage_aRoadIsMeasuredOnceNoMatterHowManyEntriesVisitIt', () => {
+  const tile = unevenTile((x) => (x > 30 ? 0.06 + 0.2 * (x - 30) : 0.06));
+  const entries = scanEntriesForTile(tile, unevenView(tile.data.roads), []).filter((entry) => Math.abs(entry.z) < 1e-6);
+  const all = entries.flatMap((entry) => entry.check()).filter(Boolean).filter((f) => f.kind === 'roadEdge');
+  assert.equal(all.length, 1);
+});
+
+// #2746: one finding per place -- an uneven-road finding is not added where an existing kind already reported the same spot
+// (the road ribbon and what lies on it), nor beside another of its own kind (the neighbour tile's piece of the same road).
+const spotFinding = (kind, x, z, id = `${kind}:${x},${z}`) => ({ kind, id, x, z, value: 1, text: kind });
+
+test('createFindings_unevenKindNextToAnExistingKindOfTheSameSpot_isNotAddedTwice', () => {
+  for (const old of ['road', 'terrainOverRoad', 'roadCrossfall', 'bridgeStep', 'tunnelRoad', 'cuttingEnd', 'wallEndJump', 'wallMissing']) {
+    const findings = createFindings();
+    assert.equal(findings.add(spotFinding(old, 100, 50)), true);
+    assert.equal(findings.add(spotFinding('roadEdge', 106, 54)), false, `${old}: 7.2 m away is the same spot`);
+    assert.equal(findings.add(spotFinding('roadBump', 100, 58)), false, `${old}: 8 m away is the same spot`);
+    assert.equal(findings.size, 1);
+    assert.equal(findings.counts.roadEdge, 0);
+  }
+});
+
+test('createFindings_unevenKindFarFromEveryOtherFinding_isAdded', () => {
+  const findings = createFindings();
+  findings.add(spotFinding('road', 100, 50));
+  assert.equal(findings.add(spotFinding('roadEdge', 112, 50)), true, '12 m away is another place');
+  assert.equal(findings.add(spotFinding('roadBump', 100, 70)), true);
+  assert.deepEqual([findings.counts.roadEdge, findings.counts.roadBump], [1, 1]);
+});
+
+test('createFindings_unevenKindNextToItsOwnKind_isOnePlace', () => {
+  const findings = createFindings();
+  assert.equal(findings.add(spotFinding('roadEdge', 0, 0)), true);
+  assert.equal(findings.add(spotFinding('roadEdge', 5, 5)), false, 'the neighbour tile\'s piece of the same road');
+  assert.equal(findings.add(spotFinding('roadEdge', 30, 0)), true);
+});
+
+test('createFindings_oldKindNextToAnUnevenFinding_isStillAdded', () => {
+  const findings = createFindings();
+  findings.add(spotFinding('roadEdge', 0, 0));
+  assert.equal(findings.add(spotFinding('road', 3, 0)), true, 'the existing kinds keep their reports');
+});
+
+test('scanEntries_roadsStage_ribbonKeptAfterTheEntriesWereMade_isMeasuredWhenTheCarComes', () => {
+  // the tile feed indexes a tile when it joins the world; its roads stage may run later -- the ribbon is read at check time
+  const drawn = unevenTile((x) => (x > 30 ? 0.06 + 0.2 * (x - 30) : 0.06));
+  const { ribbon, ...record } = drawn;
+  const entries = scanEntriesForTile(record, unevenView(record.data.roads), []).filter((entry) => Math.abs(entry.z) < 1e-6);
+  record.ribbon = ribbon;
+  const found = entries.flatMap((entry) => entry.check()).filter(Boolean).filter((f) => f.kind === 'roadEdge');
+  assert.equal(found.length, 1);
 });

@@ -1,14 +1,15 @@
-// #2212: the field-ground bake -- a binary codec (FPB1) for the baked light-profile field heights. Pure: no three.js,
+// #2212: the field-ground bake -- a binary codec (FPB4) for the baked light-profile field heights. Pure: no three.js,
 // no DOM, no fetch -- the same code runs in the pipeline (Node) and the browser. Mirrors terrainbake.js's TPB1 codec.
 // #2285 (A1): FPB3 adds each parcel's coarse earcut triangles (uint16 indices into [ring, ...holes].flat()) alongside
 // the heights, so the browser skips triangulate (the expensive step); subdivideTris + cutRect are recomputed from them
-// (cheap, deterministic, same code as live). Storing pts/tris (FPB2) broke the 5 MB budget: float32 points don't compress.
+// (cheap, deterministic, same code as live). FPB4 adds the edges refineLight split, so the browser replays
+// them. Storing pts/tris (FPB2) broke the 5 MB budget: float32 points don't compress.
 
 // bump by hand on any change to the light field output: fielddrape.js, subdivideTris/cutRect/meshLift in world.js,
-// triangulate.js, or the depot rect (depot.js)
-export const FIELD_BAKE_VERSION = 3;
+// refineDraped in world.js, triangulate.js, or the depot rect (depot.js)
+export const FIELD_BAKE_VERSION = 4;
 
-const MAGIC = 'FPB3';
+const MAGIC = 'FPB4';
 const TILE = 500;   // m, the tile a record is grouped under (the 500 m cell its parcel's centroid falls in)
 
 function assertFinite(y) { for (let k = 0; k < y.length; k++) if (!Number.isFinite(y[k])) throw new Error('fieldbake: non-finite value'); }
@@ -19,19 +20,21 @@ function toCm(v, ref) {
   return cm;
 }
 
-// one record: list (0 today, 1 1952), a reserved byte and uint16, the parcel's index into that list, its point count
+// one record: list (0 today, 1 1952), the number of split passes, a reserved uint16, the parcel's index into that list, its point count
 // n (the y count), its coarse triangle count cnum, a float32 ref (the min of y), n int16 cm height offsets from it, then
 // cnum (a, b, c) uint16 triples: triangulate(ring, holes)'s indices into [ring, ...holes].flat(). cnum = 0 for a parcel
-// with no triangles.
-function encodeRecord({ list, index, y, coarse = [] }) {
+// with no triangles. Then per split pass a uint16 edge count and that many (a, b) uint16 pairs (world.js refineDraped).
+function encodeRecord({ list, index, y, coarse = [], splits = [] }) {
   assertFinite(y);
   const n = y.length, cnum = coarse.length;
   for (const t of coarse) for (const i of t) if (i > 65535) throw new Error('fieldbake: coarse index exceeds uint16 range');
-  const size = 1 + 1 + 2 + 4 + 4 + 4 + 4 + n * 2 + cnum * 6;
+  if (splits.length > 255) throw new Error('fieldbake: more than 255 split passes');
+  for (const pass of splits) if (pass.length > 65535 || pass.some(([a, b]) => a > 65535 || b > 65535)) throw new Error('fieldbake: split exceeds uint16 range');
+  const size = 1 + 1 + 2 + 4 + 4 + 4 + 4 + n * 2 + cnum * 6 + splits.reduce((s, pass) => s + 2 + pass.length * 4, 0);
   const buf = new ArrayBuffer(size), dv = new DataView(buf);
   let o = 0;
   dv.setUint8(o, list); o += 1;
-  dv.setUint8(o, 0); o += 1;
+  dv.setUint8(o, splits.length); o += 1;
   dv.setUint16(o, 0, true); o += 2;
   dv.setUint32(o, index, true); o += 4;
   dv.setUint32(o, n, true); o += 4;
@@ -40,15 +43,19 @@ function encodeRecord({ list, index, y, coarse = [] }) {
   dv.setFloat32(o, ref, true); o += 4;
   for (let k = 0; k < n; k++) { dv.setInt16(o, toCm(y[k], ref), true); o += 2; }
   for (let k = 0; k < cnum; k++) for (let j = 0; j < 3; j++) { dv.setUint16(o, coarse[k][j], true); o += 2; }
+  for (const pass of splits) {
+    dv.setUint16(o, pass.length, true); o += 2;
+    for (const [a, b] of pass) { dv.setUint16(o, a, true); dv.setUint16(o + 2, b, true); o += 4; }
+  }
   return new Uint8Array(buf);
 }
 
 /**
- * Encodes the baked light-profile field heights and coarse triangles as FPB3.
+ * Encodes the baked light-profile field heights and coarse triangles as FPB4.
  * @param {object} opts
  * @param {string} opts.terrainKey  the light terrain bake's `bakeKey(...)` (C4: the fields load only with it)
  * @param {string} opts.profile  `'light'`
- * @param {{ list: 0|1, index: number, cx: number, cz: number, y: Float32Array, coarse: number[][] }[]} opts.records
+ * @param {{ list: 0|1, index: number, cx: number, cz: number, y: Float32Array, coarse: number[][], splits?: number[][][] }[]} opts.records
  * @returns {Uint8Array}
  */
 export function encodeFieldBake({ terrainKey, profile, records }) {
@@ -76,9 +83,9 @@ export function encodeFieldBake({ terrainKey, profile, records }) {
 }
 
 /**
- * Decodes an FPB3 buffer.
+ * Decodes an FPB4 buffer.
  * @param {Uint8Array} u8
- * @returns {{ header: object, lists: [Map<number, { y: Float32Array, coarse: Uint16Array }>, Map<number, { y: Float32Array, coarse: Uint16Array }>] }}
+ * @returns {{ header: object, lists: [Map<number, { y: Float32Array, coarse: Uint16Array, splits: number[][][] }>, Map<number, { y: Float32Array, coarse: Uint16Array, splits: number[][][] }>] }}
  */
 export function decodeFieldBake(u8) {
   if (u8.byteLength < 8) throw new Error('fieldbake: truncated header');
@@ -94,7 +101,8 @@ export function decodeFieldBake(u8) {
   for (let r = 0; r < total; r++) {
     if (pos + 16 > u8.byteLength) throw new Error('fieldbake: truncated record');
     const list = dv.getUint8(pos); pos += 1;
-    pos += 1; pos += 2;   // reserved
+    const passes = dv.getUint8(pos); pos += 1;
+    pos += 2;   // reserved
     const index = dv.getUint32(pos, true); pos += 4;
     const n = dv.getUint32(pos, true); pos += 4;
     const cnum = dv.getUint32(pos, true); pos += 4;
@@ -107,7 +115,15 @@ export function decodeFieldBake(u8) {
     const coarse = new Uint16Array(cnum * 3);
     for (let k = 0; k < cnum * 3; k++) { coarse[k] = dv.getUint16(pos, true); pos += 2; }
     if (list !== 0 && list !== 1) throw new Error('fieldbake: bad list index');
-    lists[list].set(index, { y, coarse });
+    const splits = [];
+    for (let s = 0; s < passes; s++) {
+      if (pos + 2 > u8.byteLength) throw new Error('fieldbake: truncated record');
+      const edges = dv.getUint16(pos, true); pos += 2;
+      if (pos + edges * 4 > u8.byteLength) throw new Error('fieldbake: truncated record');
+      const pass = []; for (let k = 0; k < edges; k++) { pass.push([dv.getUint16(pos, true), dv.getUint16(pos + 2, true)]); pos += 4; }
+      splits.push(pass);
+    }
+    lists[list].set(index, { y, coarse, splits });
   }
   return { header, lists };
 }

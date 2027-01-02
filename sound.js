@@ -58,22 +58,16 @@ export function engineStep(s, input, sound, dt, rng = Math.random) {
     load: load + toward * (1 - Math.exp(-dt / LOAD.tau)), drift: driftStep(s.drift ?? 0, input, sound.engine, dt, rng) };
 }
 
-// #1130: the wind rushing past -- nothing below WIND.from, then roughly with speed^2 until it is at full at WIND.full.
-// The reference is a road speed, not engine.topKmh: that is the top gear's shift speed (330 km/h for the compact), so
-// measuring against it would leave every speed anyone actually drives at the very bottom of the curve, barely audible.
-export const WIND = { from: 40, full: 200, gain: 0.2 };
-function windLevel(kmh, engine) {
-  if (kmh <= WIND.from) return 0;
-  const floor = WIND.from * WIND.from;
-  return (engine.wind ?? WIND.gain) * clamp((kmh * kmh - floor) / (WIND.full * WIND.full - floor), 0, 1);
-}
+// the tyre roll: a dull rumble that grows with the speed until it is at full at ROLL.full km/h
+export const ROLL = { gain: 0.14, full: 100, band: 170, q: 0.5 };
 
 // #1130: the combustion rasp -- band-limited noise at twice the firing rate, growing with load and rpm. `mix` is the
 // preset's 0..1 share (engine.rough overrides it), `voice` how loud the band itself plays at full roughness: a narrow
 // band passes little of the noise through, so it takes a gain above 1 to sit a dozen dB under the harmonics
 export const ROUGH = { mix: 0.9, voice: 4, base: 0.25, perLoad: 0.55, perRev: 0.2 };
 
-// what the synth plays for an engine state: firing frequency, load-dependent lowpass, level, road and wind noise, combustion rasp and nitro hiss
+// what the synth plays for an engine state: firing frequency, load-dependent lowpass, level, road noise and combustion rasp.
+// 2026-12-29: no wind rush and no nitro hiss any more -- the maintainer asked for both to go, in both games
 export function engineMix(s, input, engine) {
   const n = clamp((s.rpm - engine.idleRpm) / (engine.limitRpm - engine.idleRpm), 0, 1), load = clamp(s.load ?? 0, 0, 1), F = engine.filter, G = engine.gain;
   const drift = s.drift ?? 0;   // #1130: the same wander moves the pitch a little, the level twice as much and the tyre roll four times
@@ -81,17 +75,15 @@ export function engineMix(s, input, engine) {
   const level = (G.idle + G.rev * n + G.load * load) * (s.shift > 0 ? 1 - engine.shiftDip : 1) * (1 + drift * 2);
   const silent = input.fly || input.dead || input.off;   // #475 off: the driver got out and switched the engine off
   return { f0: s.rpm / 60 * engine.cylinders / 2 * (1 + drift), cutoff, q: F.q * (0.6 + 0.4 * load), gain: silent ? 0 : level, load,
-    road: input.fly || input.air || input.off ? 0 : Math.min(0.25, input.kmh / 400) * (1 + drift * 4), hiss: input.nitro && !silent ? engine.nitroHiss : 0,
-    wind: silent ? 0 : windLevel(input.kmh, engine),
+    road: input.fly || input.air || input.off ? 0 : ROLL.gain * Math.min(1, input.kmh / ROLL.full) * (1 + drift * 4),
     rough: silent ? 0 : (engine.rough ?? ROUGH.mix) * clamp(ROUGH.base + ROUGH.perLoad * load + ROUGH.perRev * n, 0, 1) };
 }
 
 // #709: the same mix heard from another vehicle `gain` far away (a Postauto across the field). The distance factor goes
-// on the bands that hang straight off the master -- the tyre roll and #1130's wind; the nitro hiss is not another
-// vehicle's sound at all. mix.rough is deliberately left alone: the rasp feeds the engine's own lowpass, behind
+// on the band that hangs straight off the master -- the tyre roll. mix.rough is deliberately left alone: the rasp feeds the engine's own lowpass, behind
 // out.gain, so `gain` already fades it there and scaling it here would fade it twice over.
 export function distantMix(mix, gain) {
-  return { ...mix, gain: mix.gain * gain, road: mix.road * gain, wind: mix.wind * gain, hiss: 0 };
+  return { ...mix, gain: mix.gain * gain, road: mix.road * gain };
 }
 
 export function rotorMix(input) {
@@ -152,9 +144,9 @@ export function checkSound(sound) {
   if (!Array.isArray(e.harmonics) || !e.harmonics.length || e.harmonics.some(h => !num(h.mul, 0.1, 16) || !num(h.gain, 0, 2) || !num(h.detune, -100, 100))) bad('engine.harmonics needs { mul, gain, detune } entries');
   if (!e.filter || !num(e.filter.idle, 50, 2e4) || !num(e.filter.open, e.filter.idle, 2e4) || !num(e.filter.offLoad, 0.1, 1) || !num(e.filter.q, 0.1, 20)) bad('engine.filter needs idle <= open Hz, offLoad 0.1-1, q');
   if (!e.gain || !num(e.gain.idle, 0, 1) || !num(e.gain.rev, 0, 1) || !num(e.gain.load, 0, 1)) bad('engine.gain needs idle, rev, load in 0-1');
-  if (!num(e.shiftTime, 0, 1) || !num(e.shiftDip, 0, 1) || !num(e.nitroHiss, 0, 1)) bad('engine.shiftTime, shiftDip, nitroHiss must be 0-1');
-  // #1130: optional, defaults in LOAD / DRIFT / WIND / ROUGH -- an existing preset that leaves them out keeps sounding as it did
-  for (const [field, hi] of [['cruise', 1], ['drift', 0.05], ['wind', 0.5], ['rough', 1]])
+  if (!num(e.shiftTime, 0, 1) || !num(e.shiftDip, 0, 1)) bad('engine.shiftTime, shiftDip must be 0-1');
+  // #1130: optional, defaults in LOAD / DRIFT / ROUGH -- an existing preset that leaves them out keeps sounding as it did
+  for (const [field, hi] of [['cruise', 1], ['drift', 0.05], ['rough', 1]])
     if (e[field] !== undefined && !num(e[field], 0, hi)) bad(`engine.${field} must be 0-${hi}`);
   const h = sound.horn;
   if (!h || !Array.isArray(h.notes) || h.notes.length < 1 || h.notes.length > 4 || h.notes.some(f => !num(f, 100, 2000))) bad('horn.notes needs 1-4 frequencies in 100-2000 Hz');
@@ -171,22 +163,18 @@ export function buildEngine(ac, dest, engine) {
   const source = () => { const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; sources.push(s); s.start(); return s; };
   const band = (from, type, freq, q, to) => { const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ac.createGain(); g.gain.value = 0; from.connect(f); f.connect(g); g.connect(to); return { f, g }; };
   const low = source(), high = source();
-  // #1130: the wind and the rasp hang off the two noise sources the tyre roll and the hiss already run, so a livelier engine
-  // costs four nodes, not six. Their bands do not overlap the band they share a source with, so the shared noise is inaudible as such.
-  const road = band(low, 'bandpass', 300, 0.6, dest).g, wind = band(low, 'highpass', 1200, 0.7, dest).g;
-  const hiss = band(high, 'bandpass', 2600, 0.9, dest).g, rough = band(high, 'bandpass', 400, 1.2, filter);
-  return { oscs, filter, out, sources, road, hiss, wind, rough: rough.g, roughBand: rough.f };
+  const road = band(low, 'bandpass', ROLL.band, ROLL.q, dest).g, rough = band(high, 'bandpass', 400, 1.2, filter);
+  return { oscs, filter, out, sources, road, rough: rough.g, roughBand: rough.f };
 }
 
 // a vehicle swap with another preset: silence and drop the old voices
-export function stopEngine(n) { for (const s of n.sources) s.stop(); n.out.disconnect(); n.road.disconnect(); n.hiss.disconnect(); n.wind.disconnect(); n.rough.disconnect(); }
+export function stopEngine(n) { for (const s of n.sources) s.stop(); n.out.disconnect(); n.road.disconnect(); n.rough.disconnect(); }
 
 export function applyEngine(n, mix, t) {
   for (const { o, mul } of n.oscs) o.frequency.setTargetAtTime(mix.f0 * mul, t, 0.03);
   n.filter.frequency.setTargetAtTime(mix.cutoff, t, 0.06); n.filter.Q.setTargetAtTime(mix.q, t, 0.06);
-  n.out.gain.setTargetAtTime(mix.gain, t, 0.05); n.road.gain.setTargetAtTime(mix.road, t, 0.1); n.hiss.gain.setTargetAtTime(mix.hiss, t, 0.08);
+  n.out.gain.setTargetAtTime(mix.gain, t, 0.05); n.road.gain.setTargetAtTime(mix.road, t, 0.1);
   n.roughBand.frequency.setTargetAtTime(Math.max(40, mix.f0 * 2), t, 0.04); n.rough.gain.setTargetAtTime(mix.rough * ROUGH.voice, t, 0.06);   // #1130: the rasp rides on twice the firing rate
-  n.wind.gain.setTargetAtTime(mix.wind, t, 0.15);
 }
 
 // #10 rotor: lowpassed noise, its level pulsed by a sine at the blade rate

@@ -1,25 +1,42 @@
 // #2686: the Brunnen-Sammler mode's chip, panel and toast -- a thin DOM layer over zuerich-fountain-hunt.js's pure
 // state. The DOM is touched only on a find, a switch or a language change, never once per frame.
-import { newFinds, countFinds, loadFound, saveFound, loadHuntOn, saveHuntOn, miniDots, huntStrings, findText } from './zuerich-fountain-hunt.js';
+import {
+  CHURCH_KEY, newFinds, countFinds, loadFound, saveFound, loadHuntOn, saveHuntOn, miniDots, huntStrings, findText,
+  newChurchFinds, countChurches, kreisRows, churchDots, churchText
+} from './zuerich-fountain-hunt.js';
 
 const TOAST_MS = 2500;
 
 const emptyCounts = () => ({ found: 0, total: 0, figures: { found: 0, total: 0 }, kreise: [] });
 
+const emptyChurches = () => ({ found: 0, total: 0, kreise: [] });
+
 /**
- * `chip`, `panel` ({ root, title, total, figuresLabel, figures, summary, list }) and `toast` are DOM elements already
- * in the page; `storage` is `window.localStorage`; `fetchIndex()` resolves with the parsed `fountain-index.json`;
+ * `chip`, `panel` ({ root, title, total, figuresLabel, figures, churchesLabel, churches, summary, list }) and `toast` are
+ * DOM elements already in the page; `storage` is `window.localStorage`; `fetchIndex()` resolves with the parsed
+ * `fountain-index.json`, `fetchChurches()` (#2763) with `church-index.json` -- if that one fails the fountains still work;
  * `lang()` gives the current language code.
  */
-export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, lang }) {
+export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, fetchChurches, lang }) {
   let on = false;
   let activating = false;
   let generation = 0;
   let rows = null;
+  let churches = null;   // null: not loaded (or failed), the mode then counts fountains only
   let found = new Set();
+  let foundChurches = new Set();
   let toastTimer = null;
 
   const counts = () => (rows ? countFinds(rows, found) : emptyCounts());
+  const churchCounts = () => (churches ? countChurches(churches, foundChurches) : emptyChurches());
+
+  function kreisLine(strings, k) {
+    const name = k.kreis === 0 ? strings.outside : `${strings.kreis} ${k.kreis}`;
+    const parts = [name];
+    if (k.fountains.total) parts.push(`⛲ ${k.fountains.found} / ${k.fountains.total}`);
+    if (k.churches.total) parts.push(`⛪ ${k.churches.found} / ${k.churches.total}`);
+    return parts.join('\t');
+  }
 
   function showToast(text) {
     toast.textContent = text;
@@ -32,7 +49,8 @@ export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, la
   function render() {
     const strings = huntStrings(lang());
     const c = counts();
-    chip.textContent = on ? `⛲ ${c.found} / ${c.total}` : '⛲';
+    const ch = churchCounts();
+    chip.textContent = on ? `⛲ ${c.found} / ${c.total}${churches ? `  ⛪ ${ch.found} / ${ch.total}` : ''}` : '⛲';
     chip.title = strings.chip;
     chip.setAttribute('aria-label', strings.chip);
     chip.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -41,10 +59,11 @@ export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, la
     panel.total.textContent = `${c.found} / ${c.total}`;
     panel.figuresLabel.textContent = strings.figures;
     panel.figures.textContent = `${c.figures.found} / ${c.figures.total}`;
+    panel.churchesLabel.textContent = strings.churches;
+    panel.churches.textContent = `${ch.found} / ${ch.total}`;
+    panel.churchesLabel.parentElement?.toggleAttribute?.('hidden', !churches);
     panel.summary.textContent = strings.kreise;
-    panel.list.textContent = c.kreise
-      .map((k) => `${k.kreis === 0 ? strings.outside : `${strings.kreis} ${k.kreis}`}\t${k.found} / ${k.total}`)
-      .join('\n');
+    panel.list.textContent = kreisRows(c, ch).map((k) => kreisLine(strings, k)).join('\n');
   }
 
   async function activate(persist) {
@@ -61,11 +80,27 @@ export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, la
     }
     rows = doc.fountains;
     if (myGen !== generation) return;   // toggled off again while loading; a newer activate() keeps its own flag
+    const churchesFailed = !(await loadChurches());
+    if (myGen !== generation) return;
     activating = false;
     found = loadFound(storage);
+    foundChurches = loadFound(storage, CHURCH_KEY);
     on = true;
     if (persist) saveHuntOn(storage, true);
     render();
+    if (churchesFailed) showToast(huntStrings(lang()).churchesFailed);
+  }
+
+  /** Loads the church index once; false when there is none or it failed (the fountains carry on without churches). */
+  async function loadChurches() {
+    if (churches) return true;
+    if (!fetchChurches) return false;
+    try {
+      churches = (await fetchChurches()).churches;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function deactivate(persist) {
@@ -92,11 +127,21 @@ export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, la
   function step(x, z) {
     if (!on) return;
     const finds = newFinds(rows, found, x, z);
-    if (!finds.length) return;
-    for (const find of finds) found.add(find[0]);
-    saveFound(storage, found);
+    const churchFinds = churches ? newChurchFinds(churches, foundChurches, x, z) : [];
+    if (!finds.length && !churchFinds.length) return;
+    const texts = [];
+    if (finds.length) {
+      for (const find of finds) found.add(find[0]);
+      saveFound(storage, found);
+      texts.push(findText(finds, lang()));
+    }
+    if (churchFinds.length) {
+      for (const find of churchFinds) foundChurches.add(find[0]);
+      saveFound(storage, foundChurches, CHURCH_KEY);
+      texts.push(churchText(churchFinds, lang()));
+    }
     render();
-    showToast(findText(finds, lang()));
+    showToast(texts.join(' · '));
   }
 
   function dots(box, pixels) {
@@ -104,11 +149,17 @@ export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, la
     return miniDots(rows, found, box, pixels);
   }
 
+  function churchDotsIn(box, pixels) {
+    if (!on || !churches) return [];
+    return churchDots(churches, foundChurches, box, pixels);
+  }
+
   function reset() {
     generation++;
     activating = false;
     on = false;
     found = new Set();
+    foundChurches = new Set();
     render();
   }
 
@@ -127,8 +178,12 @@ export function createFountainHunt({ chip, panel, toast, storage, fetchIndex, la
     restore,
     step,
     dots,
+    churchDots: churchDotsIn,
     applyStrings: render,
     reset,
-    state: () => ({ on, ...counts() })
+    state: () => {
+      const { found: churchesFound, total: churchesTotal } = churchCounts();
+      return { on, ...counts(), churches: { found: churchesFound, total: churchesTotal } };
+    }
   };
 }

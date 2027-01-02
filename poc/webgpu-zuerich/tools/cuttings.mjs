@@ -2,18 +2,20 @@
 // PoC Zürich (#1989): bakes data/cuttings.json (format CUT1) -- the street cuttings, the runs of a road side that lie well below
 // the ground beside them, found over the committed 4 m tile heights (see js/zuerich-cuttings.js for the rule and why the runs are
 // baked rather than found at runtime). Reads data/index.json, data/tiles/*.json, data/tiles/*.zth, data/tunnels.json and
-// data/portals.json only; it runs in seconds on any machine and regenerates no tiles.
+// data/portals.json, data/underpass-axes.json for the ramps, and for the ground at the walls' ends data/underpasses.json, data/rail-bed.json
+// and data/road-bed.json (#2834); it runs in a minute on any machine and regenerates no tiles.
 //
 //     node poc/webgpu-zuerich/tools/cuttings.mjs
 //
-// Run it after a re-tile: tests/poc-zuerich-cuttings-data.test.mjs rebuilds the file and turns red when it is stale.
+// Run it after a re-tile, and again after tools/road-bed.mjs: tests/poc-zuerich-cuttings-data.test.mjs rebuilds the file and turns red when it is stale.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildCuttings } from '../js/zuerich-cuttings.js';
+import { buildUnderpasses, underpassRamps, isRampReason } from '../js/zuerich-underpasses.js';
 import { createTunnelIndex } from '../js/zuerich-tunnels.js';
 import { tileHeightAt } from '../js/zuerich-portal-heights.js';
-import { gradedHeightAt } from '../js/zuerich-portal-batter.js';
+import { gradedHeightAt, portalPoints } from '../js/zuerich-portal-batter.js';
 import { tileId } from '../js/zuerich-tile-grid.js';
 
 const DATA = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
@@ -80,7 +82,34 @@ export function bakeHeightAt(data = DATA) {
     return existsSync(file) ? readFileSync(file) : null;
   };
   const lattice = { x0: index.tile.x0, z0: index.tile.z0, step: index.step };
-  return gradedHeightAt(tileHeightAt(index, readTile), lattice, portals.flatMap((portal) => portal.batter ?? []));
+  return gradedHeightAt(tileHeightAt(index, readTile), lattice, portalPoints(portals));
+}
+
+// #2834: the ground as it ends up (`footAt`), `heightAt` with the underpasses' batter, the rail bed and the road bed written in: what a wall's foot stands
+// on; and the cuttings an underpass's ramp runs on (`onRaw`). A bed that is not baked yet leaves the ground as it is.
+export function beddedGround(data, heightAt, lattice) {
+  const read = (name) => (existsSync(join(data, name)) ? JSON.parse(readFileSync(join(data, name), 'utf8')) : {});
+  const { portals = [], continues = [] } = read('underpasses.json');
+  return { onRaw: continues, footAt: gradedHeightAt(heightAt, lattice, [...portals.flatMap((portal) => portal.batter ?? []),
+    ...(read('rail-bed.json').points ?? []), ...(read('road-bed.json').points ?? [])]) };
+}
+
+// #2834: the cuttings with the ramps of the street underpasses in them that stand on their account alone. An underpass that the plain cuttings
+// leave room for (or that no ramp helps: buildUnderpasses names the reason) changes nothing. Taking a ramp out changes the cuttings, so it is
+// asked again until every ramp belongs to an underpass that stands.
+function cuttingsWithRamps(world, axes, lattice) {
+  const leftBy = (cuttings) => new Map(buildUnderpasses({ ...world, axes, lattice, cuttings }).left.map(({ axis, reason }) => [axis, reason]));
+  let cuttings = buildCuttings(world);
+  const plain = leftBy(cuttings);
+  let taken = axes.filter(({ id }) => plain.has(id) && isRampReason(plain.get(id)));
+  while (taken.length > 0) {
+    cuttings = buildCuttings({ ...world, ramps: underpassRamps({ ...world, axes: taken }) });
+    const left = leftBy(cuttings);
+    const still = taken.filter(({ id }) => !left.has(id));
+    if (still.length === taken.length) return cuttings;
+    taken = still;
+  }
+  return buildCuttings(world);
 }
 
 /** The cuttings of the committed frame under `data`: what the JSON holds, built from index.json, tiles/* and tunnels.json.
@@ -96,16 +125,12 @@ export function rebuildCuttings(data = DATA, options = {}) {
       if (existsSync(file)) tiles.push(JSON.parse(readFileSync(file, 'utf8')));
     }
   }
-  return {
-    format: FORMAT,
-    cuttings: buildCuttings({
-      roads: joinedRoads(tiles),
-      buildings: joinedBuildings(tiles),
-      heightAt: bakeHeightAt(data),
-      tunnels: createTunnelIndex(tunnels, portals),
-      ...options
-    })
-  };
+  const lattice = { x0: index.tile.x0, z0: index.tile.z0, step: index.step };
+  const axes = JSON.parse(readFileSync(join(data, 'underpass-axes.json'), 'utf8')).underpasses;
+  const heightAt = bakeHeightAt(data);
+  const world = { roads: joinedRoads(tiles), buildings: joinedBuildings(tiles), heightAt,
+    ...beddedGround(data, heightAt, lattice), tunnels: createTunnelIndex(tunnels, portals), ...options };
+  return { format: FORMAT, cuttings: cuttingsWithRamps(world, axes, lattice) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { topologyFrom, fieldTopology, liftField, drapedFrom, drapeField, drapeFieldBaked } from '../fielddrape.js';
+import { topologyFrom, fieldTopology, refineLight, surfaceLive, surfaceBaked, liftField, drapedFrom, drapeField, drapeFieldBaked } from '../fielddrape.js';
 import { triangulateRing } from '../triangulate.js';
 
 const terrainH = () => 5;   // flat ground
@@ -61,4 +61,36 @@ test('drapeFieldBaked with coarse whose point count no longer matches y falls ba
   const { d, live } = drapeFieldBaked(f, new Float32Array(1), opts, coarse);
   assert.equal(live, true);
   assert.deepEqual(d, drapeField(f, opts));
+});
+
+// a meadow on a flat top that breaks off into a steep river bank: the ground falls 6 m between z = 20 and z = 26
+const bankH = (x, z) => 20 - Math.min(6, Math.max(0, z - 20));
+const bankField = { ring: [[0, 0], [40, 0], [40, 40], [0, 40]], holes: [] };
+const bankOpts = { ...opts, terrainH: bankH };
+// the most a triangle's plane stands over the ground, sampled inside it
+function worstGap({ pts, tris, y }) {
+  let worst = 0;
+  for (const [a, b, c] of tris) for (let u = 0; u <= 12; u++) for (let v = 0; v <= 12 - u; v++) {
+    const s = u / 12, q = v / 12, o = 1 - s - q;
+    const x = o * pts[a][0] + s * pts[b][0] + q * pts[c][0], z = o * pts[a][1] + s * pts[b][1] + q * pts[c][1];
+    worst = Math.max(worst, o * y[a] + s * y[b] + q * y[c] - bankH(x, z));
+  }
+  return worst;
+}
+
+test('surfaceLive in the light profile does not float a meadow over a river bank', () => {
+  const { pts, tris } = fieldTopology(bankField, bankOpts);
+  assert.ok(worstGap({ pts, tris, y: liftField(pts, tris, bankH) }) > 3, 'the unrefined parcel must show the defect');
+  assert.ok(worstGap(surfaceLive(bankField, bankOpts)) < 2);
+});
+
+test('surfaceBaked replays the baked splits to exactly the live light surface, without asking the terrain', () => {
+  const live = surfaceLive(bankField, bankOpts);
+  const topo = fieldTopology(bankField, bankOpts);
+  const { splits } = refineLight(topo.pts, topo.tris, bankH);
+  assert.ok(splits.length > 0);
+  const trap = { ...bankOpts, terrainH: () => { throw new Error('terrainH should not run on the baked path'); } };
+  const baked = surfaceBaked(bankField, live.y, trap, opts.triangulate(bankField.ring, []), splits);
+  assert.equal(baked.live, false);
+  assert.deepEqual(baked.s, live);
 });

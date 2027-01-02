@@ -18,16 +18,23 @@ import { bridgeTileSteps } from './zuerich-bridge-mesh.js';
 import { tunnelTileSteps } from './zuerich-tunnel-mesh.js';
 import { cuttingTileSteps } from './zuerich-cutting-mesh.js';
 import { crossingTileSteps } from './zuerich-crossing-mesh.js';
+import { signalTileSteps } from './zuerich-signal-mesh.js';
+import { WALK_TOP } from './zuerich-walks.js';
 import { bikeLaneTileSteps, CROSSING_CLEAR } from './zuerich-bike-lane-mesh.js';
 import { tramTileSteps } from './zuerich-tram-mesh.js';
 import { treeTileSteps } from './zuerich-trees.js';
 import { fountainTileSteps } from './zuerich-fountain-mesh.js';
 import { makeGroundTexture } from './zuerich-ground-texture.js';
+import { makeMaterialTexture } from './zuerich-ground-detail.js';
 import { coarseWeight } from './zuerich-ground-map.js';
+import { motorwayTileSteps } from './zuerich-motorway-mesh.js';
+import { openRoofTileSteps } from './zuerich-open-roof-mesh.js';
+import { openRoofsOfTile } from './zuerich-open-roof-data.js';
+import { lampsClearOfRoofs } from './zuerich-open-roofs.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
-export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
+export const DETAIL_STAGES = Object.freeze(['terrain', 'squares', 'roads', 'walks', 'markings', 'signals', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
 
 // The coarse ground's skirts: deep enough for the 20 m surface against its neighbours' 4 m one (the tiles' own skirts measure
 // 3-7 m on the fixture), and out of sight under the ground next to it. #1657: the tiles on the frame boundary hang 25 m
@@ -50,6 +57,7 @@ export const cutOf = (view) => ({
     if (tubes.length === 0) return walls;
     return [...tubes, ...walls];
   },
+  rimAt: view.tunnels.rimAt,
   liftAt: view.cuttings.liftAt,
   seatAt: view.cuttings.seatAt
 });
@@ -71,9 +79,20 @@ const tileTerrainAt = ({ heights, box }, view) => (x, z) => view.detailAt(x, z)
 const roadGroundOf = (context) => {
   const { tile, view } = context;
   const terrainAt = tileTerrainAt(tile, view);
-  context.roadGroundAt ??= (x, z) =>
-    view.tunnels.roadFloorAt(x, z, view.cuttings.groundAt(x, z, terrainAt) ?? terrainAt(x, z));
+  // #2773: the roads stage names the road whose ribbon asks: an underpass's own street lies on its ramp's floor all over
+  const groundOf = (x, z, road) =>
+    view.tunnels.roadFloorAt(x, z, view.cuttings.roadAt(x, z, terrainAt, road?.id, road) ?? terrainAt(x, z), road, terrainAt);
+  context.roadGroundAt ??= (x, z, road) => {
+    const y = groundOf(x, z, road);
+    return road ? view.cuttings.shoulderAt(x, z, y, road, (cx, cz) => groundOf(cx, cz, road)) : y;
+  };
   return context.roadGroundAt;
+};
+
+// #2858: a sidewalk up on the hill over a tunnel's mouth: the portals' cuttings it is cut along (`ringsUnder`) and the ground it lies on there.
+const hillWalksOf = ({ tile, view }) => {
+  const terrainAt = tileTerrainAt(tile, view);
+  return { ringsUnder: (ring) => view.tunnels.cuttingsUnder(ring, terrainAt), groundAt: (x, z) => view.cuttings.groundAt(x, z, terrainAt) ?? terrainAt(x, z) };
 };
 
 /**
@@ -113,18 +132,23 @@ export const STAGES = {
     // #1903: a tile's own `lamps` key (tools/street-lamps.mjs: the Stadt Zürich street-light points) replaces the
     // procedural grid when present -- even an empty one, so a tile the data cut reaches but placed no lamp in
     // draws none rather than falling back.
-    const { surface, lamps, spots, ribbon, info } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads, hidden, tile.data.lamps ?? null);
+    // #2853: a light point under one of the tile's free-standing roofs is a ceiling light, not a post through the slab
+    const realLamps = lampsClearOfRoofs(tile.data.lamps ?? null, openRoofsOfTile(tile.id));
+    const { surface, lamps, spots, ribbon, info } = yield* roadTileSteps(tile.data.roads, roadGroundOf(context), bridges, materials, tile.cell, lib, nearRoads, hidden, realLamps);
     for (const part of [surface, lamps]) if (part) group.add(part);
     context.lampSpots = spots;
+    context.props.push(...(lamps?.userData.props ?? []));   // #2780: the posts and masts the car cannot drive through
     context.ribbon = ribbon;
+    // #2746: the patrol measures what was drawn, at the heights the ribbon took when it was built (typed copies: the record outlives the build)
+    tile.ribbon = { positions: Float32Array.from(ribbon.positions), indices: Uint32Array.from(ribbon.indices), parts: ribbon.parts ?? [] };
     context.lampInfo = info;
   },
   // #1634: the AV sidewalks and traffic islands of the tile -- a raised slab with a kerb down to the road, on the road's
   // own ground (a street cutting's floor, a portal's apron, else the terrain), so a sidewalk in a cutting sits on its
   // floor beside the road, not at hill height. A walk under a bridge stays on that ground, below the deck
   *walks(context) {
-    const { tile, materials, lib, group } = context;
-    const walks = yield* walkTileSteps(tile.data.walks ?? [], roadGroundOf(context), materials, tile.cell, lib);
+    const { tile, view, materials, lib, group } = context;
+    const walks = yield* walkTileSteps(tile.data.walks ?? [], roadGroundOf(context), materials, tile.cell, lib, view.cuttings, hillWalksOf(context));
     if (walks) group.add(walks);
   },
   // #1902: the zebra crossings whose node lies in the tile -- stripes 0.04 m over the ribbon the roads stage drew (on a deck
@@ -143,6 +167,22 @@ export const STAGES = {
     const tram = yield* tramTileSteps(view.tram.inBox(tile.box), roadGroundOf(context), materials, tile.cell, lib, context.ribbon);
     if (tram) group.add(tram);
   },
+  // #1578: the traffic lights of the tile -- masts with their heads and lamps on the sidewalk or kerb (a deck where they stand on
+  // one), and the stop lines laid on the ribbon the roads stage drew, after the zebra stripes so a line never lies under one
+  *signals(context) {
+    const { tile, view, materials, lib, group } = context;
+    const ctx = {
+      groundAt: roadGroundOf(context),
+      deckAt: (x, z, y) => view.bridges.surfaceAt(x, z, y),
+      walkLift: (x, z) => (view.walkAt(x, z) ? WALK_TOP : 0),
+      ribbon: context.ribbon
+    };
+    const signals = yield* signalTileSteps(tile.data.traffic, ctx, materials, tile.cell, lib);
+    if (!signals) return;
+    group.add(signals);
+    context.signals = signals.userData;
+    context.props.push(...(signals.userData.props ?? []));   // #2780
+  },
   *rail(context) {
     const { tile, view, materials, lib, group } = context;
     const rail = yield* railTileSteps(tile.data.rail, view, materials, tile.cell, tile.box, lib);
@@ -153,7 +193,11 @@ export const STAGES = {
     const { tile, view, materials, lib, group } = context;
     const { pieces, areas } = bridgesOf(context);
     yield;
-    group.add(yield* bridgeTileSteps(pieces, areas, view.heightAt, materials, tile.cell, lib));
+    // #2858: a pier in a cutting stands on its floor, not on the ground that is cut away there
+    const footAt = (x, z) => view.tunnels.cuttingFloorAt(x, z) ?? view.cuttings.floorAt(x, z) ?? view.heightAt(x, z);
+    const structures = yield* bridgeTileSteps(pieces, areas, footAt, materials, tile.cell, lib);
+    group.add(structures);
+    context.props.push(...(structures.userData.props ?? []));   // #2780: the pier columns
   },
   // #1590: the frame's tunnels, clipped to the tile -- the tube the car drives through and the head walls at its portals
   *tunnels({ tile, view, materials, lib, group }) {
@@ -164,8 +208,12 @@ export const STAGES = {
     const cuttings = yield* cuttingTileSteps(view.cuttings, tile.box, materials, tile.cell, lib);
     if (cuttings) group.add(cuttings);
   },
-  *trees({ tile, view, materials, lib, group }) {
-    group.add(yield* treeTileSteps(tile, view, materials, lib));
+  *trees(context) {
+    const { tile, view, materials, lib, group, props } = context;
+    const trees = yield* treeTileSteps(tile, view, materials, lib);
+    group.add(trees);
+    props.push(...trees.userData.props);   // #2780: the trunks
+    context.nearCrowns = trees.userData.nearCrowns;   // #2847: the fine crowns the page shows near the camera
   },
   // #1720: a fountain stands on the ground its own centre reaches -- a deck, a sidewalk or square slab (view.bridges.groundAt
   // includes the #1634 walk raise), or the bare terrain, so it never sinks into a raised slab.
@@ -177,6 +225,44 @@ export const STAGES = {
     context.fountains = info;
   }
 };
+
+// #2809: the tile's motorway -- dark asphalt over the ribbon of its motorway roads, the white lines and the guard rails, planned
+// from the lane network (`view.motorway`, zuerich-motorway.js). Its group joins the tile's, its rails the tile's obstacles.
+// Returns `{ props, info }`, or null without a motorway or before the network is there (the page adds it then: attachMotorway).
+function* motorwaySteps(context) {
+  const { tile, view, materials, lib, group } = context;
+  if (!view.motorway) return null;
+  const built = yield* motorwayTileSteps({ tile, view, materials, lib, ribbon: tile.ribbon, roadGroundAt: roadGroundOf(context) });
+  if (!built) return null;
+  group.add(built.group);
+  return built;
+}
+
+// #2853: the tile's free-standing roofs (data/open-roofs.json) on the ground a fountain stands on -- a deck, a sidewalk or
+// square slab, else the terrain. Returns the mesh's info, or null for a tile without roofs.
+function* openRoofSteps(context) {
+  const { tile, view, materials, lib, group } = context;
+  const groundAt = (x, z) => view.bridges.groundAt(x, z, view.heightAt(x, z));
+  const built = yield* openRoofTileSteps(openRoofsOfTile(tile.id), groundAt, materials, tile.cell, lib);
+  if (!built) return null;
+  group.add(built.mesh);
+  context.props.push(...built.props);
+  return built.info;
+}
+
+/**
+ * #2809: the motorway of a tile that was built before the lane network arrived, added to its `group` (buildTile's): the same
+ * meshes and obstacles a later build makes itself. A generator that yields between bounded steps; true when it added one.
+ * The caller re-indexes the tile's props (`view.setTileProps`).
+ */
+export function* attachMotorway(tile, view, materials, group, lib = threeLib) {
+  const built = yield* motorwaySteps({ tile, view, materials, lib, group });
+  if (!built) return false;
+  group.userData.props.push(...built.props);
+  group.userData.motorway = built.info;
+  group.userData.stats = { verts: group.userData.stats.verts + built.info.vertices, draws: group.userData.stats.draws + built.info.draws };
+  return true;
+}
 
 function meshesOf(object) {
   const own = object.geometry ? [object] : [];
@@ -200,39 +286,56 @@ function tileStats(group, railGroup, rail) {
 function assignGroundColour(group, ground, materials) {
   const groundMaterials = new Set([
     materials.get('terrain', 'detail', () => city.createTerrainMaterial()),
-    materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial())
+    materials.get('roadSurface', 'detail', () => city.createRoadSurfaceMaterial()),
+    materials.get('roadRibbon', 'detail', () => city.createRoadRibbonMaterial())
   ]);
   for (const mesh of meshesOf(group)) {
     if (groundMaterials.has(mesh.material)) mesh.userData.groundColour = ground;
   }
 }
 
+/** #2446: the tile's material map, for the terrain mesh alone (a road knows its surface from its own `sf`). */
+function assignGroundMaterial(group, material, materials) {
+  const terrain = materials.get('terrain', 'detail', () => city.createTerrainMaterial());
+  for (const mesh of meshesOf(group)) {
+    if (mesh.material === terrain) mesh.userData.groundMaterial = material;
+  }
+}
+
 /**
  * The tile's meshes as one THREE.Group, built stage by stage: a generator that yields (undefined) between the bounded steps inside
  * a stage, yields the stage's name when one of `stages` (DETAIL_STAGES by default) is done, and returns the group. `tile` is a TileRecord (zuerich-tiled-world.js), `view` the WorldView (heightAt), `materials`
- * the shared cache. group.userData = { id, lampSpots (the lamp spots with y, for the 16 lamp lights), lamps (#1903:
+ * the shared cache. group.userData = { id, props (#2780: the solid props the stages drew -- lamp posts and masts, tree trunks, signal masts, pier columns -- for the car's obstacles, zuerich-props.js), lampSpots (the lamp spots with y, for the 16 lamp lights), lamps (#1903:
  * { real, posts, hanging } of the roads stage's lamp spots, or null if it did not run), rail (the rail tile's
  * update, sleepersNear, stats …, or null), squares (#1719: { count, area } of the tile's squares mesh, or null without
- * one), fountains (#1720: { count, byKind, water } of the tile's fountains, or null without one), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
+ * one), fountains (#1720: { count, byKind, water } of the tile's fountains, or null without one), signals (#1578: the signals
+ * group's userData { heads, lampBase, lamps, stopLines, discs } for zuerich-signals.js, or null without any), openRoofs (#2853: { count, posts, vertices } of the tile's free-standing roofs, or null without any), stats: { verts, draws }, groundTexture (the #2445 ground colour map texture,
  * or null), groundBitmap (its bitmap, closed with the tile) }.
  */
 export function* buildTile(tile, view, materials, stages = DETAIL_STAGES, lib = threeLib) {
   const group = new lib.THREE.Group();
   group.name = `tile ${tile.id}`;
-  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], lampInfo: null, rail: null, ribbon: null, squares: null, fountains: null };
+  const context = { tile, view, materials, lib, group, bridges: null, lampSpots: [], props: [], lampInfo: null, rail: null, ribbon: null, squares: null, fountains: null, signals: null };
   for (const stage of stages) {
     const build = STAGES[stage];
     if (!build) throw new Error(`unknown tile stage: ${stage}`);
     yield* build(context);
     yield stage;
   }
+  // #2809: after the stages, on the ribbon the roads stage left on the record; a tile built without its roads has none
+  const motorway = stages.includes('roads') ? yield* motorwaySteps(context) : null;
+  if (motorway) context.props.push(...motorway.props);
+  // #2853: the free-standing roofs homed on the tile, one mesh; their posts join the car's obstacles
+  const roofs = stages.includes('fountains') ? yield* openRoofSteps(context) : null;
   // #2445: the tile's ground colour map becomes one texture, assigned to its ground meshes at the end (a stage that
   // threw must not leave a texture behind -- the streamer closes the bitmap on the failed build's path).
   const groundTexture = tile.ground ? makeGroundTexture(tile.ground, lib) : null;
   if (groundTexture) assignGroundColour(group, groundTexture, materials);
+  const materialTexture = tile.material ? makeMaterialTexture(tile.material, lib) : null;
+  if (materialTexture) assignGroundMaterial(group, materialTexture, materials);
   const railGroup = group.children.find((child) => child.name === 'rail') ?? null;
-  group.userData = { id: tile.id, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
-    fountains: context.fountains, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null };
+  group.userData = { id: tile.id, props: context.props, lampSpots: context.lampSpots, lamps: context.lampInfo, rail: context.rail, squares: context.squares,
+    fountains: context.fountains, signals: context.signals, motorway: motorway?.info ?? null, openRoofs: roofs, nearCrowns: context.nearCrowns ?? null, stats: tileStats(group, railGroup, context.rail), groundTexture, groundBitmap: tile.ground ?? null, materialTexture };
   return group;
 }
 
@@ -250,6 +353,7 @@ export function disposeTile(group) {
   }
   // #2445: the ground colour map leaves with the tile -- its texture disposed exactly once, its bitmap closed.
   group.userData?.groundTexture?.dispose();
+  group.userData?.materialTexture?.dispose();
   group.userData?.groundBitmap?.close();
 }
 

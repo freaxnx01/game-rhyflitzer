@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   streetTreeShape, streetTreeRows, dedupeParkTrees,
-  TILE_STREET_TREE_BUDGET, STREET_TREE_TIER, PARK_DUP_MAPPED, PARK_DUP_SCATTER
+  TILE_STREET_TREE_BUDGET, PARK_DUP_MAPPED, PARK_DUP_SCATTER
 } from '../poc/webgpu-zuerich/js/zuerich-street-trees.js';
 
 test('streetTreeShape_broadleaf_theDeciduousProportions', () => {
@@ -119,8 +119,4 @@ test('dedupeParkTrees_matchesABruteForceReference', () => {
   const bruteForce = (tree) => rows.some(([x, z]) =>
     Math.hypot(x - tree.x, z - tree.z) <= (tree.osm ? PARK_DUP_MAPPED : PARK_DUP_SCATTER));
   assert.deepEqual(dedupeParkTrees(trees, rows), trees.filter((tree) => !bruteForce(tree)));
-});
-
-test('streetTreeTier_isCoarse', () => {
-  assert.equal(STREET_TREE_TIER, 'coarse');
 });

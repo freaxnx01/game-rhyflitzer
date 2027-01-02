@@ -42,7 +42,7 @@ test('findingCamera_roadKind_returnsNull', () => {
   for (const kind of CHASE_KINDS) {
     assert.equal(findingCamera({ kind, id: 'x', x: 3, z: 4 }, { x: 0, z: 0, th: 0 }, 400), null, kind);
   }
-  for (const kind of ['road', 'terrainOverRoad', 'tunnelRoad', 'lamp', 'fall', 'sunk', 'sinking', 'stuck', 'waterOverRail', 'terrainOverRail', 'wallMissing', 'roadCrossfall']) {
+  for (const kind of ['road', 'terrainOverRoad', 'tunnelRoad', 'lamp', 'fall', 'sunk', 'sinking', 'stuck', 'waterOverRail', 'terrainOverRail', 'wallMissing', 'roadCrossfall', 'roadEdge', 'roadBump']) {
     assert.ok(CHASE_KINDS.has(kind), kind);
   }
 });

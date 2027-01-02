@@ -45,5 +45,13 @@ test('engineMix_offInput_isSilent', async () => {   // #1779: what sound.js does
   const mix = engineMix({ rpm: 4000, gear: 2, shift: 0, load: 1, drift: 0 }, input, BULLDOG.sound.engine);
   assert.equal(mix.gain, 0);
   assert.equal(mix.road, 0);
-  assert.equal(mix.hiss, 0);
+});
+
+test('sound_trafficHornBeforeAnySoundIsOn_isSilent', async () => {   // #2791: no AudioContext before the first key or pointer press
+  globalThis.document = { hidden: false, addEventListener() {} };
+  const { createSound } = await import('../poc/webgpu-zuerich/js/zuerich-sound.js');
+  const sound = createSound({ speed: 0 }, () => ({ gas: 0, nitro: 0, off: false }), { addEventListener() {} });
+  assert.equal(sound.state, 'off');
+  assert.equal(sound.horn({ id: 1, x: 5, y: 0, z: 5, variant: 0 }), false);
+  assert.doesNotThrow(() => sound.listen({ x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: -1 }));
 });

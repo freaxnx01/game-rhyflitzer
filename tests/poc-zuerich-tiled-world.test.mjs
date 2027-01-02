@@ -390,3 +390,26 @@ test('groundAt_withoutCuttings_isTheChainAsItWas', () => {
     assert.equal(view.cuttings.liftAt(x, z, 7), 7);
   }
 });
+
+// #2803: a road that runs into a house ends at its facade when the tile loads: the world's roads, its nearest-road query and the route
+// graph read the cleared line, the tile file is not touched.
+test('addTile_roadRunningIntoAHouse_endsAtTheFacadeInTheWorld', () => {
+  const id = ALL_IDS[0];
+  const files = out.tiles.get(id);
+  const json = structuredClone(typeof files.json === 'string' ? JSON.parse(files.json) : files.json);
+  const { x0, z0 } = tileBox(...id.split('_').map(Number), FIXTURE_GRID);
+  const [cx, cz] = [x0 + 200, z0 + 200];
+  json.buildings = [{ id: 9990001, h: 9, ring: [[cx, cz - 10], [cx + 20, cz - 10], [cx + 20, cz + 10], [cx, cz + 10]] }];
+  json.roads = [{ id: 9990002, n: '', cls: 'service', w: 4, mark: 'none', bridge: false, layer: 0, origId: 9990002, pts: [[cx - 30, cz], [cx + 10, cz]] }];
+  const original = json.roads[0];
+  const view = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, tunnels: [], portals: [], cuttings: [] });
+  view.addTile(id, { ...files, json });
+  const [road] = view.tile(id).data.roads;
+  assert.equal(view.tile(id).data.roads.length, 1);
+  const end = road.pts[road.pts.length - 1];
+  assert.ok(Math.abs(end[0] - cx) < 0.01 && end[1] === cz, `the road ends at the wall (${end})`);
+  assert.deepEqual(road.pts[0], [cx - 30, cz]);
+  assert.equal(view.roadsNear(cx - 5, cz, 3).length, 1);
+  assert.equal(view.roadsNear(cx + 5, cz, 3).length, 0, 'nothing drawn inside the house');
+  assert.deepEqual(original.pts, [[cx - 30, cz], [cx + 10, cz]], 'the road of the tile file itself is left as it is');
+});

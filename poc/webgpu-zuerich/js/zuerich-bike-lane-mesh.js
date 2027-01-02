@@ -7,7 +7,7 @@ import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { bikeLaneDashes } from './zuerich-bike-lane-marks.js';
 import { ribbonCellSteps, addBarOnRibbon, CELL, ROAD_LIFT, MARK_LIFT } from './zuerich-crossing-mesh.js';
 import { emptySurface, surfaceGeometrySteps } from './zuerich-surface.js';
-import { startStep, spend } from './zuerich-step-work.js';
+import { startStep, spend, spendPair } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -80,15 +80,14 @@ export function* bikeLaneTileSteps(roads, crossings = [], groundAt, materials, c
   const surface = emptySurface();
   const onGround = (x, z) => groundAt(x, z) + ROAD_LIFT;
   for (const dashes of perRoad) {
-    let added = 0;
     for (const quad of dashes) {
       const [mx, mz] = centreOf(quad);
       const street = onGround(mx, mz);
-      added += ribbon
+      const added = ribbon
         ? addBarOnRibbon(surface, quad, ribbon, cells, street, onGround)
         : addDash(surface, quad, onGround);
+      if (spendPair('vertex', added, 'bar', 1)) yield;
     }
-    if (spend('vertex', added)) yield;
   }
   const geometry = yield* surfaceGeometrySteps(surface, cell, lib);
   if (!geometry) return null;   // every dash was clipped away

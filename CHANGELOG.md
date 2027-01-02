@@ -12,6 +12,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 ## [Unreleased]
 ### Added
 
+- `2026-12-29 16:33` Im Debug-Fenster (<kbd>F3</kbd>) gibt es einen Block **Meldedienst**: Adresse und **Token** des Meldedienstes lassen sich dort eintragen, ohne Konsole, also auch am Tablet. Eine Statuszeile zeigt, ob der Dienst **verbunden** ist, und gemeldet wird sofort, ohne Neuladen.
+  - en: The debug panel (<kbd>F3</kbd>) has a new **Report service** block: enter the service address and **token** there, no console needed, so it works on a tablet too. A status line shows whether the service is **connected**, and reporting starts at once, without a reload.
+- `2026-12-28 10:14` Videos gibt es jetzt auch **mit allen Anzeigen**: <kbd>Ctrl</kbd>+<kbd>§</kbd> nimmt das Bild so auf, wie Du es siehst, mit **Tacho**, Windanzeige, G-Anzeige und **Head-up-Display**. Der Browser fragt zuerst, ob er diesen Tab freigeben darf. <kbd>§</kbd> allein filmt weiterhin nur die Welt.
+  - en: Videos now also come **with all displays**: <kbd>Ctrl</kbd>+<kbd>§</kbd> records the picture just as you see it, with **speedometer**, wind, G reading and **head-up display**. The browser first asks whether it may share this tab. <kbd>§</kbd> alone still films only the world.
+- `2026-12-27 16:29` Die **Infotafel** von SisselnOS kann jetzt mehr als Text: 16 **Emojis** als LED-Pixelbilder (Herz, Auto, Zug, Fisch …), ein **Pixelbild-Editor** mit ASCII-Import und eigener Seite in der Rotation, und mit der **Laufschrift** läuft der Text einmal quer über beide Tafeln. Alles in der gewählten LED-Farbe, und Tafel zurücksetzen räumt auf.
+  - en: The SisselnOS **info board** app now does more than text: 16 **emojis** as LED pixel pictures (heart, car, train, fish …), a **pixel art** editor with ASCII import on its own page in the rotation, and with **scrolling text** the line runs once across both boards. All in the chosen LED colour, and resetting the board clears it all.
 - `2026-12-27 12:22` Schneller fliegt hier niemand: die **Mirage III S** mit Deltaflügel und Tarnanstrich. Drück <kbd>J</kbd> und wähl **Mirage III S (startbereit)**. Mit <kbd>N</kbd> fliegt sie schneller als der **Schall**. Dafür landet sie auch am schnellsten, mit hoch erhobener Nase. 3D-Modell „Dassault Mirage IIIE" von mgg8 (Sketchfab), CC0.
   - en: Nothing here flies faster: the **Mirage III S** with her delta wing and camouflage. Press <kbd>J</kbd> and pick **Mirage III S (ready for take-off)**. With <kbd>N</kbd> she flies faster than **sound**. In return she also lands the fastest, with her nose held high. 3D model „Dassault Mirage IIIE" by mgg8 (Sketchfab), CC0.
 - `2026-12-26 16:15` Neben der Venom gibt es jetzt einen zweiten Jet der Schweizer Luftwaffe: den **Hunter**. Drück <kbd>J</kbd> und wähl **Hunter (startbereit)**. Er ist schneller als die Venom, rollt flinker und trägt Tarnfarben mit einem grossen **Schweizerkreuz** auf dem roten Bauch. 3D-Modell „Hunter" von manilov.ap (Sketchfab), CC BY 4.0.
@@ -71,6 +77,16 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Changed
 
+- `2026-12-29 19:10` Die **Patrouille** (`?patrol=1`) meldet **Gras über der Strasse** erst ab 15 cm: Die ganz kleinen Stellen von 1 bis 11 cm waren auf keinem Bild zu sehen.
+  - en: The **patrol** (`?patrol=1`) reports **grass over the road** only from 15 cm: the tiny spots of 1 to 11 cm showed in none of the pictures.
+- `2026-12-29 17:25` Kein **Fahrtwind-Rauschen** und kein **Nitro-Zischen** mehr: Beim Fahren hörst Du nur noch den Motor und das Abrollen der Reifen, auch bei hohem Tempo.
+  - en: No more **wind rush** and no **nitro hiss**: while driving you only hear the engine and the tyres rolling, even at high speed.
+- `2026-12-29 13:58` **SisselnOS**: Die neue LED-Farbe **Zufällig pro Buchstabe** (das Regenbogenfeld) malt jeden Buchstaben und jeden Punkt des Pixelbilds in einer eigenen Farbe. Im ASCII-Feld steht jetzt gleich ein **Herz**, das **← Übernehmen** ins Pixelbild holt.
+  - en: **SisselnOS**: the new LED colour **Random per letter** (the rainbow swatch) paints every letter and every pixel-art dot its own colour. The ASCII field now starts with a **heart**, which **← Apply** copies into the pixel picture.
+- `2026-12-29 13:56` Neben dem Motor rauscht es beim Fahren weniger: **Reifen** und **Fahrtwind** sind leiser, die Reifen brummen dumpfer, und der Wind kommt in leichten **Böen** statt als gleichmässiges Zischen.
+  - en: Less hiss beside the engine while driving: **tyres** and **wind** are quieter, the tyres rumble lower, and the wind comes in light **gusts** instead of an even hiss.
+- `2026-12-28 09:36` **SisselnOS** öffnet sich jetzt **oben rechts** und dunkelt das Bild nicht mehr ab: Die Infotafel bleibt beim Schreiben im Blick, auch die **Laufschrift**. Im ASCII-Feld zeigt ein grau vorgezeichnetes Herz, wie es geht.
+  - en: **SisselnOS** now opens in the **top right** corner and no longer dims the picture: the info board stays in view while writing, the **Laufschrift** too. A grey heart in the ASCII field shows how it works.
 - `2026-12-24 09:58` **Flüssiger fahren** auf schwachen Tablets: Tacho, Distanz und **Rennuhr** aktualisieren ihre Ziffern jetzt, ohne dass der Browser das ganze **HUD** neu berechnen muss (rund 1,5 ms weniger pro Bild, gedrosselt etwa 5 ms).
   - en: **Smoother driving** on slow tablets: the speedo, the distance and the **race clock** now update their digits without making the browser restyle the whole **HUD** (about 1.5 ms less per frame, about 5 ms when throttled).
 - `2026-12-24 10:06` **Leichte Grafik** (Tablets): Was hinter dem Nebel liegt, wird nach dem Laden in kleinen Häppchen **vorab auf die Grafikkarte** geladen. Fährst Du in eine neue Gegend, **ruckelt** es nicht mehr, wenn Häuser und Strassen aus dem Nebel auftauchen.
@@ -136,6 +152,12 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2026-12-29 21:01` Im **Meldedienst**-Block (<kbd>F3</kbd>) reicht jetzt der **Token**: Bleibt das Adressfeld leer, nimmt das Spiel die Standard-Adresse, statt den Token zu verwerfen.
+  - en: In the **report service** block (<kbd>F3</kbd>) the **token** alone is enough now: with the address field left empty the game takes the default address instead of dropping the token.
+- `2026-12-28 22:57` In der **leichten Grafik** hängen keine **Wiesen** mehr in der Luft: Am steilen **Rheinufer** in Sisseln stand ein grosser grüner Keil über dem Wasser, und an weiteren Hängen schwebten Felder mehrere Meter über dem Boden. Sie liegen jetzt auf dem Gelände.
+  - en: In the **light graphics** no **meadows** hang in the air any more: on the steep **Rhine bank** in Sisseln a big green wedge stood over the water, and on other slopes fields floated several metres above the ground. They now lie on the terrain.
+- `2026-12-28 22:07` Die **Laufschrift** läuft jetzt schon, während **SisselnOS** offen ist: Vorher blieb die Infotafel hinter dem Fenster schwarz, bis man es schloss.
+  - en: The **scrolling text** now runs while **SisselnOS** is open: before, the info board stayed black behind the window until it was closed.
 - `2026-12-26 22:41` Die Bilder der **Patrouille** für **Versinken**, **Steckenbleiben** und **Fall** sind nicht mehr schwarz: Sie zeigen wieder die Verfolgeransicht des Autos.
   - en: The **patrol** pictures for **sinking**, **getting stuck** and **falling** are no longer black: they show the car's chase view again.
 

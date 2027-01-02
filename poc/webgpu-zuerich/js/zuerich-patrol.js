@@ -5,7 +5,7 @@
 import { patrolRoute, PATROL_RADIUS, maxPatrolRadius } from './zuerich-patrol-route.js';
 import { createPath, pointAt, createAutopilot } from './zuerich-autopilot.js';
 import {
-  createFallWatch, checkCarInGround, stuckFinding, createFindings, createViewpoints, KIND_LABELS, checkCarBody, carChecksApply,
+  createFallWatch, checkCarInGround, stuckFinding, createFindings, createViewpoints, KIND_LABELS, checkCarBody, carChecksApply, carGroundOf, drawnGroundOf,
   checkLandmark
 } from './zuerich-patrol-checks.js';
 import { RIDE_HEIGHT } from './zuerich-body.js';
@@ -54,7 +54,7 @@ export function createPatrol({
   storage = null, version = '', landmarks = () => [], onFinding = null
 }) {
   const bridges = view.bridges;
-  const mesh = view.heightAt;
+  const carGround = carGroundOf(view, grid && drawnGroundOf(world, grid));   // #2795: the floor of a cutting's corridor; #2868: else the terrain as drawn
   const feed = createTileFeed({ world, view, houses, facadeMode, radius: SCAN_RADIUS, grid });
   let startToken = 0;
   const checkedLandmarks = new Set();   // #1941: checkLandmark runs once per model, the first time it reports loaded
@@ -182,6 +182,7 @@ export function createPatrol({
     if (snap) {
       if (snap.reason === 'stuck') add(stuckFinding(copyPose(P)));
       car.setPose(snap);
+      run.fall.reset();
     }
     if (run.pilot.done) finish();
     return input;
@@ -300,8 +301,8 @@ export function createPatrol({
         add(run.fall.sample({ x, z, y, ground: bridges.groundAt(x, z, y) }));
         // not on the coarse ground, where the drawn ground is not what the tile will show, and not in a tunnel tube (#1590)
         if (carChecksApply({ x, z, y }, view)) {
-          add(checkCarInGround({ x, z, y }, mesh));   // the car itself in the hill: its 1 m is for the hill, not the body
-          add(checkCarBody({ x, z, y: y + RIDE_HEIGHT, th: car.P.th, ...car.tilt }, mesh));
+          add(checkCarInGround({ x, z, y }, carGround));   // the car itself in the hill: its 1 m is for the hill, not the body
+          add(checkCarBody({ x, z, y: y + RIDE_HEIGHT, th: car.P.th, ...car.tilt }, carGround));
         }
         stepTiles();
         scanClock += dt;

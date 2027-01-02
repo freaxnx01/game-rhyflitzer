@@ -6,6 +6,7 @@ ThreadingHTTPServer on port 0 with a temporary storage dir. No browser, no netwo
 machine are tested the same way."""
 import base64
 import hashlib
+import http.client
 import json
 import os
 import sys
@@ -13,7 +14,7 @@ import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import pytest
 
@@ -142,6 +143,7 @@ def test_validate_report_rejects_broken_sheets():
 def test_origin_allowed():
     assert server.origin_allowed("https://rhyflitzer.ch")
     assert server.origin_allowed("https://github.freaxnx01.ch")
+    assert server.origin_allowed("https://freax.games")   # the game's home since github.freaxnx01.ch redirects there
     assert server.origin_allowed("http://localhost:8000")
     assert server.origin_allowed("http://127.0.0.1:3456")
     assert not server.origin_allowed("https://evil.example")
@@ -567,3 +569,106 @@ def test_report_concurrent_posts_of_one_fingerprint_all_count_as_sightings(recei
         thread.join()
     assert statuses == [200] * posts
     assert read_record(storage, "zuerich:floating:42")["seen"] == posts + 1
+
+
+def test_a_report_for_a_verifying_fingerprint_regresses(receiver):
+    base, storage = receiver
+    post_report(base, new_envelope())
+    status, _, body = resolve(base, "zuerich:floating:42", {**RESOLUTION, "status": "verifying"})
+    assert status == 200, body
+    assert read_record(storage, "zuerich:floating:42")["status"] == "verifying"
+    status, _, body = post_report(base, new_envelope(run="run-2"))
+    assert json.loads(body) == {"fingerprint": "zuerich:floating:42", "new": False, "status": "regressed"}
+    assert read_record(storage, "zuerich:floating:42")["status"] == "regressed"
+
+
+# the patrol overview: static files under <storage>/overview/, open to the home LAN without a token
+
+DAY = "2026-12-30"
+
+
+def place(storage, relative, data=b"x"):
+    """One file under the storage dir, as the nightly job (or a bait for the traversal cases) puts it there."""
+    path = storage / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def raw_get(base, path):
+    """(status, headers, body) of a GET whose path goes on the wire exactly as written (no client-side normalizing)."""
+    connection = http.client.HTTPConnection(urlsplit(base).netloc, timeout=10)
+    try:
+        connection.request("GET", path)
+        response = connection.getresponse()
+        return response.status, response.headers, response.read()
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("name, content_type", [
+    (f"{DAY}/index.html", "text/html; charset=utf-8"),
+    (f"{DAY}/preview.jpg", "image/jpeg"),
+    (f"{DAY}/0a1b-2c.jpg", "image/jpeg"),
+    ("latest.html", "text/html; charset=utf-8"),
+    ("nights.js", "text/javascript; charset=utf-8"),
+])
+def test_overview_file_is_served_without_a_token(receiver, monkeypatch, name, content_type):
+    base, storage = receiver
+    monkeypatch.setenv("ANOMALY_TOKEN", "secret")
+    place(storage, f"overview/{name}", b"content of " + name.encode())
+    status, headers, body = raw_get(base, f"/overview/{name}")
+    assert (status, headers["Content-Type"], body) == (200, content_type, b"content of " + name.encode())
+
+
+def test_overview_leaves_the_report_endpoints_behind_the_token(receiver, monkeypatch):
+    base, _ = receiver
+    monkeypatch.setenv("ANOMALY_TOKEN", "secret")
+    assert get(base, "/reports")[0] == 401
+    assert get(base, "/reports/zuerich%3Afloating%3A42")[0] == 401
+
+
+@pytest.mark.parametrize("path", [
+    "/overview/../zuerich/x.json",
+    f"/overview/{DAY}/%2e%2e/%2e%2e/x.jpg",
+    f"/overview/{DAY}/../../x.jpg",
+    f"/overview/{DAY}/x.json",
+    f"/overview/{DAY}/",
+    f"/overview/{DAY}/missing.jpg",
+    f"/overview/{DAY}/X.jpg",
+    f"/overview/{DAY}/index%2ehtml",
+    f"/overview/{DAY}/sub/x.jpg",
+    "/overview/x.jpg",
+    "/overview/",
+    "/overview",
+])
+def test_overview_answers_404_outside_the_whitelist(receiver, monkeypatch, path):
+    base, storage = receiver
+    monkeypatch.setenv("ANOMALY_TOKEN", "secret")
+    for bait in ["x.jpg", "zuerich/x.json", "overview/x.jpg", f"overview/{DAY}/x.json", f"overview/{DAY}/X.jpg",
+                 f"overview/{DAY}/index.html", f"overview/{DAY}/sub/x.jpg"]:
+        place(storage, bait, b"bait")
+    status, _, body = raw_get(base, path)
+    assert status == 404 and b"bait" not in body
+
+
+def test_overview_never_follows_a_symlink_out_of_the_overview_folder(receiver):
+    base, storage = receiver
+    secret = place(storage, "zuerich/secret.json", b"bait")
+    place(storage, f"overview/{DAY}/index.html")
+    (storage / "overview" / DAY / "leak.jpg").symlink_to(secret)
+    (storage / "overview" / "latest.html").symlink_to(secret)
+    (storage / "overview" / "2026-12-29").symlink_to(secret.parent, target_is_directory=True)
+    place(storage, "zuerich/index.html", b"bait")
+    (storage / "overview" / DAY / "loop.jpg").symlink_to("loop.jpg")
+    for path in [f"/overview/{DAY}/leak.jpg", "/overview/latest.html", "/overview/2026-12-29/index.html",
+                 f"/overview/{DAY}/loop.jpg"]:
+        status, _, body = raw_get(base, path)
+        assert status == 404 and b"bait" not in body, path
+
+
+def test_overview_folder_that_is_a_symlink_is_not_served(receiver):
+    base, storage = receiver
+    place(storage, "zuerich/latest.html", b"bait")
+    (storage / "overview").symlink_to(storage / "zuerich", target_is_directory=True)
+    assert raw_get(base, "/overview/latest.html")[0] == 404

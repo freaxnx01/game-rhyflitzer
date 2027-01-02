@@ -44,12 +44,16 @@ function addWall(out, step, feet, tops) {
   addQuad(out, ...(step.cutting.side > 0 ? turned(corners) : corners));
 }
 
+// Whether a step's wall is worth drawing. An underpass's ramp runs its wall out into the street (#2773): there it is drawn as long as
+// its coping stands over the floor at all.
+const isDrawn = ({ cutting, wall }) => wall >= CUTTING.minWall || (cutting.ramp === true && Boolean(cutting.kerbs) && wall + CUTTING.coping > 0.02);
+
 // The floor of the corridor (from the far carriageway edge out to the wall line) and, where the wall is worth drawing, the wall
 // itself from under the floor up to its coping, plus the coping's top face behind it.
 function addStep(parts, step) {
   const { cutting } = step;
   addFlat(parts.floor, step, [step.farA, step.farB], [step.footA, step.footB], [step.floorA, step.floorB]);
-  if (step.wall < CUTTING.minWall) return;
+  if (!isDrawn(step)) return;
   const tops = [step.topA + CUTTING.coping, step.topB + CUTTING.coping];
   addWall(parts.walls, step, [step.floorA - SKIRT, step.floorB - SKIRT], tops);
   addFlat(parts.walls, step, [step.footA, step.footB], [step.rimA, step.rimB], tops);

@@ -10,7 +10,7 @@ export const HATCHBACK = {
   camera: { chase: { dist: 6.9, h: 2.5 }, near: { dist: 4.6, h: 1.8 }, cockpit: { eye: [-0.2, 1.18, -0.37] }, bumper: { eye: [2.2, 0.5, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 21, 47, 78, 113, 153, 999],
     engine: { cylinders: 4, idleRpm: 900, shiftRpm: 6800, limitRpm: 7400, topKmh: 330, harmonics: [{ mul: 0.5, gain: 0.3, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.6, detune: 6 }, { mul: 3, gain: 0.3, detune: -5 }, { mul: 4, gain: 0.16, detune: 9 }],
-      filter: { idle: 500, open: 3000, offLoad: 0.55, q: 1.8 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+      filter: { idle: 500, open: 3000, offLoad: 0.55, q: 1.8 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6 },
     horn: { notes: [392, 494], dur: 0.9, gain: 0.22, band: 1400, wave: 'square' },
     crash: { weight: 1, thump: 72, noise: 1900, gain: 1 } },
   blinkers: [[2.12, 0.62, 0.74], [-2.10, 0.7, 0.74]],   // mirrored to ±z; the indicator boxes of the compact, at this body

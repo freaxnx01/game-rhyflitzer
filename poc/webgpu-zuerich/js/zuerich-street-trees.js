@@ -3,12 +3,10 @@
 // half: a register row's shape, the per-tile budget and the OSM park trees that give way where a drawn
 // register tree stands. No three.js, no DOM, so node --test can load it.
 import { makeGrid, gridAdd, gridItems } from '../../../world.js';
+import { isColumnar } from './zuerich-foliage.js';
 
 /** At most this many register trees drawn per tile: the sidecar's priority-ordered prefix (a tile can hold more). */
 export const TILE_STREET_TREE_BUDGET = 500;
-
-/** The LOD tier of the street trees' crowns (treegeo.js): 'coarse' (20-triangle crowns) since the GPU measurement of PR#2433: 'fine' cost ~20 ms per frame at the Limmatquai start. */
-export const STREET_TREE_TIER = 'coarse';
 
 /** m: a mapped OSM park tree (osm: true) with a drawn register tree this close gives way (the register wins). */
 export const PARK_DUP_MAPPED = 5;
@@ -18,14 +16,18 @@ export const PARK_DUP_SCATTER = 12;
 
 const PARK_DUP_CELL = 16;   // m: the dedupe grid's cells, a bit over the widest reach
 
+/** #2847: a columnar tree (a poplar: tall and slender, zuerich-foliage.js isColumnar) is in leaf from this share of its height up. */
+export const COLUMNAR_CROWN_BASE = 0.14;
+
 /**
  * A register tree's shape from its sidecar row values: the crown proportions of the game's own species
- * (treegeo.js SPECIES_SHAPE -- deciduous 0.30, spruce 0.22 of the height as the bare trunk), `trunkScale`
+ * (treegeo.js SPECIES_SHAPE -- deciduous 0.30, spruce 0.22 of the height as the bare trunk; a columnar tree
+ * COLUMNAR_CROWN_BASE), `trunkScale`
  * the drawn trunk's height (the crown's foot plus a share of its height, as the park trees' trunk) and
  * `blobRadius` the soft ground blob, 1.25 of the crown's radius.
  */
 export function streetTreeShape({ height, crown, kind }) {
-  const crownBase = (kind === 1 ? 0.22 : 0.30) * height;
+  const crownBase = (kind === 1 ? 0.22 : isColumnar({ height, crown, kind }) ? COLUMNAR_CROWN_BASE : 0.30) * height;
   const crownHeight = height - crownBase;
   const crownRadius = crown / 2;
   return {

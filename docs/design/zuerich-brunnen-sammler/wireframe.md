@@ -1,6 +1,6 @@
 # Zürich Brunnen-Sammler (#2686): wireframe
 
-Status: **waiting for the owner's approval.**
+Status: **approved 2026-12-27** (#2686 fountains; #2763 adds churches, see the last section).
 
 ## Mode off (default)
 
@@ -77,3 +77,24 @@ The material is left out where the city's data does not name one the PoC knows.
 
 The chip is the switch (no keyboard). In a window up to 500 px high the panel is hidden and the chip alone counts.
 <kbd>H</kbd> (clean view) hides chip, panel and toast.
+
+## Churches (#2763, approved 2026-12-27)
+
+One collector for both: <kbd>C</kbd> and the chip switch fountains and churches together.
+
+```text
+┌──────────────────────────┐
+│ ⛲ 143 / 975   ⛪ 12 / 68 │   <- chip, top right
+└──────────────────────────┘
+┌──────────────────────────┐
+│ Brunnen        143 / 975 │
+│ ★ Figuren        9 / 147 │
+│ ⛪ Kirchen       12 /  68 │
+│ ▸ Stadtkreise            │   <- fountains and churches per Kreis
+└──────────────────────────┘
+```
+
+- **Minimap:** grey cross = not found, violet cross = found.
+- **Toast:** `⛪ <name>` (de and en). The wireframe allowed `· <year>` "where the data has one"; the data's year is the GWR year, not reliably the building year, so it is left out. A placeholder name shows as "Kirche" / "Church".
+- **Found:** the car is at most 25 m from the church's footprint (not its centre), and not flying, on patrol or in a scripted drive.
+- **Scope:** the 62 churches of `assets/landmarks/churches/index.json` plus the six landmark churches: 68. Found churches persist in `zh-churches`; `zh-fountains` is unchanged.

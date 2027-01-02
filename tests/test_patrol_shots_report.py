@@ -3,6 +3,9 @@ browser, no GPU. The envelope of one finding, the fingerprint (identical to the 
 service's list, the flags (--report-service never carries the token, --loops) and the summary line. The Playwright
 flow itself runs on the GPU browser (PW_CDP_ENDPOINT), as ever."""
 import importlib.util
+import json
+import shutil
+import subprocess
 import threading
 from pathlib import Path
 
@@ -193,9 +196,6 @@ def test_service_calls_dropedConnection_answerNoneNotException():
 
 # --- #2660: resolve the PoC version from the release tag and serve it in version.js --
 
-import subprocess
-
-
 def _git_runner(listings):
     """A fake subprocess.run: answers `git tag --list` from `listings` in order, records every call."""
     calls = []
@@ -271,3 +271,192 @@ def test_make_handler_withoutVersion_servesTheCheckoutPlaceholder():
         assert b"0.0.0" in body
     finally:
         server.shutdown()
+
+
+# --- #2794: an area without a route and black sessions -- pure parts and the exit codes, no browser ---------------------
+
+def png_file(path, color):
+    from PIL import Image
+    Image.new("RGB", (320, 180), color).save(path)
+    return path
+
+
+def test_png_is_black_tellsBlackFromScene_andNeverRaises(tmp_path):
+    pytest.importorskip("PIL")
+    assert patrol_shots.png_is_black(png_file(tmp_path / "b.png", (0, 0, 0)))
+    assert not patrol_shots.png_is_black(png_file(tmp_path / "s.png", (90, 120, 200)))
+    (tmp_path / "x.png").write_bytes(b"not an image")
+    assert not patrol_shots.png_is_black(tmp_path / "x.png")
+    assert not patrol_shots.png_is_black(tmp_path / "missing.png")
+
+
+def test_count_black_countsTheNamedShots(tmp_path):
+    pytest.importorskip("PIL")
+    png_file(tmp_path / "a.png", (0, 0, 0))
+    png_file(tmp_path / "b.png", (90, 120, 200))
+    png_file(tmp_path / "c.png", (1, 1, 1))
+    assert patrol_shots.count_black(tmp_path, ["a.png", "b.png", "c.png"]) == 2
+
+
+def test_black_session_needsMostShotsBlack():
+    assert patrol_shots.black_session({"shots": 10, "black_shots": 9})
+    assert patrol_shots.black_session({"shots": 10, "black_shots": 5})
+    assert not patrol_shots.black_session({"shots": 10, "black_shots": 4})
+    assert not patrol_shots.black_session({"shots": 0, "black_shots": 0})
+    assert not patrol_shots.black_session({})
+
+
+def test_exit_codes_areDistinct_andMatchTheTimersView():
+    nightly = load_module("nightly_patrol_for_codes", ROOT / "tools" / "nightly-patrol" / "nightly_patrol.py")
+    assert (patrol_shots.EXIT_NO_ROUTE, patrol_shots.EXIT_BLACK) == (nightly.NO_ROUTE_EXIT, nightly.BLACK_EXIT) == (4, 5)
+    assert patrol_shots.EXIT_REFUSED == 3
+    assert patrol_shots.BLACK_SHARE == nightly.BLACK_SHARE
+
+
+class FakePage:
+    def __init__(self, started):
+        self.started = started
+
+    def evaluate(self, script, *args):
+        return self.started if "setFacadeMode" in script or "patrol.start" in script else None
+
+
+class FakeContext:
+    closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def test_patrol_mode_noRoute_raisesNoRoute_andClosesThePage(tmp_path, monkeypatch):
+    context = FakeContext()
+    monkeypatch.setattr(patrol_shots, "open_page", lambda browser, url, args: (context, FakePage(False), []))
+    args = patrol_shots.parse_args(["--out", str(tmp_path), "--cx", "314", "--cz", "-891"])
+    with pytest.raises(patrol_shots.NoRoute) as raised:
+        patrol_shots.patrol_mode(None, "http://x", tmp_path / "photo", args, "photo")
+    assert "no route from (314.0, -891.0)" in str(raised.value) and context.closed
+
+
+class FinishedPage:
+    """A page whose patrol has already ended; `trace` is what the trace expression answers, or raises."""
+
+    def __init__(self, trace):
+        self.trace = trace
+
+    def evaluate(self, script, *args):
+        if "__trace" in script:
+            if isinstance(self.trace, Exception):
+                raise self.trace
+            return self.trace
+        if "patrol" in script and "findings" in script:
+            return {"running": False, "paused": False, "findings": [], "counts": {},
+                    "progress": {"s": 0, "total": 100, "centre": [0, 0]}, "car": {"x": 0, "z": 0, "heading": 0}}
+        return None
+
+
+@pytest.mark.parametrize("game", ["zuerich", "hochrhein"])
+def test_patrol_record_holds_the_trace(tmp_path, game):
+    args = patrol_shots.parse_args(["--out", str(tmp_path), "--game", game])
+    record = patrol_shots.patrol(FinishedPage([[[0, 0], [10, 0]]]), tmp_path, args)
+    assert record["trace"] == [[[0, 0], [10, 0]]]
+
+
+def test_patrol_record_traceFails_isEmpty_andTheRunReturns(tmp_path):
+    args = patrol_shots.parse_args(["--out", str(tmp_path)])
+    record = patrol_shots.patrol(FinishedPage(RuntimeError("page gone")), tmp_path, args)
+    assert record["trace"] == [] and record["completed"] is True
+
+
+def test_zuerich_position_readsTheCarPose_andIsNullWhilePaused():
+    """The every-frame getter uses the light carPose(), never state(), which builds the whole fingerprint."""
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    script = """let paused = false;
+      const window = { __poc: { patrol: { get paused() { return paused; } }, carPose: () => ({ x: 1, y: 2, z: 3, tile: null }),
+                                state: () => { throw new Error('state() is too heavy for every frame'); } } };
+      const position = %s;
+      const driving = position(); paused = true;
+      console.log(JSON.stringify([driving.x, driving.z, position()]));""" % patrol_shots.GAMES["zuerich"]["position"]
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [1, 3, None]
+
+
+class UntraceablePage:
+    """A page that refuses the injected script (a CSP, a missing file)."""
+
+    def add_script_tag(self, path):
+        raise RuntimeError("script blocked")
+
+
+def test_start_trace_scriptRefused_logsAndReturns(capsys):
+    patrol_shots.start_trace(UntraceablePage(), patrol_shots.GAMES["zuerich"])
+    assert "trace not started: RuntimeError" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("broken", ["position", "running"])
+def test_trace_loop_throwingGetter_cutsAndKeepsRunning(broken):
+    """The in-page loop in node: the getter throws on the first tick and once later; the loop goes on and cuts there."""
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    getters = {"position": "() => ({ x: at, z: 0 })", "running": "() => true"}
+    getters[broken] = "() => { if (at === 0 || at === 30) throw new Error('not ready'); return %s; }" % (
+        "{ x: at, z: 0 }" if broken == "position" else "true")
+    loop = patrol_shots.TRACE_LOOP % (getters["position"], getters["running"])
+    script = """const window = globalThis; let at = 0, next = null;
+      globalThis.requestAnimationFrame = (tick) => { next = tick; };
+      %s
+      const create = window.patrolTrace.create;
+      window.patrolTrace = { create: () => create({ jump: 40 }) };   // this test moves 10 m a tick: the loop is under test, not the jump
+      (%s)();
+      for (at = 10; at <= 50; at += 10) { const tick = next; next = null; tick(); }
+      console.log(JSON.stringify(window.__trace.segments()));""" % (
+        patrol_shots.TRACE_SCRIPT.read_text(encoding="utf-8"), loop)
+    done = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [[[10, 0], [20, 0]], [[40, 0], [50, 0]]]
+
+
+def fake_main(monkeypatch, tmp_path, outcome):
+    """main() with the browser, the server and the Playwright runtime replaced; `outcome` is what patrol_mode does."""
+    class Playwright:
+        def __enter__(self):
+            return type("P", (), {"chromium": None})()
+
+        def __exit__(self, *exc):
+            return False
+
+    class Browser:
+        def close(self):
+            pass
+
+    monkeypatch.setattr(patrol_shots, "sync_playwright", Playwright)
+    monkeypatch.setattr(patrol_shots, "open_browser", lambda p, endpoint: Browser())
+    monkeypatch.setattr(patrol_shots, "serve", lambda endpoint: (type("H", (), {"shutdown": lambda self: None})(), "http://x"))
+    monkeypatch.setattr(patrol_shots.gpu_browser, "resolve_endpoint", lambda env: (None, None))
+    monkeypatch.setattr(patrol_shots, "patrol_mode", outcome)
+    return patrol_shots.main(["--out", str(tmp_path), "--modes", "photo"])
+
+
+def test_main_noRoute_exitsFour_notThree(tmp_path, monkeypatch):
+    def outcome(*args):
+        raise patrol_shots.NoRoute("the zuerich patrol found no route from (314.0, -891.0)")
+    assert fake_main(monkeypatch, tmp_path, outcome) == 4
+
+
+def test_main_softwareRenderer_stillExitsThree(tmp_path, monkeypatch):
+    def outcome(*args):
+        raise patrol_shots.Refused("software WebGL renderer")
+    assert fake_main(monkeypatch, tmp_path, outcome) == 3
+
+
+def test_main_blackSession_writesTheSummary_thenExitsFive(tmp_path, monkeypatch):
+    record = {"mode": "photo", "counts": {}, "reached_m": 9, "route_m": 9, "completed": True, "seconds": 1, "shots": 10, "black_shots": 10}
+    assert fake_main(monkeypatch, tmp_path, lambda *args: record) == 5
+    summary = __import__("json").loads((tmp_path / "summary.json").read_text())
+    assert summary["photo"]["black_shots"] == 10 and summary["photo"]["shots"] == 10
+
+
+def test_main_cleanSession_exitsZero(tmp_path, monkeypatch):
+    record = {"mode": "photo", "counts": {}, "reached_m": 9, "route_m": 9, "completed": True, "seconds": 1, "shots": 10, "black_shots": 0}
+    assert fake_main(monkeypatch, tmp_path, lambda *args: record) == 0

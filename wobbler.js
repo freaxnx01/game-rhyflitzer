@@ -18,7 +18,7 @@ export const WOBBLER = {
   camera: { chase: { dist: 6.2, h: 2.3 }, near: { dist: 4.2, h: 1.7 }, cockpit: { eye: [-0.1, 1.15, 0.3] }, bumper: { eye: [1.75, 0.5, 0] }, drone: { dist: 18, h: 12 } },
   sound: { gears: [0, 30, 55, 90, 999],
     engine: { cylinders: 4, idleRpm: 900, shiftRpm: 5000, limitRpm: 5500, topKmh: 137, harmonics: [{ mul: 0.5, gain: 0.5, detune: -4 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.45, detune: 5 }, { mul: 3, gain: 0.2, detune: -6 }],
-      filter: { idle: 500, open: 2600, offLoad: 0.55, q: 1.8 }, gain: { idle: 0.06, rev: 0.06, load: 0.09 }, shiftTime: 0.25, shiftDip: 0.55, nitroHiss: 0.09 },
+      filter: { idle: 500, open: 2600, offLoad: 0.55, q: 1.8 }, gain: { idle: 0.06, rev: 0.06, load: 0.09 }, shiftTime: 0.25, shiftDip: 0.55 },
     horn: { notes: [494], dur: 0.35, gain: 0.2, band: 1600, wave: 'square' },
     crash: { weight: 0.6, thump: 75, noise: 2100, gain: 1 } },   // a buzzy little four: thin, bright, high revs; a short high meep; a light, tinny crash
   blinkers: [[1.49, 0.38, 0.59], [-1.64, 0.55, 0.62]],   // in the front bumper corners and by the tail lamps

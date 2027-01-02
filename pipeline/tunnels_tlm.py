@@ -8,6 +8,14 @@
 TLM files a tunnel as one KUNSTBAUTE record per piece, so the pieces of one tunnel are chained end to end first and
 the chain is clipped to the frame box afterwards: an end that survives the clip is a portal, an end the clip made is
 an "edge" the view closes with a wall. The axes carry the tunnel floor height, which OSM does not have.
+
+#2773: TLM files a street passing under a square or a railway as "Unterfuehrung", not as a tunnel. Those go to a file of
+their own, so the tunnels keep their ids and everything baked from them stays as it is:
+
+    python pipeline/tunnels_tlm.py --meta poc/webgpu-zuerich/data/meta.json --underpasses \
+        --out poc/webgpu-zuerich/data/underpass-axes.json
+
+Which of them the page gets is decided over the terrain by poc/webgpu-zuerich/tools/underpasses.mjs.
 """
 from __future__ import annotations
 
@@ -18,14 +26,19 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+import lanes_geom
 import tlm_structures
 
 FORMAT = "TUN1"
 SOURCE = "swissTLM3D © swisstopo"
 KINDS = {"Tunnel", "Galerie"}            # a Bruecke/Unterfuehrung is no tunnel; #1151 already models the decks
+UNDERPASS_FORMAT = "UPA1"
+UNDERPASS_KINDS = {"Unterfuehrung"}       # #2773: not "mit Treppe" -- no car takes the stairs
+FOOTWAYS = {"1m Weg", "2m Weg", "1m Wegfragment", "2m Wegfragment"}   # narrower than any street the car drives
 LAYERS = ("road", "rail")
 JOIN = 0.5                               # two pieces of one tunnel, or a side tube and its main tube, meet this near
 GRID = 100.0                             # cell size of the axis index the portal rule asks
+MOTORWAY = "Autobahn"
 RAIL_WIDTH = 5.0                         # one track
 DEFAULT_WIDTH = 7.0
 WIDTHS = {"Autobahn": 11.0, "Autostrasse": 10.0, "Einfahrt": 7.0, "Ausfahrt": 7.0, "6m Strasse": 8.0,
@@ -75,10 +88,10 @@ class _Axes:
         return False
 
 
-def _pieces(doc: dict):
-    """One piece per part of every tunnel and gallery record of the road and rail layer."""
+def _pieces(doc: dict, kinds):
+    """One piece per part of every record of these kinds in the road and rail layer."""
     return [{"layer": r["l"], "kunstbaute": r["k"], "name": r["n"], "cls": r["o"], "pts": part}
-            for r in doc["structures"] if r["k"] in KINDS and r["l"] in LAYERS
+            for r in doc["structures"] if r["k"] in kinds and r["l"] in LAYERS
             for part in r["p"] if len(part) >= 2]
 
 
@@ -133,9 +146,9 @@ def _join(group):
     return chains
 
 
-def _chains(doc: dict):
+def _chains(doc: dict, kinds):
     groups = defaultdict(list)
-    for piece in _pieces(doc):
+    for piece in _pieces(doc, kinds):
         groups[(piece["layer"], piece["kunstbaute"], piece["name"])].append(piece)
     return [chain for key in sorted(groups) for chain in _join(groups[key])]
 
@@ -218,9 +231,9 @@ def length(tunnel: dict) -> float:
     return sum(math.dist(a, b) for a, b in zip(tunnel["pts"], tunnel["pts"][1:]))
 
 
-def build(doc: dict, meta: dict) -> dict:
+def build(doc: dict, meta: dict, kinds=frozenset(KINDS)) -> dict:
     """The TUN1 document: every tunnel and gallery of the frame, in game coordinates, with its portals."""
-    chains = _chains(doc)
+    chains = _chains(doc, kinds)
     axes, box, tunnels = _Axes(chains), meta["bbox"]["lv95"], []
     for chain, (pts, members) in enumerate(chains):
         piece = members[0]
@@ -237,6 +250,25 @@ def build(doc: dict, meta: dict) -> dict:
     for index, tunnel in enumerate(tunnels):
         tunnel["id"] = index
     return {"format": FORMAT, "source": SOURCE, "tunnels": tunnels}
+
+
+def beside_the_edge(doc: dict) -> dict:
+    """#2808: TLM draws a motorway's axis along the inner edge of its carriageway (carriageways.py has the measure over the whole
+    frame), in the direction of travel. A motorway tube is drawn around the middle of its floor, so it lies half its width to the
+    right of that axis; around the axis itself the tubes of both directions lay on top of each other and the right lane ran
+    through the tube's wall. Road tubes of every other class keep their axis, which runs down their middle."""
+    for tunnel in doc["tunnels"]:
+        if tunnel["kind"] == "road" and tunnel["cls"] == MOTORWAY:
+            line = lanes_geom.offset_polyline([p[:2] for p in tunnel["pts"]], tunnel["w"] / 2)
+            tunnel["pts"] = [[round(x, 1), round(z, 1), p[2]] for (x, z), p in zip(line, tunnel["pts"])]
+    return doc
+
+
+def build_underpasses(doc: dict, meta: dict) -> dict:
+    """#2773: the UPA1 document: the axis of every street underpass of the frame, the footpaths left out."""
+    streets = {**doc, "structures": [r for r in doc["structures"] if r["l"] == "road" and r["o"] not in FOOTWAYS]}
+    return {"format": UNDERPASS_FORMAT, "source": SOURCE,
+            "underpasses": build(streets, meta, UNDERPASS_KINDS)["tunnels"]}
 
 
 def _lies_on(point, pts, tolerance: float) -> bool:
@@ -290,6 +322,7 @@ def main(argv=None) -> int:
     ap.add_argument("--list", action="store_true", dest="listing", help="print every tunnel of the frame")
     ap.add_argument("--keep-ids", type=Path, default=None, metavar="PREVIOUS",
                     help="#1775: a tunnels.json of a smaller frame: its tunnels keep their ids in this one")
+    ap.add_argument("--underpasses", action="store_true", help="#2773: write the street underpasses instead of the tunnels")
     a = ap.parse_args(argv)
     print(f"reading the swissTLM3D structures of {a.structures}", file=sys.stderr, flush=True)
     doc = tlm_structures.load(a.structures)
@@ -299,7 +332,14 @@ def main(argv=None) -> int:
     meta = json.loads(a.meta.read_text(encoding="utf-8"))
     print(f"cutting the tunnels of {meta.get('name', a.meta)} out of {len(doc['structures'])} structures",
           file=sys.stderr, flush=True)
-    out = build(doc, meta)
+    if a.underpasses:
+        out = build_underpasses(doc, meta)
+        write(out, a.out)
+        if a.listing:
+            report({"tunnels": out["underpasses"]})
+        print(f"wrote {a.out} ({a.out.stat().st_size / 1e3:.0f} KB): {len(out['underpasses'])} street underpasses")
+        return 0
+    out = beside_the_edge(build(doc, meta))
     if a.keep_ids:
         out = keep_ids(out, json.loads(a.keep_ids.read_text(encoding="utf-8")))
     write(out, a.out)

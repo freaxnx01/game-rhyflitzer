@@ -3,7 +3,7 @@
 // Synthetic hills, so every expected number can be read off by hand: a 1:1 slope rising from x = 0, tubes running east into it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CEILING, KEEP } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
+import { CEILING, KEEP, createTunnelIndex } from '../poc/webgpu-zuerich/js/zuerich-tunnels.js';
 import { PORTAL, buildPortals, toWorld, toLocal } from '../poc/webgpu-zuerich/js/zuerich-portals.js';
 import { BATTER, batterOf } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 
@@ -23,8 +23,9 @@ test('PORTAL_matchesTheSpec', () => {
   // #2043: faceReach raised 16 -> 45 so the footpath tube whose cover only starts further in (portal 32 at d = 39.5, portal 33
   // at d = 41, beside the Ulmberg portals) gets hill portals at both ends, instead of standing in the open as a free lining box
   // #2073: `close` moved here from TUBE.portal.side -- the bake needs the closing wall's width to find the ground under it
-  assert.deepEqual(PORTAL, { pier: 1.2, close: 2, join: 1, faceCover: 1.5, faceHold: 4, faceReach: 45, buried: 1,
-    toeReach: 12, toeStep: 0.3, flare: 0.5, coping: 0.35, copingDepth: 0.4, step: 0.5, sample: 2, bake: 1 });
+  // #2762: faceKept, flareStep and buries are new; no older value changed
+  assert.deepEqual(PORTAL, { pier: 1.2, close: 2, join: 1, faceCover: 1.5, faceHold: 4, faceKept: 16, faceReach: 45, buried: 1,
+    toeReach: 12, toeStep: 0.3, flare: 0.5, flareStep: 0.1, buries: 1, coping: 0.35, copingDepth: 0.4, step: 0.5, sample: 2, bake: 1 });
 });
 
 test('toWorld_andToLocal_areInverse', () => {
@@ -44,6 +45,50 @@ test('buildPortals_singleTubeIntoASlope_isAHillPortalWithItsFaceWhereTheCoverHol
   assert.deepEqual(portal.ends, [{ tunnel: 1, end: 0, lat: 0, floor: 10, s: 7 }]);
   assert.equal(portal.floor, 10);
   assert.equal(portal.crown, CROWN);
+});
+
+// #2837: a street's surface wins over a footpath tube's cutting. The cutting before the face at 7 m reaches from x = 7 to x = -1.
+const footpath = tube(1, 0, { cls: '2m Weg', w: 3 });
+const across = (x, over = {}) => ({ pts: [[x, -30], [x, 30]], w: 6, ...over });
+
+test('buildPortals_footpathTubeWhoseCuttingTakesAStreet_isClosedUpToTheHill', () => {
+  for (const street of [across(3), across(-3), { pts: [[-30, 5], [30, 5]], w: 6 }]) {
+    const [portal] = buildPortals([footpath], SLOPE, null, [street]);
+    assert.equal(portal.cls, 'buried');
+    assert.deepEqual([portal.ring, portal.wings, portal.top, portal.face], [null, null, null, null]);
+    assert.equal(portal.ends[0].s, 7, 'the tube starts where the hill covers it');
+  }
+});
+
+test('buildPortals_footpathTubeWithNoStreetInItsCutting_staysAHillPortal', () => {
+  for (const streets of [[], [across(-5)], [across(30)]]) assert.equal(buildPortals([footpath], SLOPE, null, streets)[0].cls, 'hill');
+});
+
+test('buildPortals_footpathTubeWithAStreetBesideItsMouth_opensItsWingsLess', () => {
+  // the carriageway's edge at z = 6.2, the opening's pier at 2.7: only the flare, 0.5 m per metre over 8 m, reaches it
+  const [plain] = buildPortals([footpath], SLOPE);
+  const [portal] = buildPortals([footpath], SLOPE, null, [{ pts: [[-30, 9.2], [30, 9.2]], w: 6 }]);
+  const reach = ({ ring }) => Math.max(...ring.map(([, z]) => z));
+  assert.equal(portal.cls, 'hill');
+  assert.ok(reach(plain) > 6.2 && reach(portal) <= 6.2, `${reach(plain)} m, ${reach(portal)} m`);
+});
+
+test('buildPortals_streetTubeWithAStreetInItsCutting_staysAHillPortal', () => {
+  assert.equal(buildPortals([tube(1, 0)], SLOPE, null, [across(-3)])[0].cls, 'hill', 'the street runs into it');
+});
+
+test('createTunnelIndex_mouthClosedByAStreet_theTubeStartsUnderTheHill', () => {
+  for (const [end, pts] of [[0, footpath.pts], [1, [...footpath.pts].reverse()]]) {
+    const tunnel = { ...footpath, pts, portals: end === 0 ? [true, 'edge'] : ['edge', true] };
+    const portals = buildPortals([tunnel], SLOPE, null, [across(3)]);
+    const index = createTunnelIndex([tunnel], portals);
+    assert.equal(index.at(5, 0), null, 'no floor under the street');
+    assert.equal(index.at(9, 0)?.floor, 10);
+    assert.deepEqual(index.shapesAt(3, 0).filter(({ ring }) => ring.some(([x]) => x < 7 - 1e-9)), [], 'nothing is cut before the hill');
+    assert.deepEqual(index.wallsNear(3, 0, 3, 11).filter((ring) => ring.some(([x]) => x < 7 - 1e-9)), [], 'no wall across the street');
+    assert.equal(index.tubes[0].daylight[end], false, 'walled up');
+    assert.deepEqual(tunnel.pts, pts, 'the input stays as it is');
+  }
 });
 
 test('buildPortals_hillPortal_frontIsAMetreInFrontOfTheFirstLevelSample', () => {
@@ -145,6 +190,23 @@ test('buildPortals_roadMouthUnderTheStreet_isBuried', () => {
 test('buildPortals_railMouthUnderTheSameGround_staysOpen', () => {
   const rail = tube(1, 0, { kind: 'rail', name: 'R', cls: 'Normalspur', w: 5 });
   assert.equal(buildPortals([rail], () => 10 + CEILING.rail + PORTAL.buried - 0.1)[0].cls, 'open');
+});
+
+// #2777: a rail tunnel end the ground has closed over (a metre over its crown across the whole opening) ends under the street: no
+// closing wall, no batter, no cut -- the wall used to stand 0.5 m out of the Bahnhofplatz over the 7 m of ground on it.
+test('buildPortals_railMouthTheGroundHasClosedOver_isBuriedWithNoWallAndNoBatter', () => {
+  const rail = tube(1, 0, { kind: 'rail', name: 'R', cls: 'Normalspur', w: 5 });
+  const [portal] = buildPortals([rail], () => 10 + CEILING.rail + PORTAL.buried, { x0: -20, z0: -20, step: 4 });
+  assert.equal(portal.cls, 'buried');
+  assert.equal(portal.top, null);
+  assert.equal(portal.foot, null);
+  assert.equal(portal.batter, null);
+});
+
+test('buildPortals_railMouthCoveredOnlyAcrossPartOfItsOpening_staysOpen', () => {
+  const rail = tube(1, 0, { kind: 'rail', name: 'R', cls: 'Normalspur', w: 5 });
+  const half = (x, z) => 10 + CEILING.rail + (z < 0 ? PORTAL.buried : -3);
+  assert.equal(buildPortals([rail], half)[0].cls, 'open');
 });
 
 test('buildPortals_tubeOnFlatGround_isOpenAndBakesOneWallTop', () => {

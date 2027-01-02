@@ -68,7 +68,12 @@ POLL_MS = 400
 SETTLE_MS = 700        # after a beam: the chase camera snaps on the next frame, the shadows and SSR take a few more
 SHEET = "scale=480:-1,tile=4x4"
 MODES = ("derived", "procedural", "photo")   # zuerich-buildings.js FACADE_MODES; the page starts on derived
-START = "(o) => { window.__poc.setFacadeMode(o.mode); window.__poc.patrol.start({ cx: o.cx, cz: o.cz, r: o.r }); return window.__poc.facadeMode; }"
+# #2645: patrol.start is async (it moves the car to a given centre and waits for the tiles there); without awaiting it the first
+# state read came before the route existed and a patrol at any centre but the page's start ended at once with 0 of 0 m.
+# `false` (no route from the centre) makes the script refuse, exit 3, instead of a green run that drove nothing.
+START = """async (o) => { window.__poc.setFacadeMode(o.mode);
+  await window.__poc.patrol.start({ cx: o.cx, cz: o.cz, r: o.r });
+  return window.__poc.patrol.running ? window.__poc.facadeMode : false; }"""
 
 # #2633: the game's own page. The patrol plans around the given centre but does not move the car, so --cx/--cz place it
 # first; the state is mapped onto the script's shape (span and the total are lower bounds, so reached_m may exceed
@@ -83,6 +88,17 @@ HY_STATE = """() => { const p = window.__mm.patrol, run = window.__hyRun || {};
   return { running: p.running, paused: false, findings: p.reportable, counts: p.counts,
            progress: { s: p.progress, total: p.span, centre: run.cx == null ? null : [run.cx, run.cz] },
            car: { x: pos.x, z: pos.z, heading: null } }; }"""
+
+# the driven trace: patrol_trace.js gets the car's position every frame while the patrol runs; a null position (the PoC is
+# paused, the car beamed to a finding) cuts the segment
+TRACE_SCRIPT = Path(__file__).with_name("patrol_trace.js")
+TRACE_LOOP = """() => { const position = %s, running = %s, trace = window.__trace = window.patrolTrace.create();
+  const tick = () => {
+    try { if (running()) { const p = position(); if (p) trace.add(p.x, p.z); else trace.cut(); } }
+    catch (error) { trace.cut(); }   // a getter that cannot answer this frame: a gap, and the loop goes on
+    requestAnimationFrame(tick); };
+  tick(); }"""
+TRACE = "() => window.__trace ? window.__trace.segments() : []"
 
 
 def _zuerich_ready(page):
@@ -107,6 +123,8 @@ GAMES = {
         "ready": _zuerich_ready,
         "state": STATE,
         "start": START,
+        "position": "() => { if (window.__poc.patrol.paused) return null; return window.__poc.carPose(); }",
+        "running": "() => window.__poc.patrol.running",
         "beam": True,
     },
     "hochrhein": {
@@ -115,6 +133,8 @@ GAMES = {
         "ready": _hochrhein_ready,
         "state": HY_STATE,
         "start": HY_START,
+        "position": "() => window.__mm.debug().pos",
+        "running": "() => window.__mm.patrol.running",
         "beam": False,
     },
 }
@@ -305,8 +325,40 @@ def report_findings(service, token, findings, game, run, version, base=""):
     return len(new), len(known), sent
 
 
+# exit codes the workflow and tools/nightly-patrol/nightly_patrol.py read from areas.json (#2794): 3 is a refusal (no GPU renderer, the
+# page never got ready), 4 an area the router found no road in (a fact about the area list, not a fault of the run), 5 a session whose
+# pictures are black (the page ran, the renderer did not draw)
+EXIT_REFUSED, EXIT_NO_ROUTE, EXIT_BLACK = 3, 4, 5
+BLACK_MEAN = 6      # a shot whose mean brightness (0 to 255, on a 64x36 thumbnail) is below this is black
+BLACK_SHARE = 0.5   # a mode with at least this share of black shots is a black session
+
+
 class Refused(Exception):
     """The browser would render in software (or WebGPU is not really WebGPU): the patrol's shots would say nothing."""
+
+
+class NoRoute(Exception):
+    """The game's patrol found no road to drive from the centre: the area is unusable, the run itself is fine (#2794)."""
+
+
+def png_is_black(path):
+    """True for a (nearly) black picture; False for a scene, an unreadable file or without Pillow (it cannot tell)."""
+    try:
+        from PIL import Image, ImageStat
+        with Image.open(path) as shot:
+            return ImageStat.Stat(shot.convert("L").resize((64, 36))).mean[0] < BLACK_MEAN
+    except Exception:   # noqa: BLE001 - a picture that cannot be read is not called black
+        return False
+
+
+def count_black(out, names):
+    """How many of the named pictures in `out` are black."""
+    return sum(1 for name in names if png_is_black(Path(out) / name))
+
+
+def black_session(record):
+    """True when a mode's record says most of its shots are black."""
+    return bool(record.get("shots")) and record.get("black_shots", 0) / record["shots"] >= BLACK_SHARE
 
 
 def open_page(browser, url, args):
@@ -324,7 +376,9 @@ def open_page(browser, url, args):
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    # #2794: warnings too (a failed shader compile or a GL error is only a warning in the page's console), prefixed, at most 40
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error"
+            else errors.append("warning: " + m.text[:300]) if m.type == "warning" and len(errors) < 40 else None)
     problem = None
     if args.game == "hochrhein":
         problem = poc_backends.software_gl_problem(poc_backends.gl_renderer(page), os.environ)   # the blank page: before minutes of loading
@@ -349,12 +403,33 @@ def open_browser(p, endpoint):
     raise Refused("PW_CDP_ENDPOINT is not set or not reachable: a local SwiftShader Chromium is never started")
 
 
+def probe_render(page):
+    """The canvases' state (RENDER_PROBE), or the error text when the page cannot answer (it may be gone)."""
+    try:
+        return page.evaluate(RENDER_PROBE)
+    except Exception as error:   # noqa: BLE001 - the probe is evidence, never a reason to end the patrol
+        return f"probe failed: {type(error).__name__}"
+
+
 def shoot(page, out, name):
     page.screenshot(path=str(out / name))
     return name
 
 
 HY_SHOT = """(f) => window.__mm.anomalyShot(f)"""
+
+# #2794: what the page's canvases say about the renderer -- a lost WebGL context draws black from then on (the page keeps simulating).
+# Recorded at the start and the end of a session in findings.json, so a black session carries its evidence.
+RENDER_PROBE = """() => ({
+  canvases: [...document.querySelectorAll('canvas')].map((canvas) => {
+    let lost = null;
+    try { const gl = canvas.getContext('webgl2'); lost = gl ? gl.isContextLost() : null; } catch (e) { lost = null; }
+    return { width: canvas.width, height: canvas.height, glLost: lost };
+  }),
+  frames: window.__poc?.frames ?? null,
+  drawn: window.__poc?.tiles?.render ? window.__poc.tiles.render() : null,
+  visibility: document.visibilityState
+})"""
 
 
 def shoot_report(page, out, finding, number):
@@ -385,6 +460,24 @@ def shoot_finding(page, out, finding, number, beam=True):
     return name
 
 
+def start_trace(page, game):
+    """Injects patrol_trace.js and records the car's position from now on; a page that refuses it patrols without a trace."""
+    try:
+        page.add_script_tag(path=str(TRACE_SCRIPT))
+        page.evaluate(TRACE_LOOP % (game["position"], game["running"]))
+    except Exception as error:   # noqa: BLE001 - the findings are worth more than the trace
+        print(f"trace not started: {type(error).__name__}", flush=True)
+
+
+def driven_trace(page):
+    """The segments driven so far, or [] when the page cannot answer: the trace never ends the run."""
+    try:
+        return page.evaluate(TRACE) or []
+    except Exception as error:   # noqa: BLE001 - the findings are worth more than the trace
+        print(f"trace lost: {type(error).__name__}", flush=True)
+        return []
+
+
 def patrol(page, out, args):
     """Polls the patrol until it ends or the budget is spent; returns the run record for findings.json."""
     game = GAMES[args.game]
@@ -394,6 +487,7 @@ def patrol(page, out, args):
     route_shots = []
     next_route_shot = 0.0
     state = page.evaluate(game["state"])
+    render_start = probe_render(page)
     total = state["progress"]["total"] if state["progress"] else 0
     centre = state["progress"]["centre"] if state["progress"] else None
     while state["running"] and time.time() - started < args.budget:
@@ -408,16 +502,19 @@ def patrol(page, out, args):
             car = state["car"]
             name = shoot(page, out, f"route-{len(route_shots) + 1:03d}.png")
             route_shots.append({"file": name, "s": round(progress["s"]), "x": round(car["x"], 1), "z": round(car["z"], 1),
+                                "t": round(time.time() - started, 1), "probe": probe_render(page),
                                 "heading": None if car.get("heading") is None else round(car["heading"], 3)})
             next_route_shot = progress["s"] + args.every
         page.wait_for_timeout(POLL_MS)
         state = page.evaluate(game["state"])
     reached = state["progress"]["s"] if state["running"] and state["progress"] else total
     findings = [{**f, "shot": shots.get(f["key"])} for f in reversed(state["findings"])]
+    taken = [*shots.values(), *(shot["file"] for shot in route_shots)]
     return {
+        "shots": len(taken), "black_shots": count_black(out, taken),
         "centre": centre, "r": args.r, "warp": args.warp, "route_m": round(total), "reached_m": round(reached),
-        "completed": not state["running"], "seconds": round(time.time() - started), "counts": state["counts"],
-        "findings": findings, "route_shots": route_shots,
+        "completed": not state["running"], "seconds": round(time.time() - started), "counts": state["counts"], "render_start": render_start, "render_end": probe_render(page),
+        "findings": findings, "route_shots": route_shots, "trace": driven_trace(page),
     }
 
 
@@ -534,7 +631,8 @@ def patrol_mode(browser, base, out, args, mode):
             page.evaluate("() => window.__mm.patrolGrid(true)")
         shown = page.evaluate(game["start"], {"mode": mode, "cx": args.cx, "cz": args.cz, "r": args.r})
         if shown is False:   # the game's patrol says outright when it has no route from the centre
-            raise Refused(f"the {args.game} patrol found no route from ({args.cx}, {args.cz})")
+            raise NoRoute(f"the {args.game} patrol found no route from ({args.cx}, {args.cz})")
+        start_trace(page, game)
         record = patrol(page, out, args)
         record["mode"] = shown
         record["console_errors"] = errors
@@ -546,6 +644,7 @@ def patrol_mode(browser, base, out, args, mode):
     (out / "findings.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{out} [{shown}]: {len(record['findings'])} findings {record['counts']}, {len(record['route_shots'])} route shots, "
           f"{record['reached_m']} of {record['route_m']} m in {record['seconds']} s, sheets {record['sheets']}", flush=True)
+    print(f"{out}: {record['black_shots']} of {record['shots']} shots black, canvases at start {record['render_start']}, at end {record['render_end']}", flush=True)
     if args.report_service and record.get("reported") is not None:
         new, known, sent = record["reported"]
         print(summary_line(record["counts"], new, known, record["reached_m"], record["route_m"], record["completed"]),
@@ -599,16 +698,23 @@ def main(argv=None):
                         out = args.out / mode if (args.loops == 1 and loop == 0) else args.out / f"{mode}-{loop + 1}"
                         record = patrol_mode(browser, base, out, args, mode)
                         summary[out.name] = {key: record[key] for key in
-                                             ("mode", "counts", "reached_m", "route_m", "completed", "seconds")}
+                                             ("mode", "counts", "reached_m", "route_m", "completed", "seconds", "shots", "black_shots")}
+            except NoRoute as no_route:
+                print(f"refused: {no_route}", file=sys.stderr)
+                return EXIT_NO_ROUTE
             except Refused as refused:
                 print(f"refused: {refused}", file=sys.stderr)
-                return 3
+                return EXIT_REFUSED
             finally:
                 if browser:
                     browser.close()
     finally:
         httpd.shutdown()
     (args.out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    black = [name for name, record in summary.items() if black_session(record)]
+    if black:
+        print(f"black: {', '.join(black)} drew black pictures (mostly black shots); the findings say nothing visual", file=sys.stderr)
+        return EXIT_BLACK
     return 0
 
 

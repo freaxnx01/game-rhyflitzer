@@ -14,7 +14,7 @@ RENDER_JS = """async () => {
   const h = await render(1.2, oc => m.playHorn(oc, oc.destination, horn, 0));
   const engine = { cylinders: 4, idleRpm: 850, shiftRpm: 6200, limitRpm: 6800, topKmh: 330,
     harmonics: [{ mul: 0.5, gain: 0.35, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.5, detune: 6 }, { mul: 3, gain: 0.22, detune: -5 }, { mul: 4, gain: 0.1, detune: 9 }],
-    filter: { idle: 450, open: 2600, offLoad: 0.55, q: 1.6 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 };
+    filter: { idle: 450, open: 2600, offLoad: 0.55, q: 1.6 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6 };
   const eng = async (s, input) => { const d = await render(1, oc => { const n = m.buildEngine(oc, oc.destination, engine); m.applyEngine(n, m.engineMix(s, input, engine), 0); }); return { rms: rms(d, 0.4, 1), peak: peak(d) }; };
   const rd = await render(1.5, oc => { const r = m.buildRotor(oc, oc.destination); m.applyRotor(r, m.rotorMix({ kmh: 50, fly: true }), 0); });
   // #1130: a steady top-gear cruise -- gas held, flat, 220 km/h -- must not render as one frozen tone. The drift walks
@@ -36,24 +36,21 @@ RENDER_JS = """async () => {
   // The harmonics on their own, so the measurement is deterministic. Their detuned partials beat against each other even
   // when nothing moves, which swamps the drift in any level statistic -- so the drift is measured as the difference
   // between the drifting render and the standing-still one, sample by sample. Frozen, that difference is exactly zero.
-  const TONE = { road: 0, hiss: 0, wind: 0, rough: 0 };
+  const TONE = { road: 0, rough: 0 };
   const apart = (a, b) => { let s = 0; const i0 = Math.round(0.4 * SR), i1 = Math.round(SPAN * SR); for (let i = i0; i < i1; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s / (i1 - i0)); };
   const frozen = await cruise({ drift: false, mute: TONE }), drifting = await cruise({ drift: true, mute: TONE });
-  const rasping = await cruise({ drift: true, mute: { road: 0, hiss: 0, wind: 0 } });
-  // the wind band on its own: the same graph with the harmonics, the tyre roll and the hiss muted
-  const windOnly = async (kmh) => { const d = await render(1, oc => { const n = m.buildEngine(oc, oc.destination, engine); const mix = m.engineMix({ rpm: 6200, gear: 5, shift: 0, load: 0.5, drift: 0 }, { kmh, gas: 1 }, engine); m.applyEngine(n, { ...mix, gain: 0, road: 0, hiss: 0 }, 0); }); return rms(d, 0.4, 1); };
+  const rasping = await cruise({ drift: true, mute: { road: 0 } });
   // #709: a Postauto heard across the field. distantMix leaves mix.rough alone (the rasp plays behind out.gain), so
   // only a render proves it really fades with the distance factor: the preset's harmonics are silenced and the tyre
-  // roll and the wind muted, leaving the rasp as the only thing through the lowpass.
+  // roll muted, leaving the rasp as the only thing through the lowpass.
   const rasper = { ...engine, harmonics: [{ mul: 1, gain: 0, detune: 0 }] };
-  const raspAt = async (gain) => { const d = await render(1, oc => { const n = m.buildEngine(oc, oc.destination, rasper); const mix = m.engineMix({ rpm: 1800, gear: 1, shift: 0, load: 0.5, drift: 0 }, { kmh: 60, gas: 1, nitro: 1 }, rasper); m.applyEngine(n, { ...m.distantMix(mix, gain), road: 0, wind: 0 }, 0); }); return rms(d, 0.4, 1); };
+  const raspAt = async (gain) => { const d = await render(1, oc => { const n = m.buildEngine(oc, oc.destination, rasper); const mix = m.engineMix({ rpm: 1800, gear: 1, shift: 0, load: 0.5, drift: 0 }, { kmh: 60, gas: 1, nitro: 1 }, rasper); m.applyEngine(n, { ...m.distantMix(mix, gain), road: 0 }, 0); }); return rms(d, 0.4, 1); };
   return { horn: { body: rms(h, 0.05, 0.8), tail: rms(h, 0.8, 0.85), after: rms(h, 0.95, 1.2), peak: peak(h) },
     idle: await eng({ rpm: 850, gear: 0, shift: 0, load: 0 }, { kmh: 0 }), load: await eng({ rpm: 5000, gear: 2, shift: 0, load: 1 }, { kmh: 70, gas: 1 }),
     fly: await eng({ rpm: 5000, gear: 2, shift: 0, load: 1 }, { kmh: 70, gas: 1, fly: true }), rotor: { rms: rms(rd, 0.8, 1.5), peak: peak(rd) },
     cruise: metrics(await cruise({ drift: true, mute: {} })),
     frozen: metrics(frozen), rasping: metrics(rasping),
     drifting: { ...metrics(drifting), apart: apart(drifting, frozen) / metrics(frozen).rms, same: apart(frozen, frozen) },
-    wind: { at50: await windOnly(50), at200: await windOnly(200), at30: await windOnly(30) },
     rasp: { near: await raspAt(1), far: await raspAt(0.25) } };
 }"""
 
@@ -65,9 +62,8 @@ def test_voices_render_offline(server):
     #1130: at a steady top-gear cruise the voice keeps moving. The whole-voice coefficient of variation is the issue's
     acceptance figure, but on its own it proves little -- the detuned partials beat against each other, so even the old
     frozen voice measured ~0.097. The harmonics alone, rendered deterministically, are the real gate: the drift lifts
-    their coefficient of variation well above the standing-still baseline, the rasp adds audible energy on top, and the
-    wind band is silent below 40 km/h and far louder at 200 km/h than at 50.
-    #709: a Postauto's rasp fades with its distance factor (distantMix), like its tyre roll and its wind."""
+    their coefficient of variation well above the standing-still baseline, and the rasp adds audible energy on top.
+    #709: a Postauto's rasp fades with its distance factor (distantMix), like its tyre roll."""
     with sync_playwright() as p:
         b = p.chromium.launch(); page = b.new_page()
         page.goto(f"{server}/tests/")
@@ -87,8 +83,6 @@ def test_voices_render_offline(server):
     assert r["drifting"]["same"] == 0, r["drifting"]
     assert r["drifting"]["apart"] > 0.3, (r["drifting"], r["frozen"])
     assert r["rasping"]["rms"] > 1.02 * r["drifting"]["rms"], (r["rasping"], r["drifting"])
-    assert r["wind"]["at30"] == 0, r["wind"]
-    assert r["wind"]["at200"] > 4 * r["wind"]["at50"] > 0, r["wind"]
     assert r["rasp"]["near"] > 0.001, r["rasp"]
     assert 0.2 < r["rasp"]["far"] / r["rasp"]["near"] < 0.3, r["rasp"]
 
@@ -106,8 +100,8 @@ def open_sound(p, server):
 
 
 def test_engine_follows_the_car_and_nitro(server):
-    """72 km/h coasting: 3rd gear, rpm heads for 6200 * 72 / 75; holding N adds the hiss. #1130: coasting is no load at
-    all and the wind already rushes past at 72 km/h; holding W puts the engine past its cruising load, which it can only
+    """72 km/h coasting: 3rd gear, rpm heads for 6200 * 72 / 75; holding N plays no hiss (2026-12-29: no nitro
+    hiss, no wind). #1130: coasting is no load at all; holding W puts the engine past its cruising load, which it can only
     do if the loop really hands sound.js the car's acceleration."""
     with sync_playwright() as p:
         b, page = open_sound(p, server)
@@ -121,10 +115,9 @@ def test_engine_follows_the_car_and_nitro(server):
         page.keyboard.up("KeyW")
         b.close()
     assert coast["gear"] == 2, coast
-    assert coast["mix"]["hiss"] == 0 and coast["mix"]["road"] > 0, coast
+    assert coast["mix"]["road"] > 0, coast
     assert coast["mix"]["load"] == 0, coast
-    assert coast["mix"]["wind"] > 0, coast
-    assert nitro["mix"]["hiss"] > 0, nitro
+    assert "wind" not in coast["mix"] and "hiss" not in nitro["mix"], (coast, nitro)
     assert pulling["mix"]["load"] > 0.55, pulling
     assert pulling["mix"]["rough"] > coast["mix"]["rough"], (pulling, coast)
 
@@ -141,8 +134,8 @@ BUS_VOICES_JS = """() => {
 
 def test_a_distant_postauto_fades_in_every_band(server):
     """#709 / #1130: SFX.busEngines() runs one voice per audible Postauto, each through distantMix with its distance
-    factor. Two buses at the same speed, one at full gain and one at a quarter: the engine level, the tyre roll and the
-    wind are all a quarter, and so is the audible rasp -- mix.rough stays put, but it plays behind out.gain, so what
+    factor. Two buses at the same speed, one at full gain and one at a quarter: the engine level and the tyre roll are
+    a quarter, and so is the audible rasp -- mix.rough stays put, but it plays behind out.gain, so what
     comes out of the far bus is gain * rough. Each voice runs its own #1130 drift, which wanders their levels a few
     percent apart, so only the drift-free bands compare exactly. A voice that drops out of the list is freed."""
     with sync_playwright() as p:
@@ -150,11 +143,9 @@ def test_a_distant_postauto_fades_in_every_band(server):
         r = page.evaluate(BUS_VOICES_JS)
         b.close()
     near, far = r["near"], r["far"]
-    assert near["gain"] > 0 and near["road"] > 0 and near["wind"] > 0 and near["rough"] > 0, near
-    assert abs(far["wind"] - near["wind"] * 0.25) < 1e-12, (near, far)   # the wind does not drift: exactly a quarter
+    assert near["gain"] > 0 and near["road"] > 0 and near["rough"] > 0, near
     assert 0.22 < far["gain"] / near["gain"] < 0.28, (near, far)
     assert 0.21 < far["road"] / near["road"] < 0.29, (near, far)         # the drift moves the tyre roll four times as much
-    assert far["hiss"] == 0 and near["hiss"] == 0, (near, far)
     assert far["rough"] == near["rough"], (near, far)                    # the share itself is left alone -- it plays behind out.gain
     assert 0.22 < (far["gain"] * far["rough"]) / (near["gain"] * near["rough"]) < 0.28, (near, far)   # so what is heard of it fades too
     assert r["freed"], r
@@ -191,7 +182,7 @@ def test_vehicle_swap_rebuilds_the_engine_voices(server):
 
 
 def test_flying_mutes_the_engine_and_plays_the_rotor(server):
-    """#10: F lifts off; in flight the engine, road noise and hiss are silent and the rotor plays; F again lands."""
+    """#10: F lifts off; in flight the engine and road noise are silent and the rotor plays; F again lands."""
     with sync_playwright() as p:
         b, page = open_sound(p, server)
         page.keyboard.press("KeyF"); wait_frames(page, 3)
@@ -199,7 +190,7 @@ def test_flying_mutes_the_engine_and_plays_the_rotor(server):
         page.keyboard.press("KeyF"); wait_frames(page, 3)
         ground = page.evaluate("() => window.__mm.audio()")
         b.close()
-    assert fly["mix"]["gain"] == 0 and fly["mix"]["road"] == 0 and fly["mix"]["hiss"] == 0, fly
+    assert fly["mix"]["gain"] == 0 and fly["mix"]["road"] == 0, fly
     assert fly["rotor"]["gain"] > 0, fly
     assert ground["mix"]["gain"] > 0 and ground["rotor"]["gain"] == 0, ground
 
@@ -213,5 +204,5 @@ def test_getting_out_switches_the_engine_off_and_getting_in_on_again(server):
         page.keyboard.press("KeyZ"); page.wait_for_function("() => !window.__mm.foot().on", timeout=60000); wait_frames(page, 3)
         back = page.evaluate("() => window.__mm.audio()")
         b.close()
-    assert out["mix"]["gain"] == 0 and out["mix"]["hiss"] == 0, out
+    assert out["mix"]["gain"] == 0, out
     assert back["mix"]["gain"] > 0, back

@@ -1,16 +1,17 @@
 // PoC Zürich (#2685): the tram -- one generic articulated low-floor city tram, about 43 m in 7 modules (carbodies on
-// bogies alternating with suspended modules that carry the doors), white with a blue band, no logo, no wordmark and
-// no real manufacturer's shape. The line number and its colour on the displays are facts and come in as parameters.
+// bogies alternating with suspended modules that carry the doors), in the livery of the city's trams: a blue skirt,
+// a white band under the windows, blue again over the windows and the windscreen; no logo, no wordmark and no real
+// manufacturer's shape.
 //
 // Every module is one small mesh on one shared material (`tramBody`: vertex colour plus a per-vertex `surface` of
 // roughness and glow), so a later stage draws all trams with one instanced draw call per module shape and bends a
-// tram through a curve by placing each module between its own pivots. The displays are their own tiny geometry, one
-// per line, so the module shapes stay the same for every line.
+// tram through a curve by placing each module between its own pivots. The displays are no geometry of their own: one
+// unit quad, placed per display by tramDisplaySlots and drawn from the display atlas (zuerich-tram-displays.js), so
+// the module shapes stay the same for every line.
 //
 // A module's frame: +x forward, +y up, +z the right-hand side (where the doors are), y = 0 the rail top, x = 0 the
 // module's middle. The shapes are pure arrays (node tests read them); three.js only wraps them at the end.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
-import { glyph } from '../../../busdisplay.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -40,7 +41,7 @@ const paintOf = (hex, roughness, glow = 0) => Object.freeze({ colour: srgb(hex),
 // Glass is the only paint under roughness 0.1: the material lights the cabin behind it at night.
 const PAINT = Object.freeze({
   white: paintOf(0xf1f2ef, 0.42),
-  blue: paintOf(0x2a74d8, 0.4),
+  blue: paintOf(0x469abc, 0.4),      // on screen at midday about #1483c1 in the sun: the photos' blue (README, Trams)
   glass: paintOf(0x17242e, 0.06),
   gloss: paintOf(0x0d1013, 0.14),
   frame: paintOf(0x0e0f11, 0.5),
@@ -52,14 +53,12 @@ const PAINT = Object.freeze({
   kitDark: paintOf(0x6d7276, 0.6),
   steel: paintOf(0x4a4e53, 0.45),
   headlight: paintOf(0xfff4dc, 0.3, 5),
-  taillight: paintOf(0xd00808, 0.3, 0.9),
-  amber: paintOf(0xffa21a, 0.5, 2.6),
-  ledWhite: paintOf(0xffffff, 0.5, 2.2),
-  ledBlack: paintOf(0x0a0a0a, 0.5, 0)
+  taillight: paintOf(0xd00808, 0.3, 0.9)
 });
 
-// The side wall's rows, bottom to top: skirt (two rows: the lower one is open over a bogie), door sill, door foot,
-// lower panel, window band (frame, glass, frame), door head, fascia.
+// The side wall's rows, bottom to top: skirt (two rows: the lower one is open over a bogie), door sill, door foot (blue
+// up to here), lower panel (the white band), window band (frame, glass, frame), door head, fascia (blue, and the chamfer
+// over it).
 const ROW_Y = Object.freeze([0.14, 0.26, 0.45, 0.5, 0.62, 1.05, 1.1, 2.32, 2.37, 2.5, 2.75]);
 const ROW = Object.freeze({ skirtLow: 0, skirtHigh: 1, sill: 2, foot: 3, panel: 4, bandLow: 5, glass: 6, bandHigh: 7, doorHead: 8, fascia: 9 });
 const CHAMFER = Object.freeze({ y: 3.05, half: 1.02 });
@@ -190,7 +189,7 @@ function doorColumn([x0, x1], x) {
 function doorPaint(door, x, row) {
   if (row <= ROW.skirtHigh) return PAINT.blue;
   if (row === ROW.sill) return PAINT.frame;
-  if (row === ROW.fascia) return PAINT.white;
+  if (row === ROW.fascia) return PAINT.blue;
   const column = doorColumn(door, x);
   if (column === 'seam') return PAINT.frame;
   if (column === 'leaf' || row === ROW.foot || row === ROW.doorHead) return PAINT.blue;
@@ -203,7 +202,7 @@ function wallPaint(spec, doors, x, row) {
   const door = doors.find(([x0, x1]) => x > x0 && x < x1);
   if (door) return doorPaint(door, x, row);
   if (row <= ROW.skirtHigh && spec.bogies.some((b) => Math.abs(x - b) < BOGIE.cover)) return row === ROW.skirtLow ? null : PAINT.dark;
-  if (row <= ROW.foot) return PAINT.blue;
+  if (row <= ROW.foot || row === ROW.fascia) return PAINT.blue;
   const inBand = x > spec.band[0] && x < spec.band[1];
   if (!inBand || row === ROW.panel || row >= ROW.doorHead) return PAINT.white;
   if (row !== ROW.glass) return PAINT.frame;
@@ -243,7 +242,7 @@ function addRoofAndFloor(shape, xa, xb) {
   const { halfWidth, roofY } = TRAM_MODEL;
   const top = ROW_Y[10];
   for (const side of [-1, 1]) {
-    addFace(shape, [[xa, top, side * halfWidth], [xb, top, side * halfWidth], [xb, CHAMFER.y, side * CHAMFER.half], [xa, CHAMFER.y, side * CHAMFER.half]], PAINT.white);
+    addFace(shape, [[xa, top, side * halfWidth], [xb, top, side * halfWidth], [xb, CHAMFER.y, side * CHAMFER.half], [xa, CHAMFER.y, side * CHAMFER.half]], PAINT.blue);
     addFace(shape, [[xa, CHAMFER.y, side * CHAMFER.half], [xb, CHAMFER.y, side * CHAMFER.half], [xb, roofY, 0], [xa, roofY, 0]], PAINT.roof);
   }
   addFace(shape, [[xa, ROW_Y[0], -SKIRT_HALF], [xb, ROW_Y[0], -SKIRT_HALF], [xb, ROW_Y[0], SKIRT_HALF], [xa, ROW_Y[0], SKIRT_HALF]], PAINT.dark);
@@ -284,8 +283,8 @@ function noseRake(y) {
 // A point of the nose at ring position t (0 the body's end, 1 the face), height y and half width z.
 const nosePoint = (x0, length, t, y, z) => [x0 + length * t - noseRake(y) * t * t, y, z * noseWidth(t)];
 
-const NOSE_SIDE_PAINT = Object.freeze(['blue', 'blue', 'blue', 'blue', 'white', 'frame', 'glass', 'frame', 'white', 'white', 'white']);
-const FACE_PAINT = Object.freeze(['dark', 'dark', 'blue', 'blue', 'white', 'frame', 'glass', 'gloss', 'gloss', 'gloss', 'white']);
+const NOSE_SIDE_PAINT = Object.freeze(['blue', 'blue', 'blue', 'blue', 'white', 'frame', 'glass', 'frame', 'white', 'blue', 'blue']);
+const FACE_PAINT = Object.freeze(['dark', 'dark', 'blue', 'blue', 'white', 'frame', 'glass', 'gloss', 'gloss', 'gloss', 'blue']);
 const SCREEN_PILLAR = 0.05;
 
 // The cab: the body's profile lofted to a narrower, raked face, and the face itself.
@@ -302,7 +301,7 @@ function addNose(shape, x0, length) {
         addFace(shape, [a[i], b[i], b[i + 1], a[i + 1]], lastSpan ? PAINT.frame : PAINT[NOSE_SIDE_PAINT[i]]);
       }
       const top = PROFILE.length - 1;
-      addFace(shape, [a[top], b[top], ridge(t1), ridge(t0)], PAINT.white);
+      addFace(shape, [a[top], b[top], ridge(t1), ridge(t0)], PAINT.blue);
     }
   }
   const inside = [0, AXIS_Y, 0];
@@ -317,7 +316,7 @@ function addNose(shape, x0, length) {
     cell(SCREEN_PILLAR, 1 - SCREEN_PILLAR, PAINT.glass);
     cell(1 - SCREEN_PILLAR, 1, PAINT.frame);
   }
-  addFace(shape, [left[PROFILE.length - 1], right[PROFILE.length - 1], ridge(1)], PAINT.white, inside);
+  addFace(shape, [left[PROFILE.length - 1], right[PROFILE.length - 1], ridge(1)], PAINT.blue, inside);
 }
 
 const LAMP = Object.freeze({ y0: 0.74, y1: 0.92, z0: 0.34, z1: 0.7, proud: 0.02 });
@@ -365,9 +364,8 @@ function addPantograph(shape, x, top) {
   for (const dx of [-0.17, 0.17]) addBox(shape, [head[0] + dx - 0.04, top - 0.05, -0.8], [head[0] + dx + 0.04, top, 0.8], PAINT.frame, []);
 }
 
-// The x of the upright part of a head's face (front orientation), and the raked plane the displays sit on.
+// The x of the upright part of a head's face (front orientation).
 const faceX = () => TRAM_MODEL.head / 2 - LAMP.proud;
-const DISPLAY = Object.freeze({ top: 2.71, bottom: 2.41, half: 0.7, proud: 0.015, layer: 0.008 });
 
 function buildModule(spec, options) {
   const shape = emptyShape();
@@ -450,84 +448,61 @@ export function tramModuleShapes(options = {}) {
 
 export const tramLength = (modules) => modules.reduce((sum, module) => sum + module.length, 0);
 export const shapeTriangles = (shape) => shape.indices.length / 3;
-/** The triangles of one whole tram (all 7 modules; the displays come on top, see tramDisplayShapes). */
+/** The triangles of one whole tram (all 7 modules; the displays come on top: two triangles each, see tramDisplaySlots). */
 export const tramTriangles = (modules) => modules.reduce((sum, module) => sum + shapeTriangles(module.shape), 0);
 
-const GLYPH = Object.freeze({ cols: 5, rows: 7, pitch: 6 });
-const textCols = (text) => (text.length ? text.length * GLYPH.pitch - 1 : 0);
+// The head's display: on the dark strip over the windscreen, which leans back with the screen.
+const HEAD_DISPLAY = Object.freeze({ top: 2.71, bottom: 2.41, half: 0.7, proud: 0.015 });
+const TAIL_BADGE_WIDTH = 0.44;
+// A side display fills the top of a window: `x` its middle on a head (mirrored on the tail) and on a short module.
+const SIDE_DISPLAY = Object.freeze({ width: 1.26, top: 2.29, proud: 0.02, head: -1.875, short: -0.7 });
+const SIDE_MODULES = Object.freeze([[0, SIDE_DISPLAY.head], [2, SIDE_DISPLAY.short], [4, SIDE_DISPLAY.short], [6, -SIDE_DISPLAY.head]]);
 
-// LED text on a display plane: every run of lit dots in a glyph row is one quad. `at(u, v)` maps metres right and
-// down from the plane's top left corner to the module's frame.
-function addLedText(shape, text, u0, v0, cell, paint, at, inside) {
-  [...text].forEach((character, index) => {
-    glyph(character).forEach((row, r) => {
-      for (let c = 0; c < row.length; c++) {
-        if (row[c] !== '#') continue;
-        let end = c;
-        while (end + 1 < row.length && row[end + 1] === '#') end++;
-        const [ua, ub] = [u0 + (index * GLYPH.pitch + c) * cell, u0 + (index * GLYPH.pitch + end + 1) * cell];
-        const [va, vb] = [v0 + (r + 0.08) * cell, v0 + (r + 0.92) * cell];
-        addFace(shape, [at(ua, va), at(ub, va), at(ub, vb), at(ua, vb)], paint, inside);
-        c = end;
-      }
-    });
-  });
+// The Matrix4 (column-major) that lays the unit quad (x right, y up, both 0..1, facing +z) at `origin` with its
+// bottom edge along `right` and its left edge along `up` (both as long as the quad is wide and high).
+function quadMatrix(origin, right, up) {
+  const normal = unit(cross(right, up));
+  return [...right, 0, ...up, 0, ...normal, 0, ...origin, 1];
 }
 
-function hexColour(colour) {
-  const text = String(colour).replace('#', '');
-  const hex = Number.parseInt(text.length === 3 ? [...text].map((c) => c + c).join('') : text, 16);
-  if (!Number.isFinite(hex)) throw new Error(`Tram display: '${colour}' is not a hex colour.`);
-  return hex;
-}
-
-// The display plane of a head in the frame of its module, `proud` metres off the glass: `end` +1 the front head, -1
-// the tail (mirrored in x).
-function displayPlane(end, proud) {
+// A head's display seen from outside: `end` +1 the front (the viewer's right is -z), -1 the tail (mirrored in x).
+function headSlot(module, end, width, part) {
+  const { top, bottom, proud } = HEAD_DISPLAY;
   const xAt = (y) => end * (faceX() - noseRake(y) + proud);
   return {
-    width: DISPLAY.half * 2,
-    height: DISPLAY.top - DISPLAY.bottom,
-    // seen from outside, the viewer's right is -z at the front and +z at the tail
-    at: (u, v) => [xAt(DISPLAY.top - v), DISPLAY.top - v, end * (DISPLAY.half - u)],
-    inside: [0, AXIS_Y, 0]
+    module, part,
+    matrix: quadMatrix([xAt(bottom), bottom, (end * width) / 2], [0, 0, -end * width], [xAt(top) - xAt(bottom), top - bottom, 0])
   };
 }
 
-const BADGE = Object.freeze({ width: 0.46, cell: 0.03, glow: 0.9 });
-
-// The line's badge at u0: the line colour as a lit field, the number in dots on a plane just in front of it.
-function addBadge(shape, end, u0, line, colour) {
-  const hex = hexColour(colour);
-  const [r, g, b] = srgb(hex);
-  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45;
-  const field = displayPlane(end, DISPLAY.proud);
-  addFace(shape, [field.at(u0, 0), field.at(u0 + BADGE.width, 0), field.at(u0 + BADGE.width, field.height), field.at(u0, field.height)], paintOf(hex, 0.5, BADGE.glow), field.inside);
-  const dots = displayPlane(end, DISPLAY.proud + DISPLAY.layer);
-  const cell = Math.min(BADGE.cell, (BADGE.width - 0.04) / Math.max(1, textCols(line)));
-  addLedText(shape, line, u0 + (BADGE.width - textCols(line) * cell) / 2, (dots.height - GLYPH.rows * cell) / 2, cell, light ? PAINT.ledBlack : PAINT.ledWhite, dots.at, dots.inside);
+// A side display, as high as the grid's cells make it: `side` +1 the right-hand wall (the viewer's right is +x).
+function sideSlot(module, x, side) {
+  const { width, top, proud } = SIDE_DISPLAY;
+  const height = (width * (HEAD_DISPLAY.top - HEAD_DISPLAY.bottom)) / (HEAD_DISPLAY.half * 2);
+  const z = side * (TRAM_MODEL.halfWidth + proud);
+  return { module, part: 'full', matrix: quadMatrix([x - (side * width) / 2, top - height, z], [side * width, 0, 0], [0, height, 0]) };
 }
 
-const DESTINATION = Object.freeze({ gap: 0.07, cell: 0.026 });
-
 /**
- * The displays of one line as pure shapes, `{ front, rear }`, each in the frame of its head module: the front shows
- * the line number on its line colour and the destination in amber LED dots, the tail the line number alone.
- * `line` is the number as text ('11'), `colour` a hex colour ('#1c9e4a', a fact of the line), `destination` plain
- * text (the 5 x 7 font of busdisplay.js; it shrinks to fit, about 12 characters stay readable).
+ * Where a tram wears its displays: `[{ module, part, matrix }]`. `module` is the index into tramModuleShapes, `matrix`
+ * a column-major Matrix4 in that module's frame that lays the unit display quad (tramDisplayQuad) onto the body, and
+ * `part` what it shows: 'full' the line number and the destination (the front, and both sides of the two heads and the
+ * two short modules), 'badge' the number alone (the tail).
  */
-export function tramDisplayShapes({ line = '11', colour = '#1c9e4a', destination = '' } = {}) {
-  const front = emptyShape();
-  addBadge(front, 1, 0, String(line), colour);
-  if (destination) {
-    const plane = displayPlane(1, DISPLAY.proud);
-    const u0 = BADGE.width + DESTINATION.gap;
-    const cell = Math.min(DESTINATION.cell, (plane.width - u0) / textCols(destination));
-    addLedText(front, destination, u0, (plane.height - GLYPH.rows * cell) / 2, cell, PAINT.amber, plane.at, plane.inside);
-  }
-  const rear = emptyShape();
-  addBadge(rear, -1, DISPLAY.half - BADGE.width / 2, String(line), colour);
-  return { front, rear };
+export function tramDisplaySlots() {
+  const sides = SIDE_MODULES.flatMap(([module, x]) => [sideSlot(module, x, 1), sideSlot(module, x, -1)]);
+  return [headSlot(0, 1, HEAD_DISPLAY.half * 2, 'full'), headSlot(6, -1, TAIL_BADGE_WIDTH, 'badge'), ...sides];
+}
+
+/** The unit quad every display is an instance of: x right and y up from 0 to 1, facing +z, `uv` the same. */
+export function tramDisplayQuad(lib = threeLib) {
+  const { BufferGeometry, BufferAttribute } = lib.THREE;
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+  geometry.setIndex(new BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1));
+  return geometry;
 }
 
 function toGeometry(shape, lib) {
@@ -543,10 +518,9 @@ function toGeometry(shape, lib) {
 }
 
 /**
- * The tram as geometries: `{ modules, displays, length, triangles }`. `modules` are the 7 descriptors of
+ * The tram as geometries: `{ modules, length, triangles }`. `modules` are the 7 descriptors of
  * tramModuleShapes with `geometry` in place of `shape` and `materialKey` ('tramBody'); modules of one `key` share
- * one geometry (5 geometries in all), so each key is one instanced draw call for every tram. `displays` is
- * `{ front, rear, materialKey }`, the line's display geometries in the frames of the first and the last module.
+ * one geometry (5 geometries in all), so each key is one instanced draw call for every tram.
  * Four vertex buffers per geometry (position, normal, color, surface), so an instance matrix and one more
  * per-instance buffer stay under WebGPU's 8.
  */
@@ -558,10 +532,8 @@ export function tramModules(lib = threeLib, options = {}) {
     return geometries.get(module.key);
   };
   const modules = shapes.map(({ shape, ...module }) => ({ ...module, geometry: geometryOf({ ...module, shape }), materialKey: TRAM_MATERIAL_KEY }));
-  const display = tramDisplayShapes(options.display);
   return {
     modules,
-    displays: { front: toGeometry(display.front, lib), rear: toGeometry(display.rear, lib), materialKey: TRAM_MATERIAL_KEY },
     length: tramLength(shapes),
     triangles: tramTriangles(shapes)
   };
@@ -572,8 +544,8 @@ export const tramMaterial = (materials) => materials.get(TRAM_MATERIAL_KEY, null
 
 /**
  * A straight tram for screenshots: a `tram-preview` group, its middle at the origin, the front towards +x, standing
- * on y = 0. `materials` is the page's material cache; `options` as tramModules (`display: { line, colour,
- * destination }`, `doorSides`, `wireHeight`).
+ * on y = 0. `materials` is the page's material cache; `options` as tramModules (`doorSides`, `wireHeight`). Its
+ * displays are added by tramPreviewDisplays (zuerich-tram-displays.js), which reads `userData.tram.moduleX`.
  */
 export function buildTramPreview(lib = threeLib, materials, options = {}) {
   const { Group, Mesh } = lib.THREE;
@@ -590,8 +562,6 @@ export function buildTramPreview(lib = threeLib, materials, options = {}) {
     group.add(mesh);
   };
   tram.modules.forEach((module) => meshAt(module.geometry, tram.length / 2 - module.offset, `tram-${module.key}`));
-  meshAt(tram.displays.front, tram.length / 2 - tram.modules[0].offset, 'tram-display-front');
-  meshAt(tram.displays.rear, tram.length / 2 - tram.modules[tram.modules.length - 1].offset, 'tram-display-rear');
-  group.userData.tram = { length: tram.length, triangles: tram.triangles };
+  group.userData.tram = { length: tram.length, triangles: tram.triangles, moduleX: tram.modules.map((module) => tram.length / 2 - module.offset) };
   return group;
 }

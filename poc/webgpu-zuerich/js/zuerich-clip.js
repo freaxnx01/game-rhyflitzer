@@ -54,21 +54,51 @@ function splitByEdge(polygon, a, b) {
 const fan = (polygon) => Array.from({ length: Math.max(0, polygon.length - 2) }, (_, k) => [polygon[0], polygon[k + 1], polygon[k + 2]])
   .filter((triangle) => Math.abs(sideOf([triangle[0][0], triangle[0][2]], [triangle[1][0], triangle[1][2]], triangle[2])) / 2 > SLIVER);
 
+// The lowest value of the loop's points along the direction (nx, nz).
+function lowest(loop, nx, nz) {
+  let lo = Infinity;
+  for (let i = 0; i < loop.length; i++) lo = Math.min(lo, loop[i][0] * nx + loop[i][1] * nz);
+  return lo;
+}
+
+// The highest one.
+function highest(loop, nx, nz) {
+  let hi = -Infinity;
+  for (let i = 0; i < loop.length; i++) hi = Math.max(hi, loop[i][0] * nx + loop[i][1] * nz);
+  return hi;
+}
+
 // Whether the two convex loops are kept apart by the line through one edge of `edges`: the separating-axis test, one half of it.
+// #2845: no arrays per edge, the terrain and the sidewalks ask it some hundred thousand times a tile beside a cutting.
 function apartAlong(edges, here, there) {
   for (let k = 0; k < edges.length; k++) {
     const a = edges[k];
-    const b = edges[(k + 1) % edges.length];
-    const [nx, nz] = [-(b[1] - a[1]), b[0] - a[0]];
-    const span = (loop) => loop.reduce(([lo, hi], p) => {
-      const value = p[0] * nx + p[1] * nz;
-      return [Math.min(lo, value), Math.max(hi, value)];
-    }, [Infinity, -Infinity]);
-    const [hereLo, hereHi] = span(here);
-    const [thereLo, thereHi] = span(there);
-    if (hereHi <= thereLo + EPS || thereHi <= hereLo + EPS) return true;
+    const b = edges[k + 1 < edges.length ? k + 1 : 0];
+    const nx = -(b[1] - a[1]);
+    const nz = b[0] - a[0];
+    if (highest(here, nx, nz) <= lowest(there, nx, nz) + EPS || highest(there, nx, nz) <= lowest(here, nx, nz) + EPS) return true;
   }
   return false;
+}
+
+/**
+ * #2821: the part of `triangle` where `clear(x, z, y)` is not negative, as triangles. `clear` runs straight over the triangle, so the cut is the
+ * line between its corners' values, taken in one order like `crossing` does, so two triangles sharing an edge agree on it.
+ */
+export function clearPart(triangle, clear) {
+  const values = triangle.map(([x, y, z]) => clear(x, z, y));
+  if (values.every((value) => value >= 0)) return [triangle];
+  const kept = [];
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3;
+    if (values[i] >= 0) kept.push(triangle[i]);
+    if ((values[i] >= 0) === (values[j] >= 0)) continue;
+    const [p, q] = [triangle[i], triangle[j]];
+    const [from, to] = p[0] < q[0] || (p[0] === q[0] && p[2] <= q[2]) ? [i, j] : [j, i];
+    const u = values[from] / (values[from] - values[to]);
+    kept.push(triangle[from].map((value, axis) => value + (triangle[to][axis] - value) * u));
+  }
+  return fan(kept);
 }
 
 /**

@@ -123,9 +123,10 @@ test('wallBuffers_everyWallSet_fitsTheWebGpuLimits', () => {
 test('wallBuffers_withTileCell_fitLimits', () => {
   for (const set of ['procedural', 'derived']) {
     const shared = WALL_BUFFERS[set].find((buffer) => buffer.includes('wallTop'));
-    assert.deepEqual(shared, ['wallTop', 'rowStart', 'levels', 'shop', 'tileCell'], set);
+    assert.deepEqual(shared, ['wallTop', 'rowStart', 'levels', 'shop', 'tileCell', ...(set === 'procedural' ? ['era'] : [])], set);
   }
-  assert.deepEqual(layoutSize(WALL_BUFFERS.procedural), { buffers: 5, attributes: 9 });
+  // #2845: the era rides as one more attribute in the shared buffer, so all eras are one mesh; still 5 buffers
+  assert.deepEqual(layoutSize(WALL_BUFFERS.procedural), { buffers: 5, attributes: 10 });
   assert.deepEqual(layoutSize(WALL_BUFFERS.derived), { buffers: 6, attributes: 13 });
   assert.ok(fitsLimits(layoutSize(WALL_BUFFERS.procedural)));
   assert.ok(fitsLimits(layoutSize(WALL_BUFFERS.derived)));

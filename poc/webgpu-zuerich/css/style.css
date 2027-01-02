@@ -75,12 +75,15 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 .hud-top-right { display: flex; align-items: flex-start; gap: 8px; }
 .fs-toggle { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 18px; line-height: 1; padding: 6px 10px; }
 .fs-toggle:hover { border-color: #8fd8e8; }
+/* #2769: the weather word in the status is a button (the touch way to Shift+R), drawn as the text it was */
+.hud-weather { pointer-events: auto; cursor: pointer; background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit; }
+.hud-weather:hover { color: #8fd8e8; }
 .fs-toggle[hidden] { display: none; }
 /* #2162: the Street View button opens the panorama at the car's position in one named tab */
 .streetview-btn { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 13px; line-height: 1; padding: 6px 10px; white-space: nowrap; }
 .streetview-btn:hover { border-color: #8fd8e8; }
 /* #2686: the Brunnen-Sammler switch -- the chip shows just the icon while off, the count once on */
-.fountain-btn { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 15px; line-height: 1; padding: 6px 10px; white-space: nowrap; }
+.fountain-btn { pointer-events: auto; cursor: pointer; color: #fff; font: inherit; font-size: 15px; line-height: 1; padding: 6px 10px; white-space: pre; }
 .fountain-btn:hover { border-color: #8fd8e8; }
 /* #2686: found / total for the city, the figure fountains and each Kreis */
 .fountain-panel {
@@ -88,7 +91,7 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
   top: 116px;
   left: 12px;
   z-index: 25;
-  width: 200px;
+  width: 260px;
   max-height: calc(100vh - 380px);
   overflow-y: auto;
   pointer-events: auto;
@@ -96,8 +99,10 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 }
 .fountain-panel[hidden] { display: none; }
 .fountain-row { display: flex; justify-content: space-between; gap: 8px; }
+/* #2763: no church row while the church index is not loaded */
+.fountain-row[hidden] { display: none; }
 .fountain-row + .fountain-row { margin-top: 2px; }
-#fountain-list { white-space: pre; tab-size: 104px; font-variant-numeric: tabular-nums; margin-top: 4px; color: #9aa6b6; }
+#fountain-list { white-space: pre; tab-size: 80px; font-variant-numeric: tabular-nums; margin-top: 4px; color: #9aa6b6; }
 #fountain-kreise { cursor: pointer; }
 /* #2686: a small toast naming the find -- kind, material (if known) and water, shown for 2.5 s */
 .fountain-toast {
@@ -177,6 +182,15 @@ body.clean-view .hud, body.clean-view #credit { opacity: 0; }
 }
 /* #2418: the metre grid's switch row -- the panel copies on click, the switch must not */
 .debug-grid { display: block; margin-top: 6px; cursor: default; }
+/* Meldedienst block of the debug window: the panel copies on click, the form must not */
+.debug-report { margin-top: 8px; cursor: default; }
+.debug-report-title { color: var(--accent); }
+.debug-report input {
+  display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 2px 6px;
+  border: 1px solid var(--edge); border-radius: 4px; background: rgba(0, 0, 0, 0.35);
+  color: inherit; font: inherit;
+}
+.debug-report-status { margin-left: 4px; }
 /* #1511: the label over the building the debug window describes; it never takes clicks */
 .debug-mark-label {
   position: fixed;

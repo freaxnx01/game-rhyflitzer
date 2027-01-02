@@ -64,14 +64,19 @@ function wingAt(a, b, x, z) {
 // past their ends (#2123: the crest a cutting leaves where the ground falls towards the street gets the same batter the wings
 // have). Only out from the line: inside the cutting the ground is the cut's own.
 function apronAt(ring, x, z) {
-  const [faceLeft, faceRight, frontRight, frontLeft] = ring;
-  const [mx, mz] = [(faceLeft[0] + faceRight[0]) / 2, (faceLeft[1] + faceRight[1]) / 2];
-  const [fx, fz] = [(frontLeft[0] + frontRight[0]) / 2, (frontLeft[1] + frontRight[1]) / 2];
-  const out = Math.hypot(fx - mx, fz - mz) || 1;
-  const inFront = ((x - fx) * (fx - mx) + (z - fz) * (fz - mz)) / out;
+  const [, , frontRight, frontLeft] = ring;
+  const inFront = inFrontOf(ring, x, z);
   if (inFront < 0) return 0;
   const { past } = offsetFrom(frontLeft, frontRight, x, z);
   return fadeFrom(inFront, BATTER.apron) * fadeAt(past);
+}
+
+// How far out of the cutting, past its front edge, a point lies (negative: beside or in the cutting).
+function inFrontOf([faceLeft, faceRight, frontRight, frontLeft], x, z) {
+  const [mx, mz] = [(faceLeft[0] + faceRight[0]) / 2, (faceLeft[1] + faceRight[1]) / 2];
+  const [fx, fz] = [(frontLeft[0] + frontRight[0]) / 2, (frontLeft[1] + frontRight[1]) / 2];
+  const out = Math.hypot(fx - mx, fz - mz) || 1;
+  return ((x - fx) * (fx - mx) + (z - fz) * (fz - mz)) / out;
 }
 
 // The ground at grid point (x, z) filled up to BATTER.slope from the higher ground within BATTER.reach: the highest of the grid
@@ -112,7 +117,31 @@ export function batterOf(ring, heightAt, lattice, weightOf = weightAt) {
       if (graded - ground >= 0.005) points.push([x, z, graded]);
     }
   }
-  return points;
+  return heldToSlope(points, ring, heightAt, lattice, weightOf);
+}
+
+// #2808: BATTER.reach cuts the fill off: a grid point 20 m from the top of a high bank takes its fill, the next one, 24 m away, none, and
+// the ground broke off between the two (Aeschertunnel, 5.4 m within one 4 m cell beside the wing). Where a raised point stands over a
+// neighbour that takes the whole batter by more than STEEPEST, that neighbour beside the cutting is held to BATTER.slope from it as well, and so on.
+const STEEPEST = 1.0;   // m per m between two grid points
+const AROUND = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+function heldToSlope(points, ring, heightAt, lattice, weightOf) {
+  const raised = new Map(points.map((point) => [`${point[0]} ${point[1]}`, point]));
+  const queue = [...points];
+  while (queue.length > 0) {
+    const [x, z, y] = queue.pop();
+    for (const [di, dj] of AROUND) {
+      const [nx, nz] = [x + di * lattice.step, z + dj * lattice.step];
+      const key = `${nx} ${nz}`;
+      const there = raised.get(key)?.[2] ?? heightAt(nx, nz);
+      if (!Number.isFinite(there) || y - there <= STEEPEST * lattice.step || weightOf(ring, nx, nz) < 1) continue;
+      if (inFrontOf(ring, nx, nz) > 0) continue;   // the road runs there: no bank on its shoulder
+      const point = [nx, nz, round2(y - BATTER.slope * lattice.step)];
+      raised.set(key, point);
+      queue.push(point);
+    }
+  }
+  return [...raised.values()].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 }
 
 /**
@@ -144,6 +173,9 @@ export function batterOfMouth(portal, heightAt, lattice, clearCorridor = false) 
   });
 }
 
+/** What the `portals` write into the ground before any bed is baked: their batter and, over it, their streets' level (#2876). */
+export const portalPoints = (portals) => [...portals.flatMap((portal) => portal.batter ?? []), ...portals.flatMap((portal) => portal.street ?? [])];
+
 /**
  * `heightAt` with the grid points of `batter` ([x, z, y]) taking their graded height: the 4 m triangles over the lattice
  * interpolated the way zuerich-geom.js's heightAt does it (split along the cell's i + j diagonal), so what the bake reads is what
@@ -169,6 +201,43 @@ export function gradedHeightAt(heightAt, lattice, batter) {
   };
 }
 
+// #2845: the points of a baked bed ([x, z, y]) by BED_CELL squares, each square's in the file's order. The road bed holds 617 000
+// points for the whole frame, and every tile walked all of them for its own few thousand (about 50 ms in one step).
+const BED_CELL = 500;
+const BED_SPAN = 1e6;
+const bedCells = new WeakMap();
+function cellsOfBed(points) {
+  let cells = bedCells.get(points);
+  if (cells) return cells;
+  cells = new Map();
+  for (const point of points) {
+    const key = Math.floor(point[0] / BED_CELL) * BED_SPAN + Math.floor(point[1] / BED_CELL);
+    const here = cells.get(key);
+    if (here) here.push(point);
+    else cells.set(key, [point]);
+  }
+  bedCells.set(points, cells);
+  return cells;
+}
+
+/** Sorts a baked bed's points by place ahead of the first tile (createTiledWorld does it while the page loads). */
+export function indexBed(points) {
+  cellsOfBed(points);
+}
+
+// writePoints for a frame-wide bed: only the squares the tile's heights reach. A grid point lies in one square, so where the file
+// names it twice the later one still wins.
+function writeBed(heights, points) {
+  const { x0, z0, step, w, h } = heights.hdr;
+  const cells = cellsOfBed(points);
+  for (let i = Math.floor(x0 / BED_CELL); i <= Math.floor((x0 + (w - 1) * step) / BED_CELL); i++) {
+    for (let j = Math.floor(z0 / BED_CELL); j <= Math.floor((z0 + (h - 1) * step) / BED_CELL); j++) {
+      const here = cells.get(i * BED_SPAN + j);
+      if (here) writePoints(heights, here);
+    }
+  }
+}
+
 // Writes the grid points `points` ([x, z, y]) into a tile's parsed heights ({ hdr, data }, zuerich-zth.js) where they fall into it.
 // `raiseOnly` (a batter, #1775): a point never pulls down ground that is already higher there -- another portal's batter raised it.
 function writePoints({ hdr, data }, points, raiseOnly = false) {
@@ -183,12 +252,16 @@ function writePoints({ hdr, data }, points, raiseOnly = false) {
 
 /**
  * Writes the batter of every portal into a tile's parsed heights ({ hdr, data }, zuerich-zth.js) where its grid points fall, then
+ * the streets beside a gallery and before a portal on their own level (#2876, `street`), then
  * the points lowered beside the rail tracks (#2503, `railBed`: data/rail-bed.json's points, baked over the batter, so they win),
  * then the points of the road bed (#1877, `roadBed`: data/road-bed.json's, last, so they win; the bake keeps the two apart --
- * a point the rail bed owns is never in the road bed's points).
+ * a point the rail bed owns is never in the road bed's points). #2858: the last word have the grid points in a hill portal's cutting
+ * that lie level with the road in front of it (`level`, zuerich-portal-rim.js).
  */
 export function gradeTile(heights, portals, railBed = [], roadBed = []) {
   for (const portal of portals) writePoints(heights, portal.batter ?? [], true);
-  writePoints(heights, railBed);
-  writePoints(heights, roadBed);
+  for (const portal of portals) if (portal.street) writePoints(heights, portal.street);
+  writeBed(heights, railBed);
+  writeBed(heights, roadBed);
+  for (const portal of portals) if (portal.level) writePoints(heights, portal.level);
 }

@@ -109,16 +109,18 @@ import { PATROL_RADIUS, patrolParams, patrolStops, patrolLeg } from './patrolrou
 import { PATROL_KINDS, checkHouse, checkWater, checkDeck, checkRoadProbe, checkRoadGap, checkCarBody, createFallWatch, stuckFinding, createFindings, createScanner, gapCells, isReportable } from './patrolchecks.js';   // #1698
 import { PATROL_STORE, findingLine, findingsReport, storedFindings, restoredFindings } from './patrolreport.js';   // #1698
 import { createViewpointFinder, findingShotCamera, SHOT_KINDS } from './patrolview.js';   // the viewpoint and the camera of a finding's report
-import { atFromSearch, serviceUrl, manualId, atLink, reportPose } from './anomalypose.js';   // #2633: ?at= starts the first free drive at that pose, and the reporter's pose and repro link
+import { atFromSearch, serviceUrl, serviceState, manualId, atLink, reportPose, DEFAULT_SERVICE } from './anomalypose.js';   // #2633: ?at= starts the first free drive at that pose, and the reporter's pose and repro link
 import { createReporter, reportShots } from './anomalyreporter.js';   // #2631: the shared, game-agnostic reporter
 import { PA, zurichSeconds, parsePatime, busRoute, busPose, syncFleet, fleetJumped, stepBus, busBlinker, obstacleGap, busCollider, ledText, tripKey, thankDue, markThanked } from './postauto.js';   // #500
 import { STOP, stopLayout, zigzagLine, stopKey, stopRows, stopEnds, sheetLines, shelterCollider, SIGN_FACES } from './busstop.js';   // #712
 import { poleTop, signPanelZ, POLE_R, FACE_GAP } from './signpole.js';   // #822
 import { TIMETABLE, lineIds, stopLines, stopDepartures, lineDirections, runWindow, cellTime, liveStops, clockText, minutesUntil, stopInReach } from './timetable.js';   // #801
 import { SPEED_DISPLAY, faceYaw, displayState, displayKey, panelColors, delayedReading } from './speeddisplay.js';   // #745
-import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, LED_COLORS, pageIndex, pageLines, boardKey, pageColors, pagesFor, adventWeek, placeBoard } from './infoboard.js';   // #750, #2126, #2129
+import { INFO_BOARDS, BOARD, STELE, SCREEN, PAGES, LED_COLORS, RANDOM_COLOR, SCROLL, pageAt, pageLines, boardKey, pageColors, pagesFor, adventWeek, placeBoard } from './infoboard.js';   // #750, #2126, #2129, #2753
 import { filterText, cleanLines } from './wordfilter.js';   // #2129: what a child types on the info boards passes here
 import { STELE_TEX, drawSteleFront, drawSteleBack, drawSteleSide, drawAdventPage } from './infoboardart.js';   // #2126
+import { drawLedLines, drawLedArt, drawLedScroll, artFromAscii, artIsEmpty, ART } from './infoboardled.js';   // #2753: the LED face's own drawing
+import { EMOJI } from './infoboardemoji.js';   // #2753: the app's emoji picker buttons
 import { busMarks, markLabel, onCanvas } from './busmarks.js';   // #711
 import { netMapMarks, netMarkLabel } from './netmarks.js';   // #1113
 import { FLARE, flareReady, flareAllowed, flareAt, smokeAt as flareSmokeAt, pingAt } from './flare.js';   // #1280 -- wreck.js already exports a smokeAt
@@ -147,7 +149,7 @@ import { VIEW, offeredMask, offeredCount, viewpointsFor, resolveViewpoints, stan
 import { TUT, TUT_KEY, tutorialFor, tutorialDoneFrom, stepsFor, tutorialStart, tutorialStep, tutorialStepId, tutorialHint, howTo } from './tutorial.js';   // #534
 import { track as umamiTrack, settle as umamiSettle, trackPageview, identifySource, createChangeReporter, activityOf, activityData, vehicleData, vehicleSource, modeData, modeEndData, jumpData, createOnceReporter, regionData, createPlayClock } from './analytics.js';   // #538
 import { photoFileName, canPhoto } from './photo.js';
-import { MAX_SECONDS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
+import { MAX_SECONDS, HUD_FORMATS, pickRecordFormat, recordFileName, recordBitrate, recordKeyAction, recordHudKeyAction, recordNext, recordElapsed, formatClock } from './record.js';   // #749
 import { waypointFrom, newCamPath, parseCamPath, serializeCamPath, camPathFileName, buildTrack, sampleTrack, camPathKeyAction } from './campath.js';   // #900
 import { ATTRACT_SCENES, ATTRACT_TIMING, ATTRACT_ON_ROAD, attractInit, attractOrder, attractStep, attractJump, swipeDir, rollAt, shotAt, slipSmokeRate, parkedTourVisible, snapToGround, takeoverFor, takeoverPhase, speedAt, tapStep } from './attract.js';   // #2071: the attract tour behind the main menu; #2499: the Intro take-over's rules; #2604: stepping through the scenes
 import { ATTRACT_STILLS, stillsShown, stillAdvance, stillsHandover } from './attractstills.js';   // #2071: the game stills while the world is built
@@ -1068,7 +1070,7 @@ function fieldMeshes(list, countsKey, bands = [], baked = null) {   // #530: tod
   list.forEach((f, idx) => {
     const spec = FIELD_KINDS[f.kind]; if (!spec) return;
     let s;
-    if (baked) { const rec = baked.get(idx); const r = surfaceBaked(f, rec && rec.y, opts, bakedCoarse(rec)); s = r.s; if (r.live) live++; }
+    if (baked) { const rec = baked.get(idx); const r = surfaceBaked(f, rec && rec.y, opts, bakedCoarse(rec), rec?.splits); s = r.s; if (r.live) live++; }
     else s = surfaceLive(f, opts);
     if (!s) return;
     const { pts, tris, y } = s, { cx, cz } = ringCentroid(f);
@@ -2558,20 +2560,6 @@ function stepSpeedDisplay(dt) {
   SPEEDSIGN.tex.needsUpdate = true;
 }
 
-// #750: one page of the Sisseln info boards: a matrix of LED dots with the page's lines centred on it
-function drawInfoPage(g, w, h, lines, colors) {
-  g.fillStyle = colors.bg; g.fillRect(0, 0, w, h);
-  g.fillStyle = colors.fg; g.globalAlpha = 0.1;                      // the dark dots between the lit ones
-  for (let y = 2; y < h; y += 4) for (let x = 2; x < w; x += 4) g.fillRect(x, y, 1, 1);
-  g.globalAlpha = 1;
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  const font = (px) => `700 ${Math.round(px)}px "Barlow Condensed", sans-serif`;
-  let size = h * 0.38;                                               // shrink until the widest line fits 90 % of the face
-  g.font = font(size);
-  const widest = Math.max(...lines.map((l) => g.measureText(l).width));
-  if (widest > w * 0.9) { size *= (w * 0.9) / widest; g.font = font(size); }
-  lines.forEach((line, i) => g.fillText(line, w / 2, h * (i + 0.5) / lines.length));
-}
 // #2126: one painted face, drawn once and shared by both steles
 function steleTexture(w, h, draw) {
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
@@ -2632,31 +2620,40 @@ function infoBoardsBuild() {
     return { id: b.id, x: placed.foot.x, z: placed.foot.z, yaw: placed.yaw, group: g, foot: placed.foot, screenSide: placed.screenSide, screenEnd: placed.screenEnd };
   });
   INFOBOARDS = { tex, canvas, t: 0, page: 0, key: null, redraws: 0, custom: null, boards };   // custom: the page from SisselnOS, in memory only
-  drawInfoPage(canvas.getContext('2d'), canvas.width, canvas.height, pageLines(0, new Date()), pageColors(PAGES[0].kind));
+  drawLedLines(canvas.getContext('2d'), canvas.width, canvas.height, pageLines(0, new Date()), pageColors(PAGES[0].kind));
   tex.needsUpdate = true;                                            // the welcome page once, so the face is never blank
   console.info(`Sisseln info boards: ${boards.map((b) => `${b.id} at ${b.x.toFixed(1)} / ${b.z.toFixed(1)}`).join(', ')}.`);
 }
 // #750: per frame; the page clock runs on the game clock and the canvas is redrawn only when the shown key changes --
-// on a page change, and once a minute while the clock page shows
+// on a page change, once a minute while the clock page shows and, while a scrolling page runs, once per 1/20 s step
 function stepInfoBoards(dt) {
   if (!INFOBOARDS || ERA.on) return;   // #1240: hidden in 1952, and their page clock pauses with them
   INFOBOARDS.t += dt;
   const date = new Date(), custom = INFOBOARDS.custom,
-    page = pageIndex(INFOBOARDS.t, date, custom), key = boardKey(page, date, custom);
-  INFOBOARDS.page = page;
+    at = pageAt(INFOBOARDS.t, date, custom), key = boardKey(at.index, date, custom, at.local);
+  INFOBOARDS.page = at.index;
   if (key === INFOBOARDS.key) return;
   INFOBOARDS.key = key; INFOBOARDS.redraws++;
-  drawPage(INFOBOARDS.canvas.getContext('2d'), page, date);
+  drawPage(INFOBOARDS.canvas.getContext('2d'), at.index, date, at.local);
   INFOBOARDS.tex.needsUpdate = true;
+}
+// #2126: the Advent page is painted by infoboardart.js, every other page is LED text; #2753: the art page is the
+// child's pixel grid, and a scrolling custom page runs right to left one 6 px cell per 1/20 s -- its first draw
+// measures the text's width, which from then on sets how long one full pass lasts
+function drawPage(g, page, date, local = 0) {
+  const custom = INFOBOARDS.custom, { width, height } = INFOBOARDS.canvas, kind = pagesFor(date, custom)[page].kind;
+  if (kind === 'advent') { drawAdventPage(g, width, height, adventWeek(date), tr('infoAdvent'), pageColors(kind)); return; }
+  if (kind === 'art') { drawLedArt(g, width, height, custom.art, pageColors(kind, custom)); return; }
+  const colors = pageColors(kind, custom);
+  if (kind === 'custom' && custom?.scroll) {
+    custom.scrollW = drawLedScroll(g, width, height, pageLines(page, date, custom)[0] ?? '', colors,
+      Math.floor(local * SCROLL.stepsPerSecond) * SCROLL.cell);
+    return;
+  }
+  drawLedLines(g, width, height, pageLines(page, date, custom), colors);
 }
 // #2126: the Advent page carries translated text, so a language switch forces the next step to redraw
 addEventListener('gg-langchange', () => { if (INFOBOARDS) INFOBOARDS.key = null; });
-// #2126: the Advent page is painted by infoboardart.js, every other page is LED text
-function drawPage(g, page, date) {
-  const custom = INFOBOARDS.custom, { width, height } = INFOBOARDS.canvas, kind = pagesFor(date, custom)[page].kind;
-  if (kind === 'advent') drawAdventPage(g, width, height, adventWeek(date), tr('infoAdvent'), pageColors(kind));
-  else drawInfoPage(g, width, height, pageLines(page, date, custom), pageColors(kind, custom));
-}
 
 // street-name decals and place-name signs (built as separate meshes)
 const decals = new THREE.Group(), signs = new THREE.Group(), marks = new THREE.Group();
@@ -4060,7 +4057,7 @@ const VEHICLES = {
     camera: { chase: { dist: 6.9, h: 2.6 }, near: { dist: 4.6, h: 1.85 }, cockpit: { eye: [-0.25, 1.22, -0.38] }, bumper: { eye: [2.35, 0.55, 0] }, drone: { dist: 18, h: 12 } },
     sound: { gears: [0, 20, 45, 75, 110, 150, 999],
       engine: { cylinders: 4, idleRpm: 850, shiftRpm: 6200, limitRpm: 6800, topKmh: 330, harmonics: [{ mul: 0.5, gain: 0.35, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.5, detune: 6 }, { mul: 3, gain: 0.22, detune: -5 }, { mul: 4, gain: 0.1, detune: 9 }],
-        filter: { idle: 450, open: 2600, offLoad: 0.55, q: 1.6 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+        filter: { idle: 450, open: 2600, offLoad: 0.55, q: 1.6 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6 },
       horn: { notes: [415, 523], dur: 0.9, gain: 0.22, band: 1400, wave: 'square' },
       crash: { weight: 1, thump: 70, noise: 1800, gain: 1 } } },
   hatchback: HATCHBACK,   // #236: a glTF car (assets/hatchback.glb), lazy-loaded; the compact stands in until it is ready
@@ -4073,7 +4070,7 @@ const VEHICLES = {
     camera: { chase: { dist: 6.9, h: 2.4 }, near: { dist: 4.6, h: 1.7 }, cockpit: { eye: [-0.15, 0.95, -0.38] }, bumper: { eye: [2.15, 0.45, 0] }, drone: { dist: 18, h: 12 } },
     sound: { gears: [0, 20, 42, 70, 105, 999],
       engine: { cylinders: 6, idleRpm: 800, shiftRpm: 5200, limitRpm: 5800, topKmh: 295, harmonics: [{ mul: 0.5, gain: 0.45, detune: -7 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.4, detune: 5 }, { mul: 3, gain: 0.18, detune: -6 }],
-        filter: { idle: 380, open: 2200, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.06, rev: 0.05, load: 0.09 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+        filter: { idle: 380, open: 2200, offLoad: 0.5, q: 1.4 }, gain: { idle: 0.06, rev: 0.05, load: 0.09 }, shiftTime: 0.15, shiftDip: 0.6 },
       horn: { notes: [370, 466], dur: 0.9, gain: 0.22, band: 1200, wave: 'square' },
       crash: { weight: 1, thump: 80, noise: 2200, gain: 1 } } },   // the PRV V6 sits behind the cabin: lazier revs, darker filter, a lower horn than the compact's
   // #463: Little Classic -- a 1970s city-car look-alike (Mr. Bean's Mini; primitives only, no logo, no lettering).
@@ -4087,7 +4084,7 @@ const VEHICLES = {
     camera: { chase: { dist: 6.9, h: 2.2 }, near: { dist: 4.6, h: 1.6 }, cockpit: { eye: [-0.25, 1.05, 0.33] }, bumper: { eye: [1.45, 0.42, 0] }, drone: { dist: 18, h: 12 }, chair: { eye: CHAIR.eye } },
     sound: { gears: [0, 30, 58, 95, 999],
       engine: { cylinders: 4, idleRpm: 900, shiftRpm: 6300, limitRpm: 6900, topKmh: 194, harmonics: [{ mul: 0.5, gain: 0.28, detune: -8 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.62, detune: 7 }, { mul: 3, gain: 0.3, detune: -5 }, { mul: 4, gain: 0.18, detune: 10 }],
-        filter: { idle: 550, open: 2800, offLoad: 0.55, q: 1.7 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6, nitroHiss: 0.07 },
+        filter: { idle: 550, open: 2800, offLoad: 0.55, q: 1.7 }, gain: { idle: 0.06, rev: 0.06, load: 0.1 }, shiftTime: 0.15, shiftDip: 0.6 },
       horn: { notes: [466, 587], dur: 0.5, gain: 0.2, band: 1600, wave: 'square' },
       crash: { weight: 0.8, thump: 85, noise: 2400, gain: 1 } } },   // buzzier than the compact: higher idle filter, a thin high horn, a lighter, brighter crash
   // #473: Regional Bus -- a 12.2 m Swiss regional bus in the Postauto look (a Setra S 415 UL as reference; primitives, no logo,
@@ -4102,7 +4099,7 @@ const VEHICLES = {
     camera: { chase: { dist: 14, h: 5 }, near: { dist: 10, h: 4 }, cockpit: { eye: [5.4, 2.3, -0.75] }, bumper: { eye: [6.2, 0.9, 0] }, drone: { dist: 26, h: 16 } },
     sound: { gears: [0, 12, 24, 38, 55, 999],
       engine: { cylinders: 6, idleRpm: 600, shiftRpm: 2000, limitRpm: 2300, topKmh: 100, harmonics: [{ mul: 0.5, gain: 0.6, detune: -6 }, { mul: 1, gain: 1, detune: 0 }, { mul: 2, gain: 0.35, detune: 4 }, { mul: 3, gain: 0.12, detune: -4 }],
-        filter: { idle: 260, open: 1300, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.07, rev: 0.05, load: 0.1 }, shiftTime: 0.3, shiftDip: 0.5, nitroHiss: 0.07 },
+        filter: { idle: 260, open: 1300, offLoad: 0.45, q: 1.2 }, gain: { idle: 0.07, rev: 0.05, load: 0.1 }, shiftTime: 0.3, shiftDip: 0.5 },
       horn: BUS_HORN,
       crash: { weight: 2, thump: 45, noise: 1000, gain: 1 } } },   // a slow, deep diesel: low revs, dark filter, long shifts; a heavy, dull crash
   modelt: MODEL_T,   // #521: Tin Lizzie, a Ford Model T look-alike (assets/modelt.glb); the compact stands in until it is ready
@@ -5326,7 +5323,7 @@ function liftPadKey(e) {   // #411: while the lift's pad is open, 0-9 pick a flo
 // #1093: a key the hint card names counts as acted -- registered before the game's own chain below, so a key that opens
 // a dialog (J, Esc) ends the card first instead of leaving it behind the dialog
 addEventListener('keydown', e => { if (HINT_CARD.hint?.keys.includes(e.code)) endHint('acted'); });
-const keys = {}; addEventListener('keydown', e => { if (INFOPC.open) { infoPcKey(e); return; }   /* #2129: SisselnOS swallows the game keys while it is open */ if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (PEDIA.on) { pediaKey(e); return; }   /* #2448: the encyclopedia swallows the game keys while it is open */ if (startMenuKey(e)) return;   /* #2492: Esc closes the open sub-row */ if (attractKey(e)) return;   /* #2604: ←/→ steps the Intro tour one scene, behind the dialog guards and the menu keys */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (planeAltKey(e, PLANE.on)) e.preventDefault();   /* #1955: Alt is the plane's throttle -- never the browser's menu or an Alt shortcut; before the repeat return, so held keys are covered too */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isWireKey(e)) { e.preventDefault(); if (!e.repeat) toggleWire(); return; }   /* #2438: before the bare G; Ctrl+G is also the browser's find-next */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) { holdAttract(); toggleEra(); } return; }   /* #2071: Ctrl+Y on the menu still shows 1952 behind it -- the tour steps aside first and stays away until the next run, so it never switches the layer back under the player */   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code, PLANE.st.ground); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); else if (pa === 'catapult') pressCatapult(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (planeAltKey(e, PLANE.on)) e.preventDefault(); if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const keys = {}; addEventListener('keydown', e => { if (INFOPC.open) { infoPcKey(e); return; }   /* #2129: SisselnOS swallows the game keys while it is open */ if (ADV.open) { adventKey(e); return; }   /* #1422: the Advent calendar swallows the game keys */ if (TTV.open) { ttKey(e); return; }   /* #801: the timetable swallows the game keys while it is open */ if (BORDERINFO.open) { borderInfoKey(e); return; } if (!$('help').hidden) { helpKey(e); return; } if (!$('jump').hidden) { jumpKey(e); return; } if (netOpen()) { netKey(e); return; }   /* #834: the connect dialog and the lobby swallow the game keys -- a name is typed into an input */ if (CARSEL.on) { carselKey(e); return; } if (WORLDS.on) { worldsKey(e); return; } if (ABOUT.on) { aboutKey(e); return; } if (SETTINGS.on) { settingsKey(e); return; }   /* #842: the settings dialog swallows the game, M and 5-0 keys while it is open */ if (PEDIA.on) { pediaKey(e); return; }   /* #2448: the encyclopedia swallows the game keys while it is open */ if (startMenuKey(e)) return;   /* #2492: Esc closes the open sub-row */ if (attractKey(e)) return;   /* #2604: ←/→ steps the Intro tour one scene, behind the dialog guards and the menu keys */ if (STUDIO.open) { studioDialogKey(e); return; }   /* #2074: the video studio's dialog swallows the game keys while it is open */ if (planeAltKey(e, PLANE.on)) e.preventDefault();   /* #1955: Alt is the plane's throttle -- never the browser's menu or an Alt shortcut; before the repeat return, so held keys are covered too */ if (liftPadKey(e)) return; if (freightPadKey(e)) return; if (e.code === 'KeyP' && e.ctrlKey) { e.preventDefault(); if (!e.repeat && !PAUSE.on) openHelp(); return; } /* #190: Ctrl+P opens the command search, it must not also pause */ if (e.code === 'Escape' && POSTAUTO.follow) { e.preventDefault(); if (!e.repeat) stopFollow(); return; } /* #707: while following, the first Esc ends follow mode; a second Esc pauses as usual */ if (STUDIO.run) { const sa = studioKeyAction(e.code); if (sa === 'abort') { e.preventDefault(); endStudio('aborted'); return; } if (sa === 'swallow') { e.preventDefault(); return; } }   /* #2074: no key may take the wheel or end a scene by accident */ if (pauseKey(e)) return; /* a held Tab auto-repeats; those keydowns used to reach the browser's focus navigation (#129). Only while racing: on the start screen and in a dialog, Tab is how the keyboard moves between the buttons (#346). */ if (e.code === 'Tab' && $('overlay').hidden) e.preventDefault(); if (isDebugKey(e)) { e.preventDefault(); if (!e.repeat) toggleDebug(); return; } if (isHudKey(e)) { e.preventDefault(); if (!e.repeat) toggleHudShown(); return; } /* #305: before the horn on H */ if (isWireKey(e)) { e.preventDefault(); if (!e.repeat) toggleWire(); return; }   /* #2438: before the bare G; Ctrl+G is also the browser's find-next */ if (isMonoKey(e)) { e.preventDefault(); if (!e.repeat) toggleMono(); return; }    /* #530: before keys[e.code] -- a bare B is look-back */ if (isEraKey(e)) { e.preventDefault(); if (!e.repeat) { holdAttract(); toggleEra(); } return; }   /* #2071: Ctrl+Y on the menu still shows 1952 behind it -- the tour steps aside first and stays away until the next run, so it never switches the layer back under the player */   /* #530: Ctrl+Y by letter, before the plain-Y borders toggle */ /* Ctrl+D (F3 alias): Ctrl is the handbrake and D steers, so this press never reaches keys */ if (radioKey(e)) return;   /* #735: before the repeat return -- a held 9 / 0 keeps stepping the volume */ const ra = recordKeyAction(e); if (ra) { e.preventDefault(); if (ra === 'toggle') toggleRecord(); return; }   /* #749: § records, a held § does nothing */ const rh = recordHudKeyAction(e); if (rh) { e.preventDefault(); if (rh === 'toggle') toggleHudRecord(); return; }   /* Ctrl+§ records the tab, HUD included */ const ca = $('overlay').hidden && !CARSEL.on ? camPathKeyAction(e) : null; if (ca) { e.preventDefault(); if (ca !== 'ignore') runCamPathKey(ca); return; }   /* #900: ü sets a waypoint, ö drops the last, ä flies the path */ if (e.repeat) return; keys[e.code] = true; if (deliveryBlocks(e)) return;   /* #107 */ if ((e.key || '').toLowerCase() === 'z') { pressZ(); return; }   if (FOOT.on && actionFor('foot', e.code) === 'website' && platOnDeck()) { e.preventDefault(); openVerein(); return; }   /* #914: V on the deck opens the Verein's site -- footKeyAction would otherwise swallow V (#887 gave it to E) */ if (FOOT.on) { const fa = footKeyAction(e.code, INT.indoors); if (fa === 'hover') toggleHover(); if (fa === 'enter' || fa === 'leave') runContextKey(); if (fa !== 'pass') { e.preventDefault(); return; } } /* #462: in the loco the train keys swallow the car's */ if (TRAIN.on) { const ta = trainKeyAction(e.code); if (ta !== 'pass') { e.preventDefault(); if (ta === 'camera') cycleTrainCamera(e.shiftKey ? -1 : 1); else trainKey(ta); return; } }   /* #501: C steps the loco's view list, Shift+C backwards */ /* #1430: in the plane E gets out, R goes back to the stand, the car-only keys do nothing */ if (PLANE.on) { const pa = planeKeyAction(e.code, PLANE.st.ground); if (pa !== 'pass') { e.preventDefault(); if (pa === 'leave') leavePlane(); else if (pa === 'reset') planeToStand(); else if (pa === 'catapult') pressCatapult(); return; } } if (e.code === 'KeyE' && !FOOT.on && !TRAIN.on && contextAction()) { e.preventDefault(); runContextKey(); return; }   /* #553: in the car E boards the parked depot vehicle in reach; #801: or opens the timetable at a stop's board; anywhere else it still does nothing */ if (PATROL.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) stopPatrol('off');   /* #1698: a driving key hands the car back, as it does under the autopilot */ if (AUTOP.on && $('overlay').hidden && TAKE_OVER_KEYS.has(e.code)) { stopAuto('off'); if (e.code === 'KeyO') { e.preventDefault(); clearNavi(); return; } } if (e.code === 'KeyT') toggleStyle(); if (e.code === 'KeyC' && $('overlay').hidden && !FLY.on) cycleCamera(e.shiftKey ? -1 : 1); if (e.code === 'KeyF' && $('overlay').hidden && !NET.sumo?.live) toggleFly(); if (e.code === 'KeyU') pressPontoon(); if (e.code === 'KeyR' && !LIFT_RIDE.busy && !NET.sumo?.live) {   /* #1165: no escape from a push by reset or flight mid-round */ if (deliveryActive()) deliveryReset(); else { clearNavi(); resetCar(); } }   /* #107: a reset keeps the delivery Navi and costs seconds */ if (e.code === 'KeyH' || ((e.code === 'Enter' || e.code === 'NumpadEnter') && $('overlay').hidden)) { HORN.until = performance.now() + VEH.sound.horn.dur * 1000; SFX.horn(); }   /* #1112: the honk lingers in HORN.until, so the poses carry its horn bit for its whole duration */ if (e.code === 'KeyX' && canPhoto($('overlay').hidden)) { photoPending = true; if (R.mode === 'view') viewShot(); } if (e.code === 'KeyM') { toast(tr(SFX.toggle() ? 'muted' : 'soundOn')); renderSettings(); } if (e.code === 'F1' || e.key === '?') { e.preventDefault(); openHelp(); }   /* #842: M flips the same Sound switch the dialog shows */ if (e.code === 'KeyV') { HUD.carHidden = !HUD.carHidden; car.visible = !HUD.carHidden && !CAM_VIEWS[camView].eye; } if (e.code === 'KeyG') toggleBounds(); if ((e.key || '').toLowerCase() === 'y') toggleBorders(); /* by the letter, like Z: on a Swiss/German QWERTZ keyboard the key labelled Y sends code KeyZ */ if (e.code === 'KeyK') { P.trip = 0; HUD.tripResets = (HUD.tripResets || 0) + 1; }   /* #773: a reset wakes the trip plate */ const sig = actionFor('car', e.code); if (sig === 'signalLeft') HUD.blinker = HUD.blinker === 'left' ? null : 'left'; if (sig === 'signalRight') HUD.blinker = HUD.blinker === 'right' ? null : 'right';   /* #535: Comma · Period */ if (e.code === 'KeyL' && $('overlay').hidden) { LIGHTS.head = !LIGHTS.head; toast(tr(LIGHTS.head ? 'lightsOn' : 'lightsOff')); } if ((e.code === FERRIS_KEYS.fireworks || e.code === FERRIS_KEYS.show) && $('overlay').hidden && !e.repeat && !pressFerrisFx(e.code) && e.code === 'Digit3') pressFlare();   /* #1280: in the built Ferris room the salvo wins, everywhere else 3 is the signal flare */ if (e.code === 'Digit1' && $('overlay').hidden) { LIGHTS.hazard = !LIGHTS.hazard; toast(tr(LIGHTS.hazard ? 'hazardOn' : 'hazardOff')); } if (e.code === 'Digit2' && $('overlay').hidden && !e.repeat) { if (hasSiren(VEH)) { SIREN_S.on = toggleSiren(SIREN_S.on, VEH); SIREN_S.t = 0; toast(tr(SIREN_S.on ? 'sirenOn' : 'sirenOff')); } else toast(tr('sirenNone')); } if (e.key === '+' || e.key === '=') stepMapZoom(1); if (e.key === '-') stepMapZoom(-1); if (e.code === 'KeyJ' && $('overlay').hidden && CABLE.ride.phase !== 'riding') { e.preventDefault(); openJump('jump'); }   /* #1478: a jump mid-air would end the ride; after arrival J is the way out */ if (e.code === 'KeyO' && $('overlay').hidden && !FLY.on) { e.preventDefault(); openDrive(); } if (e.code === 'KeyI' && $('overlay').hidden && !FLY.on) { e.preventDefault(); if (NAVIS.on) stopNavi(); else openNavi(); } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'ControlRight'].includes(e.code) && !(e.code === 'Space' && !$('overlay').hidden && e.target.closest?.('button'))) e.preventDefault(); /* #1061: on the start screen Space presses the focused button (a switch toggles) instead of being swallowed */ }); addEventListener('keyup', e => { keys[e.code] = false; if (planeAltKey(e, PLANE.on)) e.preventDefault(); if (CARSEL.on) carselKeyUp(e); }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // G (#48): Gemeinde boundaries on/off, in 3D and on the minimap; "no data" in the hand layout or with a world file built before #48
 function toggleBounds() { HUD.bounds = !HUD.bounds; BOUNDS.visible = HUD.bounds; toast(tr(!L || !L.boundaries.length ? 'boundsNoData' : HUD.bounds ? 'boundsOn' : 'boundsOff')); }
 // Y (#397): the national borders on/off, in 3D and on the minimap; "no data" without Gemeinde boundaries
@@ -5988,12 +5985,14 @@ function writeFindings() { try { localStorage.setItem(PATROL_STORE, storedFindin
 // The token sits in localStorage 'anomaly-token' and never travels in a URL. Findings queue in addFinding and drain
 // in the task that rendered the frame, where the canvas is still readable; X queues the same frame as a manual
 // report. A dead service answers 'failed' and never stops the patrol.
-const ANOMALY_SERVICE = (() => { try { return serviceUrl(location.search, localStorage.getItem('anomaly-service'), null); } catch (e) { return null; } })();
-const ANOMALY_TOKEN = (() => { try { return localStorage.getItem('anomaly-token'); } catch (e) { return null; } })();
+// Both are read fresh (the F3 panel's Meldedienst block changes them without a reload); ?reportservice= still beats the stored URL.
+const anomalyService = () => { try { return serviceUrl(location.search, localStorage.getItem('anomaly-service'), null); } catch (e) { return null; } };
+const anomalyToken = () => { try { return localStorage.getItem('anomaly-token'); } catch (e) { return null; } };
 const ANOMALY = { reporter: null, queue: [], seen: new Set(), results: {} };
 function makeAnomalyReporter(run) {
-  if (!ANOMALY_SERVICE) return null;
-  try { return createReporter({ game: 'hochrhein', service: ANOMALY_SERVICE, token: ANOMALY_TOKEN, version: window.GAME_VERSION || '0.0.0', run, storage: localStorage }); } catch (e) { return null; }   // a blocked store never costs the patrol
+  const service = anomalyService();
+  if (!service) return null;
+  try { return createReporter({ game: 'hochrhein', service, token: anomalyToken(), version: window.GAME_VERSION || '0.0.0', run, storage: localStorage }); } catch (e) { return null; }   // a blocked store never costs the patrol
 }
 ANOMALY.reporter = makeAnomalyReporter(new Date().toISOString());
 function queueAnomaly(finding, source = 'patrol') {
@@ -6034,14 +6033,29 @@ function snapshotBase64() {
     photoCanvas().toBlob((b) => { if (!b) resolve(undefined); else blobToDataUrl(b).then((url) => resolve(url.slice(url.indexOf(',') + 1)), () => resolve(undefined)); }, 'image/png');
   });
 }
+// A red arrow over the spot for the aimed snapshot only (like Zürich's patrol mark): a cone, tip SNAPSHOT_TIP over the drawn ground at the finding (clear of the ground grid's posts, whose colour is the evidence), and a thin
+// column above it, seen through everything, no fog, no tone. Built on first use; it is in the scene just for that one frame.
+const SNAPSHOT_TIP = 1, SNAPSHOT_MARK = { group: null, tip: null };
+function snapshotMark() {
+  if (SNAPSHOT_MARK.group) return SNAPSHOT_MARK.group;
+  const material = new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.5, 12), material), column = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 30, 6), material);
+  cone.rotation.x = Math.PI; cone.position.y = 1.25; column.position.y = 2.5 + 15;   // the cone's tip is the group's origin
+  cone.renderOrder = column.renderOrder = 999;
+  SNAPSHOT_MARK.group = new THREE.Group(); SNAPSHOT_MARK.group.name = 'snapshot-mark'; SNAPSHOT_MARK.group.add(cone, column);
+  return SNAPSHOT_MARK.group;
+}
 function snapshotAimedAt(shot, finding) {
   const keep = { pos: camera.position.clone(), quat: camera.quaternion.clone(), gx: GGRID.x, gz: GGRID.z, gridOn: GGRID.on };
   try {
     camera.position.set(shot.eye.x, shot.eye.y, shot.eye.z); camera.lookAt(shot.target.x, shot.target.y, shot.target.z);
     buildGroundGrid(finding.x, finding.z);
+    SNAPSHOT_MARK.tip = { x: finding.x, y: (Number.isFinite(finding.y) ? finding.y : WV.groundAt(finding.x, finding.z, 1e4)) + SNAPSHOT_TIP, z: finding.z };   // not the aim point: a house is aimed 2 m up
+    snapshotMark().position.set(SNAPSHOT_MARK.tip.x, SNAPSHOT_MARK.tip.y, SNAPSHOT_MARK.tip.z); scene.add(snapshotMark());
     renderer.render(scene, camera);
     return snapshotBase64();   // toBlob reads the canvas now, before the restore below
   } finally {
+    if (SNAPSHOT_MARK.group) scene.remove(SNAPSHOT_MARK.group);
     camera.position.copy(keep.pos); camera.quaternion.copy(keep.quat);
     if (keep.gridOn && Number.isFinite(keep.gx)) buildGroundGrid(keep.gx, keep.gz); else hideGroundGrid();
   }
@@ -6060,11 +6074,13 @@ const anomalySnapshot = ({ finding, shot }) => (shot ? snapshotAimedAt(shot, fin
 async function flushAnomalies() {
   if (!ANOMALY.reporter || !ANOMALY.queue.length) return;
   const entries = ANOMALY.queue.splice(0, ANOMALY.queue.length);
-  const batch = entries.map(({ finding, source, car }) => anomalyEntry(finding, source, car));
-  await reportShots(ANOMALY.reporter, batch, anomalySnapshot, ({ source }, answer) => {
+  const batch = entries.map(({ finding, source, car }) => anomalyEntry(finding, source, car)).sort((a, b) => !!a.shot - !!b.shot);   // the shots of the player's own frame first: an aimed one draws over it
+  const sent = reportShots(ANOMALY.reporter, batch, anomalySnapshot, ({ source }, answer) => {
     ANOMALY.results[answer] = (ANOMALY.results[answer] || 0) + 1;
     if (source === 'manual') { const key = answer === 'sent' ? 'anomalySent' : 'anomalyFailed'; toast(tr(key)); }   // a manual report says whether it reached the service
   });
+  if (batch.some((entry) => entry.shot)) renderer.render(scene, camera);   // every shot is taken by now: give the player's view back before the frame is shown
+  await sent;
 }
 
 // Starts a patrol around ({ cx, cz }, the car's own spot by default) out to `r`. The findings of earlier runs stay.
@@ -6902,7 +6918,7 @@ window.__mm.auto = () => ({ on: AUTOP.on, dest: AUTOP.dest ? AUTOP.dest.n : null
 window.__mm.busStops = () => POSTAUTO.stops;   // #712: the laid-out stops, for the test
 window.__mm.stopSignFaces = () => { ERA.group.updateMatrixWorld(true); const n = new THREE.Vector3(); return ERA.group.children.map((g) => ({ x: g.position.x, z: g.position.z, faces: g.children.filter((m) => m.userData.signFace).map((m) => { n.set(0, 0, 1).transformDirection(m.matrixWorld); return { nx: n.x, nz: n.z, side: m.material.side }; }) })).filter((s) => s.faces.length); };   // #795: read-only, the built sign faces, for the test
 window.__mm.speedDisplay = (dt = 0) => { stepSpeedDisplay(dt); return SPEEDSIGN ? { x: SPEEDSIGN.x, z: SPEEDSIGN.z, yaw: SPEEDSIGN.yaw, key: SPEEDSIGN.key, state: SPEEDSIGN.state, redraws: SPEEDSIGN.redraws } : null; };   // #745: steps first (headless draws under 1 fps); dt advances the panel's lag clock
-window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards.map(infoBoardProbe), page: INFOBOARDS.page, pages: pagesFor(new Date(), INFOBOARDS.custom).length, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws, custom: INFOBOARDS.custom?.lines ?? null } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock; #2126: pages follows the date; #2129: with the SisselnOS page, when one is set
+window.__mm.infoBoards = (dt = 0) => { stepInfoBoards(dt); return INFOBOARDS ? { boards: INFOBOARDS.boards.map(infoBoardProbe), page: INFOBOARDS.page, pages: pagesFor(new Date(), INFOBOARDS.custom).length, key: INFOBOARDS.key, redraws: INFOBOARDS.redraws, custom: INFOBOARDS.custom?.lines ?? null, art: INFOBOARDS.custom?.art ?? null, scroll: !!INFOBOARDS.custom?.scroll, scrollW: INFOBOARDS.custom?.scrollW ?? null } : null; };   // #750: steps first like __mm.speedDisplay; dt advances the page clock; #2126: pages follows the date; #2129: with the SisselnOS page, when one is set; #2753: art, scroll and the measured scrollW report the new custom content
 // #2126: what a test needs of one stele -- where it really stands, which way its screen hangs, and whether it is on screen at all
 function infoBoardProbe(b) {
   let shown = true; for (let o = b.group; o; o = o.parent) if (!o.visible) shown = false;
@@ -10959,7 +10975,12 @@ window.__mm.borderPick = borderPick; window.__mm.borderInfo = () => ({ open: BOR
 // ---------- #2129: SisselnOS -- the computer in the grey box at the Sisseln info boards ----------
 // Open, the world is frozen like the timetable: keys released, every game key swallowed, Esc / Schliessen / a
 // backdrop click closes. One app today, "Infotafel", writes onto both boards at once -- more can join later (#810, #745).
-const INFOPC = { open: false, app: null, startMenu: false, color: LED_COLORS[0].hex };
+// #2753: art is the editor's grid (16 strings of 24 chars), lineFocus the line a picked emoji goes into,
+// artPaint what a drag over the editor does (null: not painting, true: set, false: clear)
+// the ASCII field starts with a heart, so Übernehmen shows at once how it works; Tafel zurücksetzen puts it back
+const ASCII_HEART = ' ##   ##\n#### ####\n#########\n #######\n  #####\n   ###\n    #';
+$('icascii').value = ASCII_HEART;
+const INFOPC = { open: false, app: null, startMenu: false, color: LED_COLORS[0].hex, art: artFromAscii(''), lineFocus: 0, artPaint: null };
 // the registry the desktop's apps come from; the Start menu and the icon offer them by id and title
 const INFO_APPS = [{ id: 'infotafel', titleKey: 'icApp' }];
 const infoApp = (id) => INFO_APPS.find((a) => a.id === id) ?? null;
@@ -10995,42 +11016,92 @@ function renderInfoPc() {
   $('iccolorlbl').textContent = tr('icColor');
   $('icmenuclose').textContent = tr('icClose');
   for (let i = 0; i < 3; i++) $('icline' + i + 'lbl').textContent = tr('icLine', i + 1);
+  $('icemojilbl').textContent = tr('icEmojis');   // #2753: the picker, the switch, the editor and the ASCII import
+  $('icscrolllbl').textContent = tr('icScroll');
+  $('icartlbl').textContent = tr('icArt');
+  $('icart-clear').textContent = tr('icArtClear');
+  $('icart-invert').textContent = tr('icArtInvert');
+  $('icasciilbl').textContent = tr('icAscii');
+  $('icascii-apply').textContent = tr('icAsciiApply');
   $('ic-send').textContent = tr('icSend');
   $('ic-reset').textContent = tr('icReset');
   $('ic-close').textContent = tr('icClose');
   renderInfoColours();
+  renderInfoEmojis();
+  drawArtEditor();
   $('icstartmenu').hidden = !INFOPC.startMenu;
   $('icpane').hidden = !app;
   $('icicon').hidden = !!app;
 }
-// the four LED colour radios, with the current selection kept across re-renders
+// #2753: the 16 emoji picker buttons, rebuilt per render so their titles follow the language
+function renderInfoEmojis() {
+  $('icemojis').replaceChildren(...EMOJI.map((e) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.emoji = e.chars[0] + '\uFE0F';   // the native emoji, as the OS keyboard would type it
+    btn.title = tr('icEmoji_' + e.id);
+    btn.textContent = btn.dataset.emoji;
+    return btn;
+  }));
+}
+// #2753: the pixel editor's own face -- one 10 px square per grid cell, lit or dark
+function drawArtEditor() {
+  const g = $('icart').getContext('2d'), cell = $('icart').width / ART.cols;
+  g.fillStyle = '#07100f'; g.fillRect(0, 0, $('icart').width, $('icart').height);
+  for (let r = 0; r < ART.rows; r++) for (let c = 0; c < ART.cols; c++) {
+    g.fillStyle = INFOPC.art[r][c] === '#' ? '#ffe7a3' : '#122b27';
+    g.fillRect(c * cell + 1, r * cell + 1, cell - 2, cell - 2);
+  }
+}
+function artCellAt(e) {
+  const rect = $('icart').getBoundingClientRect();
+  const c = Math.floor((e.clientX - rect.left) / (rect.width / ART.cols));
+  const r = Math.floor((e.clientY - rect.top) / (rect.height / ART.rows));
+  return r >= 0 && r < ART.rows && c >= 0 && c < ART.cols ? { r, c } : null;
+}
+function paintArtCell(cell, lit) {
+  const row = INFOPC.art[cell.r];
+  if (row[cell.c] === (lit ? '#' : '.')) return;
+  INFOPC.art[cell.r] = row.slice(0, cell.c) + (lit ? '#' : '.') + row.slice(cell.c + 1);
+  drawArtEditor();
+}
+// the four LED colour radios and "Zufällig" (a rainbow swatch: every letter its own colour), with the current
+// selection kept across re-renders
+const RANDOM_SWATCH = `linear-gradient(90deg, ${LED_COLORS.map((c) => c.hex).join(', ')})`;
 function renderInfoColours() {
   const cur = INFOPC.color;
-  $('iccolors').replaceChildren(...LED_COLORS.map((c) => {
+  const choices = [...LED_COLORS.map((c) => ({ value: c.hex, swatch: c.hex, title: c.hex })),
+    { value: RANDOM_COLOR, swatch: RANDOM_SWATCH, title: tr('icColorRandom') }];
+  $('iccolors').replaceChildren(...choices.map((c) => {
     const label = document.createElement('label'), radio = document.createElement('input'), sw = document.createElement('i');
-    radio.type = 'radio'; radio.name = 'iccolor'; radio.value = c.hex; radio.checked = c.hex === cur; sw.title = c.hex;
-    radio.addEventListener('change', () => { INFOPC.color = c.hex; });
-    sw.style.background = c.hex;
+    radio.type = 'radio'; radio.name = 'iccolor'; radio.value = c.value; radio.checked = c.value === cur; sw.title = label.title = c.title;
+    radio.addEventListener('change', () => { INFOPC.color = c.value; });
+    sw.style.background = c.swatch;
     label.append(radio, sw);
     return label;
   }));
 }
-// opens the app: the inputs show what is on the boards now, so a second visit edits the same text
+// opens the app: the inputs show what is on the boards now, so a second visit edits the same text, art and scroll
 function infoPcOpenApp(id) {
   if (!infoApp(id)) return;
   INFOPC.app = id; INFOPC.startMenu = false;
   const custom = INFOBOARDS.custom;
   for (let i = 0; i < 3; i++) $('icline' + i).value = custom?.lines[i] ?? '';
   INFOPC.color = custom?.color ?? LED_COLORS[0].hex;
+  INFOPC.art = custom?.art?.slice() ?? artFromAscii('');
+  $('icscroll').checked = !!custom?.scroll;
   renderInfoPc();
   $('icline0').focus();
 }
-// Senden: the filtered lines go onto both boards as page 0 of the rotation; an all-empty send resets the boards.
-// The redraw runs at once, so the text is already up behind the dialog on the beamer, not only after Schliessen.
+// Senden: the filtered lines, the editor's art and the scroll switch go onto both boards, the text page (and the
+// art page behind it) first in the rotation; an all-empty send resets the boards. The redraw runs at once, so the
+// text is already up behind the dialog on the beamer, not only after Schliessen.
 function infoPcSend() {
   const lines = cleanLines([$('icline0').value, $('icline1').value, $('icline2').value].map(filterText));
-  if (!lines.length) { infoPcReset(); return; }
-  INFOBOARDS.custom = { lines, color: INFOPC.color };
+  const art = artIsEmpty(INFOPC.art) ? null : INFOPC.art.slice();   // a copy: later strokes in the editor must not silently repaint the published board
+  const scroll = !!lines.length && $('icscroll').checked;   // nothing to scroll without text
+  if (!lines.length && !art) { infoPcReset(); return; }
+  INFOBOARDS.custom = { lines, color: INFOPC.color, art, scroll, seed: Math.floor(Math.random() * 2 ** 31) };   // seed: the Zufällig colours, new per Senden
   INFOBOARDS.t = 0; INFOBOARDS.key = null;
   for (let i = 0; i < 3; i++) $('icline' + i).value = lines[i] ?? '';
   stepInfoBoards(0);
@@ -11038,7 +11109,11 @@ function infoPcSend() {
 // Tafel zurücksetzen: the municipal pages again, in memory only -- a reload clears the rest
 function infoPcReset() {
   INFOBOARDS.custom = null; INFOBOARDS.key = null;
+  INFOPC.art = artFromAscii('');
   for (let i = 0; i < 3; i++) $('icline' + i).value = '';
+  $('icscroll').checked = false;
+  $('icascii').value = ASCII_HEART;
+  drawArtEditor();
   stepInfoBoards(0);
 }
 $('icicon').addEventListener('click', () => infoPcOpenApp('infotafel'));
@@ -11050,8 +11125,42 @@ $('ic-reset').addEventListener('click', infoPcReset);
 $('icpane').addEventListener('submit', (e) => { e.preventDefault(); infoPcSend(); });   // Enter in a line sends, never reloads the page
 $('icstartbtn').addEventListener('click', () => { INFOPC.startMenu = !INFOPC.startMenu; renderInfoPc(); $('icstartbtn').focus(); });
 $('sisselnos').addEventListener('click', (e) => { if (e.target === $('sisselnos')) closeInfoComputer(); });   // the backdrop, not the box
+// #2753: a picked emoji goes to the cursor of the last focused line -- the buttons are rebuilt per render, so the
+// click is delegated on the row, not bound to the buttons themselves
+for (let i = 0; i < 3; i++) $('icline' + i).addEventListener('focus', () => { INFOPC.lineFocus = i; });
+$('icemojis').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  const input = $('icline' + INFOPC.lineFocus);
+  const at = input.selectionStart ?? input.value.length;
+  input.value = input.value.slice(0, at) + btn.dataset.emoji + input.value.slice(input.selectionEnd ?? at);
+  input.focus();
+  input.setSelectionRange(at + btn.dataset.emoji.length, at + btn.dataset.emoji.length);
+});
+// the pixel editor: click and drag paint, the first cell of a drag decides set or clear; the pointer stays captured,
+// so the game never sees the editor's drags
+$('icart').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const cell = artCellAt(e);
+  if (!cell) return;
+  INFOPC.artPaint = INFOPC.art[cell.r][cell.c] !== '#';
+  paintArtCell(cell, INFOPC.artPaint);
+  $('icart').setPointerCapture(e.pointerId);
+});
+$('icart').addEventListener('pointermove', (e) => {
+  if (INFOPC.artPaint === null) return;
+  const cell = artCellAt(e);
+  if (cell) paintArtCell(cell, INFOPC.artPaint);
+});
+for (const t of ['pointerup', 'pointercancel']) $('icart').addEventListener(t, () => { INFOPC.artPaint = null; });
+$('icart-clear').addEventListener('click', () => { INFOPC.art = artFromAscii(''); drawArtEditor(); });
+$('icart-invert').addEventListener('click', () => {
+  INFOPC.art = INFOPC.art.map((row) => row.split('').map((ch) => (ch === '#' ? '.' : '#')).join(''));
+  drawArtEditor();
+});
+$('icascii-apply').addEventListener('click', () => { INFOPC.art = artFromAscii($('icascii').value); drawArtEditor(); });
 addEventListener('gg-langchange', () => { if (INFOPC.open) renderInfoPc(); });   // the desktop's texts follow the language
-window.__mm.infoComputer = () => ({ open: INFOPC.open, near: !!computerNear(), app: INFOPC.app, text: INFOBOARDS?.custom?.lines ?? null, color: INFOBOARDS?.custom?.color ?? null });   // #2129 test hook
+window.__mm.infoComputer = () => ({ open: INFOPC.open, near: !!computerNear(), app: INFOPC.app, text: INFOBOARDS?.custom?.lines ?? null, color: INFOBOARDS?.custom?.color ?? null, art: INFOBOARDS?.custom?.art ?? null, scroll: !!INFOBOARDS?.custom?.scroll });   // #2129 test hook, #2753: art and scroll report the new custom content
 window.__mm.infoComputerOpen = () => { openInfoComputer(); return window.__mm.infoComputer(); };   // opens it without walking there, for the browser test
 // ---------- #801: the PostAuto timetable -- E at a stop's board, or Timetable in the pause menu ----------
 // Open, the world is frozen like the border popup (maintainer, 2026-11-10); the fleet clock is wall time, so the buses
@@ -11505,7 +11614,7 @@ function toggleWire() { setWire(!WIRE_VIEW.on); toast(tr(WIRE_VIEW.on ? 'wireOn'
 window.__mm.wire = () => ({ on: WIRE_VIEW.on, lines: WIRE_VIEW.lines });
 window.__mm.setWire = setWire;
 const DEBUG_STORE = 'mm.debug';   // the player's last choice, so the panel stays open across reloads (a tablet has no Ctrl+D)
-function showDebug(on) { DEBUG.on = on; DEBUG.t = 0; $('debug').hidden = !DEBUG.on; if (!DEBUG.on) for (const l of DEBUG.layers) l.hide(); toast(tr(DEBUG.on ? 'debugOn' : 'debugOff')); }
+function showDebug(on) { DEBUG.on = on; DEBUG.t = 0; $('debug').hidden = !DEBUG.on; if (on) openReportPanel(); if (!DEBUG.on) for (const l of DEBUG.layers) l.hide(); toast(tr(DEBUG.on ? 'debugOn' : 'debugOff')); }
 function toggleDebug() { showDebug(!DEBUG.on); try { localStorage.setItem(DEBUG_STORE, DEBUG.on ? '1' : '0'); } catch (e) { /* private mode: the panel just is not remembered */ } }
 // #74: one <div> per panel line; the label is drawn by CSS ::before from data-label, so innerText and the copied text stay the bare values
 function debugLineEl(line) { const el = document.createElement('div'); const key = lineLabelKey(line); el.dataset.label = key ? tr(key) : ''; el.textContent = line; return el; }
@@ -11622,6 +11731,41 @@ $('debugpasetgo').addEventListener('click', (e) => { applyPaTime(); e.currentTar
 $('debugpatime').addEventListener('keydown', (e) => { if (e.key === 'Enter') { applyPaTime(); e.currentTarget.blur(); } else if (e.key === 'Escape') e.currentTarget.blur(); });   // Esc does not pause while typing
 $('debugpawall').addEventListener('click', (e) => { PACLOCK = wallClock(); PA_SPEED_SEL.value = '1'; $('debugpatime').classList.remove('bad'); POSTAUTO.forceSync = true; syncClockUrl(); e.currentTarget.blur(); });
 PA_SPEED_SEL.addEventListener('change', (e) => { PACLOCK = setFactor(PACLOCK, parseFactor(e.currentTarget.value), simNow(), zurichSeconds(new Date())); syncClockUrl(); e.currentTarget.blur(); });
+// The report service from the F3 panel (no console needed on a tablet). The token is write-only here: the field is never
+// pre-filled, and the token never reaches a URL, a log, the status text or window.__mm. Typing stays in the fields.
+const REPORT_UI = { seq: 0 };
+for (const id of ['debugrepurl', 'debugreptoken']) { for (const type of ['keydown', 'keyup', 'keypress']) $(id).addEventListener(type, (e) => e.stopPropagation()); $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { saveReportService(); e.currentTarget.blur(); } else if (e.key === 'Escape') e.currentTarget.blur(); }); }
+$('debugreport').addEventListener('click', (e) => e.stopPropagation());   // a click in the block does not copy the panel
+const STATE_KEYS = { off: 'dbgRepOff', noToken: 'dbgRepNoToken', unreachable: 'dbgRepUnreachable', badToken: 'dbgRepBadToken', connected: 'dbgRepConnected', refused: 'dbgRepRefused' };
+function setReportStatus(state) { const el = $('debugrepstatus'); el.dataset.state = state; el.textContent = state === 'checking' ? tr('dbgRepChecking') : tr(STATE_KEYS[state]); }
+async function probeStatus(url) { try { return (await fetch(url, { cache: 'no-store' })).status; } catch (e) { return 0; } }
+async function refreshReportStatus() {
+  const mine = ++REPORT_UI.seq, url = anomalyService(), token = anomalyToken();
+  $('debugreptoken').placeholder = tr(token ? 'dbgRepTokenSet' : 'dbgRepTokenNone');
+  if (!url || !token) { setReportStatus(serviceState({ url, token })); return; }
+  setReportStatus('checking');
+  const base = url.replace(/\/+$/, '');
+  const healthOk = (await probeStatus(`${base}/health`)) === 200;
+  let authStatus = 0;
+  if (healthOk) { try { authStatus = (await fetch(`${base}/reports/check%3Atoken%3A0`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })).status; } catch (e) { authStatus = 0; } }
+  if (mine === REPORT_UI.seq) setReportStatus(serviceState({ url, token, healthOk, authStatus }));
+}
+function saveReportService() {
+  const token = $('debugreptoken').value.trim();
+  if (token && !$('debugrepurl').value.trim()) $('debugrepurl').value = DEFAULT_SERVICE;   // the grey placeholder looks filled in: a token alone means the default service
+  const url = $('debugrepurl').value.trim();
+  try {
+    if (!url) localStorage.removeItem('anomaly-service');
+    else if (!serviceUrl('', url, null)) { REPORT_UI.seq++; setReportStatus('refused'); return; }
+    else localStorage.setItem('anomaly-service', url);
+    if (url && token) localStorage.setItem('anomaly-token', token);
+  } catch (e) { /* a blocked store: the status below shows what is in effect */ }
+  $('debugreptoken').value = '';
+  ANOMALY.reporter = makeAnomalyReporter(new Date().toISOString()); ANOMALY.seen.clear();   // at once, no reload
+  refreshReportStatus();
+}
+function openReportPanel() { try { $('debugrepurl').value = localStorage.getItem('anomaly-service') || ''; } catch (e) { $('debugrepurl').value = ''; } refreshReportStatus(); }
+$('debugrepsave').addEventListener('click', (e) => { saveReportService(); e.currentTarget.blur(); });
 // building heights (data h, +rh, hsrc) over the buildings within 60 m: own grid, sprite pool and LRU, built like the house numbers (LABELS)
 const DEBUG_H = { grid: makeGrid(64), mat: new Map(), cap: 128, pool: [], shown: [], modern: new Set(L ? L.buildings.filter(b => b.modern).map(b => b.id) : []) };   // #1961: whose label goes in 1952
 if (L) for (const it of heightLabels(L.buildings)) { const g = WV.heightAt(it.x, it.z); it.y = g + it.top + 4; it.floor = g + 2; gridAdd(DEBUG_H.grid, it.x, it.z, it.x, it.z, it); }
@@ -11839,18 +11983,46 @@ function savePhoto(blob) {
 // ---------- video recording (#749) ----------
 // § (Backquote) records the #gl canvas plus the game sound in real time, as a MediaRecorder over
 // canvas.captureStream + the limiter's MediaStreamDestination (SFX.recordTap). The HUD is DOM, so it is
-// never in the video. The recorder pauses with the game (menu, dialogs, hidden tab -- SFX.onHold) and
+// never in that video; Ctrl+§ records the browser tab instead, HUD included (startHudRecord). The recorder pauses with the game (menu, dialogs, hidden tab -- SFX.onHold) and
 // stops itself after MAX_SECONDS: the chunks live in RAM. Rules in record.js; this is the controller.
-const REC = { state: 'idle', rec: null, chunks: [], bytes: 0, fmt: null, clock: null, timer: 0 };
+const REC = { state: 'idle', asking: false, rec: null, chunks: [], bytes: 0, fmt: null, clock: null, timer: 0 };
+function recordFormat(formats) { return typeof MediaRecorder === 'undefined' ? null : pickRecordFormat((m) => MediaRecorder.isTypeSupported(m), formats); }
 function startRecord() {
-  if (REC.state !== 'idle') return;
-  if (typeof MediaRecorder === 'undefined') { toast(tr('recUnsupported')); return; }   // A8: no support, no state change
-  const fmt = pickRecordFormat((m) => MediaRecorder.isTypeSupported(m));
-  if (!fmt) { toast(tr('recUnsupported')); return; }
-  const stream = new MediaStream([...canvas.captureStream(60).getVideoTracks(), ...SFX.recordTap().getAudioTracks()]);   // 60 fps, A3
+  if (REC.state !== 'idle' || REC.asking) return;
+  const fmt = recordFormat();
+  if (!fmt) { toast(tr('recUnsupported')); return; }                  // A8: no support, no state change
+  if (!beginRecord(canvas.captureStream(60).getVideoTracks(), fmt, canvas.width, canvas.height)) return;   // 60 fps, A3
+  $('rec').hidden = false;
+  toast(tr('recStarted'));
+}
+// Ctrl+§: the browser asks which tab to share (this one is preselected). The pause menu holds the game meanwhile, and the
+// recording starts once the sharing bar has settled. No light and no toast: they would be in the video, the bar shows it runs.
+async function startHudRecord() {
+  if (REC.state !== 'idle' || REC.asking) return;
+  const fmt = recordFormat(HUD_FORMATS);
+  if (!fmt || !navigator.mediaDevices?.getDisplayMedia) { toast(tr('recUnsupported')); return; }
+  REC.asking = true;
+  const asked = navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 }, cursor: 'never' }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' });
+  const held = !PAUSE.on;
+  if (held) openPause();
+  let tracks = [];
+  try { tracks = (await asked).getVideoTracks(); await new Promise((done) => setTimeout(done, HUD_SETTLE_MS)); }
+  catch (e) { toast(tr('recNoShare'), TOAST_S.event); }               // dialog cancelled or sharing not allowed
+  if (held) closePause();
+  await new Promise((done) => setTimeout(done, HUD_CLEAR_MS));
+  REC.asking = false;
+  if (!tracks.length) return;
+  const size = tracks[0].getSettings();
+  if (!beginRecord(tracks, fmt, size.width, size.height)) { for (const t of tracks) t.stop(); return; }
+  tracks[0].addEventListener('ended', stopRecord);                    // the browser's own "stop sharing" saves the video too
+}
+const HUD_SETTLE_MS = 700, HUD_CLEAR_MS = 150;                        // the tab's size is steady; the pause menu is off the picture
+// video tracks + the game sound into a MediaRecorder; false when the browser refuses it
+function beginRecord(videoTracks, fmt, w, h) {
+  const stream = new MediaStream([...videoTracks, ...SFX.recordTap().getAudioTracks()]);
   let rec;
-  try { rec = new MediaRecorder(stream, { mimeType: fmt.mime, videoBitsPerSecond: recordBitrate(canvas.width, canvas.height), audioBitsPerSecond: 192000 }); }
-  catch (e) { toast(tr('recFailed')); return; }
+  try { rec = new MediaRecorder(stream, { mimeType: fmt.mime, videoBitsPerSecond: recordBitrate(w, h), audioBitsPerSecond: 192000 }); }
+  catch (e) { toast(tr('recFailed')); return false; }
   REC.rec = rec; REC.chunks = []; REC.bytes = 0; REC.fmt = fmt;
   REC.clock = { startedAt: performance.now(), pausedAt: null, pausedTotal: 0 };
   rec.ondataavailable = (e) => { if (e.data && e.data.size) { REC.chunks.push(e.data); REC.bytes += e.data.size; } };
@@ -11858,14 +12030,14 @@ function startRecord() {
   rec.onerror = () => failRecord();
   rec.start(1000);                                                     // a chunk every second, so the RAM bill stays coarse
   REC.state = recordNext(REC.state, 'start');
-  $('rec').hidden = false; $('recout').textContent = formatClock(0);
+  $('recout').textContent = formatClock(0);
   clearInterval(REC.timer);
   REC.timer = setInterval(() => {
     const secs = recordElapsed(REC.clock, performance.now());
     $('recout').textContent = formatClock(secs);
     if (secs >= MAX_SECONDS) { stopRecord(); toast(tr('recLimit'), TOAST_S.event); }
   }, 250);
-  toast(tr('recStarted'));
+  return true;
 }
 function stopRecord() {
   if (REC.state !== 'recording' && REC.state !== 'paused') return;
@@ -11898,6 +12070,7 @@ function cleanupRecord() {
   $('rec').hidden = true;
 }
 function toggleRecord() { if (REC.state === 'idle') startRecord(); else stopRecord(); }
+function toggleHudRecord() { if (REC.state === 'idle') startHudRecord(); else stopRecord(); }
 SFX.onHold((held) => {   // #749: pause / hold also pauses the recorder -- no stand-still stretch in the video, and the timer skips it
   if (held && REC.state === 'recording') { REC.rec.pause(); REC.clock.pausedAt = performance.now(); REC.state = recordNext(REC.state, 'pause'); }
   else if (!held && REC.state === 'paused') { REC.clock.pausedTotal += performance.now() - REC.clock.pausedAt; REC.clock.pausedAt = null; REC.rec.resume(); REC.state = recordNext(REC.state, 'resume'); }
@@ -12902,6 +13075,8 @@ window.__mm.patrol = {
   report: () => patrolReportText(), copy: () => copyPatrol(), clear: () => clearPatrol(),
 };
 window.__mm.patrolNote = (finding) => addFinding(finding);   // #2633 tests: a finding through the real path, queue and list both
+window.__mm.patrolMarkShown = () => !!SNAPSHOT_MARK.group && SNAPSHOT_MARK.group.parent !== null;   // tests: the snapshot's arrow is only in the scene while it is drawn
+window.__mm.patrolMarkTip = () => SNAPSHOT_MARK.tip;   // tests: where the arrow's tip stood in the last aimed snapshot
 window.__mm.anomalyShot = async (finding) => { const entry = anomalyEntry(finding, 'patrol', { x: P.x, z: P.z, th: P.th, y: P.y }); if (!entry.shot) renderer.render(scene, camera);   /* the chase view needs a frame drawn in this task: with no preserveDrawingBuffer the canvas is blank by now */ return { png: await anomalySnapshot(entry), pose: entry.opts.pose, repro: entry.opts.repro, aimed: !!entry.shot }; };   // patrol tooling: the report a finding would send (shot, pose, repro), nothing posted
 window.__mm.anomaly = () => ({ on: !!ANOMALY.reporter, queued: ANOMALY.queue.length, results: { ...ANOMALY.results } });   // #2633: never the token, never the service URL
 window.__mm.patrolSim = (secs) => { let n = 0; for (; n < secs * 60 && PATROL.on; n++) { stepCar(1 / 60); stepPatrol(1 / 60); } return { running: PATROL.on, progress: window.__mm.patrol.progress, x: P.x, z: P.z, counts: PATROL.findings.counts(), secs: n / 60 }; };
@@ -12910,7 +13085,7 @@ window.__mm.patrolRoadGaps = (x, z, r) => gapCells({ cx: x, cz: z }, r).map((cel
 let last = performance.now();   // #187: the first rAF stamp can precede this on a busy box; loop() floors dt at 0 (a negative one flung the camera to 1e20 m)
 // #2200 B3: the far houses' slice runs first -- behind the menu a long slice, while driving a quarter of the last frame
 function loop(now) { warmLooksDue(); fillDataCacheDue(); if (STAGE2.pending && LOAD_DONE.ms) stage2Slice(stage2Budget(!$('overlay').hidden, now - last)); else stepPreUpload(!$('overlay').hidden, now - last); if (SIMCLOCK.stepped) { last = now; requestAnimationFrame(loop); return; }   // #875: stepped capture mode -- the clock stands still, only __mm.tick moves the game
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open || INFOPC.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); flushAnomalies(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw; #2633: the queue drains in the task that rendered the frame
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; countDebugFrame(now); PAUSE.frame++; const lm = loopMode({ paused: PAUSE.on, dialog: BORDERINFO.open || TTV.open || ADV.open || INFOPC.open, carsel: CARSEL.on, inSession: !!NET.session }); if (lm !== 'run') { syncAttract();   /* #2071: a sub-panel (car select) freezes the loop, and frame() with it -- the tour still has to stop and clear its vehicles */ if (lm === 'net') { stepNetCars(); stepNetRace(); stepNetFlag(); }   /* #1391: the showroom stays frozen, the race does not */ fadeToast(dt); if (INFOPC.open) stepInfoBoards(dt);   /* the board runs on under SisselnOS: a sent Laufschrift scrolls in behind the window */ debugTick(); clampDebugHeights(); if (CARSEL.on) { stepGallery(); stepCamera(dt); drawWheels(); drawShadow(); } renderer.render(scene, camera); if (photoPending) capturePhoto(); flushAnomalies(); drawMirror(true); requestAnimationFrame(loop); return; }   // #83: frozen, but F3 and resizes still draw; #2633: the queue drains in the task that rendered the frame
   frame(dt);
   requestAnimationFrame(loop); }
 // #875: one frame's simulation and render -- the real-time loop's body, also run by __mm.tick with the caller's exact dt (no clamp)

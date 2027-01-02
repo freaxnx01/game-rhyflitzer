@@ -453,7 +453,8 @@ test('buildRoadTile_drawsTheWireFromE0ToE1AndOneInstancedMastPerMastEnd', () => 
   const rows = [[10, 20, 1, 0, 4, 0, -3, 0, 9, 1], [40, 20, 1, 0, 4, 0, -4, 1, 4, 1]];
   const { lamps } = buildRoadTile([], slope, noBridges, plainMaterials, null, fakeLib, undefined, undefined, rows);
   const byName = Object.fromEntries(lamps.children.map((child) => [child.name, child]));
-  assert.equal(byName['lamp-masts'].count, 1, 'one mast end (the first lamp\'s e0)');
+  // #2845: the masts are instances of the posts' mesh; no lamp here has a post of its own
+  assert.equal(byName['lamp-posts'].count, 1, 'one mast end (the first lamp\'s e0)');
   assert.equal(byName['lamp-wires'].count, 2);
   const wire = byName['lamp-wires'].instanceMatrix.array;
   // first wire: centre (10, y, 23), length 12 along z (column 0 = x axis scaled by the length)
@@ -462,7 +463,7 @@ test('buildRoadTile_drawsTheWireFromE0ToE1AndOneInstancedMastPerMastEnd', () => 
   const lampY = slope(10) + HANG_HEIGHT;
   assert.ok(Math.abs(wire[13] - (lampY + WIRE_LIFT)) < 1e-4, `wire height ${wire[13]}`);
   // the mast stands at (10, 17) on its own ground and reaches the wire over the lamp's ground
-  const mast = byName['lamp-masts'].instanceMatrix.array;
+  const mast = byName['lamp-posts'].instanceMatrix.array;
   assert.ok(Math.abs(mast[12] - 10) < 1e-4 && Math.abs(mast[14] - 17) < 1e-4, `mast at ${mast[12]}, ${mast[14]}`);
   assert.ok(Math.abs(mast[13] - slope(10)) < 1e-4, `mast foot ${mast[13]}`);
   const height = mast[5] * 7.2;

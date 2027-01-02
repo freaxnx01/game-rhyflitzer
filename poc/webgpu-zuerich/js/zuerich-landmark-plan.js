@@ -1,5 +1,7 @@
 // PoC Zürich: the landmark models (swissBUILDINGS3D 3.0, assets/landmarks/) -- which OSM buildings they stand in for, how each
 // one is coloured, and what every face of a model is (wall, roof or spire). Pure: no three.js, no DOM, so node --test can load it.
+import { finish } from './zuerich-surface.js';
+import { spend } from './zuerich-step-work.js';
 
 const SANDSTONE = 0xb0957a;   // dressed stone: redder and darker than the plaster of the houses (zuerich-facades.js); a paler one turns to concrete at noon
 const TILE = 0x7a4c38;        // old clay tiles, darker than the red of the houses' roofs
@@ -74,7 +76,9 @@ export function remainderBuildings(buildings, remainders = {}) {
  * What each triangle of a model is. `positions` holds three vertices of (x, y, z) per triangle, unindexed. Returns per vertex
  * `kind` (FACE), `normal` (the triangle's own: the models have hard edges) and `along` (metres along the wall, for the stone courses).
  */
-export function classifyFaces(positions, look = DEFAULT_LOOK) {
+export const classifyFaces = (...args) => finish(classifyFacesSteps(...args));
+
+function* classifyFacesSteps(positions, look = DEFAULT_LOOK) {
   const count = positions.length / 3;
   const kind = new Float32Array(count);
   const along = new Float32Array(count);
@@ -95,6 +99,7 @@ export function classifyFaces(positions, look = DEFAULT_LOOK) {
       normal.set([nx, ny, nz], (v + k) * 3);
       along[v + k] = (positions[(v + k) * 3] * nz - positions[(v + k) * 3 + 2] * nx) / flat;
     }
+    if (spend('face', 0.25)) yield;
   }
   return { kind, along, normal };
 }
@@ -111,10 +116,13 @@ export function boundsOf(positions) {
 }
 
 /** `positions` (three vertices per triangle) without the triangles that are in it twice: same corners to the centimetre, same winding. */
-export function withoutDuplicates(positions) {
+export const withoutDuplicates = (positions) => finish(withoutDuplicatesSteps(positions));
+
+function* withoutDuplicatesSteps(positions) {
   const seen = new Set();
   const kept = [];
   for (let at = 0; at < positions.length; at += 9) {
+    if (spend('face', 1)) yield;
     const corners = [0, 3, 6].map((k) => `${Math.round(positions[at + k] * 100)},${Math.round(positions[at + k + 1] * 100)},${Math.round(positions[at + k + 2] * 100)}`);
     const first = corners.indexOf([...corners].sort()[0]);
     const key = `${corners[first]}|${corners[(first + 1) % 3]}|${corners[(first + 2) % 3]}`;
@@ -166,7 +174,9 @@ function triangleSpanAt(alongs, ys, a) {
  * porch or a buttress in front of a wall notches its bottom edge, a lower part beside it its top edge). Returns { panels, panelOf, along }: per vertex its panel's index (-1 for roof faces)
  * and its metres along the panel from `from`.
  */
-export function wallPanels(positions, kind, normal, groundAt) {
+export const wallPanels = (...args) => finish(wallPanelSteps(...args));
+
+function* wallPanelSteps(positions, kind, normal, groundAt) {
   const planes = [];
   for (let v = 0; v < kind.length; v += 3) {
     if (kind[v] !== FACE.wall) continue;
@@ -179,6 +189,7 @@ export function wallPanels(positions, kind, normal, groundAt) {
     if (!plane) planes.push(plane = { nx, nz, d, triangles: [] });
     const alongs = [0, 1, 2].map((k) => positions[(v + k) * 3] * plane.nz - positions[(v + k) * 3 + 2] * plane.nx);
     plane.triangles.push({ v, alongs, ys: [0, 1, 2].map((k) => positions[(v + k) * 3 + 1]), from: Math.min(...alongs), to: Math.max(...alongs) });
+    if (spend('face', 0.5)) yield;
   }
 
   const panels = [];
@@ -236,6 +247,7 @@ export function wallPanels(positions, kind, normal, groundAt) {
       runTo = Math.max(runTo, triangle.to);
     }
     close();
+    if (spend('face', 2 * plane.triangles.length)) yield;
   }
   return { panels, panelOf, along };
 }
@@ -468,12 +480,15 @@ export function warmStone(hex, maxLuminance) {
  * `override` ({ look, style }), when given, replaces the id lookup below: #1717's churches share one look/style rule
  * instead of one hand-written LANDMARK_LOOK/LANDMARK_STYLE entry per model.
  */
-export function landmarkGeometry(raw, id, groundAt, override = null) {
+export const landmarkGeometry = (...args) => finish(landmarkGeometrySteps(...args));
+
+/** landmarkGeometry as a generator that yields between bounded steps (#2845: a church took up to 50 ms inside its tile's build). */
+export function* landmarkGeometrySteps(raw, id, groundAt, override = null) {
   const look = override?.look ?? LANDMARK_LOOK[id] ?? DEFAULT_LOOK;
   const style = override?.style ?? LANDMARK_STYLE[id] ?? {};
-  const positions = withoutDuplicates(raw);
-  const faces = classifyFaces(positions, look);
-  const walls = wallPanels(positions, faces.kind, faces.normal, groundAt);
+  const positions = yield* withoutDuplicatesSteps(raw);
+  const faces = yield* classifyFacesSteps(positions, look);
+  const walls = yield* wallPanelSteps(positions, faces.kind, faces.normal, groundAt);
   const datum = Math.max(...walls.panels.map((panel) => panel.ground));
   const layouts = walls.panels.map((panel) => panelOpenings(panel, style, datum));
   // #1653: glass towers keep their spandrel and frame as authored; stone walls and frames go warm and capped
@@ -485,6 +500,7 @@ export function landmarkGeometry(raw, id, groundAt, override = null) {
   const wall = { position: [], normal: [], uv: [], facade: [], wallTop: [], rowStart: [], levels: [], shop: [], dPlaster: [], dFrame: [], dShape: [], dExtra: [] };
   const roof = { position: [], normal: [], color: [] };
   for (let v = 0; v < faces.kind.length; v++) {
+    if (spend('face', 0.25)) yield;
     const at = positions.subarray(v * 3, v * 3 + 3);
     const panelIndex = walls.panelOf[v];
     if (panelIndex < 0) {

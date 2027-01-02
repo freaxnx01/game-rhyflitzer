@@ -401,7 +401,7 @@ test('paintSharpView_farBoxesOutsideTheBox_areSkipped', () => {
 });
 
 // #2686: undiscovered fountains are grey dots on the minimap, found ones coloured by kind, figures a gold star
-import { paintFountainDots } from '../poc/webgpu-zuerich/js/zuerich-map.js';
+import { paintFountainDots, paintChurchCrosses } from '../poc/webgpu-zuerich/js/zuerich-map.js';
 
 test('paintFountainDots_ColourByKind_FigureLargerAndFoundOnTop', () => {
   const drawn = [];
@@ -424,4 +424,13 @@ test('paintFountainDots_foundWall_hasAColourOfItsOwn', () => {
   assert.equal(fills.length, 3);
   assert.ok(fills.every((colour) => /^#[0-9a-f]{6}$/.test(colour)), String(fills));
   assert.equal(new Set(fills).size, 3);
+});
+
+// #2763: churches are crosses on the minimap -- grey while undiscovered, violet once found, found on top
+test('paintChurchCrosses_GreyThenVioletOnTop', () => {
+  const strokes = [];
+  const ctx = { beginPath() {}, moveTo() {}, lineTo() {}, stroke() { strokes.push(this.strokeStyle); } };
+  paintChurchCrosses(ctx, [{ x: 10, y: 10, found: true }, { x: 20, y: 20, found: false }], 200);
+  assert.deepEqual(strokes.filter((colour) => colour !== '#0b0d12'), ['#c3c8cf', '#a56bff']);
+  assert.equal(strokes.length, 4);   // a dark edge under each of the two
 });

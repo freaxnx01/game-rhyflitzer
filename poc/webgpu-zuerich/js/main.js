@@ -6,19 +6,21 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { LightingSystem, TIME_PRESETS } from './lighting.js';
 import { driveShadowRange, flightShadowRange } from './zuerich-shadow-range.js';
-import { createPostProcessing } from './post-processing.js';
+import { createPostProcessing, RAIN_GRADE } from './post-processing.js';
 import { cityUniforms } from './zuerich-materials.js';
+import { loadGroundDetail, detailBytes, DETAIL_SIZE, DETAIL_SIZE_LIGHT, DETAIL_LAYERS } from './zuerich-ground-detail.js';
+import { setGroundDetailTexture } from './zuerich-ground-look.js';
 import { buildGlobalWater } from './zuerich-ground.js';
 import { createLampLights } from './zuerich-roads.js';
 import { waterLevelAt } from './zuerich-water.js';
 import { buildTileBuildings, buildingTotals } from './zuerich-buildings.js';
-import { createLandmarks, LANDMARKS_URL, buildLandmarkGroup, createGlbLoader } from './zuerich-landmarks.js';
+import { createLandmarks, LANDMARKS_URL, buildLandmarkGroupSteps, createGlbLoader } from './zuerich-landmarks.js';
 import { landmarksInBox } from './zuerich-landmark-plan.js';
 import { churchLook, churchStyle } from './zuerich-church-look.js';
 import { churchesOfTile, churchTileFetch, homeTile, settleChurchTile, failChurchTile } from './zuerich-church-plan.js';
 import { parseFacadeParams, nextFacadeMode, usableFacadeMode } from './zuerich-facade-params.js';
 import { createFacadeSwitch } from './zuerich-facade-switch.js';
-import { createCar } from './zuerich-car.js';
+import { createCar, setFov, CAMERA_FOV } from './zuerich-car.js';
 import { createDriveInput } from './zuerich-drive-input.js';
 import { createTouchControls, NO_TOUCH, touchStrings } from './zuerich-touch.js';
 // PoC Zürich: the start pose, the facade mode and the comparison spots
@@ -34,6 +36,9 @@ import { createJumpDialog } from './zuerich-jump-ui.js';
 import { createSound } from './zuerich-sound.js';
 import { driveInput } from './zuerich-drive.js';
 import { createDebugPanel } from './zuerich-debug.js';
+import { planSave, checkReportService } from './zuerich-report-status.js';
+import { parseTraffic, bucketTraffic } from './zuerich-traffic.js';
+import { createSignals } from './zuerich-signals.js';
 import { isGridKey, gridStrings } from './zuerich-metre-grid.js';
 import { loadGrid, saveGrid, createRoadGapPosts } from './zuerich-road-gap.js';
 import { createGroundGrid, tileChangeNear, loadGroundGrid, saveGroundGrid, groundGridStrings } from './zuerich-ground-grid.js';
@@ -55,20 +60,30 @@ import { createPhotoMaterial } from './zuerich-facades.js';
 // coarse ground and the global water, the tile builders and the streamer that runs them around the car
 import { viewDistances, focusAhead, tileOf, tileId } from './zuerich-tile-grid.js';
 import { createTiledWorld } from './zuerich-tiled-world.js';
+import { createMotorwayLayer } from './zuerich-motorway-layer.js';
 import { createTileFade, threeLib } from './zuerich-tile-fade.js';
 import { tramRingsNear, tramHitText } from './zuerich-tram-footprint.js';
 import { createTramClock, tramsWanted } from './zuerich-tram-clock.js';
 import { createTrams } from './zuerich-trams.js';
 import { createMaterialCache } from './zuerich-material-cache.js';
+import { createTileCulling } from './zuerich-tile-cull.js';
+import { blockInstances, blockMeshes } from './zuerich-tile-block.js';
 import { buildFarCity, farMaterial, hiddenFarSlots, setFarBoxShown, setFarCulling } from './zuerich-far-city.js';
-import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile } from './zuerich-tile-mesh.js';
+import { buildTile, DETAIL_STAGES, buildCoarseTiles, disposeTile, attachMotorway } from './zuerich-tile-mesh.js';
+import { showNearCrowns, setLightFoliage } from './zuerich-trees.js';
 import { createStreamer } from './zuerich-streamer.js';
 import { createBuildBudget } from './zuerich-build-budget.js';
 import { ringCentre } from './zuerich-building-facts.js';
 import { isDebugKey } from '../../../debug.js';
 import { backendName, hasWebGPU, wantsForcedWebGL } from './poc-gate.js';
-import { nextTimePreset, roadWetness, isLookKey } from './poc-look.js';
+import { nextTimePreset, roadWetness, isLookKey, nextWeather, weatherOf, lookOfWeather, WEATHER_LABELS } from './poc-look.js';
+import { createRain } from './zuerich-rain.js';
+import { tramFronts } from './zuerich-weather.js';
 import { isNightPreset } from './poc-car.js';
+import { createCarTraffic } from './zuerich-car-traffic.js';
+import { stopHolds } from './zuerich-stop-points.js';
+import { isSpeedViewKey, saveSpeedView, speedViewStrings, speedViewWanted } from './zuerich-speed-view-settings.js';
+import { isTrafficKey, trafficStrings, trafficWanted, trafficProfile, trafficCount, saveTraffic } from './zuerich-car-traffic-settings.js';
 import { fetchOk, fetchTile as fetchTileFiles } from './zuerich-tile-fetch.js';
 import { buildFingerprint } from './zuerich-poc-fingerprint.js';
 import { parseZhr } from './zuerich-horizon-data.js';
@@ -132,7 +147,7 @@ async function loadGroundCoarse() {
 
 async function loadFrame(setStatus) {
   setStatus('Karte und Gelände werden geladen …');
-  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, tramData, railBed, roadBed, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces] = await Promise.all([
+  const [index, coarse, global, far, tunnels, portals, cuttings, crossings, tram, tramData, railBed, roadBed, trafficDoc, underpasses, meta, photos, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces] = await Promise.all([
     fetchOk(`${DATA_URL}index.json`).then((response) => response.json()),
     fetchOk(`${DATA_URL}coarse.zth`).then((response) => response.arrayBuffer()),
     fetchOk(`${DATA_URL}global.json`).then((response) => response.json()),
@@ -143,6 +158,9 @@ async function loadFrame(setStatus) {
     // (not baked yet) or with ?trams=0 trams are simply off and nothing is requested
     loadTramData(),
     loadOptionalJson(`${DATA_URL}rail-bed.json`), loadOptionalJson(`${DATA_URL}road-bed.json`),
+    // #1578: the traffic lights (TRF1); without the file the page draws none
+    loadOptionalJson(`${DATA_URL}traffic.json`),
+    loadOptionalJson(`${DATA_URL}underpasses.json`),   // #2773: the street underpasses, their portals and their ramps' walls
     loadOptionalJson(`${DATA_URL}meta.json`), loadOptionalJson(PHOTOS_URL),
     loadOptionalJson(`${LANDMARKS_URL}index.json`), loadOptionalJson(`${LANDMARKS_URL}replaces.json`),
     loadOptionalJson(`${LANDMARKS_URL}remainders.json`), loadOptionalJson(`${LANDMARKS_URL}far-slots.json`),
@@ -152,9 +170,11 @@ async function loadFrame(setStatus) {
   ]);
   return {
     index, coarse, global, far, meta, photos, facadeParams: parseFacadeParams(global.facadeParams ?? {}),
-    tunnels: tunnels.tunnels ?? [], portals: portals.portals ?? [], cuttings: cuttings.cuttings ?? [],
+    tunnels: [...tunnels.tunnels ?? [], ...underpasses.tunnels ?? []], portals: [...portals.portals ?? [], ...underpasses.portals ?? []],
+    cuttings: [...(cuttings.cuttings ?? []).map((cutting) => (underpasses.continues?.includes(cutting.id) ? { ...cutting, ramp: true } : cutting)),
+      ...underpasses.cuttings ?? []],
     crossings: crossings.crossings ?? [], tram: tram.ways ?? [], tramLines: tramData.lines, tramTimetable: tramData.timetable,
-    railBed: railBed.points ?? [], roadBed: roadBed.points ?? [],
+    railBed: railBed.points ?? [], roadBed: roadBed.points ?? [], traffic: parseTraffic(trafficDoc),
     landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces
   };
 }
@@ -228,7 +248,7 @@ function createPipeline(renderer, scene, camera) {
  * and the groups of every loaded tile by id (`detail`, `buildings`). A finished buildings layer is registered with the facade
  * switch, a removed one let go (Task 17 ruling).
  */
-function createTileLayers({ materials, buildingOptions, facadeSwitch, churches = null }) {
+function createTileLayers({ materials, buildingOptions, facadeSwitch, culling, churches = null, onDetail = null, onForget = null }) {
   const detail = new Map();
   const buildings = new Map();
   return {
@@ -236,7 +256,10 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
     buildings,
     *detailSteps(record, view) {
       const group = yield* buildTile(record, view, materials, DETAIL_STAGES);
+      view.setTileProps?.(record.id, group.userData.props);   // #2780: the car's obstacles, indexed with the tile and gone with it
       detail.set(record.id, group);
+      culling.add(group);
+      onDetail?.(record, group);   // #2809: the motorway's look, now or once the lane network is there
       return group;
     },
     *buildingSteps(record, view) {
@@ -251,11 +274,12 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
         const groundY = view.heightAt(centreX, centreZ) + churches.yOffset;
         const top = entry.bounds.max[1] + churches.yOffset;
         const override = { look: churchLook(entry, top, groundY), style: churchStyle(entry, top - groundY) };
-        const churchGroup = buildLandmarkGroup(id, gltf, view.heightAt, churches.yOffset, override);
+        const churchGroup = yield* buildLandmarkGroupSteps(id, gltf, view.heightAt, churches.yOffset, override);
         group.add(churchGroup);
         churches.triangles.set(id, churchGroup.userData.triangles);
       }
       buildings.set(record.id, group);
+      culling.add(group);
       facadeSwitch.register(group);
       return group;
     },
@@ -266,6 +290,8 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
         facadeSwitch.unregister(id);
       }
       if (detail.get(id) === group) detail.delete(id);
+      culling.remove(group);
+      onForget?.(group);
       if (churches) {
         churches.gltfs.delete(id);
         for (const [churchId] of churchesOfTile(churches.index, id)) {
@@ -282,7 +308,7 @@ function createTileLayers({ materials, buildingOptions, facadeSwitch, churches =
  * #1635/#1551: a landmark whose model did not load gets its OSM outlines back -- the buildings layers already built that hid them
  * are built again at once with the landmark in `missing` (later tiles read the same set), their meshes swapped in place.
  */
-function rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch }) {
+function rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch, culling }) {
   for (const group of layers.buildings.values()) {
     if (!group.userData.replaced?.[id]) continue;
     const fresh = runToEnd(buildTileBuildings(world.tile(group.userData.id), view, buildingOptions, materials));
@@ -292,6 +318,7 @@ function rebuildForMissing(id, { layers, world, view, materials, buildingOptions
     }
     for (const child of [...fresh.children]) group.add(child);
     group.userData = fresh.userData;
+    culling.renew(group);
     facadeSwitch.register(group);
   }
 }
@@ -308,7 +335,7 @@ async function initApp() {
   // Let the status line paint before the next stage blocks the main thread.
   const breathe = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
-  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, tramLines, tramTimetable, railBed, roadBed, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
+  const { index, coarse, global, far, meta, photos, facadeParams, tunnels, portals, cuttings, crossings, tram, tramLines, tramTimetable, railBed, roadBed, traffic, landmarkIndex, landmarkReplaces, landmarkRemainders, landmarkFarSlots, groundCoarse, churchIndex, churchReplaces } = await loadFrame(setStatus);
   const grid = index.tile;
   const GROUND_GRID_SLICE_MS = 3;   // ms a frame may spend rebuilding the Bodengitter
   const GROUND_GRID_TILE_REACH = 60;   // m: a tile this near the viewpoint reaches the Bodengitter's 40 m round it
@@ -355,7 +382,8 @@ async function initApp() {
   // the water cover the whole frame from the start, the streamer swaps tiles in and out around the focus.
   setStatus('Gelände, See und Limmat …');
   await breathe();
-  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings, tram, railBed, roadBed });
+  if (traffic.heads.length === 0) console.warn('Zürich: data/traffic.json is missing or empty; no traffic lights are drawn.');
+  const world = createTiledWorld({ index, coarse, global, tunnels, portals, cuttings, crossings, tram, railBed, roadBed, traffic: bucketTraffic(traffic, grid) });
   const view = world;
   const fade = createTileFade(grid);
   const materials = createMaterialCache(fade, undefined, createPhotoMaterial);
@@ -367,17 +395,65 @@ async function initApp() {
     lines: tramsWanted(location.search) ? tramLines : [], timetable: tramTimetable, view, materials, scene, lib: threeLib
   });
   view.tramRingsNear = (x, z, r, y) => tramRingsNear(trams.modules, x, z, r, y);   // #2685: the drawn trams are car obstacles
-  const coarseMeshes = buildCoarseTiles(coarse, global, index, materials, groundCoarse);
-  for (const mesh of coarseMeshes.values()) scene.add(mesh);
+  // #2845: tiles out of sight are culled as a whole, per pass; the coarse ground and the far city are one mesh per block of tiles
+  const culling = createTileCulling();
+  scene.onBeforeRender = (_renderer, _scene, passCamera) => culling.before(passCamera);
+  scene.onAfterRender = () => culling.after();
+  const { blocks: coarseBlocks, tiles: coarseMeshes } = blockMeshes(buildCoarseTiles(coarse, global, index, materials, groundCoarse), 'coarse');
+  for (const block of coarseBlocks) {
+    scene.add(block);
+    culling.add(block, { casts: false });
+  }
   // the far boxes of the buildings a landmark model stands in for (replaces.json, as far-slots.json names them) are left out
   const missingLandmarks = new Set();
-  const farMeshes = buildFarCity(far, grid, farMaterial(fade), undefined, hiddenFarSlots(landmarkFarSlots, missingLandmarks));
-  for (const mesh of farMeshes.values()) scene.add(mesh);
+  const { blocks: farBlocks, tiles: farMeshes } = blockInstances(buildFarCity(far, grid, farMaterial(fade), undefined, hiddenFarSlots(landmarkFarSlots, missingLandmarks)), 'far');
+  for (const block of farBlocks) scene.add(block);
+  // #2593: the far city is culled only once the first frame is drawn, so all of it is compiled and uploaded behind the overlay
+  const cullFar = (on) => {
+    setFarCulling(farBlocks, on);
+    for (const block of farBlocks) on ? culling.add(block, { casts: false }) : culling.remove(block);
+  };
   scene.add(buildGlobalWater(global, materials, view.heightAt));
 
   const facadeSwitch = createFacadeSwitch('derived');
   const buildingOptions = { photos, facadeParams, landmarks: { replaces: { ...landmarkReplaces, ...churchReplaces }, remainders: landmarkRemainders, missing: missingLandmarks } };
-  const layers = createTileLayers({ materials, buildingOptions, facadeSwitch, churches: { index: churchIndex, gltfs: churchGltfs, yOffset: churchYOffset, triangles: churchTriangles, status: churchStatus } });
+  // #2809: the motorway's asphalt, lines and guard rails are planned from the lane network. It is fetched once, by whoever asks
+  // first (a tile with a motorway, the car traffic, ?lanes=1), and the tiles built before it arrived get their motorway then.
+  const deviceProfile = trafficProfile({ search: location.search, coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory });
+  setLightFoliage(deviceProfile === 'light');   // #2847: before the first tile is built
+  // #2446: the ground's grain layers load beside everything else and are put in once they are all there; the light
+  // profile takes them at half size. Until then, and if a file fails, the ground is drawn without them.
+  const groundDetail = { size: deviceProfile === 'light' ? DETAIL_SIZE_LIGHT : DETAIL_SIZE, loaded: false };
+  loadGroundDetail({ size: groundDetail.size }).then((detail) => {
+    if (!detail) return;
+    setGroundDetailTexture(detail);
+    groundDetail.loaded = true;
+  });
+  let laneNet = null;
+  const loadLaneNet = () => (laneNet ??= (async () => {
+    const net = (await import('./zuerich-lanes.js')).parseLanes(await loadOptionalJson(`${DATA_URL}lanes.json`), [...((await loadOptionalJson(`${DATA_URL}lane-closures.json`))?.closures ?? []), ...((await loadOptionalJson(`${DATA_URL}lane-facade-closures.json`))?.closures ?? [])]);   // #2803: the facade closures are the tool's output, the others are by hand
+    motorwayLayer.use(net);
+    return net;
+  })());
+  const motorwayLayer = createMotorwayLayer({
+    view, loadNet: loadLaneNet, light: deviceProfile === 'light',
+    alive: (record, group) => layers.detail.get(record.id) === group,
+    *attach(record, group) {
+      if (!(yield* attachMotorway(record, view, materials, group))) return;
+      culling.renew(group);
+      view.setTileProps?.(record.id, group.userData.props);
+    }
+  });
+  const layers = createTileLayers({ materials, buildingOptions, facadeSwitch, culling, onDetail: motorwayLayer.built, onForget: motorwayLayer.forget, churches: { index: churchIndex, gltfs: churchGltfs, yOffset: churchYOffset, triangles: churchTriangles, status: churchStatus } });
+  // #1578: the traffic lights' lamps take the colours of their set's invented phase, from the loaded tiles' signal groups
+  const signals = createSignals({ traffic, tiles: () => layers.detail });
+  // #2783: ?lanes=1 -- the debug view of the lane network (stage 1a of #2782); lanes.json is fetched for it only, never on a normal load
+  let laneView = null;
+  if (new URLSearchParams(location.search).get('lanes') === '1') {
+    const { createLaneView } = await import('./zuerich-lane-view.js');
+    laneView = createLaneView({ scene, view, loadNet: loadLaneNet });
+    laneView.set(true);
+  }
   const distances = viewDistances(location.search, window.matchMedia?.('(pointer: coarse)').matches ?? false);
   const streamer = createStreamer({
     world, grid, distances, fetchTile, scene, coarseMeshes, farCity: farMeshes, fade, now: () => performance.now(),
@@ -410,7 +486,7 @@ async function initApp() {
   const carLoaded = await car.load();
   const input = createDriveInput();
 
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 6000);
+  const camera = new THREE.PerspectiveCamera(CAMERA_FOV, window.innerWidth / window.innerHeight, 0.3, 6000);
   car.applyCamera(camera, 1);
 
   setStatus('Spiegelungen und Bloom …');
@@ -421,7 +497,14 @@ async function initApp() {
   const buildingGroups = () => layers.buildings.values();
   const totals = () => buildingTotals(buildingGroups());
 
-  const look = { time: 'golden', wet: false, facade: 'derived', spot: 'Limmatquai' };
+  // #2769: `rain` implies `wet`; Shift+R steps trocken -> nass -> Regen -> trocken (stepWeather)
+  const look = { time: 'golden', wet: false, rain: false, facade: 'derived', spot: 'Limmatquai' };
+  const headlights = [];
+  car.root.traverse((node) => { if (node.isSpotLight) headlights.push(node); });
+  const rain = createRain({
+    scene, camera, view, lighting, lamps: lampLights.lights, headlights, car,
+    tramFronts: () => (isNightPreset(look.time) ? tramFronts(trams.modules) : [])
+  });
   const elTime = document.getElementById('hud-time');
   const elWet = document.getElementById('hud-wet');
   const elFps = document.getElementById('hud-fps');
@@ -431,14 +514,25 @@ async function initApp() {
 
   function applyLook() {
     const night = isNightPreset(look.time);
+    lighting.setOvercast(look.rain);
     lighting.applyPreset(look.time);
-    colorGrade.applyPreset(look.time);
+    colorGrade.applyPreset(look.time, look.rain ? RAIN_GRADE : undefined);
+    rain.setOn(look.rain);
     cityUniforms.uRoadWetness.value = roadWetness(TIME_PRESETS[look.time].roadWetness, look.wet);
     lampLights.setNight(night);
     car.setNight(night);
     if (elTime) elTime.textContent = TIME_LABELS[look.time];
-    if (elWet) elWet.textContent = look.wet ? 'nass' : 'trocken';
+    if (elWet) elWet.textContent = WEATHER_LABELS[weatherOf(look)];
   }
+  function stepWeather() {
+    Object.assign(look, lookOfWeather(nextWeather(weatherOf(look))));
+    applyLook();
+  }
+  // the HUD's weather word is a button: the touch way to what Shift+R does
+  elWet?.addEventListener('click', () => {
+    stepWeather();
+    elWet.blur();   // Space is gas: a focused button would be pressed again by the next gameplay key
+  });
   applyLook();
   const startCameraLabel = car.cameraLabel;
   if (elCamera) elCamera.textContent = startCameraLabel;
@@ -450,6 +544,7 @@ async function initApp() {
     car.setPose(linked);
     if (linked.time) look.time = linked.time;
     look.wet = linked.wet;
+    look.rain = linked.rain;
     applyLook();
   }
 
@@ -468,7 +563,7 @@ async function initApp() {
   landmarks.addTo(scene, view.heightAt, (id) => {
     missingLandmarks.add(id);
     for (const [tile, k] of landmarkFarSlots[id] ?? []) setFarBoxShown(farMeshes, far, tile, k, true);   // its grey box stands again
-    rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch });
+    rebuildForMissing(id, { layers, world, view, materials, buildingOptions, facadeSwitch, culling });
   });
   // #1494: Shift+F also says what it switched to, in the fading label the spots use
   function facadeMessage() {
@@ -619,18 +714,21 @@ async function initApp() {
       total: document.getElementById('fountain-total'),
       figuresLabel: document.getElementById('fountain-figures-label'),
       figures: document.getElementById('fountain-figures'),
+      churchesLabel: document.getElementById('fountain-churches-label'),
+      churches: document.getElementById('fountain-churches'),
       summary: document.getElementById('fountain-kreise'),
       list: document.getElementById('fountain-list')
     },
     toast: document.getElementById('fountain-toast'),
     storage: window.localStorage,
     fetchIndex: () => fetchOk(`${DATA_URL}fountain-index.json`).then((response) => response.json()),
+    fetchChurches: () => fetchOk(`${DATA_URL}church-index.json`).then((response) => response.json()),   // #2763
     lang: currentLang
   });
   const fountainHint = document.getElementById('hint-fountains');
   function applyFountainStrings() {
     hunt.applyStrings();
-    if (fountainHint) fountainHint.querySelector('span').textContent = huntStrings(currentLang()).title;
+    if (fountainHint) fountainHint.querySelector('span').textContent = huntStrings(currentLang()).hint;
   }
   applyFountainStrings();
   window.addEventListener('gg-langchange', applyFountainStrings);
@@ -638,8 +736,62 @@ async function initApp() {
   // #1493: minimap and big map (M), the spots named on the big map
   const maps = createMaps({
     onBeam: beamTo, view, world, frame: index.frame, far, fetchMap: () => fetchOk(`${DATA_URL}map.json`).then((response) => response.json()), mini: document.getElementById('map-mini'), big: document.getElementById('map-big'),
-    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels, dots: hunt.dots
+    spots: SPOTS.map((spot) => ({ name: spot.name, ...spotPose(index.spots, spot.street) })), tunnels, dots: hunt.dots, churchDots: hunt.churchDots, signalDots: (box) => signals.headsIn(box)
   });
+  // #2787: the car traffic (stage 1b of #2782). Off, nothing is loaded and nothing is computed: lanes.json and the drawing are
+  // fetched on the first switch-on only. On by default, except in an automated browser (the page tests' fresh-load state and the
+  // scripted drives run without traffic unless `?traffic=1` or `__poc.traffic.set(true)` asks); `?traffic=0|1` wins, then the
+  // remembered choice (localStorage zh-traffic, written on a real toggle only, like the grid's).
+  const trafficFrustum = new THREE.Frustum();
+  const trafficMatrix = new THREE.Matrix4();
+  const trafficSphere = new THREE.Sphere();
+  const trafficSeen = (x, y, z) => {
+    trafficSphere.center.set(x, y, z);
+    trafficSphere.radius = 3;
+    return trafficFrustum.intersectsSphere(trafficSphere);
+  };
+  const carTraffic = createCarTraffic({
+    scene, view, lib: threeLib, visible: trafficSeen, clock: signals.time, trams: () => trams.modules,
+    count: trafficCount({ search: location.search, profile: deviceProfile }),
+    loadNet: loadLaneNet,
+    holdsFor: (net) => stopHolds(net, traffic.stopLines, crossings),   // #2791: the cars wait before the drawn stop lines and the zebras
+    onHorn: (event) => sound.horn(event)   // #2791: a car held up by the player's standing car hoots
+  });
+  view.carRingsNear = carTraffic.ringsNear;   // #2787: the traffic cars are obstacles for the player's car
+  function setTraffic(on, { silent = false } = {}) {
+    const loading = carTraffic.set(on);
+    document.getElementById('hint-traffic')?.classList.toggle('off', !on);
+    if (!silent) saveTraffic(window.localStorage, on);
+    if (!silent) showSpotLabel(trafficStrings(currentLang())[on ? 'on' : 'off']);
+    return loading;
+  }
+  const freshTraffic = () => trafficWanted({ search: location.search, storage: window.localStorage, webdriver: navigator.webdriver });
+  setTraffic(freshTraffic(), { silent: true });
+  // The speed effect of the chase camera (speedview.js): Shift+V switches it, `?fov=0|1` wins, the choice is remembered
+  const speedHint = document.getElementById('hint-speed-view');
+  function setSpeedEffect(on, { silent = false } = {}) {
+    car.speedEffect = on;
+    speedHint?.classList.toggle('off', !on);
+    if (silent) return;
+    saveSpeedView(window.localStorage, on);
+    showSpotLabel(speedViewStrings(currentLang())[on ? 'on' : 'off']);
+  }
+  const freshSpeedEffect = () => speedViewWanted({
+    search: location.search, storage: window.localStorage, webdriver: navigator.webdriver,
+    reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  });
+  setSpeedEffect(freshSpeedEffect(), { silent: true });
+  function applySpeedViewStrings() {
+    if (speedHint) speedHint.querySelector('span').textContent = speedViewStrings(currentLang()).hint;
+  }
+  applySpeedViewStrings();
+  window.addEventListener('gg-langchange', applySpeedViewStrings);
+  const trafficHint = document.getElementById('hint-traffic');
+  function applyTrafficStrings() {
+    if (trafficHint) trafficHint.querySelector('span').textContent = trafficStrings(currentLang()).hint;
+  }
+  applyTrafficStrings();
+  window.addEventListener('gg-langchange', applyTrafficStrings);
   // #1493: the debug window (F3 / Ctrl+D / ?debug=1)
   // #1536: while flying, the minimap, the big map and the debug window follow the flying camera, not the parked car
   const flight = createFlight({ car, view });
@@ -672,6 +824,33 @@ async function initApp() {
       vertices: sumOf(detailGroups(), (group) => group.userData.stats.verts)
     };
   };
+  // The report service's storage and the debug window's Meldedienst block (zuerich-report-status.js). Defined before the
+  // window is made: `?debug=1` opens it at once and its first status check reads these (a later const would be in its TDZ).
+  const SERVICE_STORAGE_KEY = 'zuerich-report-service';
+  const TOKEN_STORAGE_KEY = 'zuerich-report-token';
+  const storedValue = (key) => {
+    try { return window.localStorage.getItem(key); } catch { return null; }
+  };
+  const storeValue = (key, value) => {
+    try {
+      if (value === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, value);
+    } catch { /* private mode: not kept */ }
+  };
+  const effectiveService = () => serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY), null);
+  const reportSettings = {
+    url: effectiveService,
+    hasToken: () => Boolean(storedValue(TOKEN_STORAGE_KEY)),
+    save(url, token) {
+      const plan = planSave({ url, token }, (typed) => serviceUrl('', typed, null));
+      if (plan.error) return plan;
+      if (plan.remove) storeValue(SERVICE_STORAGE_KEY, null);
+      else storeValue(SERVICE_STORAGE_KEY, plan.url);
+      if (plan.token) storeValue(TOKEN_STORAGE_KEY, plan.token);
+      return plan;
+    },
+    check: () => checkReportService({ url: effectiveService(), token: storedValue(TOKEN_STORAGE_KEY) })
+  };
   const debug = createDebugPanel({
     origin: meta.origin ?? index.origin, view, gwrFor, tileInfo, car: flight.viewpoint, renderer, scene, camera,
     // #1783: the Kreise and Quartiere come with jump.json (fetched on the first J, or here on the first open of the window)
@@ -682,7 +861,10 @@ async function initApp() {
     roadGap: () => (gridOn ? posts.stats() : null),
     // #2735: the Bodengitter's checkbox and its nearest-edge line (null while it is off or the window shut)
     onGroundGrid: (on) => setGroundGridOn(on),
-    groundGap: () => (groundGrid.on ? groundGrid.stats : null)
+    groundGap: () => (groundGrid.on ? groundGrid.stats : null),
+    // #1578: the nearest traffic-light set and its phase
+    signalAt: (x, z) => signals.nearest(x, z),
+    report: reportSettings
   });
   // #2418: the debug metre grid (K or the window's switch) over terrain, road ribbons and bridge decks. One state owner:
   // setting the uniform is the whole toggle -- the materials keep their compiled shader and only branch on it -- and the
@@ -771,11 +953,6 @@ async function initApp() {
   // homelab -- or, when it cannot be reached, as the two downloads the report set is made of. The service URL and the token
   // live in localStorage; a `?reportservice=` query is remembered once accepted. The token is asked for once on a 401 and
   // never written to the repo, the URL or the page source.
-  const SERVICE_STORAGE_KEY = 'zuerich-report-service';
-  const TOKEN_STORAGE_KEY = 'zuerich-report-token';
-  const storedValue = (key) => {
-    try { return window.localStorage.getItem(key); } catch { return null; }
-  };
   let anomalyPending = false;
   function reportService() {
     const queried = new URLSearchParams(location.search).get('reportservice');
@@ -797,7 +974,7 @@ async function initApp() {
         position: camera.position.toArray(),
         direction: camera.getWorldDirection(new THREE.Vector3()).toArray()
       },
-      look: { time: look.time, wet: look.wet, facade: look.facade },
+      look: { time: look.time, wet: look.wet, rain: look.rain, facade: look.facade },
       tile: { id: meta.id, pipelineVersion: meta.pipelineVersion, built: meta.built },
       build: {
         gameVersion: window.GAME_VERSION ?? null,
@@ -832,19 +1009,31 @@ async function initApp() {
   // default never turns a normal visitor's patrol into a sender. The finding is queued and the canvas snapshot is
   // read in the next rendered frame, the same pending pattern as the X key (the canvas is only readable in the task
   // that drew it). A failure never reaches the patrol: the finding stays in the panel's list and "Funde kopieren".
-  const patrolService = serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY), null);
-  const patrolReporter = patrolService ? createReporter({
-    game: 'zuerich', service: patrolService, token: storedValue(TOKEN_STORAGE_KEY),
-    version: window.GAME_VERSION ?? '', run: new Date().toISOString(), storage: window.localStorage
-  }) : null;
+  // The service is read per finding, so one saved in the debug window counts at once (the reporter is rebuilt when the URL or token changed).
+  let patrolReporterFor = { service: null, token: null, reporter: null };
+  function patrolReporter() {
+    const service = serviceUrl(location.search, storedValue(SERVICE_STORAGE_KEY), null);
+    const token = storedValue(TOKEN_STORAGE_KEY);
+    if (!service) return null;
+    if (patrolReporterFor.service !== service || patrolReporterFor.token !== token) {
+      patrolReporterFor = { service, token, reporter: createReporter({
+        game: 'zuerich', service, token,
+        version: window.GAME_VERSION ?? '', run: new Date().toISOString(), storage: window.localStorage
+      }) };
+    }
+    return patrolReporterFor.reporter;
+  }
   // #2661: the drawn ground under a finding -- what its snapshot camera lifts the target over (as the finding mark stands on)
   const patrolGroundAt = view.heightAt;
   const patrolPending = [];   // { finding, view, shot } until the next rendered frame drew the canvas
   function patrolFinding(finding, view) {
+    if (!patrolReporter()) return;   // no service set (now): the finding stays in the panel's list, no snapshot is taken
     // #2661: the camera this finding's snapshot is rendered from -- aimed at the finding, null keeps the chase view
     patrolPending.push({ finding, view, shot: findingCamera(finding, view, patrolGroundAt(finding.x, finding.z)) });
   }
   async function sendPatrolReports(queued) {
+    const reporter = patrolReporter();
+    if (!reporter) return;
     let png = null;
     const snapshot = () => {
       if (png === null) png = canvasBase64(renderer.domElement);   // starts here: this frame's drawing task
@@ -853,9 +1042,9 @@ async function initApp() {
     await Promise.all(queued.map(({ finding, view }) => {
       const { pose, repro } = patrolPoseAndRepro(finding, view, {
         origin: meta.origin ?? index.origin, base: location.origin + location.pathname,
-        look: { time: look.time, wet: look.wet }, y: car.root.position.y
+        look: { time: look.time, wet: look.wet, rain: look.rain }, y: car.root.position.y
       });
-      return patrolReporter.report(finding, { pose, repro, source: 'patrol', snapshot });
+      return reporter.report(finding, { pose, repro, source: 'patrol', snapshot });
     }));
   }
   // #1941: the ground a landmark model replaces (PR#1938 Rathaus re-tile), shared by the debug API (__poc.landmarks.groundUnder
@@ -887,10 +1076,11 @@ async function initApp() {
     houses: () => totals().houses, facadeMode: () => look.facade, landmarks: landmarksForPatrol,
     storage: window.localStorage, version: `v${window.GAME_VERSION ?? '?'} · Welt ${String(meta.built ?? index.built ?? '?').slice(0, 10)}`,
     mark: createFindingMark(scene, view.heightAt),
-    onFinding: patrolReporter ? patrolFinding : null
+    onFinding: patrolFinding
   });
   if (patrolOptions.on) patrol.start(patrolOptions);
   // #1493: engine sound from the game's sound.js; starts on the first key or pointer press
+  const listenerForward = new THREE.Vector3();   // #2791: where the camera looks, for the traffic horns
   const sound = createSound(car, () => {
     const drive = driveInput(flight.on ? flight.idle : input, carTouch());
     return { gas: drive.gas, nitro: drive.nitro, off: flight.on };   // #1779: no engine noise from the parked car while flying
@@ -922,7 +1112,7 @@ async function initApp() {
     const key = isLookKey(event);
     if (key === 'reset') return resetCar();
     if (key === 'time') look.time = nextTimePreset(look.time);
-    else if (key === 'wet') look.wet = !look.wet;
+    else if (key === 'wet') return stepWeather();
     else if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     else if (event.code === 'KeyF' && event.shiftKey) {
       setFacadeMode(nextFacadeMode(look.facade, facadeCounts()));
@@ -934,6 +1124,7 @@ async function initApp() {
       event.preventDefault();   // the J must not be typed into the search field it opens
       return jump.open();
     } else if (isGridKey(event)) return setMetreGrid(!gridOn);
+    else if (isTrafficKey(event)) return void setTraffic(!carTraffic.on);   // #2787
     else if (event.code === 'KeyC') { hunt.toggle(); return; }
     else if (event.code === 'KeyM') return maps.toggle();
     else if (event.code === 'KeyP') return patrol.toggle({ r: patrolOptions.r });
@@ -942,6 +1133,7 @@ async function initApp() {
       anomalyPending = true;
       return;
     }
+    else if (isSpeedViewKey(event)) return setSpeedEffect(!car.speedEffect);
     else if (event.code === 'KeyV') {
       if (elCamera) elCamera.textContent = car.cycleCamera();
       return;
@@ -973,8 +1165,8 @@ async function initApp() {
       buildingsLayers: stats.layers.buildings,
       buildings: sumOf(buildingGroups(), (group) => world.tile(group.userData.id)?.data.buildings.length ?? 0),
       terrainVerts: sumOf(detailGroups(), (group) => group.getObjectByName('terrain')?.geometry.getAttribute('position').count ?? 0),
-      drawCalls: sumOf(detailGroups(), (group) => group.userData.stats.draws) + buildingMeshes.length + visibleFar.length
-        + [...coarseMeshes.values()].filter((mesh) => mesh.visible).length,
+      drawCalls: sumOf(detailGroups(), (group) => group.userData.stats.draws) + buildingMeshes.length
+        + [...farBlocks, ...coarseBlocks].filter((block) => block.visible).length,
       lastBuildMs: stats.lastBuildMs,
       maxBuildMs: stats.maxBuildMs,
       maxStepMs: stats.maxStepMs,
@@ -1075,13 +1267,18 @@ async function initApp() {
     }
     look.time = 'golden';
     look.wet = false;
+    look.rain = false;
     look.spot = 'Limmatquai';
     applyLook();
+    rain.settle();   // no fading rain carried into the next test
     while (car.cameraLabel !== startCameraLabel) car.cycleCamera();
     if (elCamera) elCamera.textContent = startCameraLabel;
     sound.reset();
     hunt.reset();   // #2686: before the zh- key wipe below, so a restore() just after never sees stale state
     for (const key of Object.keys(window.localStorage)) if (key.startsWith('zh-')) window.localStorage.removeItem(key);
+    signals.freeze(null);   // #1578: no pinned signal clock carried into the next test
+    setSpeedEffect(freshSpeedEffect(), { silent: true });
+    setTraffic(freshTraffic(), { silent: true });   // #2787: the fresh load's traffic (off in an automated browser)
     streamer.resetMaxBuildMs();
   }
   async function resetPage() {
@@ -1108,7 +1305,7 @@ async function initApp() {
       backend: backendName(renderer),
       pose: { x: at.x, y: at.y, z: at.z, th: car.heading, speed: car.speed },
       tiles: stats.loaded, buildingsLayers: stats.layers.buildings, queued: stats.queued, building: stats.building,
-      facadeMode: look.facade, time: look.time, wet: look.wet, spot: look.spot, camera: flight.on ? 'Flug' : car.cameraLabel,
+      facadeMode: look.facade, time: look.time, wet: look.wet, rain: look.rain, spot: look.spot, camera: flight.on ? 'Flug' : car.cameraLabel,
       fly: flight.on, map: maps.mode, mapFull: maps.full, audio: sound.state, debug: debug.on,
       recording: recorder.recording, recordingsSaved: recorder.saved, driving: driving !== null, driveSnaps: driveSnaps.length,
       teleporting: teleporting !== null,
@@ -1138,7 +1335,7 @@ async function initApp() {
       .then((buffer) => {
         const t0 = performance.now();
         const made = createHorizon(parseZhr(buffer), lighting, renderer.reversedDepthBuffer);
-        made.applyPreset(look.time);
+        made.applyPreset(look.time, lighting.activePreset);
         lighting.onPreset(made.applyPreset);
         scene.add(made.group);
         horizonState.group = made.group;
@@ -1158,8 +1355,9 @@ async function initApp() {
     if (tramPreview) scene.remove(tramPreview);
     tramPreview = null;
     if (!pose) return null;
-    const { buildTramPreview } = await import('./zuerich-tram-model.js');
+    const [{ buildTramPreview }, { tramPreviewDisplays }] = await Promise.all([import('./zuerich-tram-model.js'), import('./zuerich-tram-displays.js')]);
     tramPreview = buildTramPreview(undefined, materials, options);
+    tramPreviewDisplays(tramPreview, materials, options?.display);
     tramPreview.position.set(pose.x, view.bridges.groundAt(pose.x, pose.z, Infinity), pose.z);
     tramPreview.rotation.y = -(pose.th ?? 0);
     scene.add(tramPreview);
@@ -1176,10 +1374,32 @@ async function initApp() {
       look.time = id;
       applyLook();
     },
+    /** Wet roads without rain (`true`) or dry ones (`false`); either way it stops raining. */
     setWet: (wet) => {
       look.wet = Boolean(wet);
+      look.rain = false;
       applyLook();
     },
+    /** #2446: the ground's grain layers -- whether they are in, their edge in px, how many, and their GPU bytes with mips. */
+    groundDetail: () => ({ loaded: groundDetail.loaded, size: groundDetail.size, layers: DETAIL_LAYERS.length, bytes: detailBytes(groundDetail.size) }),
+    /** #2769: rain on (which makes the roads wet) or off (the roads stay as wet as they are). */
+    setRain: (on) => {
+      look.rain = Boolean(on);
+      look.wet = look.wet || look.rain;
+      applyLook();
+    },
+    /** #2769: the rain as drawn -- { on, amount (0 ... 1, fading), shown, inScene (its meshes in the scene), updates (frames it
+     * worked), streaks, spray (live puffs), shelter }; `settle()` skips the fade, `tune()` is the look's debug knobs. */
+    rain: { stats: rain.stats, settle: rain.settle, tune: rain.tune },
+    /** #2769: what the lighting applied last, for the presets-unchanged check: sun, hemisphere, sky and cloud values. */
+    lightingState: () => ({
+      overcast: lighting.appliedOvercast, sunIntensity: lighting.sunLight.intensity, sunColor: lighting.sunLight.color.getHex(),
+      hemiIntensity: lighting.hemiLight.intensity, hemiSky: lighting.hemiLight.color.getHex(), hemiGround: lighting.hemiLight.groundColor.getHex(),
+      cloudCoverage: lighting.sky.cloudCoverage.value, cloudDensity: lighting.sky.cloudDensity.value, skyExposure: lighting.uSkyExposure.value,
+      turbidity: lighting.sky.turbidity.value, rayleigh: lighting.sky.rayleigh.value, envIntensity: scene.environmentIntensity,
+      interiorGlow: cityUniforms.uInteriorGlow.value, canyonBounce: cityUniforms.uCanyonBounce.value,
+      skyTop: cityUniforms.uSkyTopColor.value.getHex(), skyHorizon: cityUniforms.uSkyHorizonColor.value.getHex()
+    }),
     /** #1538: the jump directory -- open, its entries; the test reads the poses from it (jump.json; a house number has none). */
     jump: {
       load: loadJumpIndex,
@@ -1230,6 +1450,8 @@ async function initApp() {
     trams: {
       get visible() { return trams.visible; },
       modules: () => trams.modules.map((module) => ({ ...module })),
+      /** #2766: what every drawn tram shows, nearest first: `{ tram, line, colour, destination }`. */
+      displays: () => trams.displays.map(({ tram, line, colour, destination }) => ({ tram, line, colour, destination })),
       get hits() { return car.tramHits; },
       get timetable() { return trams.timetable; },
       freeze: (seconds, day = null) => tramClock.freeze(seconds, day)
@@ -1279,7 +1501,35 @@ async function initApp() {
     /** #1551: the terrain height the world answers at (x, z) (a loaded tile's 4 m grid, else the coarse one). */
     heightAt: (x, z) => view.heightAt(x, z),
     /** #1989: what a car standing at (x, z) would stand on -- a deck, a street cutting's floor or bench, else the terrain. */
-    groundAt: (x, z) => view.bridges.groundAt(x, z, Infinity),
+    groundAt: (x, z, hint = Infinity) => view.bridges.groundAt(x, z, hint),
+    /** #2780: the solid props the car collides with within r of (x, z) on the level of y (default: the ground there): [{ kind, x, z, r, y0, y1 }]. */
+    propsNear: (x, z, r, y = view.bridges.groundAt(x, z, Infinity)) => view.propRingsNear(x, z, r, y)
+      .map(({ prop }) => ({ kind: prop.kind, x: prop.x, z: prop.z, r: prop.r ?? null, y0: prop.y0, y1: prop.y1 })),
+    /** #2809: the motorway's look. `stats()` -> { loaded, waiting, tiles, shown, lineMetres, railMetres, gores, tapers, vertices, draws } over the loaded tiles; `heightsNear(x, z, r)` the heights the tiles' meshes have there; `show(on)` hides or shows every tile's (the frame-time comparison); `laneAt(x, z, level)` names the lane a point stands on. */
+    motorway: {
+      stats: () => {
+        const infos = [...layers.detail.values()].map((group) => group.userData.motorway).filter(Boolean);
+        const sum = (key) => infos.reduce((total, info) => total + info[key], 0);
+        return { ...motorwayLayer.stats(), light: deviceProfile === 'light', lineMetres: sum('lineMetres'), railMetres: sum('railMetres'), gores: sum('gores'), tapers: sum('tapers'), vertices: sum('vertices'), draws: sum('draws') };
+      },
+      show: (on) => motorwayLayer.show(on),
+      laneAt: (x, z, level = 0) => view.motorway?.laneAt(x, z, level, 0) ?? null,
+      // { mesh name: [lowest, highest] } of the vertices the tiles' meshes have within `r` of (x, z)
+      heightsNear: (x, z, r = 1.5) => {
+        const found = {};
+        for (const mesh of detailGroups().flatMap(meshesIn)) {
+          const at = mesh.geometry.getAttribute('position');
+          if (!at || mesh.isInstancedMesh) continue;
+          for (let i = 0; i < at.count; i++) {
+            if (Math.hypot(at.getX(i) - x, at.getZ(i) - z) > r) continue;
+            const span = (found[mesh.name] ??= [Infinity, -Infinity]);
+            span[0] = Math.min(span[0], at.getY(i));
+            span[1] = Math.max(span[1], at.getY(i));
+          }
+        }
+        return found;
+      }
+    },
     /** #1989: the names of the meshes the loaded tiles have drawn (`cutting-walls`, `tunnel-portals`, `roads` …). */
     meshNames: () => [...new Set(detailGroups().flatMap(meshesIn).map((mesh) => mesh.name))],
     /** #1551: resolves once the streamer has nothing left to load, build or fade. */
@@ -1313,7 +1563,7 @@ async function initApp() {
       /** #2593: the renderer's counts of the last frame; unlike stats().drawCalls they leave out what the camera culled. */
       render: () => ({ ...renderer.info.render }),
       /** Debug only (#2593): the far city's culling off and on again (the draw-call test's negative control). */
-      cullFar: (on) => setFarCulling(farMeshes, on),
+      cullFar,
       /** Debug only (#1551): hides or shows the detail layer of tile `id` (the seam test's negative control: a tile left out shows the sky). */
       hideDetail: (id, hidden) => {
         const group = layers.detail.get(id);
@@ -1388,6 +1638,43 @@ async function initApp() {
     railNear: (x, z, r) => sumOf(detailGroups(), (group) => group.userData.rail?.sleepersNear(x, z, r) ?? 0),
     /** Debug only (#1553): the sleepers in the chunks within reach of the camera, over the loaded tiles. */
     railShown: () => sumOf(detailGroups(), (group) => group.userData.rail?.sleepersShown() ?? 0),
+    /**
+     * #1578: the traffic lights. `count()` -> { sets, heads, pedHeads, stopLines, discs } of the loaded tiles; `phase(setId)` -> the set's
+     * { axis0, axis1, ped } now; `freeze(t | null)` pins the signal clock to `t` seconds (null releases it); `lampAt(index, tileId)` -> the
+     * lit lamps of that tile's head as drawn ('red', 'red+amber', 'amber', 'green'), null if not loaded; `mastFoot(index, tileId)` -> { x, y, z } where that head's mast stands; `nearest(x, z, reach)` -> the
+     * nearest set { id, kind, distance, phase }; `heads(tileId)` -> the loaded tile's heads in instance order.
+     */
+    /** The chase camera's speed effect: `set(on)`, `on`, and the field of view now (degrees). */
+    speedView: {
+      set: (on) => setSpeedEffect(on, { silent: true }),
+      get on() { return car.speedEffect; },
+      get fov() { return camera.fov; }
+    },
+    /** #2787: the car traffic -- `set(on)` (a promise: resolves when the network is loaded), `on`, `stats()`, `snapshot()` (every car: pose,
+     * size, level, speed, lane, why it waits), `sim()` (the pure simulation, for the checks), `net()`, `clear()`. */
+    traffic: {
+      set: (on) => setTraffic(on, { silent: true }),
+      get on() { return carTraffic.on; },
+      stats: () => carTraffic.stats(),
+      snapshot: () => carTraffic.snapshot(),
+      sim: () => carTraffic.sim,
+      net: () => carTraffic.net,
+      /** #2787: the cost of the drawn frame that vsync cannot hide: `n` renders of the frame as it stands (one scene state, no loop step between), the
+       * queue waited on at the end; resolves with the GPU+submit milliseconds per render. */
+      renderBench: async (n = 30) => {
+        const device = renderer.backend?.device;
+        const t0 = performance.now();
+        for (let i = 0; i < n; i++) renderPipeline.render();
+        if (device?.queue?.onSubmittedWorkDone) await device.queue.onSubmittedWorkDone();
+        return (performance.now() - t0) / n;
+      }
+    },
+    signals: {
+      count: signals.count, phase: signals.phase, freeze: signals.freeze, lampAt: signals.lampAt, mastFoot: signals.mastFoot, nearest: signals.nearest,
+      heads: (id) => layers.detail.get(id)?.userData.signals?.heads ?? null
+    },
+    /** #2783: the lane network's debug view (?lanes=1): `stats()` -> { loaded, parseMs, laneCount, lanes, movements, posts, builds, lastBuildMs } or null when it is off; `net()` -> the parsed network. */
+    lanes: { stats: () => laneView?.stats() ?? null, net: () => laneView?.net() ?? null },
     /** #1763: back to the state of a fresh load (the start pose, look, no dialog or patrol, counters cleared); resolves with `stateFingerprint()` once the start tiles are settled. */
     reset: resetPage,
     /** #1763: resolves once the streamer has been idle for several frames in a row (`waitTiles` can resolve before the ring is queued). */
@@ -1413,6 +1700,7 @@ async function initApp() {
         roofMeshes: [...new Set([...buildingGroups()].flatMap((group) => group.children.filter((mesh) => /Roof$/.test(mesh.name)).map((mesh) => mesh.name)))],
         time: look.time,
         wet: look.wet,
+        rain: look.rain,
         roadWetness: cityUniforms.uRoadWetness.value,
         buildings: tileStats().buildings,
         roads: sumOf(loadedRecords(), (record) => record.data.roads.length),
@@ -1531,9 +1819,12 @@ async function initApp() {
     if (car.tramHits > shownTramHits) showSpotLabel(tramHitText(currentLang(), car.tramHits));   // #2685
     shownTramHits = car.tramHits;
     patrol.observe(dt);
-    if (flight.on) flight.applyCamera(camera, dt, input);
-    else car.applyCamera(camera, dt);
+    if (flight.on) {
+      setFov(camera, CAMERA_FOV);   // the speed effect belongs to the car
+      flight.applyCamera(camera, dt, input);
+    } else car.applyCamera(camera, dt);
     if (heldView) {
+      setFov(camera, CAMERA_FOV);
       camera.position.set(heldView.eye.x, heldView.eye.y, heldView.eye.z);
       camera.lookAt(heldView.target.x, heldView.target.y, heldView.target.z);
     }
@@ -1544,6 +1835,7 @@ async function initApp() {
     // they share the snapshot.
     const findingShot = patrolPending.length > 0 ? patrolPending.find((queued) => queued.shot) : null;
     if (findingShot) {
+      setFov(camera, CAMERA_FOV);
       camera.position.set(findingShot.shot.eye.x, findingShot.shot.eye.y, findingShot.shot.eye.z);
       camera.lookAt(findingShot.shot.target.x, findingShot.shot.target.y, findingShot.shot.target.z);
     }
@@ -1554,10 +1846,26 @@ async function initApp() {
     if (gridOn) posts.update(car.root.position.x, car.root.position.z, view);
     else posts.hide();
     sound.update(dt);
+    sound.listen(camera.position, camera.getWorldDirection(listenerForward));
     maps.draw({ x: flight.viewpoint.root.position.x, z: flight.viewpoint.root.position.z, th: flight.viewpoint.heading });
     lampLights.update(elapsed, car.root.position, lampSpots);
+    signals.update();   // #1578: the lamps of the loaded tiles, at most every 0.25 s
+    // #2787: the traffic follows the car or the flying camera; a patrol or a scripted drive's findings must not depend on it
+    if (patrol.drive ?? driving) carTraffic.hide();
+    else if (carTraffic.on) {
+      camera.updateMatrixWorld();
+      trafficMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      trafficFrustum.setFromProjectionMatrix(trafficMatrix, renderer.coordinateSystem);
+      const at = flight.on ? flight.eye : car.root.position;
+      carTraffic.update(dt, { x: at.x, y: at.y, z: at.z }, camera.position, isNightPreset(look.time), { x: car.P.x, y: car.P.y, z: car.P.z, th: car.P.th, vx: car.P.vx, vz: car.P.vz });
+    }
+    laneView?.update(car.root.position);   // #2783
     lighting.update(flight.on ? flightShadowRange(flight.eye.agl) : driveShadowRange(car.root.position.y));
-    for (const group of layers.detail.values()) group.userData.rail?.update(camera.position);
+    rain.update(dt, flight.on);   // #2769: nothing but a test while it does not rain
+    for (const group of layers.detail.values()) {
+      group.userData.rail?.update(camera.position);
+      if (group.userData.nearCrowns) showNearCrowns(group.userData.nearCrowns, camera.position);   // #2847
+    }
     renderPipeline.render();
     renderedFrames++;
     if (anomalyPending) {   // #2419: X was pressed -- the canvas of this very render is the report's snapshot
@@ -1571,7 +1879,7 @@ async function initApp() {
     if (!warmedUp) {
       warmedUp = true;
       // #2593: the first frame is drawn, so every far tile was compiled and uploaded behind the overlay -- culling may start
-      setFarCulling(farMeshes, true);
+      cullFar(true);
       window.__poc.ready = true;
       if (loadingOverlay) loadingOverlay.classList.add('hidden');
       loadHorizon();   // #1657: after the first frame, never holding the overlay for it

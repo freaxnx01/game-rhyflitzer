@@ -175,6 +175,7 @@ export function* terrainTileSteps(tile, materials, cut = null, lib = threeLib, f
   const edges = frame && frameEdgeSkirts(tile.box, frame, own);
   const skirted = withSkirts(surface, surface.xs.length, surface.zs.length, own,
     edges && { n: Math.max(edges.n, own), e: Math.max(edges.e, own), s: Math.max(edges.s, own), w: Math.max(edges.w, own) });
+  yield;
   const colours = yield* groundColourSteps(skirted.positions, { buildings: tile.data.buildings, ...ground });
   yield;
   return yield* groundMeshSteps(skirted, colours, materials.get('terrain', 'detail', createTerrainMaterial), tile.cell, 'terrain', lib);

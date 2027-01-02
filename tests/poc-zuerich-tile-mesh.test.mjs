@@ -26,6 +26,7 @@ import { ringCentre, streetEdge } from '../poc/webgpu-zuerich/js/zuerich-buildin
 import { createFacadeSwitch } from '../poc/webgpu-zuerich/js/zuerich-facade-switch.js';
 import { parseFacadeParams } from '../poc/webgpu-zuerich/js/zuerich-facade-params.js';
 import { STEP_WORK, stepTally, resetStepTally } from '../poc/webgpu-zuerich/js/zuerich-step-work.js';
+import { ERAS, facadeLookup } from '../poc/webgpu-zuerich/js/zuerich-facade-rules.js';
 
 const read = (name) => fs.readFileSync(new URL(`./fixtures/poc-zuerich/${name}`, import.meta.url));
 const readJson = (name) => JSON.parse(read(name));
@@ -172,7 +173,8 @@ test('buildTile_materialsReusedAcrossTiles', () => {
   assert.ok(after >= 6, `${after} materials`);
   build('2_0', materials);
   assert.equal(materials.all().length, after);
-  for (const key of ['terrain', 'roadSurface', 'lamp/globe', 'lamp/post']) assert.ok(materials.keys().includes(key), key);
+  // #2446: the road ribbons have a material of their own (`roadRibbon`, reading each road's surface row)
+  for (const key of ['terrain', 'roadRibbon', 'lamp/globe', 'lamp/post']) assert.ok(materials.keys().includes(key), key);
   assert.ok(materials.keys().some((key) => key.startsWith('bridge/structure')));
   for (const material of materials.all()) assert.equal(material.layer, 'detail', material.key);
 });
@@ -280,7 +282,7 @@ test('buildTile_yieldsPerStage', () => {
   // #1590: 'tunnels' after 'bridges'; #1989: 'cuttings' after 'tunnels'; #1902: 'markings' after 'roads'; #1634: 'walks' after 'roads';
   // #1719: 'squares' after 'terrain', before 'roads' (its own paving sits under the road ribbons the roads stage draws);
   // #1720: 'fountains' last (after the roads and squares it aligns against and the walks it may stand on)
-  assert.deepEqual(DETAIL_STAGES, ['terrain', 'squares', 'roads', 'walks', 'markings', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
+  assert.deepEqual(DETAIL_STAGES, ['terrain', 'squares', 'roads', 'walks', 'markings', 'signals', 'rail', 'bridges', 'tunnels', 'cuttings', 'trees', 'fountains']);
   assert.throws(() => buildTile(view.tile('2_2'), view, stubCache(), ['nope'], fakeLib).next(), /nope/);
 });
 
@@ -734,7 +736,8 @@ test('buildTile_realLampsBuildPostsHeadsAndWires', () => {
   tile.data.lamps = [[x, z, 0, 0, 0], [x + 10, z, 1, 1.5708, 4.5]];
   try {
     const group = build('2_2');
-    assert.equal(instancedNamed(group, 'lamp-posts')[0].count, 1);
+    const masts = group.userData.props.filter((p) => p.kind === 'mast').length;
+    assert.equal(instancedNamed(group, 'lamp-posts')[0].count, 1 + masts);   // #2845: the masts are instances of the posts' mesh
     assert.equal(instancedNamed(group, 'lamp-heads')[0].count, 2);
     assert.equal(instancedNamed(group, 'lamp-wires')[0].count, 1);
     assert.deepEqual(group.userData.lamps, { real: true, posts: 1, hanging: 1 });
@@ -930,6 +933,33 @@ test('buildings_storeyGrid_isCountedFromTheStreetDatum', () => {
   const rowStart = house.walls[edge].rowStart;
   const bandStart = house.datum + Math.max(groundStorey, rowStart);        // photoBand starts over the ground storey, raised to the rows
   assert.ok(Math.abs(photo.geometry.getAttribute('position').array[1] - bandStart) < 1e-6, `photo base ${photo.geometry.getAttribute('position').array[1]} vs ${bandStart}`);
+});
+
+// #2845: one wall mesh per kind of ground storey, not one per era and use (up to 19 a tile): the era rides per vertex.
+test('buildings_wallMeshes_onePerGroundStorey_withTheEraPerVertex', () => {
+  const seen = new Set();
+  for (const id of out.tiles.keys()) {
+    const tile = view.tile(id);
+    const walls = meshesOf(housesOf(id)).filter((mesh) => mesh.name.startsWith('walls ') && mesh.name !== 'walls derived');
+    const names = walls.map((mesh) => mesh.name);
+    assert.equal(new Set(names).size, names.length, `${id}: ${names}`);
+    for (const name of names) assert.match(name, /^walls (shop|plain)(\/derived)?$/);
+    const expected = { shop: new Set(), plain: new Set() };
+    for (const building of tile.data.buildings) {
+      const { era, category } = facadeLookup(tile.data.gwr, building.id);
+      expected[category === 'mixed' ? 'shop' : 'plain'].add(ERAS.indexOf(era));
+    }
+    for (const mesh of walls) {
+      const era = mesh.geometry.getAttribute('era');
+      assert.equal(era.data, mesh.geometry.getAttribute('wallTop').data, `${id}: ${mesh.name} era has a buffer of its own`);
+      for (let v = 0; v < era.count; v++) {
+        const value = era.data.array[v * era.data.stride + era.offset];
+        assert.ok(expected[mesh.name.includes('shop') ? 'shop' : 'plain'].has(value), `${id}: ${mesh.name} vertex ${v} era ${value}`);
+        seen.add(value);
+      }
+    }
+  }
+  assert.ok(seen.size > 3, `eras seen: ${[...seen]}`);
 });
 
 test('facadeSwitch_appliesToLaterTiles', () => {
@@ -1161,7 +1191,8 @@ test('trees_materialKeysAndTileCell', () => {
   const materials = stubCache();
   const id = tileIds.find((key) => view.tile(key).data.parkTrees.length > 0 && treeSpots(view.tile(key)).length > 0);
   const group = buildTreesForTile(view.tile(id), view, materials, fakeLib);
-  assert.deepEqual(materials.keys().sort(), ['parkTree/blob', 'parkTree/crown', 'parkTree/trunk', 'tree/foliage', 'tree/trunk']);
+  // #2847: 'parkTree/leaves' is the fine crowns' leaf material (the trees near the camera)
+  assert.deepEqual(materials.keys().sort(), ['parkTree/blob', 'parkTree/crown', 'parkTree/leaves', 'parkTree/trunk', 'tree/foliage', 'tree/trunk']);
   for (const mesh of meshesOf(group)) assert.ok(mesh.geometry.getAttribute('tileCell'), mesh.name);
   const parkGroup = group.children.find((child) => child.name === 'park-trees');
   const [blobs, trunks, crowns] = parkGroup.children;
@@ -1336,6 +1367,62 @@ test('buildTile_crossingAtABridgehead_liesOnTheDrawnDeckNotUnderIt', () => {
   }
 });
 
+// ---------------------------------------------------------------- #1578: the traffic lights stage
+
+// a level stretch of ground road in tile 1_1: the middle of its longest non-bridge segment and the way it runs
+function plainRoadSpot() {
+  const json = out.tiles.get('1_1').json;
+  const data = typeof json === 'string' ? JSON.parse(json) : json;
+  let best = null;
+  for (const road of data.roads.filter((r) => !r.bridge && r.w >= 5)) {
+    for (let k = 1; k < road.pts.length; k++) {
+      const [ax, az] = road.pts[k - 1];
+      const [bx, bz] = road.pts[k];
+      const length = Math.hypot(bx - ax, bz - az);
+      if (!best || length > best.length) best = { length, x: (ax + bx) / 2, z: (az + bz) / 2, th: Math.atan2(bz - az, bx - ax), w: road.w };
+    }
+  }
+  return best;
+}
+
+test('buildTile_runsTheSignalsStage_andLaysTheStopLineOnTheDrawnRibbon', () => {
+  const spot = plainRoadSpot();
+  const head = { set: 1, x: spot.x, z: spot.z, th: spot.th + Math.PI, axis: 0, ped: false, deck: false };
+  const line = { x: spot.x, z: spot.z, th: spot.th, w: spot.w / 2 };
+  const traffic = new Map([['1_1', { discs: [], heads: [head], stopLines: [line] }]]);
+  const signalView = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID, traffic });
+  const files = out.tiles.get('1_1');
+  signalView.addTile('1_1', { ...files, json: typeof files.json === 'string' ? files.json : structuredClone(files.json) });   // the stage writes `traffic` into the tile json: not into the shared one
+  const steps = buildTile(signalView.tile('1_1'), signalView, stubCache(), ['roads', 'markings', 'signals'], fakeLib);
+  const names = [];
+  let step = steps.next();
+  while (!step.done) {
+    if (typeof step.value === 'string') names.push(step.value);
+    step = steps.next();
+  }
+  assert.deepEqual(names, ['roads', 'markings', 'signals']);
+  const group = step.value;
+  const signals = group.children.find((child) => child.name === 'signals');
+  assert.deepEqual(signals.children.map((child) => child.name), ['signal-masts', 'signal-housings', 'signal-lamps', 'signal-stoplines']);
+  assert.equal(group.userData.signals.heads.length, 1);
+  assert.equal(group.userData.signals.stopLines, 1);
+  const roads = meshesOf(group).find((mesh) => mesh.name === 'roads');
+  const stop = signals.children.find((child) => child.name === 'signal-stoplines');
+  const reach = signalView.heightAt(spot.x, spot.z) + RIBBON_LIFT + 1.5;
+  const corners = vertices(stop);
+  assert.ok(corners.length >= 4);
+  for (const [x, y, z] of corners) {
+    const top = drawnTop(roads, x, z, reach);
+    assert.ok(top !== null && Math.abs(y - (top + 0.04)) < 1e-4, `the corner (${x.toFixed(1)}, ${z.toFixed(1)}) lies at ${y.toFixed(3)}, the ribbon at ${top?.toFixed(3)}`);
+  }
+});
+
+test('buildTile_withoutTraffic_hasNoSignalsGroup', () => {
+  const group = build('1_1');
+  assert.ok(!group.children.some((child) => child.name === 'signals'));
+  assert.equal(group.userData.signals, null);
+});
+
 // ---------------------------------------------------------------- #1657: the frame boundary's outer skirts
 //
 // The horizon ring meets the frame's coarse terrain at the frame edge; a grazing view along that edge must not show
@@ -1393,5 +1480,74 @@ test('outerSkirt_detailTile_onFrameEdge_is25m', () => {
     near(skirtAt(positions, columns, rows, 'n', j), at(j) - 25, `north skirt ${j}`);
     near(skirtAt(positions, columns, rows, 'e', j), at(j * columns + columns - 1) - skirt, `east skirt ${j}`);
     near(skirtAt(positions, columns, rows, 's', j), at((rows - 1) * columns + columns - 1 - j) - skirt, `south skirt ${j}`);
+  }
+});
+
+// #2746: the patrol reads what the roads stage drew: the tile record keeps the ribbon, with the vertex range of every road in it.
+test('buildTile_roadsStage_keepsTheDrawnRibbonWithAPartPerRoad', () => {
+  const id = '1_0';
+  const alone = createTiledWorld({ index: out.index, coarse: out.coarse, global: out.global, grid: FIXTURE_GRID });
+  alone.addTile(id, out.tiles.get(id));
+  const tile = alone.tile(id);
+  const steps = buildTile(tile, alone, stubCache(), ['roads'], fakeLib);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const drawn = vertices(meshesOf(step.value).find((mesh) => mesh.name === 'roads'));
+  const { ribbon } = tile;
+  assert.ok(ribbon, 'the record has the ribbon');
+  assert.equal(ribbon.positions.length, drawn.length * 3);
+  drawn.forEach(([x, y, z], v) => assert.ok(Math.abs(ribbon.positions[v * 3 + 1] - y) < 1e-6 && Math.abs(ribbon.positions[v * 3] - x) < 1e-6 && Math.abs(ribbon.positions[v * 3 + 2] - z) < 1e-6, `vertex ${v}`));
+  assert.ok(ribbon.parts.length >= 5, `${ribbon.parts.length} parts`);
+  let next = 0;
+  for (const part of ribbon.parts) {
+    assert.equal(part.from, next, 'parts follow one another');
+    assert.ok(part.to > part.from && Number.isInteger(part.to - part.from));
+    assert.ok(tile.data.roads.some((road) => road.id === part.id), `road ${part.id} is the tile's`);
+    next = part.to;
+  }
+  assert.equal(next, drawn.length, 'the parts cover every vertex');
+  assert.ok(ribbon.indices.every((index) => index < drawn.length));
+});
+
+// #2780: the solid props a tile's stages report are the very ones they drew -- as many as the posts, masts, trunks and signal masts of
+// the meshes, standing where the instances stand, so nothing invisible blocks and nothing drawn is missed.
+test('buildTile_props_areTheDrawnPostsMastsTrunksAndSignalMasts', () => {
+  const tile = view.tile('2_2');
+  const { x0, z0 } = tile.box;
+  tile.data.lamps = [[x0 + 50, z0 + 50, 0, 0, 0], [x0 + 80, z0 + 50, 1, 0, 4.5, 0, -4, 1, 6, 0]];   // a post, a hanging lamp with a facade and a mast
+  tile.data.streetTrees = [[x0 + 100, z0 + 100, 14, 6, 0], [x0 + 120, z0 + 100, 12, 5, 1]];
+  try {
+    const group = build('2_2');
+    const props = group.userData.props;
+    const count = (name) => meshesOf(group).filter((mesh) => mesh.name === name).reduce((sum, mesh) => sum + mesh.count, 0);
+    assert.equal(props.filter((p) => p.kind === 'mast').length, 1);
+    assert.equal(props.filter((p) => p.kind === 'lamp' || p.kind === 'mast').length, count('lamp-posts'));   // #2845: one mesh for both
+    assert.equal(props.filter((p) => p.kind === 'streetTree').length, count('street-tree-trunks'));
+    assert.equal(props.filter((p) => p.kind === 'forestTree').length, count('trees-trunks'));
+    assert.equal(props.filter((p) => p.kind === 'parkTree').length, count('park-tree-trunks'));
+    assert.equal(props.filter((p) => p.kind === 'signalMast' || p.kind === 'pedMast').length, count('signal-masts'));
+    assert.ok(props.some((p) => p.kind === 'lamp' && p.x === x0 + 50), 'the post stands where its row says');
+    assert.ok(props.every((p) => Number.isFinite(p.x + p.z + p.y0 + p.y1) && p.y1 > p.y0), 'every prop has a place and a height');
+  } finally {
+    delete tile.data.lamps;
+    delete tile.data.streetTrees;
+  }
+});
+
+test('buildTile_props_registeredWithTheTile_stopTheCarAtAPostAndGoWithTheTile', () => {
+  const tile = view.tile('2_2');
+  const { x0, z0 } = tile.box;
+  tile.data.lamps = [[x0 + 50, z0 + 50, 0, 0, 0]];
+  try {
+    const group = build('2_2');
+    view.setTileProps('2_2', group.userData.props);
+    const post = group.userData.props.find((p) => p.kind === 'lamp');
+    assert.ok(view.propRingsNear(post.x, post.z, 3, post.y0).some((ring) => ring.prop === post));
+    assert.ok(!view.propRingsNear(post.x, post.z, 3, post.y0 + 9).some((ring) => ring.prop === post), 'not for a car on a deck over it');
+    view.setTileProps('2_2', []);
+    assert.equal(view.propRingsNear(post.x, post.z, 3, post.y0).filter((ring) => ring.prop === post).length, 0);
+  } finally {
+    delete tile.data.lamps;
+    view.setTileProps('2_2', []);
   }
 });

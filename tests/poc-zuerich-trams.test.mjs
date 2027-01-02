@@ -27,8 +27,13 @@ class FakeInstancedMesh {
   }
   setMatrixAt(index, matrix) { this.matrices[index] = matrix.elements.slice(); }
 }
+class FakeTexture { constructor(data, width, height) { this.image = { data, width, height }; this.needsUpdate = false; } }
 class FakeScene { constructor() { this.children = []; } add(child) { this.children.push(child); } }
-const fakeLib = { THREE: { BufferGeometry: FakeGeometry, BufferAttribute: FakeAttribute, Matrix4: FakeMatrix4, InstancedMesh: FakeInstancedMesh }, tsl: {} };
+const fakeLib = { THREE: { BufferGeometry: FakeGeometry, BufferAttribute: FakeAttribute, InstancedBufferAttribute: FakeAttribute, Matrix4: FakeMatrix4, InstancedMesh: FakeInstancedMesh, DataTexture: FakeTexture }, tsl: {} };
+// #2766: the trams' displays are one more mesh in the scene; the module checks below look at the module meshes.
+const DISPLAYS = 'trams-displays';
+const moduleMeshes = (scene) => scene.children.filter((mesh) => mesh.name !== DISPLAYS);
+const displayMesh = (scene) => scene.children.find((mesh) => mesh.name === DISPLAYS);
 const stubMaterials = () => ({ get: (key, layer) => ({ key, layer }) });
 
 // Column-major (as three.js): columns are x-axis, y-axis, z-axis, translation.
@@ -174,7 +179,7 @@ test('update_nearTram_fillsOneSlotPerModule', () => {
   const trams = createTrams({ lines: [busyLine(1, 0)], view: flatView(), materials: stubMaterials(), scene, lib: fakeLib });
   trams.update({ x: 0, z: 0 }, NOON_ISH);
   assert.ok(trams.visible >= 1, 'the fixture must have an active tram at this instant');
-  const byName = Object.fromEntries(scene.children.map((mesh) => [mesh.name, mesh]));
+  const byName = Object.fromEntries(moduleMeshes(scene).map((mesh) => [mesh.name, mesh]));
   const total = Object.values(byName).reduce((sum, mesh) => sum + mesh.count, 0);
   assert.equal(total, 7 * trams.visible, '7 modules per tram');
   assert.equal(byName['trams-long'].count, 3 * trams.visible, 'the long module appears 3 times per tram');
@@ -224,7 +229,7 @@ test('update_risingGround_matrixPutsEachJointOnItsOwnRailHeight', () => {
   const trams = createTrams({ lines: [line], view, materials: stubMaterials(), scene, lib: fakeLib });
   trams.update({ x: 100, z: 0 }, NOON_ISH);
   let checked = 0;
-  for (const mesh of scene.children) {
+  for (const mesh of moduleMeshes(scene)) {
     const half = lengthOfKey.get(mesh.name.replace('trams-', '')) / 2;
     for (let i = 0; i < mesh.count; i++) {
       for (const pivot of [half, -half]) {
@@ -289,4 +294,114 @@ test('update_unusableTimetable_runsTheHeadway', () => {
     drawn += plain.visible;
   }
   assert.ok(drawn > 0, 'the headway fixture must show a tram');
+});
+
+// ---------------------------------------------------------------------------
+// #2766: the displays -- line number and destination, on the front, the tail and the sides
+// ---------------------------------------------------------------------------
+
+const DISPLAYS_PER_TRAM = 10;   // front, tail, and both sides of the two heads and the two short modules
+const namedLine = (extra = {}) => ({
+  id: 1, ref: '13', colour: '#F6C828', to: 'Zürich, Albisgütli', pts: [[0, 0], [100, 0]], spans: [],
+  stops: [{ s: 4, name: 'Central' }, { s: 60, name: 'Paradeplatz' }, { s: 96, name: 'Zürich, Laubegg' }], ...extra
+});
+const tripTo = (stops, out) => ({
+  format: 'TTT1', days: DAY_TYPES,
+  lines: [{ id: 1, uics: [], patterns: [{ stops, in: 0, out, gaps: stops.slice(1).map(() => 1), starts: [[480], [], [], []] }] }]
+});
+const tramsOf = (line, timetable) => {
+  const scene = new FakeScene();
+  return { scene, trams: createTrams({ lines: [line], timetable, view: flatView(), materials: stubMaterials(), scene, lib: fakeLib }) };
+};
+
+test('update_nearTram_draws10DisplaysPerTramInOneMesh', () => {
+  const { scene, trams } = tramsOf(busyLine(1, 0));
+  trams.update({ x: 0, z: 0 }, NOON_ISH);
+  assert.ok(trams.visible >= 1);
+  assert.equal(scene.children.filter((mesh) => mesh.name === DISPLAYS).length, 1, 'one mesh, so one draw call, for every display');
+  assert.equal(displayMesh(scene).count, DISPLAYS_PER_TRAM * trams.visible);
+  assert.equal(displayMesh(scene).capacity, DISPLAYS_PER_TRAM * TRAM_CFG.maxTrams);
+  assert.equal(displayMesh(scene).castShadow, false);
+});
+
+test('update_headwayTram_showsTheLinesDestinationWithoutZuerich', () => {
+  const { trams } = tramsOf(namedLine({ stops: stopsEvery(4, 100) }));   // many dwells: a tram is on the line at any instant
+  trams.update({ x: 0, z: 0 }, NOON_ISH);
+  assert.ok(trams.displays.length >= 1 && trams.displays.length === trams.visible);
+  for (const shown of trams.displays) {
+    assert.deepEqual({ tram: shown.tram, line: shown.line, colour: shown.colour, destination: shown.destination }, { tram: 1, line: '13', colour: '#F6C828', destination: 'Albisgütli' });
+  }
+});
+
+test('update_tripEndingEarly_showsItsLastStop', () => {
+  const { trams } = tramsOf(namedLine(), tripTo([0, 1], 0));
+  trams.update({ x: 0, z: 0 }, 28800, 2);
+  assert.deepEqual(trams.displays.map((shown) => shown.destination), ['Paradeplatz']);
+});
+
+test('update_tripRunningOnPastTheLine_showsTheLinesDestination', () => {
+  const { trams } = tramsOf(namedLine(), tripTo([0, 1, 2], 1));
+  trams.update({ x: 0, z: 0 }, 28800, 2);
+  assert.deepEqual(trams.displays.map((shown) => shown.destination), ['Albisgütli']);
+  const ending = tramsOf(namedLine(), tripTo([0, 1, 2], 0)).trams;
+  ending.update({ x: 0, z: 0 }, 28800, 2);
+  assert.deepEqual(ending.displays.map((shown) => shown.destination), ['Laubegg']);
+});
+
+test('update_twoDestinations_readDifferentRowsOfTheSameAtlas', () => {
+  const twin = tripTo([0, 1], 0);
+  twin.lines[0].patterns.push({ stops: [0, 1, 2], in: 0, out: 0, gaps: [1, 1], starts: [[480], [], [], []] });
+  const { scene, trams } = tramsOf(namedLine(), twin);
+  trams.update({ x: 0, z: 0 }, 28800, 2);
+  assert.deepEqual(trams.displays.map((shown) => shown.destination).sort(), ['Laubegg', 'Paradeplatz']);
+  const mesh = displayMesh(scene);
+  const rects = mesh.geometry.attributes.displayRect;
+  const v0 = (instance) => rects.array[instance * 4 + 1];
+  assert.equal(mesh.count, 2 * DISPLAYS_PER_TRAM);
+  assert.notEqual(v0(0), v0(DISPLAYS_PER_TRAM), 'each tram reads its own row');
+  for (let k = 1; k < DISPLAYS_PER_TRAM; k++) assert.equal(v0(k), v0(0), 'all displays of one tram read the same row');
+  assert.equal(rects.needsUpdate, true);
+});
+
+test('update_display_tailShowsTheBadgeAloneAndTheFrontTheWholeRow', () => {
+  const { scene, trams } = tramsOf(namedLine(), tripTo([0, 1], 0));
+  trams.update({ x: 0, z: 0 }, 28800, 2);
+  const mesh = displayMesh(scene);
+  const widths = Array.from({ length: mesh.count }, (_, k) => mesh.geometry.attributes.displayRect.array[k * 4 + 2]);
+  assert.equal(widths.filter((width) => width === 1).length, 9, 'front and eight side displays show number and destination');
+  assert.equal(widths.filter((width) => width < 0.25).length, 1, 'the tail shows the number alone');
+});
+
+test('update_display_frontQuadSitsOnTheHeadAndFacesAhead', () => {
+  const { scene, trams } = tramsOf(namedLine(), tripTo([0, 1], 0));
+  trams.update({ x: 0, z: 0 }, 28800, 2);
+  const head = trams.modules[0];
+  const mesh = displayMesh(scene);
+  const centres = Array.from({ length: mesh.count }, (_, k) => applyMatrix(mesh.matrices[k], [0.5, 0.5, 0]));
+  const ahead = centres.filter(([x]) => x > head.x + head.length / 2 - 1);
+  assert.equal(ahead.length, 1, 'one display on the nose');
+  assert.ok(ahead[0][1] > head.y + 2.3 && ahead[0][1] < head.y + 2.8, 'over the windscreen');
+  assert.ok(Math.abs(ahead[0][2] - head.z) < 0.01, 'on the middle of the face');
+});
+
+test('update_moduleInTunnelSpan_drawsNoDisplayEither', () => {
+  const line = namedLine({ pts: [[0, 0], [1000, 0]], stops: [], spans: [{ kind: 'tunnel', s0: 0, s1: 1000 }] });
+  const { scene, trams } = tramsOf(line);
+  trams.update({ x: 500, z: 0 }, TRAM_CFG.serviceFrom + 60);
+  assert.equal(displayMesh(scene).count, 0);
+});
+
+test('hide_afterUpdate_drawsNoDisplay', () => {
+  const { scene, trams } = tramsOf(namedLine({ stops: stopsEvery(4, 100) }));
+  trams.update({ x: 0, z: 0 }, NOON_ISH);
+  assert.ok(displayMesh(scene).count > 0);
+  trams.hide();
+  assert.equal(displayMesh(scene).count, 0);
+  assert.deepEqual(trams.displays, []);
+});
+
+test('update_lineWithoutColour_stillDraws', () => {
+  const { trams } = tramsOf(busyLine(1, 0));
+  trams.update({ x: 0, z: 0 }, NOON_ISH);
+  assert.equal(trams.displays[0].colour, '#000000');
 });

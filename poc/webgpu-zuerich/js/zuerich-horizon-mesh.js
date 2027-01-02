@@ -12,7 +12,7 @@ import {
   positionGeometry, positionWorld, cameraPosition
 } from 'three/tsl';
 import { TIME_PRESETS } from './lighting.js';
-import { ringGeometry, curtainGeometry, hazeExpression, HORIZON } from './zuerich-horizon.js';
+import { ringGeometry, curtainGeometry, hazeExpression, sceneFogExpression, HORIZON } from './zuerich-horizon.js';
 import { CURVE_R } from '../../../backdrop.js';
 
 const GOLDEN_ENV = TIME_PRESETS.golden.envIntensity;   // the ambient factor's reference: golden is 1
@@ -56,6 +56,7 @@ export function createHorizon(zhr, lighting, reversedDepth = true) {
   const uSun = uniform(new THREE.Vector3().copy(TIME_PRESETS.golden.sunDir));
   const uAmbient = uniform(1.0);
   const uSunlight = uniform(1.0);
+  const uSceneFog = uniform(0.0);   // #2769: 1 while it rains: the ring goes in the same haze as the city in front of it
 
   // hazeExpression's ops as TSL nodes: the shader builds the very haze node --test checks (PR#2653: a hand
   // transcription with exp(+x) went negative far out and painted the far ring and the curtains black).
@@ -83,7 +84,8 @@ export function createHorizon(zhr, lighting, reversedDepth = true) {
     const lit = float(0.38).add(float(1.25).mul(max(dot(sunward, uSun), float(0))));
     const hazeColour = hazeTarget() ?? mix(uFog, uSky, haze);
     const colour = attribute('tint').mul(lit).mul(uSunlight).mul(float(1).sub(haze)).add(hazeColour.mul(haze)).mul(uAmbient);
-    return vec4(colour, 1.0);
+    const fogged = sceneFogExpression(NODE_OPS, trueDistance, lighting.uFogDensity).mul(uSceneFog);
+    return vec4(mix(colour, hazeColour, fogged), 1.0);
   })();
 
   const group = new THREE.Group();
@@ -109,13 +111,13 @@ export function createHorizon(zhr, lighting, reversedDepth = true) {
     group,
     /** Sets the ring's haze to `presetId`'s own fog and sky colours, sun and ambient factor (the night presets
      * darken the ring with the scene's envIntensity against golden's). */
-    applyPreset(presetId) {
-      const preset = TIME_PRESETS[presetId] ?? TIME_PRESETS.golden;
+    applyPreset(presetId, preset = TIME_PRESETS[presetId] ?? TIME_PRESETS.golden) {   // #2769: the overcast copy while it rains
       uFog.value.setHex(preset.fogColor);
       uSky.value.setHex(preset.skyHorizon);
       uSun.value.copy(preset.sunDir);
       uAmbient.value = preset.envIntensity / GOLDEN_ENV;
       uSunlight.value = Math.min(1, preset.sunIntensity / GOLDEN_SUN);
+      uSceneFog.value = preset.horizonFog ?? 0;
     },
     stats() {
       return {

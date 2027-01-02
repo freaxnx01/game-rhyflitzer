@@ -10,8 +10,8 @@ import { encodeFieldBake } from '../fieldbake.js';
 
 const terrainKey = 'aaaa-bbbb-n2-v1';
 const COARSE = [[0, 1, 2]];
-function baked(value, key = terrainKey, coarse = COARSE) {
-  const records = [{ list: 0, index: 0, cx: 10, cz: 10, y: Float32Array.from([value, value + 0.1, value + 0.2]), coarse }];
+function baked(value, key = terrainKey, coarse = COARSE, splits = []) {
+  const records = [{ list: 0, index: 0, cx: 10, cz: 10, y: Float32Array.from([value, value + 0.1, value + 0.2]), coarse, splits }];
   return { terrainKey: key, encoded: encodeFieldBake({ terrainKey: key, profile: 'light', records }) };
 }
 
@@ -51,4 +51,10 @@ test('checkFields: false when the baked coarse triangles drift (#2285: a stale b
   const path = join(dir, 'fields.bin');
   writeFileSync(path, baked(10).encoded);
   assert.equal(checkFields(baked(10, terrainKey, [[0, 2, 1]]), path), false);   // same count, different order
+});
+
+test('checkFields: false when the baked splits drift', () => {
+  const path = join(dir, 'fields.bin');
+  writeFileSync(path, baked(10).encoded);
+  assert.equal(checkFields(baked(10, terrainKey, COARSE, [[[0, 1]]]), path), false);
 });

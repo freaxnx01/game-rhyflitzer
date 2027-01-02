@@ -6,7 +6,7 @@ import { threeLib, nullInNode } from './zuerich-tile-fade.js';
 import { crossingStripes, STRIPE } from './zuerich-crossing-marks.js';
 import { bridgeAccepts } from '../../../world.js';
 import { emptySurface, surfaceGeometrySteps } from './zuerich-surface.js';
-import { startStep, spend } from './zuerich-step-work.js';
+import { startStep, spend, spendPair } from './zuerich-step-work.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -29,6 +29,7 @@ function addStripe(out, corners, roadAt) {
   return STRIPE_VERTICES;
 }
 
+const CELL_SPAN = 1e6;   // a cell (i, j) as one number: i * CELL_SPAN + j
 const cellKey = (i, j) => `${i},${j}`;
 
 // The grid cells the crossings' stripes can reach: the centre and as far as half the width or half a stripe's length.
@@ -51,13 +52,21 @@ function crossingCells(crossings) {
 export function* ribbonCellSteps(ribbon, wanted) {
   const cells = new Map();
   const { positions: p, indices } = ribbon;
+  // #2845: asked by number, so that a triangle in no wanted cell (nearly all of them) makes no key
+  const asked = new Set();
+  for (const key of wanted) {
+    const comma = key.indexOf(',');
+    asked.add(Number(key.slice(0, comma)) * CELL_SPAN + Number(key.slice(comma + 1)));
+  }
   for (let t = 0; t < indices.length; t += 3) {
-    const xs = [p[indices[t] * 3], p[indices[t + 1] * 3], p[indices[t + 2] * 3]];
-    const zs = [p[indices[t] * 3 + 2], p[indices[t + 1] * 3 + 2], p[indices[t + 2] * 3 + 2]];
-    for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++) {
-      for (let j = Math.floor(Math.min(...zs) / CELL); j <= Math.floor(Math.max(...zs) / CELL); j++) {
+    const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3];
+    const i1 = Math.floor(Math.max(p[a], p[b], p[c]) / CELL);
+    const j0 = Math.floor(Math.min(p[a + 2], p[b + 2], p[c + 2]) / CELL);
+    const j1 = Math.floor(Math.max(p[a + 2], p[b + 2], p[c + 2]) / CELL);
+    for (let i = Math.floor(Math.min(p[a], p[b], p[c]) / CELL); i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        if (!asked.has(i * CELL_SPAN + j)) continue;
         const key = cellKey(i, j);
-        if (!wanted.has(key)) continue;
         if (!cells.has(key)) cells.set(key, []);
         cells.get(key).push(t);
       }
@@ -93,13 +102,24 @@ function ribbonTopAt(ribbon, cells, x, z, street) {
   return top;
 }
 
-// The triangles in the cells a bar's box meets, each once.
-function trianglesUnder(cells, corners) {
+function boxOfBar(corners) {
   const xs = corners.map(([x]) => x);
   const zs = corners.map(([, z]) => z);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
+
+// Whether triangle t lies wholly beside the bar's box: no part of the bar is over it then (#2845: nearly all triangles of its cells).
+function besideBar({ positions: p, indices }, t, box) {
+  const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3];
+  return Math.max(p[a], p[b], p[c]) < box.x0 || Math.min(p[a], p[b], p[c]) > box.x1
+    || Math.max(p[a + 2], p[b + 2], p[c + 2]) < box.z0 || Math.min(p[a + 2], p[b + 2], p[c + 2]) > box.z1;
+}
+
+// The triangles in the cells a bar's box meets, each once.
+function trianglesUnder(cells, box) {
   const found = new Set();
-  for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++) {
-    for (let j = Math.floor(Math.min(...zs) / CELL); j <= Math.floor(Math.max(...zs) / CELL); j++) {
+  for (let i = Math.floor(box.x0 / CELL); i <= Math.floor(box.x1 / CELL); i++) {
+    for (let j = Math.floor(box.z0 / CELL); j <= Math.floor(box.z1 / CELL); j++) {
       for (const t of cells.get(cellKey(i, j)) ?? []) found.add(t);
     }
   }
@@ -187,7 +207,9 @@ export function ribbonHasTriangleAt(ribbon, cells, x, z) {
  */
 export function addBarOnRibbon(out, corners, ribbon, cells, street, onGround, lift = MARK_LIFT) {
   const before = out.positions.length;
-  for (const t of trianglesUnder(cells, corners)) {
+  const box = boxOfBar(corners);
+  for (const t of trianglesUnder(cells, box)) {
+    if (besideBar(ribbon, t, box)) continue;
     const piece = clipToTriangle(corners, ribbon, t);
     if (piece.length < 3 || upArea(piece) / 2 < MIN_PIECE) continue;
     const plane = trianglePlane(ribbon, t);
@@ -223,7 +245,7 @@ export function* crossingTileSteps(index, box, groundAt, materials, cell, lib = 
     const street = onGround(x, z);
     for (const corners of crossingStripes({ x, z, deg, width })) {
       const added = ribbon ? addBarOnRibbon(surface, corners, ribbon, cells, street, onGround) : addStripe(surface, corners, onGround);
-      if (spend('vertex', added)) yield;
+      if (spendPair('vertex', added, 'bar', 1)) yield;
     }
   }
   const geometry = yield* surfaceGeometrySteps(surface, cell, lib);

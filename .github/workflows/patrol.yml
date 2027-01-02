@@ -32,6 +32,18 @@ on:
         type: choice
         options: [windows, linux, any]
         default: windows
+      zuerich_centres:
+        description: "Zürich areas as x,z;x,z (world m, up to 12, at most 3 parallel jobs); empty: the page's start. The nightly timer sets it"
+        type: string
+        default: ""
+      hochrhein_centres:
+        description: "Hochrhein areas as x,z;x,z (world m, up to 12, one job); empty: Sisseln 1722,-442. The nightly timer sets it"
+        type: string
+        default: ""
+      modes:
+        description: "Zürich facade modes, comma list of derived,procedural,photo (empty: all three over the same route)"
+        type: string
+        default: ""
       nightly:
         description: "Set by the homelab timer: waits for the full test run, counts as the night's run"
         type: boolean
@@ -55,11 +67,16 @@ jobs:
     timeout-minutes: 170
     permissions:
       actions: read
+      contents: read
     outputs:
       skip: ${{ steps.check.outputs.skip }}
-      games: ${{ steps.check.outputs.games }}
+      matrix: ${{ steps.check.outputs.matrix }}
       runner: ${{ steps.check.outputs.runner }}
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          sparse-checkout: scripts/patrol_matrix.py
+          sparse-checkout-cone-mode: false
       - name: Validate the inputs, skip a late or repeated night, wait for the full test run
         id: check
         env:
@@ -73,11 +90,15 @@ jobs:
           RADIUS: ${{ inputs.radius }}
           POOL: ${{ inputs.pool || 'windows' }}
           NIGHTLY: ${{ inputs.nightly }}
+          ZUERICH_CENTRES: ${{ inputs.zuerich_centres }}
+          HOCHRHEIN_CENTRES: ${{ inputs.hochrhein_centres }}
+          MODES: ${{ inputs.modes }}
         run: |
           [[ "$LOOPS" =~ ^[1-5]$ ]] || { echo "::error::loops must be 1 to 5"; exit 1; }
           if ! [[ "$BUDGET" =~ ^[0-9]+$ ]] || [ "$BUDGET" -lt 1 ] || [ "$BUDGET" -gt 30 ]; then echo "::error::budget must be 1 to 30 minutes"; exit 1; fi
           [[ "$RADIUS" =~ ^([0-9]+)?$ ]] || { echo "::error::radius must be a number of metres"; exit 1; }
-          case "$GAME" in both) games='["zuerich","hochrhein"]';; zuerich) games='["zuerich"]';; hochrhein) games='["hochrhein"]';; *) echo "::error::unknown game"; exit 1;; esac
+          # the job matrix and the strict check of game, centres and modes (scripts/patrol_matrix.py); the centres are never put into a shell command
+          matrix_line=$(python3 scripts/patrol_matrix.py) || { echo "$matrix_line"; exit 1; }
           case "$POOL" in
             windows) labels='["self-hosted","gpu-windows"]';;
             linux) labels='["self-hosted","gpu-browser","Linux"]';;
@@ -107,22 +128,23 @@ jobs:
               sleep 60
             done
           fi
-          { echo "skip=$skip"; echo "games=$games"; echo "runner=$labels"; } >> "$GITHUB_OUTPUT"
+          { echo "skip=$skip"; echo "$matrix_line"; echo "runner=$labels"; } >> "$GITHUB_OUTPUT"
 
   patrol:
     needs: guard
     if: needs.guard.outputs.skip != 'true'
     runs-on: ${{ fromJSON(needs.guard.outputs.runner) }}
-    timeout-minutes: 45     # budget 25 (at most 30) per game, the games run in parallel on their own runners
+    name: "patrol (${{ matrix.game }} #${{ matrix.shard }})"   # tools/nightly-patrol reads these names
+    timeout-minutes: 45     # budget 25 (at most 30) per job, which patrols all its areas one after the other; the jobs run in parallel on their own runners
     strategy:
-      fail-fast: false      # a failing game never stops the other
-      matrix:
-        game: ${{ fromJSON(needs.guard.outputs.games) }}
+      fail-fast: false      # a failing job never stops the others
+      matrix: ${{ fromJSON(needs.guard.outputs.matrix) }}   # scripts/patrol_matrix.py: { include: [{ game, shard, centres, modes }] }
     defaults:
       run:
         shell: bash         # Git Bash on the Windows runner too (as tests.yml, #1566)
     env:
       GAME: ${{ matrix.game }}
+      SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
 
@@ -168,11 +190,13 @@ jobs:
           ANOMALY_TOKEN: ${{ secrets.ANOMALY_TOKEN }}
         run: |
           tmp="${RUNNER_TEMP//\\//}"
-          python scripts/patrol_ci_summary.py snapshot "$SERVICE" "$GAME" "$tmp/before-$GAME.json"
+          python scripts/patrol_ci_summary.py snapshot "$SERVICE" "$GAME" "$tmp/before-$GAME-$SHARD.json"
 
-      # patrol_shots.py: --budget is per mode and loop, so the game's budget is divided over both. The service being down, a 401
+      # patrol_shots.py: --budget is per mode, loop and area, so the job's budget is divided over all three. One process per
+      # area (it takes one centre); a failing area never stops the next, the step fails at the end. areas.json lists every
+      # area with its exit code: the nightly timer marks only those with exit 0 as patrolled. The service being down, a 401
       # or a dropped connection never fails the patrol (it posts best-effort); a page that never gets ready, a software
-      # renderer (exit 3) or a crashed browser does.
+      # renderer (exit 3) or a crashed browser does. The centres come in through env only and are checked again here.
       - name: Patrol
         id: patrol
         env:
@@ -180,19 +204,43 @@ jobs:
           LOOPS: ${{ inputs.loops || '1' }}
           BUDGET: ${{ inputs.budget || '25' }}
           RADIUS: ${{ inputs.radius }}
+          CENTRES: ${{ matrix.centres }}
+          MODES: ${{ matrix.modes }}
         run: |
           tmp="${RUNNER_TEMP//\\//}"
-          out="$tmp/patrol-$GAME"
+          out="$tmp/patrol-$GAME-$SHARD"
+          log="$tmp/patrol-$GAME-$SHARD.log"
           if [ "$GAME" = hochrhein ]; then
-            modes=1; radius="${RADIUS:-200}"; extra="--game hochrhein --cx 1722 --cz -442"   # Sisseln, as AGENT-NOTES documents
+            modes=1; radius="${RADIUS:-200}"; extra=(--game hochrhein)
+            default_centre="1722,-442"      # Sisseln, as AGENT-NOTES documents
           else
-            modes=3; radius="${RADIUS:-400}"; extra="--modes derived,procedural,photo"
+            modes_list="${MODES:-derived,procedural,photo}"; modes=$(awk -F, '{print NF}' <<< "$modes_list")
+            radius="${RADIUS:-400}"; extra=(--modes "$modes_list")
+            default_centre=""               # the page's start, Limmatquai
           fi
-          per=$(( BUDGET * 60 / (modes * LOOPS) ))
-          # shellcheck disable=SC2086
-          python poc/webgpu-zuerich/tools/patrol_shots.py $extra --r "$radius" --loops "$LOOPS" --budget "$per" \
-            --report-service "$SERVICE" --out "$out" 2>&1 | tee "$tmp/patrol-$GAME.log"
-          exit "${PIPESTATUS[0]}"
+          if [ -n "$CENTRES" ]; then IFS=';' read -ra areas <<< "$CENTRES"; else areas=("$default_centre"); fi
+          per=$(( BUDGET * 60 / (modes * LOOPS * ${#areas[@]}) ))
+          mkdir -p "$out"
+          set +e      # an area that fails must not end the loop: its exit code goes to areas.json
+          status=0; listing=""
+          for i in "${!areas[@]}"; do
+            centre="${areas[$i]}"; number=$((i + 1)); dir="."; centre_args=()
+            if [ -n "$CENTRES" ]; then dir="area-$number"; fi
+            if [ -n "$centre" ]; then
+              [[ "$centre" =~ ^-?[0-9]{1,5}(\.[0-9]{1,2})?,-?[0-9]{1,5}(\.[0-9]{1,2})?$ ]] || { echo "::error::bad centre"; exit 1; }
+              centre_args=(--cx "${centre%,*}" --cz "${centre#*,}")
+            fi
+            echo "=== area $number of ${#areas[@]}: centre ${centre:-page start}, ${per} s per mode ==="
+            python poc/webgpu-zuerich/tools/patrol_shots.py "${extra[@]}" "${centre_args[@]}" --r "$radius" --loops "$LOOPS" --budget "$per" \
+              --report-service "$SERVICE" --out "$out/$dir" 2>&1 | tee -a "$log"
+            code="${PIPESTATUS[0]}"
+            # exit 4: the page found no road to drive from this centre (a fact about the area list, noted by the timer, #2794): the job
+            # stays green. 3 (refused) and 5 (black pictures) and any other code fail it; the timer's push says which area and why.
+            [ "$code" -eq 0 ] || [ "$code" -eq 4 ] || status=1
+            listing="$listing${listing:+,}{\"centre\":\"$centre\",\"dir\":\"$dir\",\"exit\":$code}"
+          done
+          echo "[$listing]" > "$out/areas.json"
+          exit "$status"
 
       - name: Delete anything that holds the token
         if: always()
@@ -201,7 +249,7 @@ jobs:
         run: |
           tmp="${RUNNER_TEMP//\\//}"
           [ -n "$ANOMALY_TOKEN" ] || exit 0
-          leaks=$(grep -rlF -- "$ANOMALY_TOKEN" "$tmp/patrol-$GAME" "$tmp/patrol-$GAME.log" 2>/dev/null || true)
+          leaks=$(grep -rlF -- "$ANOMALY_TOKEN" "$tmp/patrol-$GAME-$SHARD" "$tmp/patrol-$GAME-$SHARD.log" 2>/dev/null || true)
           [ -z "$leaks" ] && exit 0
           echo "$leaks" | while read -r file; do rm -f -- "$file"; done
           echo "::error::the token was found in the patrol output; the files are deleted"
@@ -212,21 +260,26 @@ jobs:
         env:
           ANOMALY_TOKEN: ${{ secrets.ANOMALY_TOKEN }}
           PATROL_SERVICE: ${{ env.SERVICE }}
+          PATROL_SHARD: ${{ matrix.shard }}
+          PARALLEL: ${{ matrix.game == 'zuerich' && contains(inputs.zuerich_centres, ';') && 'shared' || '' }}
         run: |
           tmp="${RUNNER_TEMP//\\//}"
-          python scripts/patrol_ci_summary.py summary "$tmp/patrol-$GAME" "$GAME" "$tmp/before-$GAME.json" >> "$GITHUB_STEP_SUMMARY"
-          if [ -f "$tmp/patrol-$GAME.log" ]; then
-            { echo; echo '```'; tail -n 20 "$tmp/patrol-$GAME.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # shellcheck disable=SC2086
+          python scripts/patrol_ci_summary.py summary "$tmp/patrol-$GAME-$SHARD" "$GAME" "$tmp/before-$GAME-$SHARD.json" $PARALLEL >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$tmp/patrol-$GAME-$SHARD.log" ]; then
+            { echo; echo '```'; tail -n 20 "$tmp/patrol-$GAME-$SHARD.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: always()
         with:
-          name: patrol-${{ matrix.game }}
+          name: patrol-${{ matrix.game }}-${{ matrix.shard }}   # tools/nightly-patrol reads these names
           path: |
-            ${{ runner.temp }}/patrol-${{ matrix.game }}/summary.json
-            ${{ runner.temp }}/patrol-${{ matrix.game }}/**/findings.json
-            ${{ runner.temp }}/patrol-${{ matrix.game }}/**/sheet-*.jpg
-            ${{ runner.temp }}/patrol-${{ matrix.game }}.log
+            ${{ runner.temp }}/patrol-${{ matrix.game }}-${{ matrix.shard }}/areas.json
+            ${{ runner.temp }}/patrol-${{ matrix.game }}-${{ matrix.shard }}/summary.json
+            ${{ runner.temp }}/patrol-${{ matrix.game }}-${{ matrix.shard }}/**/summary.json
+            ${{ runner.temp }}/patrol-${{ matrix.game }}-${{ matrix.shard }}/**/findings.json
+            ${{ runner.temp }}/patrol-${{ matrix.game }}-${{ matrix.shard }}/**/sheet-*.jpg
+            ${{ runner.temp }}/patrol-${{ matrix.game }}-${{ matrix.shard }}.log
           retention-days: 7
           if-no-files-found: ignore

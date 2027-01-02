@@ -13,7 +13,7 @@ test('reportStem_localDate_isSortableStamp', () => {
 
 test('poseFromSearch_validAt_returnsPoseAndLook', () => {
   assert.deepEqual(poseFromSearch('?at=120.4,-88.1,1.57&time=midday&wet=1'),
-    { x: 120.4, z: -88.1, th: 1.57, time: 'midday', wet: true });
+    { x: 120.4, z: -88.1, th: 1.57, time: 'midday', wet: true, rain: false });
 });
 
 test('poseFromSearch_brokenAt_isNull', () => {
@@ -24,15 +24,15 @@ test('poseFromSearch_brokenAt_isNull', () => {
   assert.equal(poseFromSearch('?time=midday&wet=1'), null);  // no `at` at all
   // an unknown time preset is dropped, the pose kept; wet is only wet=1
   assert.deepEqual(poseFromSearch('?at=120.4,-88.1,1.57&time=nope'),
-    { x: 120.4, z: -88.1, th: 1.57, time: null, wet: false });
+    { x: 120.4, z: -88.1, th: 1.57, time: null, wet: false, rain: false });
 });
 
 test('reproLink_roundTrips', () => {
   const link = reproLink('https://github.freaxnx01.ch/game-rhyflitzer/poc/webgpu-zuerich/',
-    { x: 120.44, z: -88.11, th: 1.5707 }, { time: 'midday', wet: true });
+    { x: 120.44, z: -88.11, th: 1.5707 }, { time: 'midday', wet: true, rain: false });
   assert.equal(link, 'https://github.freaxnx01.ch/game-rhyflitzer/poc/webgpu-zuerich/?at=120.4,-88.1,1.57&time=midday&wet=1');
   assert.deepEqual(poseFromSearch(link.slice(link.indexOf('?'))),
-    { x: 120.4, z: -88.1, th: 1.57, time: 'midday', wet: true });
+    { x: 120.4, z: -88.1, th: 1.57, time: 'midday', wet: true, rain: false });
   // dry and without a time worth naming: no wet flag, the time preset still there
   assert.equal(reproLink('https://x.example/', { x: 1.24, z: -2.56, th: 0.1234 }, { time: 'golden', wet: false }),
     'https://x.example/?at=1.2,-2.6,0.12&time=golden');
@@ -124,7 +124,7 @@ test('patrolPoseAndRepro_poseIsTheFinding_reproBeamsToTheView', () => {
   assert.equal(repro,
     'https://github.freaxnx01.ch/game-rhyflitzer/poc/webgpu-zuerich/?at=33.5,-160.1,1.2&time=golden');
   assert.deepEqual(poseFromSearch(repro.slice(repro.indexOf('?'))),
-    { x: 33.5, z: -160.1, th: 1.2, time: 'golden', wet: false });
+    { x: 33.5, z: -160.1, th: 1.2, time: 'golden', wet: false, rain: false });
 });
 
 test('patrolPoseAndRepro_withoutOriginAndY_nullFields', () => {
@@ -145,4 +145,26 @@ test('patrolPoseAndRepro_yFromTheCaller', () => {
   const { pose } = patrolPoseAndRepro({ kind: 'roof', id: 1, x: 1, z: 2 }, { x: 1, z: 2, th: 0 },
     { origin: null, base: 'https://x.example/', y: 402.5 });
   assert.equal(pose.y, 402.5);
+});
+
+// #2769: rain travels in the repro link as `rain=1`, which implies wet roads
+test('reproLink_rain_carriesRainOnly_andRoundTripsAsWetAndRain', () => {
+  const link = reproLink('https://x.example/', { x: 1.24, z: -2.56, th: 0.1234 }, { time: 'midnight', wet: true, rain: true });
+  assert.equal(link, 'https://x.example/?at=1.2,-2.6,0.12&time=midnight&rain=1');
+  assert.deepEqual(poseFromSearch(link.slice(link.indexOf('?'))),
+    { x: 1.2, z: -2.6, th: 0.12, time: 'midnight', wet: true, rain: true });
+});
+
+test('poseFromSearch_rain_impliesWet_andOnlyRainEqualsOneCounts', () => {
+  assert.deepEqual(poseFromSearch('?at=1,2,3&rain=1'), { x: 1, z: 2, th: 3, time: null, wet: true, rain: true });
+  assert.deepEqual(poseFromSearch('?at=1,2,3&rain=yes&wet=1'), { x: 1, z: 2, th: 3, time: null, wet: true, rain: false });
+});
+
+test('buildReport_look_carriesRain_intoTheReproLink', () => {
+  const report = buildReport({
+    date: new Date(2026, 11, 28, 12, 0, 0), origin: null, pose: { x: 1, z: 2, y: 400, th: 0.5 }, camera: null,
+    look: { time: 'midday', wet: true, rain: true, facade: 'derived' }, tile: {}, build: {}, base: 'https://x.example/'
+  });
+  assert.deepEqual(report.look, { time: 'midday', wet: true, rain: true, facade: 'derived' });
+  assert.equal(report.repro, 'https://x.example/?at=1,2,0.5&time=midday&rain=1');
 });

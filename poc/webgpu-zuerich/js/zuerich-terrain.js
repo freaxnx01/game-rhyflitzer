@@ -3,7 +3,7 @@
 // into triangles the way heightAt (zuerich-geom.js) interpolates them. The ground on screen is then exactly the ground the
 // buildings, roads and the car are placed on. Pure: no three.js, no DOM.
 import { heightAt } from './zuerich-geom.js';
-import { splitTriangle, loopsOverlap } from './zuerich-clip.js';
+import { splitTriangle, loopsOverlap, clearPart } from './zuerich-clip.js';
 import { spend, spendPair } from './zuerich-step-work.js';
 
 // The data lines inside (lo, hi), with lo and hi themselves at the ends.
@@ -44,11 +44,12 @@ export function terrainSurface(terrain, box, cut = null) {
  * #1590/#1940: `cut` is `{ shapesAt(x, z) }` (zuerich-tunnels.js), each shape a convex `ring` and a `drops(x, z, y)`. A triangle
  * with a shape near its centroid is split along every one of them and the pieces `drops` accepts are left out -- that is the hole
  * the ground has over a tunnel tube, in front of its mouth and in a portal's cutting, cut exactly along those shapes rather than
- * by dropping whole 4 m triangles. New vertices are appended after the grid's, so the skirt (withSkirts) and heightAt are untouched.
+ * by dropping whole 4 m triangles. #2821: a shape with a `clear(x, z, y)` keeps the part of a piece where that is not negative. New vertices are appended after the grid's, so the skirt (withSkirts) and heightAt are untouched.
  * #1989: `cut.liftAt(x, z, y)` (optional) raises a grid vertex before the triangles are built, so the ground behind a street
  * cutting's retaining wall lies level at the top of the wall instead of sagging into the cutting.
  * #2391: `cut.seatAt(x, z, corners, grounds)` (optional) then moves every point the split adds onto the ground of its own side of
  * the corridor, so the lift does not tilt the ground across the road (see seating).
+ * #2858: a shape that `splits` cuts triangles without dropping any of them, and `cut.rimAt(x, z, cx, cz)` (optional, zuerich-portal-rim.js) says how high the ground lies on a portal's wall, so its edge there is the wall's top.
  */
 export function* terrainSurfaceSteps(terrain, box, cut = null) {
   const { xs, zs } = terrainLines(terrain.hdr, box);
@@ -124,7 +125,7 @@ function addTriangle(mesh, terrain, cut, a, b, c) {
   const corners = near.length === 0 ? null : [cornerOf(mesh, a), cornerOf(mesh, b), cornerOf(mesh, c)];
   const plan = corners === null ? null : corners.map(([cx, , cz]) => [cx, cz]);
   const shapes = plan === null ? NO_SHAPES
-    : near.filter((shape) => mayDrop(shape, corners) && loopsOverlap(shape.ring, plan));
+    : near.filter((shape) => loopsOverlap(shape.ring, plan) && (shape.splits || mayDrop(shape, corners)));
   mesh.tests += near.length;
   mesh.splits += shapes.length;
   if (shapes.length === 0) {
@@ -136,8 +137,19 @@ function addTriangle(mesh, terrain, cut, a, b, c) {
   }
   const seated = cut.seatAt ? seating(terrain, cut, corners) : (point) => point;
   for (const piece of keptPieces(corners, shapes)) {
-    for (const point of piece) mesh.indices.push(vertexOf(mesh, seated(point)));
+    for (const point of cut.rimAt ? onRims(cut, piece, corners, seated) : piece.map(seated)) mesh.indices.push(vertexOf(mesh, point));
   }
+}
+
+// #2858: the points of a kept piece, those on a portal's wall at its top and the others where `seated` puts them. The triangle's own
+// corners stay: whole triangles share them.
+function onRims(cut, piece, corners, seated) {
+  const [cx, , cz] = centroidOf(piece);
+  return piece.map((point) => {
+    if (corners.some((corner) => corner[0] === point[0] && corner[2] === point[2])) return point;
+    const rim = cut.rimAt(point[0], point[2], cx, cz);
+    return rim === null ? seated(point) : [point[0], rim, point[2]];
+  });
 }
 
 // The weights of the plan point (x, z) on the corners of the triangle (a, b, c).
@@ -239,6 +251,10 @@ function keptPieces(triangle, shapes) {
     const next = [];
     for (const piece of pieces) {
       const { inside, outside } = splitTriangle(piece, shape.ring);
+      if (shape.clear) {
+        next.push(...outside, ...inside.flatMap((part) => clearPart(part, shape.clear)));
+        continue;
+      }
       next.push(...outside, ...inside.filter((part) => {
         const [x, y, z] = centroidOf(part);
         return !shape.drops(x, z, y);
@@ -293,7 +309,7 @@ export function frameEdgeSkirts(box, frame, depth) {
 export function withSkirts(surface, columns, rows, depth, edgeDepth = null) {
   const sides = perimeterSides(columns, rows);
   const n = surface.positions.length / 3;
-  const pieces = sides.map((side) => drawnEdgesOn(surface, side));
+  const pieces = drawnEdges(surface, sides);
   const split = pieces.reduce((sum, side) => sum + side.filter((piece) => piece.k < 0).length, 0);
   const added = 2 * (columns + rows) + 2 * split;
   const positions = new Float32Array((n + added) * 3);
@@ -324,27 +340,44 @@ export function withSkirts(surface, columns, rows, depth, edgeDepth = null) {
   return { positions, indices };
 }
 
-// The surface's triangle edges on the line of one perimeter side, each walked as the side is ({ a, b } in walk order) and sorted
-// along it; `k` is the grid segment (side[k - 1], side[k]) the edge is, or -1 for a piece of one a cut split.
-function drawnEdgesOn(surface, side) {
+// The surface's triangle edges on the line of each perimeter side, each walked as the side is ({ a, b } in walk order) and sorted
+// along it; `k` is the grid segment (side[k - 1], side[k]) the edge is, or -1 for a piece of one a cut split. #2845: one pass over the
+// triangles for all four sides, by a mark per vertex; one pass per side and an array per edge took up to 30 ms in one step.
+function drawnEdges(surface, sides) {
   const { positions, indices } = surface;
+  const lines = sides.map((side) => sideLine(positions, side));
+  const marks = new Uint8Array(positions.length / 3);
+  for (let v = 0; v < marks.length; v++) {
+    for (let s = 0; s < lines.length; s++) {
+      if (Math.abs(positions[v * 3 + lines[s].axis] - lines[s].at) < 1e-4) marks[v] |= 1 << s;
+    }
+  }
+  for (let t = 0; t < indices.length; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const u = indices[t + e];
+      const v = indices[t + (e + 1) % 3];
+      const shared = marks[u] & marks[v];
+      if (shared === 0) continue;
+      for (let s = 0; s < lines.length; s++) if (shared & (1 << s)) addDrawnEdge(lines[s], u, v);
+    }
+  }
+  return lines.map(({ edges }) => edges.sort((p, q) => p.from - q.from));
+}
+
+// A perimeter side as drawnEdges reads it: `axis` the coordinate its line holds fixed (0 x, 2 z) and `at` its value, `walk(v)` how far
+// along the side a vertex lies, `gridAt` the grid vertices' places on it, `edges` the edges found.
+function sideLine(positions, side) {
   const first = side[0];
   const last = side[side.length - 1];
   const along = [positions[last * 3] - positions[first * 3], positions[last * 3 + 2] - positions[first * 3 + 2]];
-  const axis = Math.abs(along[0]) > Math.abs(along[1]) ? 2 : 0;   // the coordinate the side's line holds fixed
-  const line = positions[first * 3 + axis];
-  const onLine = (v) => Math.abs(positions[v * 3 + axis] - line) < 1e-4;
+  const axis = Math.abs(along[0]) > Math.abs(along[1]) ? 2 : 0;
   const walk = (v) => (positions[v * 3] - positions[first * 3]) * along[0] + (positions[v * 3 + 2] - positions[first * 3 + 2]) * along[1];
-  const gridAt = new Map(side.map((v, k) => [v, k]));
-  const edges = [];
-  for (let t = 0; t < indices.length; t += 3) {
-    for (let e = 0; e < 3; e++) {
-      const [u, v] = [indices[t + e], indices[t + (e + 1) % 3]];
-      if (!onLine(u) || !onLine(v) || Math.abs(walk(u) - walk(v)) < 1e-9) continue;
-      const [a, b] = walk(u) < walk(v) ? [u, v] : [v, u];
-      const k = gridAt.get(b);
-      edges.push({ a, b, k: k > 0 && gridAt.get(a) === k - 1 ? k : -1, from: walk(a) });
-    }
-  }
-  return edges.sort((p, q) => p.from - q.from);
+  return { axis, at: positions[first * 3 + axis], walk, gridAt: new Map(side.map((v, k) => [v, k])), edges: [] };
+}
+
+function addDrawnEdge({ walk, gridAt, edges }, u, v) {
+  if (Math.abs(walk(u) - walk(v)) < 1e-9) return;
+  const [a, b] = walk(u) < walk(v) ? [u, v] : [v, u];
+  const k = gridAt.get(b);
+  edges.push({ a, b, k: k > 0 && gridAt.get(a) === k - 1 ? k : -1, from: walk(a) });
 }

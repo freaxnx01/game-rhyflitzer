@@ -2,7 +2,7 @@
 // hand-made slope.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROAD_BED, bedBankedSegments, roadBedPoints, roadBedSkipped } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
+import { ownShare, ROAD_BED, bedBankedSegments, roadBedPoints, roadBedSkipped } from '../poc/webgpu-zuerich/js/zuerich-road-bed.js';
 import { gradedHeightAt, gradeTile } from '../poc/webgpu-zuerich/js/zuerich-portal-batter.js';
 
 // a straight residential street along x at z = 0, 5 m wide, on a ground that climbs 0.5 m per m in z
@@ -339,4 +339,57 @@ test('bedBankedSegments_bankAtOneSampleOnly_isNotProtected', () => {
   assert.deepEqual(bedBankedSegments(road, line, flat, short), line.map(() => false));
   const long = (x, z) => (x >= 17 && x <= 23 ? 0.3 * z : 0);   // banks at x 18..22: three samples
   assert.ok(bedBankedSegments(road, line, flat, long).some(Boolean), 'a bank over ROAD_BED.run is protected');
+});
+
+// #2808: a ramp in its cutting 8.5 m beside a motorway and 4 m over it (Irchel, (444, -3175): 2.7 m of bump). The ramp's corridor and the fades of the ways around it reach the
+// motorway's carriageway, which is 9.75 m wide now and no longer covers itself with a 14 m strip; it keeps its own level all the same.
+test('roadBedPoints_motorwayBesideARampFourMetresUp_keepsItsLevel', () => {
+  const lattice = { x0: 0, z0: 0, step: 4 };   // the row z = 4 lies under the motorway and in the ramp's corridor
+  const ground = (x, z) => (z <= 7 ? 0 : z >= 9 ? 4 + 0.3 * (z - 9) : 2 * (z - 7)) + (Math.abs(x) <= 2 ? 0.7 : 0);   // 0.7 m of hump under a bridge
+  const motorway = { id: 1, cls: 'motorway', w: 9.75, pts: [[-80, 2], [80, 2]] };
+  const twin = { id: 2, cls: 'motorway', w: 9.75, pts: [[80, -9], [-80, -9]] };
+  const ramp = { id: 3, cls: 'motorway_link', w: 7, pts: [[-80, 10.5], [80, 10.5]] };
+  const run = (id, road, hw, from, to, z, y) => ({ id, road, hw, side: 1, pts: Array.from({ length: (to - from) / 2 + 1 }, (_, k) => [from + k * 2, z, y, y + 4]) });
+  // the motorway's own wall has a 4 m hole at the hump, the ramp's runs past it
+  const cuttings = [run('1:1:0', 1, 4.875, -80, -2, 2, 0), run('1:1:1', 1, 4.875, 2, 80, 2, 0), run('3:1:0', 3, 3.5, -80, 80, 10.5, 4.4)];
+  const points = roadBedPoints([motorway, twin, ramp], ground, lattice, { cuttingRoads: new Set([1, 3]), cuttings });
+  const graded = gradedHeightAt(ground, lattice, points);
+  for (let x = -60; x <= 60; x += 2) {
+    assert.ok(Math.abs(graded(x, 2) - ground(x, 2)) < 0.5, `${(graded(x, 2) - ground(x, 2)).toFixed(2)} m off its ground at x ${x}`);
+  }
+});
+
+// --- #2868: a level stretch between two banked ones keeps its own height ---
+
+test('ownShare_onItsOwnCarriageway_whole_onABankedStreets_none', () => {
+  const street = { id: 1, distance: 2.5, half: 2.5 };
+  const away = { id: 1, distance: 30, half: 2.5 };
+  assert.equal(ownShare({ id: 2, distance: 1, half: 2 }, away), 1);
+  assert.equal(ownShare({ id: 2, distance: 0, half: 2 }, street), 0, 'at the mouth the banked street has the point, however near the other line');
+  assert.equal(ownShare({ id: 2, distance: 1, half: 2 }, away, street), 0, 'the second claim counts as well');
+  assert.equal(ownShare({ id: 2, distance: 2 + ROAD_BED.guard + ROAD_BED.keepFade, half: 2 }, away), 0, 'and it ends without a step');
+  assert.equal(ownShare({ id: 1, distance: 1, half: 2.5 }, street), 1, 'the same street takes nothing from itself');
+  // Chapfstrasse (-6628, -152): the street's banked sample 0.9 m away has 213.1 m, its level stretch 7.9 m along 214.4 m
+  assert.equal(ownShare({ id: 1, distance: 7.9, half: 2.75 }, { id: 1, distance: 0.9, half: 2.75 }), 0, 'of one street the nearer stretch has the point');
+  assert.equal(ownShare(undefined, away), 0);
+});
+
+test('roadBedPoints_levelStretchBetweenTwoBankedOnes_isNotPulledByTheirFades', () => {
+  // a bend of one street up a hill: both legs bank and are bedded, the middle lies level across and claimed nothing, so the ends of the two
+  // beds met under it in a step (Kurhausstrasse (1876, -268): 142.3 against 144.5 m)
+  const climb = (x) => 0.1 * x;
+  const ground = (x, z) => climb(x) + (Math.abs(x) > 22 ? 0.3 * z : 0);
+  const street = { id: 1, cls: 'residential', w: 5.5, pts: [[-70, 0], [70, 0]] };
+  const graded = gradedHeightAt(ground, LATTICE, roadBedPoints([street], ground, LATTICE));
+  for (let x = -12; x <= 12; x += 2) {
+    assert.ok(Math.abs(graded(x, 0) - climb(x)) <= 0.25, `at x ${x} the street is ${(graded(x, 0) - climb(x)).toFixed(2)} m off its own height`);
+  }
+});
+
+test('roadBedPoints_levelStreetUnderANeighboursFade_keepsItsOwnHeight', () => {
+  const banked = { id: 1, cls: 'residential', w: 5.5, pts: [[-60, 0], [60, 0]] };
+  const level = { id: 2, cls: 'residential', w: 5.5, pts: [[-60, 20], [60, 20]] };
+  const ground = (x, z) => (z <= 4 ? 0.3 * z : 1.2);   // the street at z 20 lies level, 1.2 m over the banked one
+  const graded = gradedHeightAt(ground, LATTICE, roadBedPoints([banked, level], ground, LATTICE));
+  for (const x of [-20, 0, 20]) assert.ok(Math.abs(graded(x, 20) - 1.2) <= 0.25, `at x ${x}: ${graded(x, 20).toFixed(2)} m`);
 });

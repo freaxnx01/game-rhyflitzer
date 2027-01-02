@@ -106,3 +106,39 @@ def test_keep_ids_oldTunnelsKeepTheirIdAndNewOnesFollow():
     assert [t["name"] for t in grown["tunnels"]] == ["A", "T"]
     kept = tunnels_tlm.keep_ids(grown, old)["tunnels"]
     assert [(t["name"], t["id"]) for t in kept] == [("T", 0), ("A", 1)]
+
+
+def test_build_underpasses_streetUnderASquare_isTakenWithItsFloor():
+    """#2773: TLM files the street under a square as Unterfuehrung; the footway and the stairs beside it are no street."""
+    out = tunnels_tlm.build_underpasses(doc([
+        rec("road", "Unterfuehrung", "4m Strasse", "Quai", [[1000, 2000, 412], [1050, 2000, 411]]),
+        rec("road", "Unterfuehrung", "2m Weg", "Weg", [[1000, 2010, 412], [1050, 2010, 412]]),
+        rec("road", "Unterfuehrung mit Treppe", "4m Strasse", "Treppe", [[1000, 2020, 412], [1050, 2020, 412]]),
+        rec("rail", "Unterfuehrung", "Normalspur", "Gleis", [[1000, 2030, 412], [1050, 2030, 412]]),
+        rec("road", "Tunnel", "4m Strasse", "T", [[1000, 2040, 412], [1050, 2040, 412]])]), META)
+    assert out["format"] == "UPA1"
+    assert [u["name"] for u in out["underpasses"]] == ["Quai"]
+    assert out["underpasses"][0]["pts"] == [[0.0, 0.0, 12.0], [50.0, 0.0, 11.0]]
+
+
+@pytest.mark.skipif(not tlm_structures.DEFAULT.exists(), reason="the TLM extract is not committed here")
+def test_real_extract_underpasses_areTheCommittedAxesAndHoldBothBahnhofquaiCarriageways():
+    meta = json.loads((REPO / "poc/webgpu-zuerich/data/meta.json").read_text(encoding="utf-8"))
+    built = tunnels_tlm.build_underpasses(tlm_structures.load(), meta)
+    committed = json.loads((REPO / "poc/webgpu-zuerich/data/underpass-axes.json").read_text(encoding="utf-8"))
+    assert built == committed
+    quai = [u for u in built["underpasses"] if u["name"] == "Bahnhofquai"]
+    assert len(quai) == 2 and all(11 < p[2] < 12.5 for u in quai for p in u["pts"])
+
+
+def test_beside_the_edge_motorwayTube_liesHalfItsWidthRightOfItsInnerEdge():
+    pair = build(doc([rec("road", "Tunnel", "Autobahn", "U", [[1010, 2000, 410], [1050, 2000, 420]]),
+                        rec("road", "Tunnel", "Autobahn", "V", [[1050, 2001.5, 420], [1010, 2001.5, 410]]),
+                        rec("road", "Tunnel", "6m Strasse", "W", [[1010, 1980, 410], [1050, 1980, 420]])]), META)
+    before = {t["name"]: t["pts"] for t in json.loads(json.dumps(pair))["tunnels"]}
+    after = {t["name"]: t["pts"] for t in tunnels_tlm.beside_the_edge(pair)["tunnels"]}
+    assert after["W"] == before["W"]
+    # z grows south: eastbound U moves south, westbound V north, and the 11 m floors keep the 1.5 m of the median
+    assert [round(q[1] - p[1], 1) for p, q in zip(before["U"], after["U"])] == [5.5, 5.5]
+    assert [round(q[1] - p[1], 1) for p, q in zip(before["V"], after["V"])] == [-5.5, -5.5]
+    assert [p[2] for p in after["U"]] == [p[2] for p in before["U"]]

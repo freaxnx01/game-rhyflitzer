@@ -99,6 +99,15 @@ export function heightAt(terrain, x, z) {
 // hump between two far-apart OSM points (#1541: Münstergasse lay 1.7 m under the drawn ground).
 const RIBBON_STEP = 2;
 
+// m: a ground road ribbon gets a row of vertices at least this often across its width, so crowned ground cannot show through
+// its middle (#2741: the Stampfenbachstrasse showed 1 cm of terrain mid-carriageway).
+const RIBBON_STRIP = 3;
+
+/** #2741: the strips a ribbon of `width` m needs across, so a row of vertices stands at least every RIBBON_STRIP m (at least 1). */
+export function ribbonStrips(width) {
+  return Math.max(1, Math.ceil(width / RIBBON_STRIP - 1e-9));   // the -1e-9: a road of exactly 3, 6, 9 ... m gets no extra row from float rounding
+}
+
 // The polyline with points added so no piece is longer than `step`. #1877: exported for the road bed.
 export function densified(line, step) {
   const out = [line[0]];
@@ -136,38 +145,55 @@ export function ribbonNormals(pts) {
   return normals;
 }
 
+// The normal of a ribbon's end that is cut across `through` (the direction the road runs through the joint) instead of its own
+// last piece, stretched so the ribbon keeps its width.
+function mitredNormal(own, through) {
+  const across = [-through[1], through[0]];
+  const share = Math.max(across[0] * own[0] + across[1] * own[1], 0.5);
+  return [across[0] / share, across[1] / share];
+}
+
 /**
- * A flat ribbon along a polyline: two vertices per point (at least every RIBBON_STEP metres), y left at 0 for the caller to lift
- * onto the terrain.
+ * A flat ribbon along a polyline: `strips + 1` vertices per point (at least every RIBBON_STEP metres along, in `strips` rows at
+ * least every RIBBON_STRIP metres across, #2741), y left at 0 for the caller to lift onto the terrain. `strips` 1 is the
+ * two-vertex ribbon of the edges alone.
  * `u` runs 0 -> 1 across the ribbon and `v` in metres along it, which is what the wet-road material expects.
+ * #2809: `joins` = { start, end } gives the direction ([dx, dz], a unit vector) the road runs through its first or last point
+ * together with the road that continues it there (ribbonJoins of zuerich-carriageways.js): the ribbon is then cut across that
+ * direction instead of its own, so the two ribbons meet in one line and no wedge of ground opens between them at a bend.
  */
-export function roadRibbon(pts, width) {
+export function roadRibbon(pts, width, strips = 1, joins = null) {
   const unique = withoutRepeats(pts);
   if (unique.length < 2) return { positions: new Float32Array(0), uvs: new Float32Array(0), indices: new Uint32Array(0) };
   const line = densified(unique, RIBBON_STEP);
 
   const normals = ribbonNormals(line);
-  const half = width / 2;
-  const positions = new Float32Array(line.length * 6);
-  const uvs = new Float32Array(line.length * 4);
-  const indices = new Uint32Array((line.length - 1) * 6);
+  if (joins?.start) normals[0] = mitredNormal(normals[0], joins.start);
+  if (joins?.end) normals[normals.length - 1] = mitredNormal(normals[normals.length - 1], joins.end);
+  const across = strips + 1;
+  const positions = new Float32Array(line.length * across * 3);
+  const uvs = new Float32Array(line.length * across * 2);
+  const indices = new Uint32Array((line.length - 1) * strips * 6);
 
   let along = 0;
   for (let i = 0; i < line.length; i++) {
     if (i > 0) along += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
     const [nx, nz] = normals[i];
-    positions[i * 6] = line[i][0] + nx * half;
-    positions[i * 6 + 2] = line[i][1] + nz * half;
-    positions[i * 6 + 3] = line[i][0] - nx * half;
-    positions[i * 6 + 5] = line[i][1] - nz * half;
-    uvs[i * 4] = 0;
-    uvs[i * 4 + 1] = along;
-    uvs[i * 4 + 2] = 1;
-    uvs[i * 4 + 3] = along;
+    for (let k = 0; k <= strips; k++) {
+      const offset = width / 2 - (width * k) / strips;   // +width/2 at the +normal edge, -width/2 at the -normal one
+      const v = i * across + k;
+      positions[v * 3] = line[i][0] + nx * offset;
+      positions[v * 3 + 2] = line[i][1] + nz * offset;
+      uvs[v * 2] = k / strips;
+      uvs[v * 2 + 1] = along;
+    }
   }
   for (let i = 0; i < line.length - 1; i++) {
-    const a = i * 2;
-    indices.set([a, a + 2, a + 1, a + 1, a + 2, a + 3], i * 6);
+    for (let k = 0; k < strips; k++) {
+      const a = i * across + k;
+      const b = a + across;
+      indices.set([a, b, a + 1, a + 1, b, b + 1], (i * strips + k) * 6);
+    }
   }
   return { positions, uvs, indices };
 }

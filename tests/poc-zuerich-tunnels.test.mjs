@@ -361,3 +361,13 @@ test('createTunnelIndex_exposesJoinedTunnels', () => {
   assert.equal(joined.tunnels[1].portals[1], false);
   assert.equal(joined.tubes[1].tunnel.portals[1], false, 'the prepared tube carries the joined end too');
 });
+
+// #2837: 3.5 m of street over a footpath's tube stay, and its ceiling goes under them; over a street's tube they are cut away
+test('createTunnelIndex_footpathTubeUnderAStreet_keepsTheStreetFrom2_9MetresOn', () => {
+  const [foot, road] = ['2m Weg', '4m Strasse'].map((cls) => createTunnelIndex([tube({ cls, w: 3, pts: [[0, 0, 10], [100, 0, 10]] })]));
+  const drops = (index, y) => index.shapesAt(50, 0).some((shape) => pointInRing(50, 0.2, shape.ring) && shape.drops(50, 0.2, y));
+  assert.equal(drops(foot, 13.5), false);
+  assert.equal(drops(foot, 12.8), true);
+  assert.equal(drops(road, 13.5), true);
+  assert.ok(Math.abs(ceilingAt(foot.tubes[0], 10, 13.5) - 3.1) < 1e-9);
+});
