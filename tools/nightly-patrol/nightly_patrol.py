@@ -59,7 +59,7 @@ NO_ROUTE_KEY = "_no_route"   # in the state file: {game: {"list": digest of the 
 BLACK_SHARE = 0.5        # a mode whose shots are black above this share is a black session (as patrol_shots.py)
 SERVED = Path.home() / "anomaly-reports/overview"                # the folder the anomaly receiver serves
 OVERVIEW_URL = "https://anomaly.home.freaxnx01.ch/overview/{day}/"
-ROADS_DIR = Path(__file__).resolve().parent                      # roads-<game>.json, beside this script
+ROADS_DIR = Path(__file__).resolve().parent                      # roads-<game>.json and ground-<game>.json, beside this script
 AREA_RADIUS = {"zuerich": 400, "hochrhein": 200}                 # m, the workflow's patrol radius
 FETCH_TRIES = 3          # screenshot fetches failing in a row before the service counts as down
 
@@ -562,6 +562,15 @@ def road_view(game, history, day):
     return pieces, patrol_coverage.coverage(pieces, patrol_coverage.load_drives(history, game), day.isoformat())
 
 
+def ground(game):
+    """The map's water, woods and fields; {} without a readable file, because the map works without them."""
+    try:
+        return json.loads((ROADS_DIR / f"ground-{game}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        print(f"The map of {game} has no ground colours: {type(error).__name__}")
+        return {}
+
+
 def game_night(game, records, results, state, keys, before, start, day, history):
     """One game's GameNight; `records` None means the anomaly service could not be read."""
     missing = [keep_drive(history, game, day, results)]
@@ -580,7 +589,7 @@ def game_night(game, records, results, state, keys, before, start, day, history)
     return patrol_page.GameNight(game, GAMES[game], pieces, cov, [],
                                  tonight, regressed, areas_done, areas_total,
                                  unknown_areas(done, drives, AREA_RADIUS[game]), AREA_RADIUS[game],
-                                 [reason for reason in missing if reason])
+                                 [reason for reason in missing if reason], ground(game))
 
 
 class Screenshots:
@@ -715,7 +724,7 @@ def saved_night(game, saved, records, history, day):
     pieces, cov = road_view(game, history, day)
     return patrol_page.GameNight(game, GAMES[game], pieces, cov, [], set(saved["tonight"]), set(saved["regressed"]),
                                  saved["areas_done"], saved["areas_total"], [tuple(area) for area in saved["unknown_areas"]],
-                                 AREA_RADIUS[game], list(saved["missing"]))
+                                 AREA_RADIUS[game], list(saved["missing"]), ground(game))
 
 
 def late_records(saved_games):

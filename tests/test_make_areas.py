@@ -61,6 +61,36 @@ def test_road_document_rounds_and_flattens():
     assert make_areas.road_document("x", [road([[0.4, 1.6], [10, 2]])], CONFIG)["roads"] == [[0, 2, 10, 2]]
 
 
+def test_simplify_keepsCornersAndDropsPointsNearTheLine():
+    assert make_areas.simplify([(0, 0), (50, 1), (100, 0), (100, 100)]) == [(0, 0), (100, 0), (100, 100)]
+
+
+def square(x, z, size):
+    return [[x, z], [x + size, z], [x + size, z + size], [x, z + size]]
+
+
+@pytest.mark.parametrize("turn", [1, -1])
+def test_ground_document_holeRunsAgainstItsOuterRing_whateverTheSourceDoes(turn):
+    lake = {"kind": "water", "rings": [square(0, 0, 200)[::turn], square(50, 50, 50)[::turn]]}
+    [outer, hole] = make_areas.ground_document("x", {"water": [lake], "forests": [], "fields": [], "streams": []})["water"]
+    areas = [make_areas.ring_area(list(zip(ring[::2], ring[1::2]))) for ring in (outer, hole)]
+    assert areas == [40000, -2500]
+
+
+def test_ground_document_sortsFieldsAndLeavesOutTheTinyOnes():
+    fields = [{"kind": kind, "ring": square(0, 0, size)} for kind, size in (("pasture", 100), ("maize", 100), ("maize", 10))]
+    streams = [{"pts": [[0, 0], [5, 9]]}]
+    made = make_areas.ground_document("x", {"water": [], "forests": [], "fields": fields, "streams": streams})
+    assert (len(made["meadow"]), len(made["crop"]), made["stream"]) == (1, 1, [[0, 0, 5, 9]])
+
+
+@pytest.mark.parametrize("game", ["zuerich", "hochrhein"])
+def test_committed_ground_isWhatTheWorldDataGives(game):
+    world = make_areas.zuerich_world() if game == "zuerich" else make_areas.hochrhein_world()
+    committed = json.loads((TOOLS / f"ground-{game}.json").read_text(encoding="utf-8"))
+    assert committed == make_areas.ground_document(game, world), f"run make_areas.py {game} again"
+
+
 @pytest.mark.parametrize("game", ["zuerich", "hochrhein"])
 def test_committed_list_isWhatTheRoadDataGives_andEveryCentreLiesOnADrivableRoad(game):
     config = make_areas.ZUERICH if game == "zuerich" else make_areas.HOCHRHEIN
