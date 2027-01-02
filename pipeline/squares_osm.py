@@ -40,6 +40,7 @@ TIMEOUT = 180
 MIN_AREA = 4.0        # m2: a sliver left after dissolving or cutting out water is not a square
 AREA_HIGHWAY_OK = {"pedestrian", "footway"}
 SETT = {"sett", "cobblestone", "unhewn_cobblestone"}
+TONE_BY_ID = {"r15900079": "quartzite"}   # the Sechseläutenplatz: Vals quartzite, which its OSM tags do not say
 PRIORITY = ("area_highway", "pedestrian", "square")   # highest first: what a lower one loses to a higher one
 
 
@@ -201,6 +202,7 @@ def records(elements: list, frame: geo.Frame, water_rings: list) -> list:
         if classified is None:
             continue
         source, tone = classified
+        tone = TONE_BY_ID.get(elem_id(element), tone)
         raw = polygons(element)
         if raw is None or raw.is_empty:
             continue

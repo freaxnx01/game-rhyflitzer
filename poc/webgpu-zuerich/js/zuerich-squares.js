@@ -10,7 +10,7 @@ import { linearColour } from './zuerich-ground.js';
 import { ROAD_LIFT } from './zuerich-roads.js';
 import { SQUARE_COLOURS, KERB_STONE_HEX } from './zuerich-paving-colours.js';
 
-export const SQUARE_TONES = ['slabs', 'sett', 'asphalt'];
+export const SQUARE_TONES = ['slabs', 'sett', 'asphalt', 'quartzite'];
 
 // #1719 A2: flush with the roads, just under their asphalt (ROAD_LIFT) -- no raised slab, no kerb step (#1634's
 // WALK_TOP is left for a future lift once that sidewalk height applies here too).
@@ -116,10 +116,34 @@ function ringArea(ring) {
   return Math.abs(twice) / 2;
 }
 
+// The part of `ring` on the `side` (1 or -1) of the cell's diagonal x + z = `sum`, as the terrain splits its cells
+// (heightAt, zuerich-geom.js).
+function clipToDiagonal(ring, sum, side) {
+  const depth = ([x, z]) => side * (x + z - sum);
+  const out = [];
+  ring.forEach((point, i) => {
+    const next = ring[(i + 1) % ring.length];
+    const [here, there] = [depth(point), depth(next)];
+    if (here >= 0) out.push(point);
+    if ((here > 0 && there < 0) || (here < 0 && there > 0)) {
+      const t = here / (here - there);
+      out.push([point[0] + (next[0] - point[0]) * t, point[1] + (next[1] - point[1]) * t]);
+    }
+  });
+  return out;
+}
+
+// A lattice piece's two halves, one on each of the terrain cell's triangles; a half without area is left out.
+function diagonalHalves({ ring, holes }, sum) {
+  return [1, -1]
+    .map((side) => ({ ring: clipToDiagonal(ring, sum, side), holes: holes.map((hole) => clipToDiagonal(hole, sum, side)).filter((hole) => hole.length >= 3) }))
+    .filter((half) => half.ring.length >= 3 && ringArea(half.ring) > 1e-9);
+}
+
 /**
  * `square`'s ring and holes cut into every `cell`-metre world-aligned lattice cell their box touches (A9: so every
- * vertex of the surface lands on the terrain the same way the terrain mesh's own lattice does), each as
- * `{ ring, holes }`. A cell whose centre lies inside a hole and whose clipped ring minus its clipped holes leaves no
+ * vertex of the surface lands on the terrain the same way the terrain mesh's own lattice does) and there into the terrain's
+ * two triangles (so no ground shows through between the corners), each as `{ ring, holes }`. A cell whose centre lies inside a hole and whose clipped ring minus its clipped holes leaves no
  * area is skipped (the hole swallows it whole).
  */
 export const latticePieces = (square, cell = LATTICE_CELL) => [...latticeColumns(square, cell)].flatMap(({ pieces }) => pieces);
@@ -145,7 +169,7 @@ export function* latticeColumns(square, cell = LATTICE_CELL) {
       const centreInHole = square.holes.some((hole) => pointInRing((box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2, hole));
       const net = ringArea(ring) - holes.reduce((sum, hole) => sum + ringArea(hole), 0);
       if (centreInHole && net <= 1e-6) continue;
-      pieces.push({ ring, holes });
+      pieces.push(...diagonalHalves({ ring, holes }, box.x1 + box.z0));
     }
     yield { pieces, edges: 2 * corners + 2 * (cj1 - cj0 + 1) * ringPart.length };
   }

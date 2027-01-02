@@ -13,6 +13,7 @@ import {
 import { patchTiles, run } from '../poc/webgpu-zuerich/tools/tile-squares.mjs';
 import { ROAD_LIFT } from '../poc/webgpu-zuerich/js/zuerich-roads.js';
 import { linearColour } from '../poc/webgpu-zuerich/js/zuerich-ground.js';
+import { heightAt } from '../poc/webgpu-zuerich/js/zuerich-geom.js';
 
 function sq(x0, z0, size) {
   return [[x0, z0], [x0 + size, z0], [x0 + size, z0 + size], [x0, z0 + size]];
@@ -203,6 +204,27 @@ test('squareSurface_followsTheGround_facesUp_andTakesItsToneColour', () => {
   assert.ok(allFaceUp(s));
   const expected = linearColour(SQUARE_COLOURS.sett);
   assert.deepEqual(s.colors.slice(0, 3), [expected.r, expected.g, expected.b]);
+});
+
+test('squareSurface_onHumpedGround_liesOnTheTerrainsOwnTriangles', () => {
+  // the terrain's 4 m cells are split from (1, 0) to (0, 1); a paving split the other way lets the ground through between
+  // its corners (blue triangles in front of the opera house)
+  const hump = { hdr: { x0: -4, z0: -4, step: 4, w: 7, h: 7 }, data: Array.from({ length: 49 }, (_, k) => ((k * 7919) % 13) / 10) };
+  const ground = (x, z) => heightAt(hump, x, z);
+  for (const square of [{ ring: sq(0, 0, 12), holes: [], tone: 'slabs' }, { ring: sq(1, 1, 13), holes: [sq(5, 5, 2)], tone: 'slabs' }]) {
+    const s = squareSurface(square, ground, fanTriangulate);
+    assert.ok(s.indices.length > 0);
+    for (let k = 0; k < s.indices.length; k += 3) {
+      const [x, y, z] = [0, 1, 2].map((axis) => s.indices.slice(k, k + 3).reduce((sum, v) => sum + s.positions[v * 3 + axis] / 3, 0));
+      if (square.holes.length && x > 4 && x < 8 && z > 4 && z < 8) continue;   // the fan does not know holes
+      assert.ok(Math.abs(y - ground(x, z) - SQUARE_LIFT) < 1e-9, `triangle at ${x}, ${z}: ${y - ground(x, z)}`);
+    }
+  }
+});
+
+test('squareColours_reds_standFarEnoughApartForTheMaterialToTellThem', () => {
+  const reds = [...Object.values(SQUARE_COLOURS), 0xcfcbc2].map((hex) => hex >> 16).sort((a, b) => a - b);
+  for (let k = 1; k < reds.length; k++) assert.ok(reds[k] - reds[k - 1] >= 10, `${reds[k - 1]} and ${reds[k]}`);
 });
 
 test('kerbBand_edgeOnTheTileBox_noKerb', () => {

@@ -8,14 +8,14 @@ import { threeLib } from './zuerich-tile-fade.js';
 /**
  * The surfaces the shader tells apart. 0 to 5 are the material ids of pipeline/surface_osm.py (a road's `sf`, a texel of
  * a tile's .gm.png); `slab` and `kerb` are the sidewalk's own, `none` is ground the shader leaves alone (a building or
- * water in the material map, or no map at all).
+ * water in the material map, or no map at all), `quartzite` the long stones of the Sechseläutenplatz.
  */
-export const SURFACE = Object.freeze({ asphalt: 0, sett: 1, paving: 2, gravel: 3, grass: 4, soil: 5, slab: 6, kerb: 7, none: 8 });
+export const SURFACE = Object.freeze({ asphalt: 0, sett: 1, paving: 2, gravel: 3, grass: 4, soil: 5, slab: 6, kerb: 7, none: 8, quartzite: 9 });
 
 /**
  * The grain layers, in the order of the array texture. `metres` is the ground one repeat covers; `asset` the ambientCG
  * set it was baked from (CC0, see assets/ground/LICENSE.md). The first six are in the order of SURFACE: a surface's
- * layer is its own id; slabs take the concrete and kerb stones the granite.
+ * layer is its own id; slabs take the concrete, kerb stones and quartzite the granite.
  */
 export const DETAIL_LAYERS = Object.freeze([
   Object.freeze({ name: 'asphalt', asset: 'Asphalt031', metres: 1.7 }),
@@ -29,7 +29,7 @@ export const DETAIL_LAYERS = Object.freeze([
 /** The layer a surface's grain comes from. */
 export function detailLayer(surface) {
   if (surface === SURFACE.slab) return 2;
-  if (surface === SURFACE.kerb) return 1;
+  if (surface === SURFACE.kerb || surface === SURFACE.quartzite) return 1;
   return surface >= 0 && surface < DETAIL_LAYERS.length ? surface : 0;
 }
 
