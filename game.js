@@ -139,7 +139,7 @@ import { MENU_GROUPS, groupOf, tileState, groupToOpen, toggleGroup } from './men
 import { pediaEntries, pediaStart, HUD_MARKS, HUD_FIG, HUD_SAMPLE, markPos } from './pedia.js';   // #2448: the encyclopedia's entries, numbers and HUD figure marks
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
-import { pickProfile, profileSettings, pixelOverride, spareTier, spareSettings, GFX_STORE } from './gfxprofile.js';   // #2146: the light/full graphics profile
+import { pickProfile, profileSettings, pixelOverride, spareTier, spareSettings, GFX_STORE, openGuard, withSpare, shownProfile } from './gfxprofile.js';   // #2146: the light/full graphics profile
 import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';
 import { cachedFetch, fillCache, dataCacheOn } from './datacache.js';   // #2163: the data files from the device on a second visit
 import { DATA_HASHES } from './datahash.js';   // #2200: the world's data files, all requested at once
@@ -300,22 +300,23 @@ const EARLY_MENU = (() => { const get = (k) => { try { return localStorage.getIt
 // before the build starts, so a kill mid-build is still found on the next load
 const GFX_TAB_KEY = 'mm.gfxTab';   // #2161: this tab's own token, so the loading flag below can tell "this tab never cleared it" from "another tab is mid-load"
 const GFX = (() => {
-  const ls = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  // #2748: the guard's read/write access to localStorage -- storage may be blocked (private mode), so each call is guarded
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } }, remove: (k) => { try { localStorage.removeItem(k); } catch (e) { } } };
   // sessionStorage is per-tab and outlives a same-tab reload, so a genuine crash-and-reload in this tab keeps the
   // same token (and is still caught below) while a second tab open at the same time gets its own token and never
   // mistakes the first tab's in-progress load for a crash of its own (#2161)
   const tabToken = (() => { try { let t = sessionStorage.getItem(GFX_TAB_KEY); if (!t) { t = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`; sessionStorage.setItem(GFX_TAB_KEY, t); } return t; } catch (e) { return null; } })();
-  // #2200: a kill while playing (after the load) is a crash too -- this tab's playing flag is still set (pagehide clears it)
-  const crashed = tabToken !== null && (ls(GFX_STORE.loading) === tabToken || ls(GFX_STORE.playing) === tabToken);
-  const pick = pickProfile({ query: location.search, stored: ls(GFX_STORE.choice), loadingLeft: crashed, ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
-  if (pick.reason === 'crash') { try { localStorage.setItem(GFX_STORE.choice, 'light'); } catch (e) { } }   // #A10: sticky -- a crash keeps the game light past the next load too
+  // #2748: the crash-loop guard keeps a crash apart from the player's choice and ends it after a clean run
+  const guard = openGuard({ store, token: tabToken, query: location.search, discarded: !!document.wasDiscarded });
+  addEventListener('pagehide', guard.left);   // a reload or a closed tab clears this tab's tokens, during the load too -- no crash
+  const pick = pickProfile({ query: location.search, stored: store.get(GFX_STORE.choice), loadingLeft: guard.forced, ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, deviceMemory: navigator.deviceMemory });
   // #2200: the spare tier -- a crash while this tab ran light (an iPad out of memory) gets less again, sticky
-  const spare = spareTier({ query: location.search, crashed, ranProfile: ls(GFX_STORE.ran), stored: ls(GFX_STORE.spare) });
-  try { if (spare && !/[?&](gfx|spare)=/.test(location.search)) localStorage.setItem(GFX_STORE.spare, '1'); localStorage.setItem(GFX_STORE.ran, pick.profile); localStorage.removeItem(GFX_STORE.playing); } catch (e) { }
-  if (tabToken !== null) { try { localStorage.setItem(GFX_STORE.loading, tabToken); } catch (e) { } }
-  const prof = spare ? { ...pick, profile: 'light' } : pick;   // spare is light with less, never full
+  const spare = spareTier({ query: location.search, crashed: guard.crashed, ranProfile: store.get(GFX_STORE.ran), stored: store.get(GFX_STORE.spare) });
+  const prof = withSpare(pick, { spare, query: location.search });   // spare is light with less, never full
+  if (spare && !/[?&](gfx|spare)=/.test(location.search)) store.set(GFX_STORE.spare, '1');
+  store.set(GFX_STORE.ran, prof.profile);   // #2748: the profile that really runs, a spare tier's light included
   const set = { ...profileSettings(prof.profile), ...(spare ? spareSettings() : {}) }, px = pixelOverride(location.search);
-  return { ...prof, ...set, spare, pixelRatio: px ?? set.pixelRatio, armed: true, tabToken };
+  return { ...prof, ...set, spare, pixelRatio: px ?? set.pixelRatio, armed: true, guard };
 })();
 // #2163: a returning player's copy of the data files (IndexedDB), checked against datahash.js; filled once the world is complete
 const DATA_CACHE = (() => {
@@ -8426,8 +8427,8 @@ function renderSettings() {
   sw('setdebug', DEBUG.on);   // #2199: follows Ctrl+D / F3 / ?debug, re-read each time the dialog opens
   sw('setmusic', musicOn); $('setmusicvol').value = r.vol; $('setmusicpct').textContent = tr('radioVolume', r.vol * 10); $('setmusiccap').textContent = tr(musicCaptionKey(r.inRun));
   const sc = $('setcourse'); sc.replaceChildren(new Option(tr('setCourseTurn'), 'turn'), new Option(tr('setCourseRandom'), 'random')); sc.value = courseMode();   // #1117
-  const sg = $('setgfx'), gfxVal = gfxChoice() ?? GFX.profile; sg.replaceChildren(new Option(tr('setGfxFull'), 'full'), new Option(tr('setGfxLight'), 'light')); sg.value = gfxVal;
-  $('setgfxcap').textContent = tr('setGfxCap'); $('setgfxreload').hidden = gfxVal === GFX.profile;   // #2146: a changed choice needs a reload to take effect
+  const sg = $('setgfx'), gfxVal = gfxShown(); sg.replaceChildren(new Option(tr('setGfxFull'), 'full'), new Option(tr('setGfxLight'), 'light')); sg.value = gfxVal;
+  $('setgfxcap').textContent = tr(GFX.reason === 'crash' && gfxVal === 'light' ? 'setGfxCapCrash' : 'setGfxCap'); $('setgfxreload').hidden = gfxVal === GFX.profile;   // #2146: a changed choice needs a reload to take effect
   const sn = $('setseason'), seasonVal = seasonChoice();   // #2581: the stored choice, 'auto' without one -- shown even while ?season= overrides the world
   sn.replaceChildren(new Option(tr('setSeasonAuto'), 'auto'), ...SEASONS.map((s) => new Option(tr(SEASON_LABEL[s]), s))); sn.value = seasonVal;
   $('setseasonreload').hidden = seasonFromQuery('', new Date(), seasonVal) === SEASON;   // #2581: the world would change with this choice -- it applies after a reload
@@ -8447,17 +8448,17 @@ $('setshuffle').onclick = () => { RADIO.setShuffle(!RADIO.state().shuffle); rend
 $('setstation').onchange = (e) => { RADIO.setStation(e.target.value); renderSettings(); };
 $('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode, e.target.value); } catch (e2) { } renderSettings(); revertModeText(); if (NET.role === 'H' && NET.lobby) { renderLobby(); netHostBroadcast(); } };   // #1117 #1285
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
-$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); localStorage.removeItem(GFX_STORE.spare); } catch (e2) { } renderSettings(); };   /* #2200: a choice by hand ends the spare tier */   // #2146
+$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); localStorage.removeItem(GFX_STORE.spare); localStorage.removeItem(GFX_STORE.crash); } catch (e2) { } renderSettings(); };   /* #2200, #2748: a choice by hand ends the spare tier and the crash state */   // #2146
 $('setgfxreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('gfx'); location.assign(u); };   // #2161: a plain reload keeps a stale ?gfx= override and reproduces the same mismatch forever; dropping it lets the stored choice take effect
 $('setseason').onchange = (e) => { try { localStorage.setItem(SEASON_STORE, e.target.value); } catch (e2) { } renderSettings(); };   // #2581
 $('setseasonreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('season'); u.searchParams.delete('snow'); location.assign(u); };   // #2581: drop the link's season and snow too, else a stale ?season= or ?snow=1 keeps overriding the stored choice after the reload
-// #2146: the stored graphics choice, or null without one (an unset or junk value) -- the Settings row shows this
-// over the running profile, so a temporary ?gfx= override or a crash's forced light does not look like a choice
-function gfxChoice() { let v = null; try { v = localStorage.getItem(GFX_STORE.choice); } catch (e) { } return v === 'light' || v === 'full' ? v : null; }
+// #2146: the graphics profile the Settings row shows -- the stored choice over the running profile, so a temporary ?gfx=
+// override does not look like a choice; #2748: but light while a crash forces it, so a stored full can be picked again
+function gfxShown() { const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }; return shownProfile({ choice: get(GFX_STORE.choice), crash: get(GFX_STORE.crash), spare: get(GFX_STORE.spare), running: GFX.profile }); }
 // #2581: the stored season choice, 'auto' without one (an unset or junk value) -- the Settings row shows this, not the running season
 function seasonChoice() { let v = null; try { v = localStorage.getItem(SEASON_STORE); } catch (e) { } return seasonChoiceFrom(v); }
 const SEASON_LABEL = { green: 'setSeasonGreen', autumn: 'setSeasonAutumn', winter: 'setSeasonWinter' };   // #2581: "Summer" is the season 'green'
-window.__mm.settings = () => ({ open: SETTINGS.on, from: SETTINGS.from, sound: SFX.sound(), music: (({ on, menuOn, vol, shuffle }) => ({ on, menuOn, vol, shuffle }))(RADIO.state()), course: courseMode(), gfx: gfxChoice() ?? GFX.profile });
+window.__mm.settings = () => ({ open: SETTINGS.on, from: SETTINGS.from, sound: SFX.sound(), music: (({ on, menuOn, vol, shuffle }) => ({ on, menuOn, vol, shuffle }))(RADIO.state()), course: courseMode(), gfx: gfxShown() });
 // #2146: once the world is built, one frame has rendered and the start car is ready or failed, the crash-loop guard's
 // flag is cleared -- a kill before this point is still found as a crash on the next load (A11)
 function maybeClearGfxFlag() {
@@ -8465,13 +8466,7 @@ function maybeClearGfxFlag() {
   const d = VEHICLES[CHOICE.id];
   if (d.gltf && !['ready', 'failed'].includes(gltfState(d.gltf.id))) return;
   GFX.armed = false;
-  // only this tab's own flag -- a second tab still mid-load has overwritten mm.worldLoading with its own
-  // token, and clearing it unconditionally here would erase that still-in-progress flag out from under it (#2161)
-  try { if (localStorage.getItem(GFX_STORE.loading) === GFX.tabToken) localStorage.removeItem(GFX_STORE.loading); } catch (e) { }
-  // #2200: while it plays, the tab's token marks it as running; a kill (no pagehide) leaves it for the next load to find
-  if (GFX.tabToken === null) return;
-  try { localStorage.setItem(GFX_STORE.playing, GFX.tabToken); } catch (e) { }
-  addEventListener('pagehide', () => { try { if (localStorage.getItem(GFX_STORE.playing) === GFX.tabToken) localStorage.removeItem(GFX_STORE.playing); } catch (e) { } });
+  GFX.guard.loaded();   // #2748: the load is done -- from here the tab plays, and a kill (no pagehide) is a crash again
 }
 window.__mm.gfx = () => {
   let loading = null; try { loading = localStorage.getItem(GFX_STORE.loading); } catch (e) { }
@@ -13163,7 +13158,7 @@ for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) addEventL
 addEventListener('gg-langchange', (e) => umamiTrack('lang', { lang: e.detail.lang }));
 endLoading();
 if (PLANE_ON) { refreshWind(); setInterval(refreshWind, 600000); }   // #2183: the Schupfart wind, once the world is ready -- not in the world build, which runs above `const NET` (refreshWind reads NET.session)
-if (GFX.reason === 'crash') toast(tr('gfxCrashHint'), 8);   // #2146: the previous load never cleared mm.worldLoading
+if (GFX.guard.crashed && GFX.reason === 'crash') toast(tr('gfxCrashHint'), 8);   // #2146: the previous load never finished -- #2748: said once, only on the load that found the crash
 // #735/#841: the menu track now starts during loading; armMenu adopts it. Without a gesture during loading the first input after it still arms, as before; tick() follows run start / end and the SRF 3 watchdog
 addEventListener('pointerdown', () => RADIO.armMenu(), { once: true });
 addEventListener('keydown', () => RADIO.armMenu(), { once: true });
