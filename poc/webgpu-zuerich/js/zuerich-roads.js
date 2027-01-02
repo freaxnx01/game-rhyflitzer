@@ -3,9 +3,9 @@
 // the shared cache, every geometry stamped with the tile's cell); buildRoads keeps the whole-slice page and its lamp lights.
 // three.js is not installed in node: the node tests inject fakes through the trailing `lib`.
 import { threeLib, addTileCell, nullInNode } from './zuerich-tile-fade.js';
-import { heightAt, roadRibbon, ribbonStrips, lampSpots, pickLampLights, lampRoads, LAMP_SPACING } from './zuerich-geom.js';
-import { HANG_HEIGHT } from './zuerich-street-lamps.js';
-export { HANG_HEIGHT };
+import { heightAt, roadRibbon, ribbonStrips, pickLampLights } from './zuerich-geom.js';
+import { HANG_HEIGHT, mastSpots, realLampSpots, tileLampSpots } from './zuerich-street-lamps.js';
+export { HANG_HEIGHT, mastSpots, realLampSpots };
 import { profileAlong } from './zuerich-bridges.js';
 import { ribbonJoins } from './zuerich-carriageways.js';
 import { emptySurface, appendSurface, capSurface, surfaceGeometrySteps, finish } from './zuerich-surface.js';
@@ -21,7 +21,6 @@ const LAMP_HEIGHT = 7.2;
 /** m: the drawn post's and mast's foot radius (the top is 0.09); #2780: the car obstacle is this wide. */
 export const LAMP_POST_RADIUS = 0.13;
 export const WIRE_LIFT = 0.25;
-const LAMP_CAP = 1600;
 // The clustered lighting path can afford this many shadowless point lights; the rest of the lamps glow only.
 const LAMP_LIGHTS = 16;
 const LAMP_LIGHT_INTENSITY = 420;
@@ -103,18 +102,6 @@ function* roadMeshSteps(surface, material, cell, lib) {
   return mesh;
 }
 
-/** #1903: `rows` ([x, z, kind, a, half], tools/street-lamps.mjs) as plain lamp spots -- no ground/y yet, set once
- * placed against the tile's own ground (lampSteps). `kind` 1 hangs on a span wire, 0 stands as a post. */
-export function realLampSpots(rows) {
-  return rows.map(([x, z, kind, a, half, off = 0, e0, h0, e1, h1]) => {
-    const spot = { x, z, kind, a, half, off };
-    // #2725: where the span wire really ends (distances from the lamp along (-sin a, cos a)) and what holds each
-    // end: h 1 a facade, 0 a mast. A row without them (older data) keeps the carriageway-based wire.
-    if (e1 !== undefined) spot.ends = { e0, h0, e1, h1 };
-    return spot;
-  });
-}
-
 /** Where a hanging lamp's span wire is centred: its foot point on the road, `off` back along (-sin a, cos a). */
 export function wireCentre(spot) {
   const off = spot.off ?? 0;
@@ -131,18 +118,6 @@ export function wireSpan(spot) {
   const { e0, e1 } = spot.ends;
   const mid = (e0 + e1) / 2;
   return { x: spot.x - Math.sin(spot.a) * mid, z: spot.z + Math.cos(spot.a) * mid, length: e1 - e0 };
-}
-
-/** #2725: the masts of the hanging `spots`: one { x, z, lamp } at every wire end held by a mast (h 0). */
-export function mastSpots(spots) {
-  const masts = [];
-  for (const spot of spots) {
-    if (spot.kind !== 1 || !spot.ends) continue;
-    for (const [e, h] of [[spot.ends.e0, spot.ends.h0], [spot.ends.e1, spot.ends.h1]]) {
-      if (h === 0) masts.push({ x: spot.x - Math.sin(spot.a) * e, z: spot.z + Math.cos(spot.a) * e, lamp: spot });
-    }
-  }
-  return masts;
 }
 
 // One instance matrix per spot (column-major, as three stores instance matrices): a rotation about y by `theta`
@@ -266,14 +241,7 @@ export function* roadTileSteps(roads, groundAt, bridges, materials, cell, lib = 
   const ribbon = yield* roadSurfaceSteps(roads, groundAt, bridges, lib, hidden);
   const surface = yield* roadMeshSteps(ribbon, material, cell, lib);
   yield;
-  let spots;
-  if (realLamps) {
-    spots = realLampSpots(realLamps);
-  } else {
-    const visible = roads.filter((road) => !hidden.has(road.origId));
-    spots = lampSpots(lampRoads(visible, bridges), LAMP_SPACING, nearRoads).slice(0, LAMP_CAP)
-      .map((spot) => ({ ...spot, kind: 0, a: 0, half: 0 }));
-  }
+  const spots = tileLampSpots(roads, { bridges, nearRoads, hidden, realLamps });
   const info = { real: Boolean(realLamps), posts: spots.filter((spot) => spot.kind !== 1).length, hanging: spots.filter((spot) => spot.kind === 1).length };
   const lampGround = (x, z) => bridges.surfaceAt(x, z) ?? groundAt(x, z);
   const lamps = yield* lampSteps(spots, lampGround, materials, cell, lib);

@@ -75,6 +75,25 @@ test('checkCarBody_onTheRampFloor_silent', () => {
   assert.equal(checkCarBody(car, carGroundOf(view)), null);
 });
 
+// #2868: at a cutting's edge a corner of the car reaches past the floor's corridor. The grid there holds the level behind the wall, but the
+// ground is cut open: nothing is drawn that the car could sink into (Hofstrasse (1476, -274), Hauserstrasse (1819, -73)).
+const beside = { cuttings: { floorAt: (x, z) => (Math.abs(z) <= 0.5 ? 14.26 : null) }, heightAt: grid };
+const besideCar = { x: 0, z: 0, y: 14.26 + 0.06, th: 0 };
+
+test('checkCarBody_cornerOverGroundThatIsCutOpen_silent', () => {
+  assert.ok(checkCarBody(besideCar, carGroundOf(beside)), 'against the grid behind the wall the corner reads as 1.9 m in the ground');
+  assert.equal(checkCarBody(besideCar, carGroundOf(beside, () => null)), null);
+});
+
+test('checkCarBody_cornerInGroundThatIsDrawn_stillReports', () => {
+  const finding = checkCarBody(besideCar, carGroundOf(beside, () => 15));
+  assert.ok(finding && Math.abs(finding.value - (15 - besideCar.y)) < 1e-9, JSON.stringify(finding));
+});
+
+test('carGroundOf_tileNotDrawnYet_isTheGrid', () => {
+  assert.equal(carGroundOf(beside, () => undefined)(300, 300), 16.19);
+});
+
 test('checkCarInGround_underTheHillOutsideTheRamp_stillReports', () => {
   assert.ok(checkCarInGround({ x: 300, z: 300, y: 14.3 }, carGroundOf(view)), 'no ramp there: the car 1.9 m under the ground is in the hill');
 });

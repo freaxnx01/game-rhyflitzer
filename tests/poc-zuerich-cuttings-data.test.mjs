@@ -170,7 +170,7 @@ test('cuttingsData_weinbergWall_joinsTheWaysAndFadesItsFreeEnds', () => {
   const cutting = committed.cuttings.find((c) => c.id === '4687956:1:0');
   assert.deepEqual(cutting.free, [true, true]);
   assert.deepEqual(cutting.pts[0], [122.71, -580.85, 19.23, 19.23]);
-  assert.deepEqual(cutting.pts[cutting.pts.length - 1], [123.21, -709.2, 27.47, 27.54]);
+  assert.deepEqual(cutting.pts[cutting.pts.length - 1], [123.21, -709.2, 27.47, 27.52]);   // #2868: re-recorded over the new road bed, 2 cm lower
   // one wall, no notch: the joint sample at the way change stands at the full wall, not on the ground
   const joint = cutting.pts.find(([x, z]) => Math.abs(x - 123.1) < 0.5 && Math.abs(z + 607.02) < 1);
   assert.ok(joint && joint[3] - joint[2] >= 3, `the joint at the way change: ${joint}`);

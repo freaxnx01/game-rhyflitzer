@@ -2376,13 +2376,13 @@ def test_patrol_reports_no_regression_kinds_on_main(poc_page):
 
 @fresh_page
 def test_patrol_has_lamp_counter(poc_page):
-    """#1870: the patrol panel carries a counter for lamps standing on the road. (-600, -75) r 150, within the tiles
-    `rt=1000` loads around the start pose, measures 16 of the fixture's 748 lamp findings, so a short patrol hits one."""
+    """#1870: the patrol panel carries a counter for lamps standing on the road. Three of the city's lamps stand on the open ramp of
+    the Giesshübelstrasse (-1542, 1586); the findings at (-600, -75) this patrolled before were lamps the page never draws (#2870)."""
     errors = watch_console_errors(poc_page)
-    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&warp=8")
+    poc_page.goto(poc_page.poc_url + "?webgl=1&rt=1000&rb=1000&warp=8&at=-1541.8,1570,1.57")
     poc_page.wait_for_function(READY, timeout=READY_TIMEOUT)
     require_hardware_gl(poc_page)
-    poc_page.evaluate(f"(o) => {PATROL}.start(o)", {"cx": -600, "cz": -75, "r": 150})
+    poc_page.evaluate(f"(o) => {PATROL}.start(o)", {"cx": -1542, "cz": 1565, "r": 100})
     poc_page.wait_for_function(f"() => {PATROL}.running", timeout=300000, polling=500)
     assert poc_page.is_visible("#patrol")
     counter = poc_page.locator('.patrol-count[data-kind="lamp"]')

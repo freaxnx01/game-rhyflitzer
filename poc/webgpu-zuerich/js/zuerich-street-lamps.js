@@ -1,7 +1,7 @@
 // #1903: the Stadt Zürich street-light points (CC0, ewz_brennstelle_p) turned into frame coordinates and classified
 // against the committed tile roads and buildings -- a post beside the carriageway, or a luminaire hung on a span
 // wire over it. Pure: no three.js, no DOM, no fetch (tools/street-lamps.mjs does the network and file I/O).
-import { pointInRing, lampDepth, LAMP_ON_ROAD } from './zuerich-geom.js';
+import { pointInRing, lampDepth, lampSpots, lampRoads, LAMP_ON_ROAD, LAMP_SPACING } from './zuerich-geom.js';
 import { tileOf, tileId } from './zuerich-tile-grid.js';
 import { drawnHeight } from './zuerich-building-facts.js';
 
@@ -439,3 +439,44 @@ export function thinLamps(rows) {
   const keptPosts = linkedGroups(posts).flatMap((group) => (group.length >= 3 ? thinGroup(group) : group));
   return { rows: [...keptPosts, ...hanging].sort(compareRows), merged, thinned: posts.length - keptPosts.length };
 }
+
+/** #1903: `rows` ([x, z, kind, a, half], tools/street-lamps.mjs) as plain lamp spots -- no ground/y yet, set once
+ * placed against the tile's own ground (lampSteps). `kind` 1 hangs on a span wire, 0 stands as a post. */
+export function realLampSpots(rows) {
+  return rows.map(([x, z, kind, a, half, off = 0, e0, h0, e1, h1]) => {
+    const spot = { x, z, kind, a, half, off };
+    // #2725: where the span wire really ends (distances from the lamp along (-sin a, cos a)) and what holds each
+    // end: h 1 a facade, 0 a mast. A row without them (older data) keeps the carriageway-based wire.
+    if (e1 !== undefined) spot.ends = { e0, h0, e1, h1 };
+    return spot;
+  });
+}
+
+/** #2725: the masts of the hanging `spots`: one { x, z, lamp } at every wire end held by a mast (h 0). */
+export function mastSpots(spots) {
+  const masts = [];
+  for (const spot of spots) {
+    if (spot.kind !== 1 || !spot.ends) continue;
+    for (const [e, h] of [[spot.ends.e0, spot.ends.h0], [spot.ends.e1, spot.ends.h1]]) {
+      if (h === 0) masts.push({ x: spot.x - Math.sin(spot.a) * e, z: spot.z + Math.cos(spot.a) * e, lamp: spot });
+    }
+  }
+  return masts;
+}
+
+const LAMP_CAP = 1600;
+
+/**
+ * The lamps one tile draws: the city's own where the tile has them (`realLamps`, even an empty list), else the procedural grid
+ * along its `roads` (without the `hidden` ones, a Set of `origId`s), kept off the ribbons of `nearRoads(x, z)`. The roads stage
+ * draws these and the patrol judges these (#2870: it judged the grid while the page drew the city's).
+ */
+export function tileLampSpots(roads, { bridges, nearRoads, hidden = new Set(), realLamps = null }) {
+  if (realLamps) return realLampSpots(realLamps);
+  const visible = roads.filter((road) => !hidden.has(road.origId));
+  return lampSpots(lampRoads(visible, bridges), LAMP_SPACING, nearRoads).slice(0, LAMP_CAP)
+    .map((spot) => ({ ...spot, kind: 0, a: 0, half: 0 }));
+}
+
+/** Where lamp `spots` stand on the ground: a post's foot and the masts that hold a hanging lamp's wire (the lamp itself is over the road on purpose). */
+export const lampFeet = (spots) => [...spots.filter((spot) => spot.kind !== 1), ...mastSpots(spots)];

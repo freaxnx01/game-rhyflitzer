@@ -3,7 +3,7 @@
 // level, the deck ends (zuerich-bridges.js), the road ribbons (zuerich-roads.js) and the car's own simulation -- and gives a
 // finding { kind, id, x, z, value, text } where it is off by more than its threshold. Pure: no three.js, no DOM.
 import { makeGrid, gridAdd, gridQuery, bridgeSurfaceAt } from '../../../world.js';
-import { heightAt, densified, pointInRing, roadRibbon, lampSpots, lampRoads, lampDepth, LAMP_SPACING, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
+import { heightAt, densified, pointInRing, roadRibbon, lampDepth, LAMP_ON_ROAD, UNDRIVABLE } from './zuerich-geom.js';
 import { footprintSamples, groundRange, plinthBase, ringCentre, drawnHeight, streetDatum, streetEdge } from './zuerich-building-facts.js';
 import { createGroundRoadIndex } from './zuerich-bridges.js';
 import { CEILING, KEEP, UNDERPASS, lineSamples } from './zuerich-tunnels.js';
@@ -13,6 +13,9 @@ import { surfaceHeightAt } from './zuerich-terrain.js';
 import { threeLib } from './zuerich-tile-fade.js';
 import { bridgeBuffers } from './zuerich-bridge-mesh.js';
 import { SLICE, inSlice } from './zuerich-slice.js';
+import { tileLampSpots, lampFeet } from './zuerich-street-lamps.js';
+import { lampsClearOfRoofs } from './zuerich-open-roofs.js';
+import { openRoofsOfTile } from './zuerich-open-roof-data.js';
 import { BULLDOG } from '../../../bulldog.js';
 import { WEBGPU_LIMITS, fitsLimits, shownWallSet, datumPiecesOf } from './zuerich-building-plan.js';
 import { tubeTopAt, tubeTopUnder } from './zuerich-over-tube.js';
@@ -21,7 +24,7 @@ import { groundOverSeat } from './zuerich-rail-bed.js';
 import { isDrivable } from './zuerich-patrol-route.js';
 import { createRibbonField, edgeFindings, bumpFindings, overlapFindings, lineHeights } from './zuerich-patrol-uneven.js';
 import { edgeViewOf } from './zuerich-ground-grid.js';
-import { parseTileId, tileId } from './zuerich-tile-grid.js';
+import { parseTileId, tileId, tileOf } from './zuerich-tile-grid.js';
 import { FACADE, deepestThrough } from './zuerich-road-facade.js';
 
 /** German labels for the panel, one per kind; the order is the panel's counter order. */
@@ -947,8 +950,22 @@ export function carChecksApply({ x, z, y }, view) {
  * cutting) the terrain is cut away and the car drives on the floor, which lies under the grid -- the grid there is the level behind the
  * walls (the Bahnhofquai's ramps: the car 1.9 m "under the ground" on a floor 2 m down). So the corridor's floor, else the grid (not the
  * bench's top behind a wall, which a street up there does not lie on).
+ * #2868: `drawnAt(x, z)` is the terrain the tile really draws (drawnGroundOf): null where it is cut open -- nothing there to sink into, though
+ * the grid still holds the level behind the wall -- and undefined where no tile is drawn yet, which leaves the grid.
  */
-export const carGroundOf = (view) => (x, z) => view.cuttings?.floorAt(x, z) ?? view.heightAt(x, z);
+export const carGroundOf = (view, drawnAt = () => undefined) => (x, z) => {
+  const floor = view.cuttings?.floorAt(x, z) ?? null;
+  if (floor !== null) return floor;
+  const drawn = drawnAt(x, z);
+  return drawn === null ? -Infinity : drawn ?? view.heightAt(x, z);
+};
+
+/** #2868: the height of the drawn terrain at (x, z) from the loaded tiles of `world` on `grid`: null where it is cut open, undefined without a drawn tile. */
+export const drawnGroundOf = (world, grid) => (x, z) => {
+  const cell = tileOf(x, z, grid);
+  const surface = cell && world.tile?.(tileId(cell.i, cell.j))?.surface;
+  return surface ? surfaceHeightAt(surface, x, z) : undefined;
+};
 
 /**
  * Watches the car's height against the ground it stands on (`ground`: the deck or terrain under it): `sample({ x, z, y, ground })`
@@ -1312,10 +1329,14 @@ export function* scanEntriesSteps(tile, view, houses = [], facadeMode = () => 'p
   }
   yield flush('rail');
   // #1870: the tile's lamp posts against every drivable ground road near them, not only the one they were placed for.
-  // #2057: the scan lists exactly the lamps that are placed -- the same nearRoads blockers the roads stage passes
-  // (lampSpots drops a spot that would stand on a ribbon before it is listed here).
-  for (const spot of lampSpots(lampRoads(data.roads, view.bridges), LAMP_SPACING, (x, z) => view.roadsNear(x, z, 12))) {
-    entries.push({ x: spot.x, z: spot.z, check: () => [checkLamp(spot, view.roadsNear(spot.x, spot.z, 12))] });
+  // #2870: exactly the lamps the roads stage draws (tileLampSpots, zuerich-tile-mesh.js), the city's own where the tile has them.
+  const nearRoads = (x, z) => view.roadsNear(x, z, 12);
+  const drawnLamps = tileLampSpots(data.roads, { bridges: view.bridges, nearRoads, hidden: new Set(data.squareRoads ?? []),
+    realLamps: lampsClearOfRoofs(data.lamps ?? null, openRoofsOfTile(tile.id)) });
+  // #2870: a way below ground (`layer` < 0) is a carriageway only where its ramp lies open; elsewhere the lamp stands on the ground over it
+  const openRoads = (x, z) => (view.cuttings?.floorAt(x, z) ?? null) !== null ? nearRoads(x, z) : nearRoads(x, z).filter((road) => (road.layer ?? 0) >= 0);
+  for (const spot of lampFeet(drawnLamps)) {
+    entries.push({ x: spot.x, z: spot.z, check: () => [checkLamp(spot, openRoads(spot.x, spot.z))] });
     if (count()) yield flush('lamps');
   }
   yield flush('lamps');
