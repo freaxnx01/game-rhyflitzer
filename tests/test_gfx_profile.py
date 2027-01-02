@@ -148,3 +148,28 @@ def test_iphone_starts_light(server):
         b.close()
     assert gfx["profile"] == "light" and gfx["reason"] == "device", gfx
     assert errors == []
+
+
+def test_full_can_be_picked_again_after_a_crash(server):
+    """#2748: with a stored 'full' the select used to show full while light ran, so picking full changed nothing."""
+    with sync_playwright() as p:
+        b, page, errors = boot(p, server)
+        page.wait_for_function("() => window.__mm.gfx().loading === null", timeout=10000)
+        page.evaluate("() => localStorage.setItem('mm.gfx', 'full')")
+        page.evaluate(KILL)
+        reload_ready(page)
+        page.click("#settingsbtn")
+        row = "() => ({ value: document.getElementById('setgfx').value, cap: document.getElementById('setgfxcap').textContent, reloadHidden: document.getElementById('setgfxreload').hidden, crash: localStorage.getItem('mm.gfxCrash') })"
+        before = page.evaluate(row)
+        page.select_option("#setgfx", "full")
+        after = page.evaluate(row)
+        page.click("#setgfxreload")
+        page.wait_for_function(READY, timeout=T)
+        reloaded = page.evaluate("() => window.__mm.gfx()")
+        b.close()
+    assert before["value"] == "light" and before["reloadHidden"] is True and before["crash"] == "light", before
+    assert "stopped unexpectedly" in before["cap"], before
+    assert after["value"] == "full" and after["reloadHidden"] is False and after["crash"] is None, after
+    assert "stopped unexpectedly" not in after["cap"], after
+    assert reloaded["profile"] == "full" and reloaded["reason"] == "choice", reloaded
+    assert errors == []

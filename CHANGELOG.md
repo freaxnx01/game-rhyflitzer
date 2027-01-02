@@ -152,6 +152,8 @@ changelog: [`poc/webgpu-zuerich/CHANGELOG.md`](poc/webgpu-zuerich/CHANGELOG.md).
 
 ### Fixed
 
+- `2027-01-02 09:26` Die **Grafik** bleibt nicht mehr für immer auf «leicht», nur weil Du die Seite beim Laden neu geladen hast oder das Chromebook den Tab schlafen gelegt hat. Nach einem echten Absturz läuft das Spiel einmal leicht und versucht es dann wieder normal. Steht Deine Grafik noch auf «leicht»? Stell sie in den **Einstellungen** einmal auf «voll».
+  - en: The **graphics** no longer stay on light for good just because you reloaded the page while it was loading or the Chromebook put the tab to sleep. After a real crash the game runs on light once and then tries the normal graphics again. Still on light? Set it to full once in **Settings**.
 - `2026-12-29 21:01` Im **Meldedienst**-Block (<kbd>F3</kbd>) reicht jetzt der **Token**: Bleibt das Adressfeld leer, nimmt das Spiel die Standard-Adresse, statt den Token zu verwerfen.
   - en: In the **report service** block (<kbd>F3</kbd>) the **token** alone is enough now: with the address field left empty the game takes the default address instead of dropping the token.
 - `2026-12-28 22:57` In der **leichten Grafik** hängen keine **Wiesen** mehr in der Luft: Am steilen **Rheinufer** in Sisseln stand ein grosser grüner Keil über dem Wasser, und an weiteren Hängen schwebten Felder mehrere Meter über dem Boden. Sie liegen jetzt auf dem Gelände.

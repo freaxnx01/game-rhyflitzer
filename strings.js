@@ -787,6 +787,7 @@ const en = {
   setGfxFull: 'full',
   setGfxLight: 'light',
   setGfxCap: 'light: for tablets and older devices · applies after a reload',
+  setGfxCapCrash: 'light, because the game stopped unexpectedly · a new choice applies after a reload',
   setGfxReload: 'Reload now',
   /* #2581: the season choice -- "Summer" is the existing season 'green' (which also covers spring) */
   setSeason: 'Season',
@@ -2107,6 +2108,7 @@ const de = {
   setGfxFull: 'voll',
   setGfxLight: 'leicht',
   setGfxCap: 'leicht: für Tablets und ältere Geräte · gilt nach dem Neuladen',
+  setGfxCapCrash: 'leicht, weil das Spiel unerwartet abgebrochen ist · eine neue Wahl gilt nach dem Neuladen',
   setGfxReload: 'Jetzt neu laden',
   /* #2581: die Jahreszeitenwahl -- «Sommer» ist die bestehende Jahreszeit «grün» (die auch den Frühling umfasst) */
   setSeason: 'Jahreszeit',

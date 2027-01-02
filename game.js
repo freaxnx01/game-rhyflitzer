@@ -139,7 +139,7 @@ import { MENU_GROUPS, groupOf, tileState, groupToOpen, toggleGroup } from './men
 import { pediaEntries, pediaStart, HUD_MARKS, HUD_FIG, HUD_SAMPLE, markPos } from './pedia.js';   // #2448: the encyclopedia's entries, numbers and HUD figure marks
 import { COURSE_STORE, courseModeFrom, courseList, nextCourseIndex, courseBestKey, nearestFirstLength, randomCourse } from './courses.js';   // #1117
 import { shouldShowIosHint } from './iosinstall.js';   // #1080
-import { pickProfile, profileSettings, pixelOverride, spareTier, spareSettings, GFX_STORE, openGuard, withSpare } from './gfxprofile.js';   // #2146: the light/full graphics profile
+import { pickProfile, profileSettings, pixelOverride, spareTier, spareSettings, GFX_STORE, openGuard, withSpare, shownProfile } from './gfxprofile.js';   // #2146: the light/full graphics profile
 import { earlyUrls, startEarly, earlyFetch, dropEarly, bakeUrl } from './earlyfetch.js';
 import { cachedFetch, fillCache, dataCacheOn } from './datacache.js';   // #2163: the data files from the device on a second visit
 import { DATA_HASHES } from './datahash.js';   // #2200: the world's data files, all requested at once
@@ -8427,8 +8427,8 @@ function renderSettings() {
   sw('setdebug', DEBUG.on);   // #2199: follows Ctrl+D / F3 / ?debug, re-read each time the dialog opens
   sw('setmusic', musicOn); $('setmusicvol').value = r.vol; $('setmusicpct').textContent = tr('radioVolume', r.vol * 10); $('setmusiccap').textContent = tr(musicCaptionKey(r.inRun));
   const sc = $('setcourse'); sc.replaceChildren(new Option(tr('setCourseTurn'), 'turn'), new Option(tr('setCourseRandom'), 'random')); sc.value = courseMode();   // #1117
-  const sg = $('setgfx'), gfxVal = gfxChoice() ?? GFX.profile; sg.replaceChildren(new Option(tr('setGfxFull'), 'full'), new Option(tr('setGfxLight'), 'light')); sg.value = gfxVal;
-  $('setgfxcap').textContent = tr('setGfxCap'); $('setgfxreload').hidden = gfxVal === GFX.profile;   // #2146: a changed choice needs a reload to take effect
+  const sg = $('setgfx'), gfxVal = gfxShown(); sg.replaceChildren(new Option(tr('setGfxFull'), 'full'), new Option(tr('setGfxLight'), 'light')); sg.value = gfxVal;
+  $('setgfxcap').textContent = tr(GFX.reason === 'crash' && gfxVal === 'light' ? 'setGfxCapCrash' : 'setGfxCap'); $('setgfxreload').hidden = gfxVal === GFX.profile;   // #2146: a changed choice needs a reload to take effect
   const sn = $('setseason'), seasonVal = seasonChoice();   // #2581: the stored choice, 'auto' without one -- shown even while ?season= overrides the world
   sn.replaceChildren(new Option(tr('setSeasonAuto'), 'auto'), ...SEASONS.map((s) => new Option(tr(SEASON_LABEL[s]), s))); sn.value = seasonVal;
   $('setseasonreload').hidden = seasonFromQuery('', new Date(), seasonVal) === SEASON;   // #2581: the world would change with this choice -- it applies after a reload
@@ -8448,17 +8448,17 @@ $('setshuffle').onclick = () => { RADIO.setShuffle(!RADIO.state().shuffle); rend
 $('setstation').onchange = (e) => { RADIO.setStation(e.target.value); renderSettings(); };
 $('setcourse').onchange = (e) => { try { localStorage.setItem(COURSE_STORE.mode, e.target.value); } catch (e2) { } renderSettings(); revertModeText(); if (NET.role === 'H' && NET.lobby) { renderLobby(); netHostBroadcast(); } };   // #1117 #1285
 $('setmusicvol').oninput = (e) => { RADIO.setVolume(+e.target.value); renderSettings(); };
-$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); localStorage.removeItem(GFX_STORE.spare); } catch (e2) { } renderSettings(); };   /* #2200: a choice by hand ends the spare tier */   // #2146
+$('setgfx').onchange = (e) => { try { localStorage.setItem(GFX_STORE.choice, e.target.value); localStorage.removeItem(GFX_STORE.spare); localStorage.removeItem(GFX_STORE.crash); } catch (e2) { } renderSettings(); };   /* #2200, #2748: a choice by hand ends the spare tier and the crash state */   // #2146
 $('setgfxreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('gfx'); location.assign(u); };   // #2161: a plain reload keeps a stale ?gfx= override and reproduces the same mismatch forever; dropping it lets the stored choice take effect
 $('setseason').onchange = (e) => { try { localStorage.setItem(SEASON_STORE, e.target.value); } catch (e2) { } renderSettings(); };   // #2581
 $('setseasonreload').onclick = () => { const u = new URL(location.href); u.searchParams.delete('season'); u.searchParams.delete('snow'); location.assign(u); };   // #2581: drop the link's season and snow too, else a stale ?season= or ?snow=1 keeps overriding the stored choice after the reload
-// #2146: the stored graphics choice, or null without one (an unset or junk value) -- the Settings row shows this
-// over the running profile, so a temporary ?gfx= override or a crash's forced light does not look like a choice
-function gfxChoice() { let v = null; try { v = localStorage.getItem(GFX_STORE.choice); } catch (e) { } return v === 'light' || v === 'full' ? v : null; }
+// #2146: the graphics profile the Settings row shows -- the stored choice over the running profile, so a temporary ?gfx=
+// override does not look like a choice; #2748: but light while a crash forces it, so a stored full can be picked again
+function gfxShown() { const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }; return shownProfile({ choice: get(GFX_STORE.choice), crash: get(GFX_STORE.crash), spare: get(GFX_STORE.spare), running: GFX.profile }); }
 // #2581: the stored season choice, 'auto' without one (an unset or junk value) -- the Settings row shows this, not the running season
 function seasonChoice() { let v = null; try { v = localStorage.getItem(SEASON_STORE); } catch (e) { } return seasonChoiceFrom(v); }
 const SEASON_LABEL = { green: 'setSeasonGreen', autumn: 'setSeasonAutumn', winter: 'setSeasonWinter' };   // #2581: "Summer" is the season 'green'
-window.__mm.settings = () => ({ open: SETTINGS.on, from: SETTINGS.from, sound: SFX.sound(), music: (({ on, menuOn, vol, shuffle }) => ({ on, menuOn, vol, shuffle }))(RADIO.state()), course: courseMode(), gfx: gfxChoice() ?? GFX.profile });
+window.__mm.settings = () => ({ open: SETTINGS.on, from: SETTINGS.from, sound: SFX.sound(), music: (({ on, menuOn, vol, shuffle }) => ({ on, menuOn, vol, shuffle }))(RADIO.state()), course: courseMode(), gfx: gfxShown() });
 // #2146: once the world is built, one frame has rendered and the start car is ready or failed, the crash-loop guard's
 // flag is cleared -- a kill before this point is still found as a crash on the next load (A11)
 function maybeClearGfxFlag() {
