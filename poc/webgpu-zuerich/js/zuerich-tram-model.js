@@ -12,6 +12,8 @@
 // A module's frame: +x forward, +y up, +z the right-hand side (where the doors are), y = 0 the rail top, x = 0 the
 // module's middle. The shapes are pure arrays (node tests read them); three.js only wraps them at the end.
 import { threeLib, nullInNode } from './zuerich-tile-fade.js';
+import { AXIS_Y, addBar, addBox, addFace, addInnerFace, cross, emptyShape, mix, paintOf, unit } from './zuerich-tram-shape.js';
+import { CABIN, CABIN_PAINT, addCab, addCabin, addGangway, addRearSeats } from './zuerich-tram-interior.js';
 
 const city = await import('./zuerich-materials.js').catch(nullInNode);
 
@@ -27,22 +29,17 @@ export const TRAM_MODEL = Object.freeze({
   long: 6.8,
   short: 3.8,
   nose: 1.9,
-  triangleBudget: 6000
+  triangleBudget: 9000   // #2839: 6000 before the trams had an interior
 });
 
 export const TRAM_MATERIAL_KEY = 'tramBody';
+export const TRAM_GLASS_MATERIAL_KEY = 'tramGlass';
 
-const srgb = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((value) => {
-  const c = value / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-});
-const paintOf = (hex, roughness, glow = 0) => Object.freeze({ colour: srgb(hex), roughness, glow });
-
-// Glass is the only paint under roughness 0.1: the material lights the cabin behind it at night.
+// Faces in `glass` go to the shape's own glass part (zuerich-tram-shape.js): the panes are see-through (#2839).
 const PAINT = Object.freeze({
   white: paintOf(0xf1f2ef, 0.42),
   blue: paintOf(0x469abc, 0.4),      // on screen at midday about #1483c1 in the sun: the photos' blue (README, Trams)
-  glass: paintOf(0x17242e, 0.06),
+  glass: Object.freeze({ ...paintOf(0x17242e, 0.06), glass: true }),
   gloss: paintOf(0x0d1013, 0.14),
   frame: paintOf(0x0e0f11, 0.5),
   dark: paintOf(0x24272b, 0.8),
@@ -74,78 +71,6 @@ function halfAt(y) {
 
 // The half profile from the skirt's foot to the roof's edge; the ridge (roofY, 0) closes it.
 const PROFILE = Object.freeze([...ROW_Y, CHAMFER.y].map((y) => Object.freeze([y, halfAt(y)])));
-
-const emptyShape = () => ({ positions: [], normals: [], colours: [], surface: [], indices: [] });
-
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const along = (p, dir, d) => [p[0] + dir[0] * d, p[1] + dir[1] * d, p[2] + dir[2] * d];
-function unit(v) {
-  const length = Math.hypot(v[0], v[1], v[2]);
-  return [v[0] / length, v[1] / length, v[2] / length];
-}
-function centroid(points) {
-  const sum = [0, 0, 0];
-  for (const p of points) for (let k = 0; k < 3; k++) sum[k] += p[k] / points.length;
-  return sum;
-}
-
-const AXIS_Y = 1.7;
-// The point on the body's axis beside `points`: a wall, roof or floor panel faces away from it.
-const axisBeside = (points) => [centroid(points)[0], AXIS_Y, 0];
-
-// A flat polygon of 3 or 4 corners in loop order, wound so that it faces away from `inside`.
-function addFace(shape, corners, paint, inside = axisBeside(corners)) {
-  let normal = cross(sub(corners[1], corners[0]), sub(corners[corners.length - 1], corners[0]));
-  let loop = corners;
-  if (dot(normal, sub(centroid(corners), inside)) < 0) {
-    loop = [...corners].reverse();
-    normal = [-normal[0], -normal[1], -normal[2]];
-  }
-  normal = unit(normal);
-  const base = shape.positions.length / 3;
-  for (const p of loop) {
-    shape.positions.push(p[0], p[1], p[2]);
-    shape.normals.push(normal[0], normal[1], normal[2]);
-    shape.colours.push(paint.colour[0], paint.colour[1], paint.colour[2]);
-    shape.surface.push(paint.roughness, paint.glow);
-  }
-  shape.indices.push(base, base + 1, base + 2);
-  if (loop.length === 4) shape.indices.push(base, base + 2, base + 3);
-}
-
-const BOX_FACES = Object.freeze([
-  [0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]   // axis, end (0 low, 1 high)
-]);
-// An axis-aligned box from `low` to `high`; `open` lists the faces left out as 'x0', 'y1' and so on.
-function addBox(shape, low, high, paint, open = ['y0']) {
-  const inside = mix(low, high, 0.5);
-  for (const [axis, end] of BOX_FACES) {
-    if (open.includes('xyz'[axis] + end)) continue;
-    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
-    const corner = (a, b) => {
-      const p = [0, 0, 0];
-      p[axis] = end ? high[axis] : low[axis];
-      p[u] = a ? high[u] : low[u];
-      p[v] = b ? high[v] : low[v];
-      return p;
-    };
-    addFace(shape, [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)], paint, inside);
-  }
-}
-
-// A square bar from `from` to `to` (both in a plane of constant z), `thick` across: the pantograph's arms.
-function addBar(shape, from, to, thick, paint) {
-  const dir = unit(sub(to, from));
-  const side = [0, 0, 1];
-  const up = cross(side, dir);
-  const inside = mix(from, to, 0.5);
-  const ring = (p) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => along(along(p, side, (a * thick) / 2), up, (b * thick) / 2));
-  const [near, far] = [ring(from), ring(to)];
-  for (let k = 0; k < 4; k++) addFace(shape, [near[k], near[(k + 1) % 4], far[(k + 1) % 4], far[k]], paint, inside);
-}
 
 const WHEEL = Object.freeze({ radius: 0.3, sides: 8, inner: 0.44, outer: 0.56, spread: 0.9 });
 // One wheel standing on the rail at (x, z = side * gauge / 2): the outer disc and the tread.
@@ -216,6 +141,12 @@ function wallCuts(spec, doors, xa, xb) {
   return [...new Set(cuts.filter((x) => x >= xa && x <= xb).map((x) => Math.round(x * 1000) / 1000))].sort((a, b) => a - b);
 }
 
+// The cabin's side of a wall cell painted `paint`: dark door leaves, light lining elsewhere; none under the floor.
+function liningPaint(doors, x, row) {
+  if (row < ROW.sill) return null;
+  return doors.some(([x0, x1]) => x > x0 && x < x1) ? CABIN_PAINT.dark : CABIN_PAINT.lining;
+}
+
 // One side wall over xa..xb: per row, the cells of one paint in a run become one quad.
 function addSideWall(shape, spec, side, xa, xb) {
   const doors = side > 0 || spec.doorSides === 'both' ? spec.doors : [];
@@ -230,7 +161,10 @@ function addSideWall(shape, spec, side, xa, xb) {
       if (!last && next === paint) continue;
       if (paint) {
         const [x0, x1] = [cuts[start], cuts[k + 1]];
-        addFace(shape, [[x0, y0, side * halfAt(y0)], [x1, y0, side * halfAt(y0)], [x1, y1, side * halfAt(y1)], [x0, y1, side * halfAt(y1)]], paint);
+        const corners = [[x0, y0, side * halfAt(y0)], [x1, y0, side * halfAt(y0)], [x1, y1, side * halfAt(y1)], [x0, y1, side * halfAt(y1)]];
+        addFace(shape, corners, paint);
+        const lining = paint.glass ? null : liningPaint(doors, (x0 + x1) / 2, row);
+        if (lining) addInnerFace(shape, corners, lining);
       }
       start = k + 1;
     }
@@ -254,11 +188,17 @@ function addJointEnd(shape, xe, xj) {
   const { roofY } = TRAM_MODEL;
   const inside = [0, AXIS_Y, 0];
   const at = (y, z) => [xe, y, z];
-  const levels = [ROW_Y[0], ROW_Y[2], ROW_Y[10], CHAMFER.y];
-  for (let k = 0; k < levels.length - 1; k++) {
-    const [y0, y1] = [levels[k], levels[k + 1]];
-    addFace(shape, [at(y0, -halfAt(y0)), at(y0, halfAt(y0)), at(y1, halfAt(y1)), at(y1, -halfAt(y1))], PAINT.frame, inside);
+  const wall = (y0, y1, z0, z1, add = addFace, paint = PAINT.frame) => add(shape, [at(y0, z0(y0)), at(y0, z1(y0)), at(y1, z1(y1)), at(y1, z0(y1))], paint, inside);
+  const edge = (side) => (y) => side * halfAt(y);
+  const post = (side) => () => side * CABIN.passage;
+  for (const [y0, y1] of [[ROW_Y[0], ROW_Y[2]], [ROW_Y[2], CABIN.floor], [CABIN.passageTop, ROW_Y[10]], [ROW_Y[10], CHAMFER.y]]) wall(y0, y1, edge(-1), edge(1));
+  // #2839: the way through to the next module, with a post on either side
+  for (const side of [-1, 1]) {
+    wall(CABIN.floor, CABIN.passageTop, post(side), edge(side));
+    wall(CABIN.floor, CABIN.passageTop, post(side), edge(side), addInnerFace, CABIN_PAINT.lining);
   }
+  wall(CABIN.passageTop, CABIN.ceiling, edge(-1), edge(1), addInnerFace, CABIN_PAINT.lining);
+  addGangway(shape, xe, xj);
   addFace(shape, [at(CHAMFER.y, -CHAMFER.half), at(CHAMFER.y, CHAMFER.half), at(roofY, 0)], PAINT.frame, inside);
   for (let k = 0; k < GANGWAY.folds; k++) {
     const [x0, x1] = [xe + ((xj - xe) * k) / GANGWAY.folds, xe + ((xj - xe) * (k + 1)) / GANGWAY.folds];
@@ -298,16 +238,25 @@ function addNose(shape, x0, length) {
       const [a, b] = [ring(t0, side), ring(t1, side)];
       for (let i = 0; i < PROFILE.length - 1; i++) {
         const lastSpan = k === NOSE.rings.length - 2 && i === ROW.glass;
-        addFace(shape, [a[i], b[i], b[i + 1], a[i + 1]], lastSpan ? PAINT.frame : PAINT[NOSE_SIDE_PAINT[i]]);
+        const paint = lastSpan ? PAINT.frame : PAINT[NOSE_SIDE_PAINT[i]];
+        addFace(shape, [a[i], b[i], b[i + 1], a[i + 1]], paint);
+        if (!paint.glass && i >= ROW.sill && i <= ROW.fascia) addInnerFace(shape, [a[i], b[i], b[i + 1], a[i + 1]], CABIN_PAINT.dark);
       }
       const top = PROFILE.length - 1;
       addFace(shape, [a[top], b[top], ridge(t1), ridge(t0)], PAINT.blue);
     }
+    const level = (y) => [[t0, 1], [t1, 1], [t1, -1], [t0, -1]].map(([t, side]) => nosePoint(x0, length, t, y, side * halfAt(y)));
+    addInnerFace(shape, level(CABIN.floor), CABIN_PAINT.floor);
+    addInnerFace(shape, level(CABIN.ceiling), CABIN_PAINT.dark);
   }
   const inside = [0, AXIS_Y, 0];
   const [left, right] = [ring(1, 1), ring(1, -1)];
   for (let i = 0; i < PROFILE.length - 1; i++) {
-    const cell = (u0, u1, paint) => addFace(shape, [mix(left[i], right[i], u0), mix(left[i], right[i], u1), mix(left[i + 1], right[i + 1], u1), mix(left[i + 1], right[i + 1], u0)], paint, inside);
+    const cell = (u0, u1, paint) => {
+      const corners = [mix(left[i], right[i], u0), mix(left[i], right[i], u1), mix(left[i + 1], right[i + 1], u1), mix(left[i + 1], right[i + 1], u0)];
+      addFace(shape, corners, paint, inside);
+      if (!paint.glass && i >= ROW.sill && i <= ROW.fascia) addInnerFace(shape, corners, CABIN_PAINT.dark, inside);
+    };
     if (i !== ROW.glass) {
       cell(0, 1, PAINT[FACE_PAINT[i]]);
       continue;
@@ -379,6 +328,8 @@ function buildModule(spec, options) {
   if (spec.nose) {
     addNose(shape, xb, TRAM_MODEL.nose - LAMP.proud);
     addLamps(shape, faceX(), spec.tail ? PAINT.taillight : PAINT.headlight);
+    if (spec.tail) addRearSeats(shape, xb);
+    else addCab(shape, xb);
   } else {
     addJointEnd(shape, xb, half);
   }
@@ -386,6 +337,7 @@ function buildModule(spec, options) {
   addRoofKit(shape, spec.kit);
   if (spec.pantograph !== null) addPantograph(shape, spec.pantograph, options.wireHeight ?? TRAM_MODEL.loweredY);
   for (const x of spec.bogies) addBogie(shape, x);
+  addCabin(shape, spec.cabin, xa, xb);
   return shape;
 }
 
@@ -394,26 +346,30 @@ function mirrored(shape) {
   const flipX = (values) => values.map((value, k) => (k % 3 === 0 ? -value : value));
   const indices = [];
   for (let k = 0; k < shape.indices.length; k += 3) indices.push(shape.indices[k], shape.indices[k + 2], shape.indices[k + 1]);
-  return { positions: flipX(shape.positions), normals: flipX(shape.normals), colours: [...shape.colours], surface: [...shape.surface], indices };
+  const turned = { positions: flipX(shape.positions), normals: flipX(shape.normals), colours: [...shape.colours], surface: [...shape.surface], indices };
+  return shape.glass ? { ...turned, glass: mirrored(shape.glass) } : turned;
 }
 
 const HEAD = Object.freeze({
   length: TRAM_MODEL.head, nose: true, tail: false, doors: [[0.3, 0.3 + DOOR.width]], band: [-3.2, 1.86], pillars: [-2.55, -1.2, 0.12, 1.78],
-  bogies: [-1.3], kit: [[-3.3, -1.1], [-0.7, 0.9, 0.6, 0.08]], pantograph: null
+  bogies: [-1.3], kit: [[-3.3, -1.1], [-0.7, 0.9, 0.6, 0.08]], pantograph: null,
+  cabin: { left: [-2.45, -0.85, 0.75], right: [-2.45, -0.85], poles: [[0.2, 1], [1.72, 1], [-1.65, -1]] }
 });
 const LONG = Object.freeze({
   length: TRAM_MODEL.long, nose: false, doors: [[-2.45, -2.45 + DOOR.width], [2.45 - DOOR.width, 2.45]], band: [-2.95, 2.95], pillars: [-0.55, 0.55],
-  bogies: [], kit: [[-2.9, -0.5], [0.3, 2.9, 0.6, 0.06]], pantograph: null
+  bogies: [], kit: [[-2.9, -0.5], [0.3, 2.9, 0.6, 0.06]], pantograph: null,
+  cabin: { left: [-1.75, 0, 1.75], right: [0], poles: [[-2.55, 1], [-1.02, 1], [1.02, 1], [2.55, 1]], screen: -0.88 }
 });
 const SHORT = Object.freeze({
-  length: TRAM_MODEL.short, nose: false, doors: [], band: [-1.4, 1.4], pillars: [0], bogies: [0], kit: [[-1.35, 1.35, 0.66, 0.04]], pantograph: null
+  length: TRAM_MODEL.short, nose: false, doors: [], band: [-1.4, 1.4], pillars: [0], bogies: [0], kit: [[-1.35, 1.35, 0.66, 0.04]], pantograph: null,
+  cabin: { left: [-0.8, 0.8], right: [-0.8, 0.8], poles: [[0, 1], [0, -1]] }
 });
 const SHORT_PANTOGRAPH = Object.freeze({ ...SHORT, kit: [], pantograph: 0 });
 
 /**
  * The tram's 7 modules, front first, as pure shapes: `{ key, length, offset, pivotFront, pivotRear, bogies, shape }`.
- * `shape` is `{ positions, normals, colours, surface, indices }` in the module's own frame (+x forward, y = 0 the
- * rail top); modules with the same `key` share one shape object. `offset` is the module's middle, in metres behind
+ * `shape` is `{ positions, normals, colours, surface, indices, glass }` in the module's own frame (+x forward, y = 0 the
+ * rail top), `glass` the panes as a shape of the same kind, `glassKey` names it (the two short modules have the same panes); modules with the same `key` share one shape object. `offset` is the module's middle, in metres behind
  * the tram's front on a straight track. `pivotFront` / `pivotRear` are the x of the joints to the neighbours (null
  * at the tram's two ends), `bogies` the x of the bogie centres that ride the track (none: the module hangs between
  * its pivots). `options`: `doorSides` 'right' (default, as on a one-way city tram) or 'both'; `wireHeight` the
@@ -434,6 +390,7 @@ export function tramModuleShapes(options = {}) {
     const half = spec.length / 2;
     const module = {
       key,
+      glassKey: key === 'shortPantograph' ? 'short' : key,
       length: spec.length,
       offset: front + half,
       pivotFront: index === 0 ? null : half,
@@ -447,7 +404,8 @@ export function tramModuleShapes(options = {}) {
 }
 
 export const tramLength = (modules) => modules.reduce((sum, module) => sum + module.length, 0);
-export const shapeTriangles = (shape) => shape.indices.length / 3;
+/** The triangles of a shape, its panes included. */
+export const shapeTriangles = (shape) => (shape.indices.length + (shape.glass?.indices.length ?? 0)) / 3;
 /** The triangles of one whole tram (all 7 modules; the displays come on top: two triangles each, see tramDisplaySlots). */
 export const tramTriangles = (modules) => modules.reduce((sum, module) => sum + shapeTriangles(module.shape), 0);
 
@@ -517,21 +475,37 @@ function toGeometry(shape, lib) {
   return geometry;
 }
 
+// The panes: position and normal are all their material reads.
+function toGlassGeometry(shape, lib) {
+  const { BufferGeometry, BufferAttribute } = lib.THREE;
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(shape.positions), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(shape.normals), 3));
+  geometry.setIndex(new BufferAttribute(new Uint16Array(shape.indices), 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 /**
  * The tram as geometries: `{ modules, length, triangles }`. `modules` are the 7 descriptors of
- * tramModuleShapes with `geometry` in place of `shape` and `materialKey` ('tramBody'); modules of one `key` share
- * one geometry (5 geometries in all), so each key is one instanced draw call for every tram.
- * Four vertex buffers per geometry (position, normal, color, surface), so an instance matrix and one more
- * per-instance buffer stay under WebGPU's 8.
+ * tramModuleShapes with `geometry` and `glassGeometry` in place of `shape` and `materialKey` ('tramBody'); modules of one
+ * `key` share one geometry (5 in all), those of one `glassKey` one glass geometry (4 in all), so each is one instanced draw
+ * call for every tram. Four vertex buffers per body geometry (position, normal, color, surface), so an instance matrix and
+ * one more per-instance buffer stay under WebGPU's 8.
  */
 export function tramModules(lib = threeLib, options = {}) {
   const shapes = tramModuleShapes(options);
-  const geometries = new Map();
-  const geometryOf = (module) => {
-    if (!geometries.has(module.key)) geometries.set(module.key, toGeometry(module.shape, lib));
-    return geometries.get(module.key);
+  const made = new Map();
+  const once = (key, make) => {
+    if (!made.has(key)) made.set(key, make());
+    return made.get(key);
   };
-  const modules = shapes.map(({ shape, ...module }) => ({ ...module, geometry: geometryOf({ ...module, shape }), materialKey: TRAM_MATERIAL_KEY }));
+  const modules = shapes.map(({ shape, ...module }) => ({
+    ...module,
+    geometry: once(module.key, () => toGeometry(shape, lib)),
+    glassGeometry: once(`glass-${module.glassKey}`, () => toGlassGeometry(shape.glass, lib)),
+    materialKey: TRAM_MATERIAL_KEY
+  }));
   return {
     modules,
     length: tramLength(shapes),
@@ -539,8 +513,10 @@ export function tramModules(lib = threeLib, options = {}) {
   };
 }
 
-/** The tram's one material from the page's material cache (never faded: a tram is not part of a tile). */
+/** The body's and the interior's one material from the page's material cache (never faded: a tram is not part of a tile). */
 export const tramMaterial = (materials) => materials.get(TRAM_MATERIAL_KEY, null, () => city.createTramBodyMaterial());
+/** The panes' see-through material (#2839). */
+export const tramGlassMaterial = (materials) => materials.get(TRAM_GLASS_MATERIAL_KEY, null, () => city.createTramGlassMaterial());
 
 /**
  * A straight tram for screenshots: a `tram-preview` group, its middle at the origin, the front towards +x, standing
@@ -553,15 +529,20 @@ export function buildTramPreview(lib = threeLib, materials, options = {}) {
   const material = tramMaterial(materials);
   const group = new Group();
   group.name = 'tram-preview';
-  const meshAt = (geometry, x, name) => {
-    const mesh = new Mesh(geometry, material);
+  const glass = tramGlassMaterial(materials);
+  const meshAt = (geometry, paint, x, name) => {
+    const mesh = new Mesh(geometry, paint);
     mesh.name = name;
     mesh.position.x = x;
-    mesh.castShadow = true;
+    mesh.castShadow = paint === material;   // the sun shines in through the panes
     mesh.receiveShadow = true;
     group.add(mesh);
   };
-  tram.modules.forEach((module) => meshAt(module.geometry, tram.length / 2 - module.offset, `tram-${module.key}`));
+  tram.modules.forEach((module) => {
+    const x = tram.length / 2 - module.offset;
+    meshAt(module.geometry, material, x, `tram-${module.key}`);
+    meshAt(module.glassGeometry, glass, x, `tram-glass-${module.glassKey}`);
+  });
   group.userData.tram = { length: tram.length, triangles: tram.triangles, moduleX: tram.modules.map((module) => tram.length / 2 - module.offset) };
   return group;
 }

@@ -32,7 +32,9 @@ class FakeScene { constructor() { this.children = []; } add(child) { this.childr
 const fakeLib = { THREE: { BufferGeometry: FakeGeometry, BufferAttribute: FakeAttribute, InstancedBufferAttribute: FakeAttribute, Matrix4: FakeMatrix4, InstancedMesh: FakeInstancedMesh, DataTexture: FakeTexture }, tsl: {} };
 // #2766: the trams' displays are one more mesh in the scene; the module checks below look at the module meshes.
 const DISPLAYS = 'trams-displays';
-const moduleMeshes = (scene) => scene.children.filter((mesh) => mesh.name !== DISPLAYS);
+// #2839: so are the 4 meshes of their panes.
+const isGlass = (mesh) => mesh.name.startsWith('trams-glass-');
+const moduleMeshes = (scene) => scene.children.filter((mesh) => mesh.name !== DISPLAYS && !isGlass(mesh));
 const displayMesh = (scene) => scene.children.find((mesh) => mesh.name === DISPLAYS);
 const stubMaterials = () => ({ get: (key, layer) => ({ key, layer }) });
 
@@ -184,6 +186,19 @@ test('update_nearTram_fillsOneSlotPerModule', () => {
   assert.equal(total, 7 * trams.visible, '7 modules per tram');
   assert.equal(byName['trams-long'].count, 3 * trams.visible, 'the long module appears 3 times per tram');
   assert.equal(trams.modules.length, 7 * trams.visible);
+});
+
+test('update_nearTram_panesSitOnTheirModulesInFourShadowlessMeshes', () => {
+  const scene = new FakeScene();
+  const trams = createTrams({ lines: [busyLine(1, 0)], view: flatView(), materials: stubMaterials(), scene, lib: fakeLib });
+  trams.update({ x: 0, z: 0 }, NOON_ISH);
+  const panes = scene.children.filter(isGlass);
+  assert.deepEqual(panes.map((mesh) => mesh.name).sort(), ['trams-glass-headFront', 'trams-glass-headRear', 'trams-glass-long', 'trams-glass-short']);
+  assert.equal(panes.reduce((sum, mesh) => sum + mesh.count, 0), 7 * trams.visible);
+  const placesOf = (meshes) => meshes.flatMap((mesh) => mesh.matrices.slice(0, mesh.count)).map((elements) => Array.from(elements).join()).sort();
+  assert.deepEqual(placesOf(panes), placesOf(moduleMeshes(scene)), 'every pane mesh stands where its module stands');
+  for (const mesh of panes) assert.equal(mesh.castShadow, false, 'the sun shines in through the panes');
+  for (const mesh of moduleMeshes(scene)) assert.equal(mesh.castShadow, true);
 });
 
 test('update_moreThan32Trams_drawsTheNearest32', () => {
